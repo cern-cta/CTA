@@ -23,7 +23,7 @@ told of the success. The archive flavour of the active-queue routine therefore r
 ```mermaid
 flowchart TB
     DEAD(("dead mount's archive job,\nstill at AJS_ToTransferFor*")) --> FETCH["fetchOrphanedArchiveJobIdentities()\nlock-free read: JOB_ID, ARCHIVE_FILE_ID,\nCOPY_NB, VID, DISK_INSTANCE, DISK_FILE_ID,\nand (repack) the repack SOURCE VID"]
-    FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\nONE getArchiveFilesItor() query per disk\ninstance of the batch, keyed on the jobs'\nDISK_FILE_IDs - never one query per job;\nruns outside any scheduler row locks"]
+    FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\nONE getArchiveFilesItor() per disk instance,\nkeyed on DISK_FILE_IDs, for the common case;\nany MISS re-verified by its immutable\nARCHIVE_FILE_ID (a changed DISK_FILE_ID must\nnot look like a loss); outside any row locks"]
     LOOKUP -- "catalogue unreachable:\nno evidence either way" --> DEFER["whole batch retried\non a later pass\n(transient, self-healing)"]
     LOOKUP --> RESCUE["rescueOrphanedArchiveJobs()\n(one transaction)"]
     RESCUE -- "COPY_NB not catalogued:\nthe write never happened" --> REQUEUE["requeue to PENDING,\nMOUNT_ID NULL -\nfresh transfer, as before"]
@@ -39,6 +39,8 @@ flowchart TB
 ```
 
 There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The "catalogue unreachable" defer is transient — it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
+
+Two subtleties keep this reconciliation honest. First, the batched lookup is keyed on the scheduler row's saved `DISK_FILE_ID`, but CTA can change a file's disk file id independently of its tape copies; so a copy that is actually catalogued (same archive file id and copy number) can fall out of that query and look like a loss. Any such miss is therefore re-verified by its immutable `ARCHIVE_FILE_ID` before it is requeued — otherwise a stale disk file id would trigger a duplicate tape write the catalogue rejects. Second, when a confirmed copy turns out to be catalogued on a tape *other* than the one the row targeted, the row's `VID` is corrected to the actual tape before the completion is replayed, so the repack success sweep credits the tape that really holds the copy rather than the never-written target.
 
 The replayed completion goes through the same settlement functions the live session would have
 called — all replay-safe by their monotonic guards — so multi-copy and repack group logic is never

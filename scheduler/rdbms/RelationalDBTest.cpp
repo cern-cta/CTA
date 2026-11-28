@@ -2535,7 +2535,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   // Only jobCatalogued is confirmed; every other candidate requeues. There is no deferred bucket,
   // so nothing can be left idle in ACTIVE.
   const uint64_t njobs =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, false, lc);
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
   ASSERT_EQ(2u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
@@ -2638,7 +2638,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(2u, identities.size());
   const uint64_t njobs =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, false, lc);
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
   ASSERT_EQ(2u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
@@ -2703,7 +2703,8 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
 
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
   ASSERT_EQ(1u, identities.size());
-  const uint64_t njobs = db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, true, lc);
+  const uint64_t njobs =
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, true, lc);
   ASSERT_EQ(1u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
@@ -2712,6 +2713,64 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
   auto rset = stmt.executeQuery();
   ASSERT_TRUE(rset.next());
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
+}
+
+// A copy confirmed catalogued on a tape OTHER than the one the row targeted has its row VID
+// corrected to the actual tape before completion, so the success sweep (which groups archived
+// counts/bytes by the row VID) credits the real destination, not the never-written target.
+TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedTape) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-ORPHAN-RPK2";
+  auto mountPolicy = makeMountPolicy(1000);
+  const uint64_t repackRequestId =
+    queueRepackAndGetId(db, lc, vid, common::dataStructures::RepackInfo::Type::MoveOnly, mountPolicy);
+
+  constexpr uint64_t deadMountId = 777006;
+  constexpr uint64_t jobId = 910036;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID,
+        MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 983002, 1, :STATUS, 'orphanPoolRpk',
+        'mountPolicy', 1, 0, 983002, 1000, 1,
+        500, 500, 'root://disk/orphan-rpk2', 'storageClass', 'V-ORPHAN-RPK-TARGET', 'orphanDiskInstance', 'df-983002',
+        :MOUNT_ID, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", jobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", repackRequestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.bindUint64(":MOUNT_ID", deadMountId);
+    stmt.executeNonQuery();
+  }
+
+  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
+  ASSERT_EQ(1u, identities.size());
+  // Confirmed, but catalogued on V-ORPHAN-RPK-REAL, not the targeted V-ORPHAN-RPK-TARGET.
+  const std::map<uint64_t, std::string> vidCorrections {
+    {jobId, "V-ORPHAN-RPK-REAL"}
+  };
+  const uint64_t njobs =
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, vidCorrections, true, lc);
+  ASSERT_EQ(1u, njobs);
+
+  auto conn = db.getRelationalDB().getConn();
+  auto stmt = conn.createStmt("SELECT STATUS, VID FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
+  stmt.bindUint64(":JOB_ID", jobId);
+  auto rset = stmt.executeQuery();
+  ASSERT_TRUE(rset.next());
+  ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
+  ASSERT_EQ("V-ORPHAN-RPK-REAL", rset.columnString("VID"));
 }
 
 // The retrieve side of the dead-mount GC: no catalogue is involved (a re-read is always safe), so
