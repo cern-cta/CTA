@@ -2952,6 +2952,7 @@ void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
       RETRIES_WITHIN_MOUNT, TOTAL_RETRIES, LAST_MOUNT_WITH_FAILURE,
       MAX_TOTAL_RETRIES, MAX_RETRIES_WITHIN_MOUNT, TOTAL_REPORT_RETRIES, MAX_REPORT_RETRIES,
       DRIVE, HOST, LOGICAL_LIBRARY,
+      DISK_INSTANCE, DISK_FILE_ID, DISK_FILE_OWNER_UID, DISK_FILE_GID, DISK_FILE_PATH, CHECKSUMBLOB,
       REPACK_REARCHIVE_COPY_NBS, REPACK_REARCHIVE_TAPE_POOLS
     ) VALUES (
       :REPACK_REQUEST_ID, :RETRIEVE_REQUEST_ID, 1, :STATUS, :ARCHIVE_FILE_ID,
@@ -2963,6 +2964,7 @@ void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
       0, :TOTAL_RETRIES, 0,
       :MAX_TOTAL_RETRIES, :MAX_RETRIES_WITHIN_MOUNT, 0, 2,
       'drive', 'host', 'loglib',
+      'diskInstance', :DISK_FILE_ID, 9751, 9752, '/repack/path', :CHECKSUMBLOB,
       '1,2', :REARCHIVE_TAPE_POOLS
     )
   )SQL");
@@ -2977,6 +2979,8 @@ void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
   // statement parser rejects a repeated :name, so the second occurrence needs its own.
   stmt.bindString(":ALT_VIDS", vid);
   stmt.bindString(":TAPE_POOL", tapePool);
+  stmt.bindString(":DISK_FILE_ID", std::to_string(archiveFileId));
+  stmt.bindBlob(":CHECKSUMBLOB", cta::checksum::ChecksumBlob().serialize());
   stmt.bindUint32(":TOTAL_RETRIES", totalRetries);
   stmt.bindUint32(":MAX_TOTAL_RETRIES", maxTotalRetries);
   stmt.bindUint32(":MAX_RETRIES_WITHIN_MOUNT", maxRetriesWithinMount);
@@ -3013,7 +3017,8 @@ void insertRetrievePendingJobWithAlternates(cta::rdbms::Conn& conn,
       RETRIEVE_REPORT_URL, RETRIEVE_ERROR_REPORT_URL, REQUESTER_NAME, REQUESTER_GROUP, DST_URL,
       RETRIES_WITHIN_MOUNT, TOTAL_RETRIES, LAST_MOUNT_WITH_FAILURE,
       MAX_TOTAL_RETRIES, MAX_RETRIES_WITHIN_MOUNT, TOTAL_REPORT_RETRIES, MAX_REPORT_RETRIES,
-      DRIVE, HOST, LOGICAL_LIBRARY
+      DRIVE, HOST, LOGICAL_LIBRARY,
+      DISK_INSTANCE, DISK_FILE_ID, DISK_FILE_OWNER_UID, DISK_FILE_GID, DISK_FILE_PATH, CHECKSUMBLOB
     ) VALUES (
       :RETRIEVE_REQUEST_ID, 1, :STATUS, :ARCHIVE_FILE_ID,
       1000, 500, :START_TIME, :STORAGE_CLASS, :VID, :TAPE_POOL, 'mountPolicy',
@@ -3023,13 +3028,16 @@ void insertRetrievePendingJobWithAlternates(cta::rdbms::Conn& conn,
       'root://disk/alt-rotation',
       0, 0, 0,
       :MAX_TOTAL_RETRIES, :MAX_RETRIES_WITHIN_MOUNT, 0, 2,
-      'drive', 'host', 'loglib'
+      'drive', 'host', 'loglib',
+      'diskInstance', :DISK_FILE_ID, 9751, 9752, '/retrieve/path', :CHECKSUMBLOB
     )
   )SQL");
   // Same value as :ARCHIVE_FILE_ID - the statement parser rejects a repeated :name, so the
   // RETRIEVE_REQUEST_ID occurrence needs its own placeholder.
   stmt.bindUint64(":RETRIEVE_REQUEST_ID", archiveFileId);
   stmt.bindUint64(":ARCHIVE_FILE_ID", archiveFileId);
+  stmt.bindString(":DISK_FILE_ID", std::to_string(archiveFileId));
+  stmt.bindBlob(":CHECKSUMBLOB", cta::checksum::ChecksumBlob().serialize());
   stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::RetrieveJobStatus::RJS_ToTransfer));
   stmt.bindUint64(":START_TIME", static_cast<uint64_t>(cta::utils::getCurrentEpochTime()));
   stmt.bindString(":STORAGE_CLASS", s_storageClassName);
@@ -4470,9 +4478,11 @@ TEST_P(RelationalDBTest, archiveFailReportBatch_persistsReportFailureLog) {
     const auto reportLog = rset.columnString("REPORT_FAILURE_LOG");
     ASSERT_NE(std::string::npos, reportLog.find(failureReason))
       << "REPORT_FAILURE_LOG does not contain the expected failure reason: " << reportLog;
-    // prepareFailReport only writes REPORT_FAILURE_LOG: whatever FAILURE_LOG (transfer log)
-    // holds, the report failure reason must never leak into it - same tolerance as the retrieve
-    // twin of this test, which does not depend on the fixture leaving the column NULL.
+    // prepareFailReport only writes REPORT_FAILURE_LOG; the report failure reason must never leak
+    // into FAILURE_LOG (the transfer log). FAILURE_LOG is never NULL here: the schema declares it
+    // TEXT DEFAULT '', so a row is born with '' from any INSERT that omits the column (queueing,
+    // dispatch) - that default is also what keeps requeueJobBatch()'s FAILURE_LOG || ... append
+    // from turning the column NULL. Hence a content check, not a NULL check.
     const auto transferLog = rset.columnOptionalString("FAILURE_LOG");
     if (transferLog.has_value()) {
       ASSERT_EQ(std::string::npos, transferLog->find(failureReason))
