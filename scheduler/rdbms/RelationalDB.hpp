@@ -481,6 +481,10 @@ public:
    * Plain, lock-free read of the dead mounts' archive jobs still at their transfer status
    * (IS_REPORTING FALSE), with the columns needed to reconcile them against the catalogue.
    * Runs outside any transaction so the later catalogue lookup never holds scheduler row locks.
+   * Pages by (LAST_UPDATE_TIME, JOB_ID): rows a rescue pass deferred (it touches their
+   * LAST_UPDATE_TIME) rotate to the back of the page and cannot starve later jobs.
+   * A read failure propagates - the caller must NOT treat it as "no jobs left", or the mount's
+   * heartbeat gets retired and the jobs are stranded permanently.
    */
   std::vector<OrphanedArchiveJobIdentity> fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& deadMountIds,
                                                                             size_t batchSize,
@@ -500,21 +504,26 @@ public:
                                                   log::LogContext& lc);
 
   /**
-   * The transactional half of the archive dead-mount rescue. Jobs in confirmedJobIds replay the
-   * scheduler completion transition (single-copy -> AJS_ToReportToUserForSuccess, multi-copy ->
-   * updateMultiCopyJobSuccess(), repack -> updateRepackJobSuccess() - the same functions the live
-   * session would have called, all replay-safe); jobs in deferredJobIds are left untouched for a
-   * later pass; everything else is requeued to PENDING for a new transfer, exactly as before.
-   * Confirmed multi-copy/repack jobs are deliberately NOT pre-locked here: the settlement
-   * functions take their own sorted group locks, and pre-holding one group row would break that
-   * ordering against a live sibling's concurrent settlement.
+   * The transactional half of the archive dead-mount rescue, acting ONLY on the candidates the
+   * caller fetched and looked up - never on rows outside that page: a fresh LIMIT scan here could
+   * pull in jobs the catalogue was never asked about and requeue an already-catalogued copy. The
+   * partition happens in memory first, then each bucket is handled with its own guards:
+   *  - unconfirmed candidates are re-selected BY ID, their mount/status/IS_REPORTING revalidated
+   *    under FOR UPDATE SKIP LOCKED, and requeued to PENDING exactly as before;
+   *  - confirmedJobIds replay the completion transition (single-copy: a guarded in-place status
+   *    flip; multi-copy: updateMultiCopyJobSuccess(); repack: updateRepackJobSuccess()) - no row
+   *    lock is taken here before the settlement functions, so they acquire their sorted group
+   *    locks in the established order;
+   *  - deferredJobIds only get their LAST_UPDATE_TIME touched (status untouched, still visible to
+   *    operators), rotating them to the back of the fetch page.
    *
-   * @return number of jobs acted on or deferred (0 lets the caller retire the mount's heartbeat).
+   * @return the number of candidates attempted - never 0 for a non-empty page, so the caller only
+   *         retires the mount's heartbeat after a full, clean check found no jobs at all.
    */
   uint64_t rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
+                                     const std::vector<OrphanedArchiveJobIdentity>& candidates,
                                      const std::set<uint64_t>& confirmedJobIds,
                                      const std::set<uint64_t>& deferredJobIds,
-                                     size_t batchSize,
                                      bool isRepack,
                                      log::LogContext& lc);
 
