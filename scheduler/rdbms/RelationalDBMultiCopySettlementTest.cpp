@@ -24,6 +24,24 @@
 
 namespace unitTests {
 
+namespace {
+// Collect up to `wanted` dispatched copies across bounded getNextJobBatch() calls. A single call
+// can return fewer than requested: moveJobsToDbActiveQueue() selects FOR UPDATE SKIP LOCKED, so a
+// sibling row momentarily locked by a pooled connection is skipped and only surfaces on a later
+// call. A real tape server fetches in a loop for exactly this reason; the tests do the same so a
+// transient skip never makes a multi-copy group look smaller than it is.
+std::list<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>
+collectArchiveJobBatch(cta::SchedulerDatabase::ArchiveMount& mount, size_t wanted, cta::log::LogContext& lc) {
+  std::list<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> collected;
+  // One extra attempt beyond `wanted` so the last copy still has a clean pass to appear on.
+  for (size_t attempt = 0; attempt < wanted + 1 && collected.size() < wanted; ++attempt) {
+    auto batch = mount.getNextJobBatch(wanted - collected.size(), 1'000'000, lc);
+    collected.splice(collected.end(), batch);
+  }
+  return collected;
+}
+}  // namespace
+
 TEST_P(RelationalDBTest, archiveMultiCopyTransferFailureParksAtWaitFailureWhenSiblingStillPending) {
   using namespace cta;
 
@@ -467,7 +485,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyIncompleteGroupSuccessDoesNotEraseAPark
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
   // Dispatch only 2 of the 3 copies - the third (C) stays undispatched in ARCHIVE_PENDING_QUEUE.
-  auto jobsAB = mount->getNextJobBatch(2, 1'000'000, lc);
+  auto jobsAB = collectArchiveJobBatch(*mount, 2, lc);
   ASSERT_EQ(2u, jobsAB.size());
 
   // Copy A fails. present_count (2, A and B) < REQUEST_JOB_COUNT (3), so A parks rather than
@@ -646,7 +664,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
   // Both copies succeed together - the group settles atomically to AJS_ToReportToUserForSuccess.
-  auto jobs = mount->getNextJobBatch(10, 1'000'000, lc);
+  auto jobs = collectArchiveJobBatch(*mount, 2, lc);
   ASSERT_EQ(2u, jobs.size());
   mount->setJobBatchTransferred(jobs, lc);
 
