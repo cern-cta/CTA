@@ -19,6 +19,7 @@ job, which deploys them with second-scale sleepIntervalSecs/ageForCollectionSecs
 
 import json
 import shlex
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -30,13 +31,39 @@ from system_tests.helpers.hosts import (
     EosClientHost,
     SchedulerPostgresHost,
 )
-from system_tests.helpers.utils import wait_for_condition
+from system_tests.helpers.utils import (
+    TempTapePool,
+    TempVirtualOrganization,
+    wait_for_condition,
+)
 
-# A tape pool no route or mount ever uses: a job requeued into it stays visible in the pending
-# queue instead of being picked up by a drive.
-PARKED_TAPE_POOL = "deadmountgc_parked_pool"
 GC_WAIT_SECS = 180
 GC_POLL_SECS = 2
+
+
+@pytest.fixture(scope="module")
+def parked_tape_pool(
+    cta_cli: CtaCliHost,
+    disk_instance_name: str,
+    postgres_scheduler_enabled: bool,
+) -> Iterator[str]:
+    """Create a REAL tape pool (with a VO) that holds no tapes, for seeded archive rows to use.
+
+    The tape pool must exist in the catalogue: cta-taped's scheduling loop looks up the VO of
+    every tape pool with queued jobs, and a pool it cannot resolve raises an ERROR that the
+    verification stage rejects. Giving the pool no tapes means no archive mount is ever created
+    for it, so a requeued or pending seeded row stays put instead of being picked up by a drive.
+    """
+    if not postgres_scheduler_enabled:
+        pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
+    vo_name = "deadmountgc_vo"
+    pool_name = "deadmountgc_parked_pool"
+    with (
+        TempVirtualOrganization(cta_cli, vo_name, disk_instance_name),
+        TempTapePool(cta_cli, pool_name, vo_name),
+    ):
+        yield pool_name
+
 
 ARCHIVE_ACTIVE_COLUMNS = (
     "ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
@@ -103,6 +130,7 @@ def _seed_stale_heartbeat(scheduler_postgres: SchedulerPostgresHost, mount_id: i
 def _seed_archive_active_row(
     scheduler_postgres: SchedulerPostgresHost,
     mount_id: int,
+    tape_pool: str,
     *,
     archive_file_id: int,
     disk_instance: str,
@@ -111,14 +139,9 @@ def _seed_archive_active_row(
     copy_nb: int,
     size_in_bytes: int,
 ) -> str:
-    """One archive job orphaned at its transfer status: the shape a crashed session leaves behind.
-
-    The report URLs are '' deliberately: the DiskReporterFactory maps an empty URL to the
-    NullReporter, so a replayed completion runs the whole reporting chain cleanly and the row is
-    consumed without any induced errors.
-    """
+    """One archive job orphaned at its transfer status (report URLs '' -> NullReporter on replay)."""
     values = (
-        f"{archive_file_id}, 1, 'AJS_ToTransferForUser', '{PARKED_TAPE_POOL}', 'deadmountgc_mp', 1, "
+        f"{archive_file_id}, 1, 'AJS_ToTransferForUser', '{tape_pool}', 'deadmountgc_mp', 1, "
         f"0, {archive_file_id}, {size_in_bytes}, {copy_nb}, 500, '\\x', "
         f"500, '{disk_instance}', '{disk_file_id}', 9751, 9752, '/deadmountgc/path', "
         "'', '', 'user1', 'eosusers', 'root://deadmountgc/src', 'deadmountgc_sc', "
@@ -133,10 +156,21 @@ def _count(scheduler_postgres: SchedulerPostgresHost, table: str, where: str) ->
     return int(scheduler_postgres.run_sql(f"SELECT COUNT(*) FROM {table} WHERE {where}"))  # noqa: S608
 
 
+def _seed_repack_tracking(scheduler_postgres: SchedulerPostgresHost, vid: str) -> str:
+    """Minimal REPACK_REQUEST_TRACKING row to satisfy the repack queue tables' FK on REPACK_REQUEST_ID."""
+    return scheduler_postgres.insert_row(
+        "REPACK_REQUEST_TRACKING",
+        "VID, STATUS",
+        f"'{vid}', 'RRS_Running'",
+        returning="REPACK_REQUEST_ID",
+    )
+
+
 def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
     scheduler_postgres: SchedulerPostgresHost,
     cta_cli: CtaCliHost,
     archived_file: ArchivedFile,
+    parked_tape_pool: str,
 ) -> None:
     """A catalogued copy must have its completion replayed, never be requeued for a second write."""
     mount_id = 987650001
@@ -144,6 +178,7 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
     job_id = _seed_archive_active_row(
         scheduler_postgres,
         mount_id,
+        parked_tape_pool,
         archive_file_id=archived_file.archive_file_id,
         disk_instance=archived_file.disk_instance,
         disk_file_id=archived_file.disk_file_id,
@@ -176,6 +211,7 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
 def test_dead_mount_archive_job_without_catalogued_copy_is_requeued(
     scheduler_postgres: SchedulerPostgresHost,
     archived_file: ArchivedFile,
+    parked_tape_pool: str,
 ) -> None:
     """A copy whose write never happened goes back to the pending queue for a fresh transfer."""
     mount_id = 987650002
@@ -183,6 +219,7 @@ def test_dead_mount_archive_job_without_catalogued_copy_is_requeued(
     job_id = _seed_archive_active_row(
         scheduler_postgres,
         mount_id,
+        parked_tape_pool,
         archive_file_id=4200099001,
         disk_instance=archived_file.disk_instance,  # real instance, nonexistent file: no catalogue match
         disk_file_id="999999999901",
@@ -213,6 +250,7 @@ def test_dead_mount_archive_job_with_copy_on_another_tape_is_left_for_the_operat
     scheduler_postgres: SchedulerPostgresHost,
     archived_file: ArchivedFile,
     error_expectations: ErrorExpectations,
+    parked_tape_pool: str,
 ) -> None:
     """A copy catalogued on a DIFFERENT tape is left in place (deferred, logged), not re-written.
 
@@ -226,6 +264,7 @@ def test_dead_mount_archive_job_with_copy_on_another_tape_is_left_for_the_operat
     job_id = _seed_archive_active_row(
         scheduler_postgres,
         mount_id,
+        parked_tape_pool,
         archive_file_id=archived_file.archive_file_id,
         disk_instance=archived_file.disk_instance,
         disk_file_id=archived_file.disk_file_id,
@@ -301,11 +340,9 @@ def test_dead_mount_retrieve_job_is_requeued(
 
 def test_dead_mount_pending_job_is_released(
     scheduler_postgres: SchedulerPostgresHost,
-    postgres_scheduler_enabled: bool,
+    parked_tape_pool: str,
 ) -> None:
     """A job pinned to its own dead mount is freed by the pending-queue cleanup nulling MOUNT_ID."""
-    if not postgres_scheduler_enabled:
-        pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
     mount_id = 987650005
     _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_PENDING")
     columns = (
@@ -314,7 +351,7 @@ def test_dead_mount_pending_job_is_released(
         "SRC_URL, STORAGE_CLASS, MOUNT_ID"
     )
     values = (
-        f"4200099003, 1, 'AJS_ToTransferForUser', '{PARKED_TAPE_POOL}', 'deadmountgc_mp', 1, "
+        f"4200099003, 1, 'AJS_ToTransferForUser', '{parked_tape_pool}', 'deadmountgc_mp', 1, "
         "0, 4200099003, 1000, 1, 500, 500, "
         f"'root://deadmountgc/src', 'deadmountgc_sc', {mount_id}"
     )
@@ -335,3 +372,160 @@ def test_dead_mount_pending_job_is_released(
         )
     finally:
         scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+
+
+def test_dead_mount_retrieve_pending_job_is_released(
+    scheduler_postgres: SchedulerPostgresHost,
+    postgres_scheduler_enabled: bool,
+) -> None:
+    """A retrieve job pinned to its own dead mount is freed by RetrieveInactiveMountPendingQueueRoutine."""
+    if not postgres_scheduler_enabled:
+        pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
+    mount_id = 987650006
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "RETRIEVE_PENDING")
+    columns = (
+        "RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES, CREATION_TIME, "
+        "START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, COPY_NB, FSEQ, "
+        "BLOCK_ID, MOUNT_ID, IS_REPORTING"
+    )
+    values = (
+        "4200099004, 1, 'RJS_ToTransfer', 4200099004, 1000, 500, "
+        "500, 'deadmountgc_sc', 'VDEADGC04', 'deadmountgc_mp', 1, 0, 1, 10, "
+        f"100, {mount_id}, FALSE"
+    )
+    job_id = scheduler_postgres.insert_row("RETRIEVE_PENDING_QUEUE", columns, values)
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM RETRIEVE_PENDING_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND MOUNT_ID IS NULL"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM RETRIEVE_PENDING_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+
+
+def test_stuck_reporting_job_is_resubmitted(
+    scheduler_postgres: SchedulerPostgresHost,
+    parked_tape_pool: str,
+) -> None:
+    """ResubmitInactiveReportingRoutine clears IS_REPORTING on a row whose reporter died."""
+    # The row is at a report status (not a transfer status), so the dead-mount reconciliation never
+    # touches it - this isolates the IS_REPORTING reset. ARCHIVE_FILE_ID is a fresh, never-archived
+    # id so no reporting actually fires once the flag is cleared; the test only checks the reset.
+    columns = (
+        "ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
+        "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
+        "SRC_URL, STORAGE_CLASS, IS_REPORTING, LAST_UPDATE_TIME"
+    )
+    values = (
+        f"4200099005, 1, 'AJS_ToReportToUserForFailure', '{parked_tape_pool}', 'deadmountgc_mp', 1, "
+        "0, 4200099005, 1000, 1, 500, 500, "
+        "'root://deadmountgc/src', 'deadmountgc_sc', TRUE, 1"
+    )
+    job_id = scheduler_postgres.insert_row("ARCHIVE_ACTIVE_QUEUE", columns, values)
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM ARCHIVE_ACTIVE_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND IS_REPORTING = FALSE"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+
+
+def test_dead_mount_repack_retrieve_job_is_requeued(
+    scheduler_postgres: SchedulerPostgresHost,
+    postgres_scheduler_enabled: bool,
+) -> None:
+    """Repack retrieve orphan is requeued to pending, keeping its REPACK_REARCHIVE_* columns."""
+    if not postgres_scheduler_enabled:
+        pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
+    mount_id = 987650007
+    repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGC05")
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_RETRIEVE_ACTIVE")
+    columns = (
+        "REPACK_REQUEST_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES, "
+        "CREATION_TIME, START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, "
+        "COPY_NB, FSEQ, BLOCK_ID, MOUNT_ID, IS_REPORTING, REPACK_REARCHIVE_COPY_NBS, REPACK_REARCHIVE_TAPE_POOLS"
+    )
+    values = (
+        f"{repack_request_id}, 4200099006, 1, 'RJS_ToTransfer', 4200099006, 1000, "
+        "500, 500, 'deadmountgc_sc', 'VDEADGC05', 'deadmountgc_mp', 1, 0, "
+        f"1, 10, 100, {mount_id}, FALSE, '1,2', 'deadmountgc_tp1,deadmountgc_tp2'"
+    )
+    job_id = scheduler_postgres.insert_row("REPACK_RETRIEVE_ACTIVE_QUEUE", columns, values)
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM REPACK_RETRIEVE_PENDING_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND MOUNT_ID IS NULL "
+                        "AND REPACK_REARCHIVE_COPY_NBS = '1,2'"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+    finally:
+        # ON DELETE CASCADE from the tracking row removes any queue row that still references it.
+        scheduler_postgres.run_sql(
+            f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
+        )
+
+
+def test_dead_mount_repack_pending_job_is_released(
+    scheduler_postgres: SchedulerPostgresHost,
+    parked_tape_pool: str,
+) -> None:
+    """Repack archive job pinned to its dead mount is freed by the repack pending cleanup."""
+    mount_id = 987650008
+    repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGC06")
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_PENDING")
+    columns = (
+        "REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
+        "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
+        "SRC_URL, STORAGE_CLASS, MOUNT_ID"
+    )
+    values = (
+        f"{repack_request_id}, 4200099007, 1, 'AJS_ToTransferForRepack', '{parked_tape_pool}', 'deadmountgc_mp', 1, "
+        "0, 4200099007, 1000, 1, 500, 500, "
+        f"'root://deadmountgc/src', 'deadmountgc_sc', {mount_id}"
+    )
+    job_id = scheduler_postgres.insert_row("REPACK_ARCHIVE_PENDING_QUEUE", columns, values)
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM REPACK_ARCHIVE_PENDING_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND MOUNT_ID IS NULL"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+    finally:
+        scheduler_postgres.run_sql(
+            f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
+        )
