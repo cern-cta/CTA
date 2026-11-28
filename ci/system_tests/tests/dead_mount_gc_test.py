@@ -126,7 +126,13 @@ def archived_file(
 
 
 def _seed_stale_heartbeat(scheduler_postgres: SchedulerPostgresHost, mount_id: int, queue_type: str) -> None:
-    """Register the fake mount as a dead-mount candidate: a heartbeat far older than any limit."""
+    """Register the fake mount as a dead-mount candidate: a heartbeat far older than any limit.
+
+    Call this AFTER the mount's job rows are inserted. The heartbeat is the dead-mount detection
+    signal, and a cleanup pass retires it the moment it finds zero jobs for the mount - so if it
+    exists before the jobs, maintd can delete it in the gap and the jobs seeded afterwards become
+    invisible to that routine.
+    """
     scheduler_postgres.run_sql(
         "INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE) "  # noqa: S608
         f"VALUES ({mount_id}, 1, '{queue_type}') ON CONFLICT DO NOTHING"
@@ -216,7 +222,6 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
 ) -> None:
     """A catalogued copy must have its completion replayed, never be requeued for a second write."""
     mount_id = 987650001
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     job_id = _seed_archive_active_row(
         scheduler_postgres,
         mount_id,
@@ -228,6 +233,7 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
         copy_nb=archived_file.copy_nb,
         size_in_bytes=archived_file.size_in_bytes,
     )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     try:
         # The replayed completion flows through the whole chain: AJS_ToReportToUserForSuccess, a
         # NullReporter report, and deletion from the active queue by setArchiveJobBatchReported().
@@ -250,6 +256,54 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
         scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
 
 
+def test_dead_mount_archive_job_with_changed_disk_file_id_is_completed_not_requeued(
+    scheduler_postgres: SchedulerPostgresHost,
+    cta_cli: CtaCliHost,
+    archived_file: ArchivedFile,
+    parked_tape_pool: str,
+) -> None:
+    """A copy whose catalogue DISK_FILE_ID no longer matches the scheduler row must still complete.
+
+    CTA can change a file's disk file id independently of its tape copies, so the id saved on an
+    orphaned scheduler row can disagree with the catalogue even though the copy is safely archived
+    (ARCHIVE_FILE_ID and COPY_NB unchanged). The batched disk-file-id lookup then misses the copy;
+    reconciliation must verify that miss by the immutable ARCHIVE_FILE_ID and replay the completion,
+    never requeue it for a duplicate tape write the catalogue would reject. Seeding a stale disk file
+    id on the orphan reproduces exactly the scheduler-row-vs-catalogue disagreement.
+    """
+    mount_id = 987650013
+    job_id = _seed_archive_active_row(
+        scheduler_postgres,
+        mount_id,
+        parked_tape_pool,
+        archive_file_id=archived_file.archive_file_id,
+        disk_instance=archived_file.disk_instance,
+        disk_file_id="999999999999",  # stale: differs from the catalogue's current disk file id
+        vid=archived_file.vid,
+        copy_nb=archived_file.copy_nb,
+        size_in_bytes=archived_file.size_in_bytes,
+    )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
+    try:
+        # Completes (reported via NullReporter, then removed from the active queue), despite the
+        # disk-file-id miss - the ARCHIVE_FILE_ID verification found the catalogued copy.
+        wait_for_condition(
+            lambda: _count(scheduler_postgres, "ARCHIVE_ACTIVE_QUEUE", f"JOB_ID = {job_id}") == 0,
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+        assert _count(scheduler_postgres, "ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
+        assert _count(scheduler_postgres, "ARCHIVE_FAILED_QUEUE", f"JOB_ID = {job_id}") == 0
+        tape_files = json.loads(
+            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+        )
+        assert len(tape_files) == 1
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+
+
 def test_dead_mount_archive_job_without_catalogued_copy_is_requeued(
     scheduler_postgres: SchedulerPostgresHost,
     archived_file: ArchivedFile,
@@ -257,7 +311,6 @@ def test_dead_mount_archive_job_without_catalogued_copy_is_requeued(
 ) -> None:
     """A copy whose write never happened goes back to the pending queue for a fresh transfer."""
     mount_id = 987650002
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     job_id = _seed_archive_active_row(
         scheduler_postgres,
         mount_id,
@@ -269,6 +322,7 @@ def test_dead_mount_archive_job_without_catalogued_copy_is_requeued(
         copy_nb=1,
         size_in_bytes=1000,
     )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     try:
         wait_for_condition(
             lambda: (
@@ -306,7 +360,6 @@ def test_dead_mount_multi_copy_group_splits_across_requeue_and_replay_buckets(
     mount_id = 987650012
     archive_request_id = 4200099012
     copy_b_nb = archived_file.copy_nb + 1  # a copy number the catalogue does NOT hold -> requeue
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     # Copy A: catalogued on its destination tape -> completion replay.
     job_a = _seed_archive_active_row(
         scheduler_postgres,
@@ -335,6 +388,7 @@ def test_dead_mount_multi_copy_group_splits_across_requeue_and_replay_buckets(
         archive_request_id=archive_request_id,
         request_job_count=2,
     )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     try:
         # B requeued to pending; A parked waiting for its sibling - both outcomes in one rescue txn.
         wait_for_condition(
@@ -373,7 +427,6 @@ def test_dead_mount_retrieve_job_is_requeued(
     if not postgres_scheduler_enabled:
         pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
     mount_id = 987650004
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "RETRIEVE_ACTIVE")
     columns = (
         "RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES, CREATION_TIME, "
         "START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, COPY_NB, FSEQ, "
@@ -385,6 +438,7 @@ def test_dead_mount_retrieve_job_is_requeued(
         f"100, {mount_id}, FALSE"
     )
     job_id = scheduler_postgres.insert_row("RETRIEVE_ACTIVE_QUEUE", columns, values)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "RETRIEVE_ACTIVE")
     try:
         wait_for_condition(
             lambda: (
@@ -410,7 +464,6 @@ def test_dead_mount_pending_job_is_released(
 ) -> None:
     """A job pinned to its own dead mount is freed by the pending-queue cleanup nulling MOUNT_ID."""
     mount_id = 987650005
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_PENDING")
     columns = (
         "ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
         "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
@@ -422,6 +475,7 @@ def test_dead_mount_pending_job_is_released(
         f"'root://deadmountgc/src', 'deadmountgc_sc', {mount_id}"
     )
     job_id = scheduler_postgres.insert_row("ARCHIVE_PENDING_QUEUE", columns, values)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_PENDING")
     try:
         wait_for_condition(
             lambda: (
@@ -448,7 +502,6 @@ def test_dead_mount_retrieve_pending_job_is_released(
     if not postgres_scheduler_enabled:
         pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
     mount_id = 987650006
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "RETRIEVE_PENDING")
     columns = (
         "RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES, CREATION_TIME, "
         "START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, COPY_NB, FSEQ, "
@@ -460,6 +513,7 @@ def test_dead_mount_retrieve_pending_job_is_released(
         f"100, {mount_id}, FALSE"
     )
     job_id = scheduler_postgres.insert_row("RETRIEVE_PENDING_QUEUE", columns, values)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "RETRIEVE_PENDING")
     try:
         wait_for_condition(
             lambda: (
@@ -524,7 +578,6 @@ def test_dead_mount_repack_retrieve_job_is_requeued(
         pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
     mount_id = 987650007
     repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGC05")
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_RETRIEVE_ACTIVE")
     columns = (
         "REPACK_REQUEST_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES, "
         "CREATION_TIME, START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, "
@@ -536,6 +589,7 @@ def test_dead_mount_repack_retrieve_job_is_requeued(
         f"1, 10, 100, {mount_id}, FALSE, '1,2', 'deadmountgc_tp1,deadmountgc_tp2'"
     )
     job_id = scheduler_postgres.insert_row("REPACK_RETRIEVE_ACTIVE_QUEUE", columns, values)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_RETRIEVE_ACTIVE")
     try:
         wait_for_condition(
             lambda: (
@@ -577,7 +631,6 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
     mount_id = 987650009
     # Source tape distinct from the catalogued destination copy (archived_file.vid).
     repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGCSRC1")
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     job_id = _seed_repack_archive_active_row(
         scheduler_postgres,
         mount_id,
@@ -590,6 +643,7 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
         copy_nb=archived_file.copy_nb,
         size_in_bytes=archived_file.size_in_bytes,
     )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     try:
         wait_for_condition(
             lambda: (
@@ -633,7 +687,6 @@ def test_dead_mount_repack_archive_copy_still_on_source_tape_is_requeued(
     mount_id = 987650010
     # Repack source tape == the tape the catalogue still holds the copy on.
     repack_request_id = _seed_repack_tracking(scheduler_postgres, archived_file.vid)
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     job_id = _seed_repack_archive_active_row(
         scheduler_postgres,
         mount_id,
@@ -646,6 +699,7 @@ def test_dead_mount_repack_archive_copy_still_on_source_tape_is_requeued(
         copy_nb=archived_file.copy_nb,
         size_in_bytes=archived_file.size_in_bytes,
     )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     try:
         wait_for_condition(
             lambda: (
@@ -693,7 +747,6 @@ def test_dead_mount_repack_archive_copy_on_a_non_source_tape_is_completed(
     # Source, destination and catalogued-copy tape all distinct: catalogued on neither source nor
     # this mount's destination, yet still completes.
     repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGCSRC2")
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     job_id = _seed_repack_archive_active_row(
         scheduler_postgres,
         mount_id,
@@ -706,6 +759,7 @@ def test_dead_mount_repack_archive_copy_on_a_non_source_tape_is_completed(
         copy_nb=archived_file.copy_nb,
         size_in_bytes=archived_file.size_in_bytes,
     )
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     try:
         wait_for_condition(
             lambda: (
@@ -722,6 +776,16 @@ def test_dead_mount_repack_archive_copy_on_a_non_source_tape_is_completed(
         )
         # Completed, never requeued for a second write; catalogue copy count unchanged.
         assert _count(scheduler_postgres, "REPACK_ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
+        # The row's VID was corrected to the actual catalogue tape (not the never-written target), so
+        # the success sweep credits the right destination tape in the repack statistics.
+        assert (
+            _count(
+                scheduler_postgres,
+                "REPACK_ARCHIVE_ACTIVE_QUEUE",
+                f"JOB_ID = {job_id} AND VID = '{archived_file.vid}'",
+            )
+            == 1
+        )
         tape_files = json.loads(
             cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
         )
@@ -743,7 +807,6 @@ def test_dead_mount_repack_pending_job_is_released(
     """Repack archive job pinned to its dead mount is freed by the repack pending cleanup."""
     mount_id = 987650008
     repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGC06")
-    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_PENDING")
     columns = (
         "REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
         "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
@@ -755,6 +818,7 @@ def test_dead_mount_repack_pending_job_is_released(
         f"'root://deadmountgc/src', 'deadmountgc_sc', {mount_id}"
     )
     job_id = scheduler_postgres.insert_row("REPACK_ARCHIVE_PENDING_QUEUE", columns, values)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_PENDING")
     try:
         wait_for_condition(
             lambda: (

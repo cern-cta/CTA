@@ -494,19 +494,28 @@ public:
 
   /**
    * Batched catalogue check for orphaned archive jobs: one set-based getArchiveFilesItor() query
-   * per disk instance (keyed on the jobs' DISK_FILE_IDs), not one per job. Returns the JOB_IDs to
-   * COMPLETE; every other candidate requeues (the caller's default bucket). The rule, keyed on
-   * whether COPY_NB is catalogued:
+   * per disk instance (keyed on the jobs' DISK_FILE_IDs) for the common case, plus a per-ARCHIVE_FILE_ID
+   * verification of any MISS before it is treated as a loss - CTA can change a file's DISK_FILE_ID
+   * independently of its tape copies, so a written copy can fall out of the disk-file-id query even
+   * though its (immutable) archive file id and copy number are unchanged, and must not be requeued
+   * (duplicate tape write). Returns the JOB_IDs to COMPLETE; every other candidate requeues (the
+   * caller's default bucket). The rule, keyed on whether COPY_NB is catalogued:
    *  - catalogued on the repack SOURCE VID (repack only): the replacement write never committed -
    *    NOT returned, so it requeues and the replacement is re-driven.
    *  - catalogued on any other (non-source) tape: copy N is durably on tape and its copy number
    *    fixes its routing pool, so the intended copy-number-and-pool is satisfied - returned to
-   *    replay the completion. A user archive, by catalogue UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus
-   *    reconcile-before-requeue, can only be catalogued on its own VID, so it always completes.
+   *    replay the completion. When that tape is not the one the row targeted, the actual catalogue
+   *    VID is recorded in vidCorrections so the completion credits the real tape. A user archive, by
+   *    catalogue UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus reconcile-before-requeue, can only be
+   *    catalogued on its own VID, so it always completes against that VID.
    *  - COPY_NB not catalogued at all: the write never happened - NOT returned, so it requeues.
    * There is deliberately no "leave for operator" outcome: nothing stays in ACTIVE indefinitely.
+   *
+   * @param vidCorrections  OUT: confirmed JOB_ID -> actual catalogue VID, populated only when it
+   *                        differs from the row's targeted VID (so the caller can fix the row).
    */
   std::set<uint64_t> lookupCataloguedOrphanCopies(const std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                                  std::map<uint64_t, std::string>& vidCorrections,
                                                   log::LogContext& lc);
 
   /**
@@ -522,14 +531,19 @@ public:
    *    replayed sibling of one group can never deadlock a concurrent live settlement).
    * Every candidate ends up requeued or completed - there is no deferred bucket, so a crash at any
    * point rolls the whole transaction back to the rows' original ACTIVE/ToTransfer state (re-found
-   * next pass) and no job is ever left idle in ACTIVE.
+   * next pass) and no job is ever left idle in ACTIVE. A confirmed copy found on a tape other than
+   * the one it targeted (vidCorrections) has its row VID corrected to the actual tape first, so the
+   * success sweep credits the right destination.
    *
+   * @param vidCorrections  confirmed JOB_ID -> actual catalogue VID (from lookupCataloguedOrphanCopies),
+   *                        applied to the row before its completion is replayed.
    * @return the number of candidates attempted - never 0 for a non-empty page, so the caller only
    *         retires the mount's heartbeat after a full, clean check found no jobs at all.
    */
   uint64_t rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
                                      const std::vector<OrphanedArchiveJobIdentity>& candidates,
                                      const std::set<uint64_t>& confirmedJobIds,
+                                     const std::map<uint64_t, std::string>& vidCorrections,
                                      bool isRepack,
                                      log::LogContext& lc);
 
