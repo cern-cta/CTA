@@ -53,12 +53,19 @@ def parked_tape_pool(
     every tape pool with queued jobs, and a pool it cannot resolve raises an ERROR that the
     verification stage rejects. Giving the pool no tapes means no archive mount is ever created
     for it, so a requeued or pending seeded row stays put instead of being picked up by a drive.
+
+    A default repack VO (isrepackvo) is also created: an instance that has repack jobs always has
+    one, and without it the scheduler raises an ERROR the moment a requeued repack archive job
+    becomes a potential ArchiveForRepack mount. It owns no tape pool of its own - it only has to
+    exist, the same way the repack system test sets one up.
     """
     if not postgres_scheduler_enabled:
         pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
     vo_name = "deadmountgc_vo"
+    repack_vo_name = "deadmountgc_repack_vo"
     pool_name = "deadmountgc_parked_pool"
     with (
+        TempVirtualOrganization(cta_cli, repack_vo_name, disk_instance_name, extra_flags="--isrepackvo true"),
         TempVirtualOrganization(cta_cli, vo_name, disk_instance_name),
         TempTapePool(cta_cli, pool_name, vo_name),
     ):
