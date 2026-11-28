@@ -484,14 +484,17 @@ TEST_P(RelationalDBTest, archiveMultiCopyIncompleteGroupSuccessDoesNotEraseAPark
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // Dispatch only 2 of the 3 copies - the third (C) stays undispatched in ARCHIVE_PENDING_QUEUE.
-  auto jobsAB = collectArchiveJobBatch(*mount, 2, lc);
-  ASSERT_EQ(2u, jobsAB.size());
+  // Dispatch copy A ALONE first - copies B and C stay in ARCHIVE_PENDING_QUEUE. A must fail while
+  // it is the only copy of its request in the active queue: failTransferBatchExceedRetries()
+  // settles by ARCHIVE_REQUEST_ID, so a copy already dispatched alongside A would be force-settled
+  // with it. Dispatching B only after A has parked is what keeps B free to succeed independently.
+  auto jobsA = collectArchiveJobBatch(*mount, 1, lc);
+  ASSERT_EQ(1u, jobsA.size());
 
-  // Copy A fails. present_count (2, A and B) < REQUEST_JOB_COUNT (3), so A parks rather than
+  // Copy A fails. present_count (1, only A visible) < REQUEST_JOB_COUNT (3), so A parks rather than
   // going straight to the terminal failure status.
-  jobsAB.front()->prepareFailTransfer("copy A fails, copy C still undispatched");
-  std::vector<SchedulerDatabase::ArchiveJob*> batchA = {jobsAB.front().get()};
+  jobsA.front()->prepareFailTransfer("copy A fails, copies B and C still undispatched");
+  std::vector<SchedulerDatabase::ArchiveJob*> batchA = {jobsA.front().get()};
   mount->failTransferBatch(batchA, lc);
 
   auto conn = db.getRelationalDB().getConn();
@@ -503,10 +506,11 @@ TEST_P(RelationalDBTest, archiveMultiCopyIncompleteGroupSuccessDoesNotEraseAPark
     ASSERT_EQ(1u, rset.columnUint64("CNT"));
   }
 
-  // Copy B now succeeds. The group is still incomplete (C has not even been dispatched), so B
-  // must park alone.
-  std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>> jobsB;
-  jobsB.push_back(std::move(jobsAB.back()));
+  // Now dispatch copy B and succeed it. The group is still incomplete (C never dispatched, and A
+  // already failed), so B must park at the success-wait status - and crucially must not erase A's
+  // recorded failure.
+  auto jobsB = collectArchiveJobBatch(*mount, 1, lc);
+  ASSERT_EQ(1u, jobsB.size());
   mount->setJobBatchTransferred(jobsB, lc);
 
   // A's parked failure must survive untouched - this is the regression check.
@@ -687,7 +691,11 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
   }
 
   // Copy B's EOS report keeps failing until its report-retry budget (0) is immediately exceeded -
-  // the sibling (copy A) is already gone by now.
+  // the sibling (copy A) is already gone by now. prepareFailReport() is called first, exactly as
+  // Scheduler::reportArchiveJobsBatch() does before failArchiveJobBatchReport() in production: it
+  // records the report failure in REPORT_FAILURE_LOG, so the row carries a real log by the time
+  // the batch write runs (a freshly fetched row's REPORT_FAILURE_LOG is the schema default '').
+  reportBatch.back()->prepareFailReport("simulated EOS report failure for copy B");
   std::vector<SchedulerDatabase::ArchiveJob*> batchB {reportBatch.back().get()};
   db.failArchiveJobBatchReport(batchB, lc);
 
