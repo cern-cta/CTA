@@ -2515,18 +2515,16 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
 
   constexpr uint64_t deadMountId = 777001;
   constexpr uint64_t jobCatalogued = 910001;  // write reached the catalogue - replay completion
-  constexpr uint64_t jobLost = 910002;        // write never happened - requeue for a new transfer
-  constexpr uint64_t jobMismatched = 910003;  // copy catalogued on ANOTHER tape - defer, operator's call
+  constexpr uint64_t jobLost = 910002;        // not confirmed by the catalogue - requeue, never left behind
   {
     auto conn = db.getRelationalDB().getConn();
     insertUserArchiveActiveJob(conn, jobCatalogued, deadMountId, 981001, "V-ORPHAN-1", "df-981001");
     insertUserArchiveActiveJob(conn, jobLost, deadMountId, 981002, "V-ORPHAN-1", "df-981002");
-    insertUserArchiveActiveJob(conn, jobMismatched, deadMountId, 981003, "V-ORPHAN-1", "df-981003");
   }
 
   // The lock-free identity fetch feeds the catalogue lookup with everything it needs.
   auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
-  ASSERT_EQ(3u, identities.size());
+  ASSERT_EQ(2u, identities.size());
   ASSERT_EQ(jobCatalogued, identities.front().jobId);
   ASSERT_EQ(981001u, identities.front().archiveFileId);
   ASSERT_EQ(1u, identities.front().copyNb);
@@ -2534,13 +2532,11 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   ASSERT_EQ("orphanDiskInstance", identities.front().diskInstance);
   ASSERT_EQ("df-981001", identities.front().diskFileId);
 
-  const uint64_t njobs = db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId},
-                                                                        identities,
-                                                                        {jobCatalogued},
-                                                                        {jobMismatched},
-                                                                        false,
-                                                                        lc);
-  ASSERT_EQ(3u, njobs);
+  // Only jobCatalogued is confirmed; every other candidate requeues. There is no deferred bucket,
+  // so nothing can be left idle in ACTIVE.
+  const uint64_t njobs =
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, false, lc);
+  ASSERT_EQ(2u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
   {
@@ -2554,22 +2550,19 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
     ASSERT_FALSE(rset.columnBool("IS_REPORTING"));
   }
   {
-    // Lost copy: requeued for a fresh transfer on a new mount, exactly as before.
+    // Unconfirmed copy: requeued for a fresh transfer on a new mount, never left parked in ACTIVE.
     auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
     stmt.bindUint64(":JOB_ID", jobLost);
     auto rset = stmt.executeQuery();
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
     ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
-  }
-  {
-    // Mismatched copy: untouched, still parked on the dead mount for the next pass / operator.
-    auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
-    stmt.bindUint64(":JOB_ID", jobMismatched);
-    auto rset = stmt.executeQuery();
-    ASSERT_TRUE(rset.next());
-    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
-    ASSERT_EQ(deadMountId, rset.columnUint64("MOUNT_ID"));
+    // And it is gone from the active queue: no job lingers.
+    auto activeStmt = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
+    activeStmt.bindUint64(":JOB_ID", jobLost);
+    auto activeRset = activeStmt.executeQuery();
+    ASSERT_TRUE(activeRset.next());
+    ASSERT_EQ(0u, activeRset.columnUint64("N"));
   }
 }
 
@@ -2645,7 +2638,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(2u, identities.size());
   const uint64_t njobs =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, false, lc);
   ASSERT_EQ(2u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
@@ -2710,8 +2703,7 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
 
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
   ASSERT_EQ(1u, identities.size());
-  const uint64_t njobs =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, true, lc);
+  const uint64_t njobs = db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, true, lc);
   ASSERT_EQ(1u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
