@@ -2632,11 +2632,13 @@ TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
     utils::Timer t;
     EXPECT_NO_THROW(scheduler.reportArchiveJobsBatch(jobsToReport, factory, timings, t, lc));
   }
-  ASSERT_EQ(2u, scheduler.getNextArchiveJobsToReportBatch(10, lc).size());
+  // Not failed yet. The requeue itself is proven by the second attempt's fetch below - a fetch
+  // here would FLAG the jobs (IS_REPORTING = TRUE) and discard them, starving that second fetch.
   ASSERT_EQ(0u, scheduler.getArchiveJobsFailedSummary(lc).totalFiles);
 
-  // Second report attempt: totalReportRetries reaches 2 == maxReportRetries for both jobs within
-  // the SAME batched call - the "exceeded" bucket of
+  // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
+  // "under budget" requeue; then totalReportRetries reaches 2 == maxReportRetries for both jobs
+  // within the SAME batched call - the "exceeded" bucket of
   // ArchiveJobQueueRow::failReportBatchExceedRetries() - moving both to ARCHIVE_FAILED_QUEUE
   // together, confirming the batch call (not per-job reportFailed()) handled them.
   {
@@ -2818,11 +2820,14 @@ TEST_P(SchedulerTest, retrieve_report_failure_batch_pgsched) {
     utils::Timer t;
     EXPECT_NO_THROW(scheduler.reportRetrieveJobsBatch(jobsToReport, factory, timings, t, lc));
   }
-  ASSERT_EQ(2u, scheduler.getNextRetrieveJobsToReportBatch(10, lc).size());
+  // Not failed yet. The requeue itself is proven by the second attempt's fetch below - a fetch
+  // here would FLAG the jobs (IS_REPORTING = TRUE) and discard them, starving that second fetch.
   ASSERT_EQ(0u, scheduler.getNextRetrieveJobsFailedBatch(10, lc).size());
 
-  // Second report attempt: totalReportRetries reaches 2 == maxReportRetries for both jobs within
-  // the SAME batched call - the "exceeded" bucket - moving both to the failed queue together.
+  // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
+  // "under budget" requeue; then totalReportRetries reaches 2 == maxReportRetries for both jobs
+  // within the SAME batched call - the "exceeded" bucket - moving both to the failed queue
+  // together.
   {
     auto jobsToReport = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
     ASSERT_EQ(2u, jobsToReport.size());
