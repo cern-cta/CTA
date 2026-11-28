@@ -114,7 +114,9 @@ void queueMultiCopyArchiveJob(cta::SchedulerDatabase& db,
   ar.diskFileInfo.path = "/path/" + suffix;
   ar.diskFileInfo.owner_uid = DISK_FILE_OWNER_UID;
   ar.diskFileInfo.gid = DISK_FILE_GID;
-  ar.fileSize = 1000 + fileId;
+  // Fixed small size: tests dispatch BOTH copies in one getNextJobBatch() whose byte budget must
+  // not depend on the file id (1000 + fileId overflowed a 1 MB budget for large test file ids).
+  ar.fileSize = 1000;
   ar.requester = {"user", "group"};
   ar.srcURL = "root:/path/" + suffix;
   ar.storageClass = "storageClass";
@@ -144,7 +146,9 @@ void queueTripleCopyArchiveJob(cta::SchedulerDatabase& db,
   ar.diskFileInfo.path = "/path/" + suffix;
   ar.diskFileInfo.owner_uid = DISK_FILE_OWNER_UID;
   ar.diskFileInfo.gid = DISK_FILE_GID;
-  ar.fileSize = 1000 + fileId;
+  // Fixed small size: tests dispatch BOTH copies in one getNextJobBatch() whose byte budget must
+  // not depend on the file id (1000 + fileId overflowed a 1 MB budget for large test file ids).
+  ar.fileSize = 1000;
   ar.requester = {"user", "group"};
   ar.srcURL = "root:/path/" + suffix;
   ar.storageClass = "storageClass";

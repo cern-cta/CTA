@@ -591,16 +591,28 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
     // the moved copy (retrieved from this VID), copy 2 is the added copy - both in
     // REPACK_REARCHIVE_COPY_NBS, per the comment above.
     auto conn = db.getRelationalDB().getConn();
+    // Includes every column transformJobBatchToArchive() carries into the archive rows that
+    // ArchiveRdbJob::initialize() later reads with a NoOpt accessor (disk identity, report URLs,
+    // requester, DST_URL, CHECKSUMBLOB, retry limits) - a NULL in any of them only surfaces when
+    // this test's own getNextJobBatch() initializes the transformed job.
     auto stmt = conn.createStmt(R"SQL(
       INSERT INTO REPACK_RETRIEVE_ACTIVE_QUEUE (
         REPACK_REQUEST_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID,
         CREATION_TIME, START_TIME, STORAGE_CLASS, SIZE_IN_BYTES, VID, TAPE_POOL, MOUNT_POLICY,
         PRIORITY, MIN_RETRIEVE_REQUEST_AGE, COPY_NB, MOUNT_ID, REPACK_REARCHIVE_COPY_NBS,
-        REPACK_REARCHIVE_TAPE_POOLS
+        REPACK_REARCHIVE_TAPE_POOLS,
+        DISK_INSTANCE, DISK_FILE_ID, DISK_FILE_OWNER_UID, DISK_FILE_GID, DISK_FILE_PATH,
+        RETRIEVE_REPORT_URL, RETRIEVE_ERROR_REPORT_URL, REQUESTER_NAME, REQUESTER_GROUP, DST_URL,
+        CHECKSUMBLOB, MAX_TOTAL_RETRIES, MAX_RETRIES_WITHIN_MOUNT, TOTAL_REPORT_RETRIES,
+        MAX_REPORT_RETRIES, LAST_MOUNT_WITH_FAILURE
       ) VALUES (
         :REPACK_REQUEST_ID, 778, 1, :STATUS, :ARCHIVE_FILE_ID, 500, :START_TIME, :STORAGE_CLASS,
         :SIZE_IN_BYTES, :VID, :TAPE_POOL_MOVED, 'mountPolicy', 1, 3600, 1, 42, '1,2',
-        :TAPE_POOLS_REARCHIVE
+        :TAPE_POOLS_REARCHIVE,
+        'xformDiskInstance', 'df-990006', 9751, 9752, '/repack/path',
+        'test://retrieve-report-url', 'test://retrieve-error-report-url', 'user', 'group',
+        'root://disk/repack-xform',
+        :CHECKSUMBLOB, 2, 2, 0, 2, 0
       )
     )SQL");
     stmt.bindUint64(":REPACK_REQUEST_ID", repackRequestId);
@@ -612,6 +624,7 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
     stmt.bindString(":VID", vid);
     stmt.bindString(":TAPE_POOL_MOVED", tapePoolMoved);
     stmt.bindString(":TAPE_POOLS_REARCHIVE", tapePoolMoved + "," + tapePoolAdded);
+    stmt.bindBlob(":CHECKSUMBLOB", cta::checksum::ChecksumBlob().serialize());
     stmt.executeNonQuery();
   }
 
@@ -1364,7 +1377,7 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesLeavesMidTra
     }
   }
 
-  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-BATCH-SIB-DEST");
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-RPK-BATCH-SIB-DST");
   auto jobs = mount->getNextJobBatch(2, 1'000'000, lc);
   ASSERT_EQ(2u, jobs.size());
 
@@ -1433,7 +1446,7 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesMovesGroupOn
     }
   }
 
-  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-BATCH-GRP-DEST");
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-RPK-BATCH-GRP-DST");
   auto jobs = mount->getNextJobBatch(2, 1'000'000, lc);
   ASSERT_EQ(2u, jobs.size());
 
@@ -1486,7 +1499,7 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesSingleCopy) 
     insertRepackArchivePendingJob(conn, repackRequestId, archiveFileId, tapePool, sizeInBytes, 0, 1, 0, 2);
   }
 
-  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-BATCH-ONE-DEST");
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-RPK-BATCH-ONE-DST");
   auto jobs = mount->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobs.size());
 
@@ -1527,7 +1540,7 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchRequeuesBeforeExceedingRe
     insertRepackArchivePendingJob(conn, repackRequestId, archiveFileId, tapePool, 4000, 0, 3, 0, 2);
   }
 
-  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-BATCH-RQ-DEST");
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-RPK-BATCH-RQ-DST");
   auto jobs = mount->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobs.size());
 
@@ -1643,6 +1656,15 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome)
   constexpr uint64_t sizeInBytes = 8000;
   {
     auto conn = db.getRelationalDB().getConn();
+    // What expansion would have recorded for this one file: two archive copies (the balance
+    // assertion at the end checks the per-copy counters against exactly this total).
+    auto stmt = conn.createStmt(R"SQL(
+      UPDATE REPACK_REQUEST_TRACKING
+      SET TOTAL_FILES_TO_ARCHIVE = 2, TOTAL_FILES_TO_RETRIEVE = 0, IS_EXPAND_FINISHED = TRUE
+      WHERE REPACK_REQUEST_ID = :REQID
+    )SQL");
+    stmt.bindUint64(":REQID", repackRequestId);
+    stmt.executeNonQuery();
     // Two copies of one file, one per destination pool, so each can be driven independently.
     insertRepackArchivePendingJob(conn,
                                   repackRequestId,
@@ -1750,7 +1772,7 @@ TEST_P(RelationalDBTest, repackArchiveFailReportBatchSingleCopyRecoversAsSuccess
     insertRepackArchivePendingJob(conn, repackRequestId, archiveFileId, tapePool, 3000, 0, 2, 0, 1);
   }
 
-  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-BATCH-RPT-DEST");
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-RPK-BATCH-RPT-DST");
   auto jobs = mount->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobs.size());
 
@@ -2512,8 +2534,12 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   ASSERT_EQ("orphanDiskInstance", identities.front().diskInstance);
   ASSERT_EQ("df-981001", identities.front().diskFileId);
 
-  const uint64_t njobs =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, {jobCatalogued}, {jobMismatched}, 100, false, lc);
+  const uint64_t njobs = db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId},
+                                                                        identities,
+                                                                        {jobCatalogued},
+                                                                        {jobMismatched},
+                                                                        false,
+                                                                        lc);
   ASSERT_EQ(3u, njobs);
 
   auto conn = db.getRelationalDB().getConn();
@@ -2573,6 +2599,210 @@ TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) 
   auto rset = stmt.executeQuery();
   ASSERT_TRUE(rset.next());
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
+  ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+}
+
+// A confirmed-catalogued copy of a USER MULTI-COPY request must go through the group settlement,
+// not a blind status flip: with its sibling still unfinished (requeued for a fresh transfer here),
+// the replayed copy parks at AJS_WaitReplicasBeforeReportingSuccessToDisk, exactly where the live
+// session's own bookkeeping would have left it - the sibling's eventual settlement resolves the
+// group.
+TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSiblingSettles) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 777003;
+  constexpr uint64_t jobCatalogued = 910021;
+  constexpr uint64_t jobSibling = 910022;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto insertCopy = [&conn](uint64_t jobId, uint16_t copyNb) {
+      auto stmt = conn.createStmt(R"SQL(
+        INSERT INTO ARCHIVE_ACTIVE_QUEUE (
+          JOB_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
+          PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
+          CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID, MOUNT_ID,
+          IS_REPORTING
+        ) VALUES (
+          :JOB_ID, 982001, 2, :STATUS, 'orphanPoolMc', 'mountPolicy',
+          1, 0, 982001, 1000, :COPY_NB, 500,
+          500, 'root://disk/orphan-mc', 'storageClass', 'V-ORPHAN-MC', 'orphanDiskInstance', 'df-982001', 777003,
+          FALSE
+        )
+      )SQL");
+      stmt.bindUint64(":JOB_ID", jobId);
+      stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser));
+      stmt.bindUint16(":COPY_NB", copyNb);
+      stmt.executeNonQuery();
+    };
+    insertCopy(jobCatalogued, 1);
+    insertCopy(jobSibling, 2);
+  }
+
+  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
+  ASSERT_EQ(2u, identities.size());
+  const uint64_t njobs =
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
+  ASSERT_EQ(2u, njobs);
+
+  auto conn = db.getRelationalDB().getConn();
+  {
+    auto stmt = conn.createStmt("SELECT STATUS FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", jobCatalogued);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_WaitReplicasBeforeReportingSuccessToDisk),
+              rset.columnString("STATUS"));
+  }
+  {
+    // The unconfirmed sibling transfers again on a fresh mount; its later settlement is what
+    // resolves the parked copy's group.
+    auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", jobSibling);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
+    ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+  }
+}
+
+// A confirmed-catalogued REPACK copy replays through updateRepackJobSuccess(): a single-copy
+// repack job settles straight to ReadyForDeletion, so the repack success sweep can collect it and
+// credit the request - never a second tape write.
+TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-ORPHAN-RPK";
+  auto mountPolicy = makeMountPolicy(1000);
+  const uint64_t repackRequestId =
+    queueRepackAndGetId(db, lc, vid, common::dataStructures::RepackInfo::Type::MoveOnly, mountPolicy);
+
+  constexpr uint64_t deadMountId = 777004;
+  constexpr uint64_t jobId = 910031;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID,
+        MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 983001, 1, :STATUS, 'orphanPoolRpk',
+        'mountPolicy', 1, 0, 983001, 1000, 1,
+        500, 500, 'root://disk/orphan-rpk', 'storageClass', 'V-ORPHAN-RPK-DST', 'orphanDiskInstance', 'df-983001',
+        :MOUNT_ID, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", jobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", repackRequestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.bindUint64(":MOUNT_ID", deadMountId);
+    stmt.executeNonQuery();
+  }
+
+  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
+  ASSERT_EQ(1u, identities.size());
+  const uint64_t njobs =
+    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, true, lc);
+  ASSERT_EQ(1u, njobs);
+
+  auto conn = db.getRelationalDB().getConn();
+  auto stmt = conn.createStmt("SELECT STATUS FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
+  stmt.bindUint64(":JOB_ID", jobId);
+  auto rset = stmt.executeQuery();
+  ASSERT_TRUE(rset.next());
+  ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
+}
+
+// The retrieve side of the dead-mount GC: no catalogue is involved (a re-read is always safe), so
+// an orphaned RJS_ToTransfer row goes straight back to RETRIEVE_PENDING_QUEUE for a new mount.
+TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 777005;
+  constexpr uint64_t jobId = 910041;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO RETRIEVE_ACTIVE_QUEUE (
+        JOB_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES,
+        CREATION_TIME, START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY,
+        MIN_RETRIEVE_REQUEST_AGE, COPY_NB, FSEQ, BLOCK_ID, MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, 984001, 1, :STATUS, 984001, 1000,
+        500, 500, :STORAGE_CLASS, 'V-ORPHAN-RETR', 'mountPolicy', 1,
+        0, 1, 10, 100, :MOUNT_ID, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", jobId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::RetrieveJobStatus::RJS_ToTransfer));
+    stmt.bindString(":STORAGE_CLASS", s_storageClassName);
+    stmt.bindUint64(":MOUNT_ID", deadMountId);
+    stmt.executeNonQuery();
+  }
+
+  const uint64_t njobs = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, false, false, lc);
+  ASSERT_EQ(1u, njobs);
+
+  auto conn = db.getRelationalDB().getConn();
+  auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM RETRIEVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+  stmt.bindUint64(":JOB_ID", jobId);
+  auto rset = stmt.executeQuery();
+  ASSERT_TRUE(rset.next());
+  ASSERT_EQ(cta::to_string(cta::schedulerdb::RetrieveJobStatus::RJS_ToTransfer), rset.columnString("STATUS"));
+  ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+}
+
+// The pending-queue half of the dead-mount GC: a job requeued to its own (now dead) mount with
+// retries left would never be claimed by anyone else - the routine frees it by nulling MOUNT_ID.
+TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 777006;
+  constexpr uint64_t jobId = 910051;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO ARCHIVE_PENDING_QUEUE (
+        JOB_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
+        PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
+        CREATION_TIME, SRC_URL, STORAGE_CLASS, MOUNT_ID
+      ) VALUES (
+        :JOB_ID, 985001, 1, :STATUS, 'orphanPoolPend', 'mountPolicy',
+        1, 0, 985001, 1000, 1, 500,
+        500, 'root://disk/orphan-pend', 'storageClass', :MOUNT_ID
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", jobId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser));
+    stmt.bindUint64(":MOUNT_ID", deadMountId);
+    stmt.executeNonQuery();
+  }
+
+  const uint64_t njobs = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 100, true, false, lc);
+  ASSERT_EQ(1u, njobs);
+
+  auto conn = db.getRelationalDB().getConn();
+  auto stmt = conn.createStmt("SELECT MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+  stmt.bindUint64(":JOB_ID", jobId);
+  auto rset = stmt.executeQuery();
+  ASSERT_TRUE(rset.next());
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
 }
 
@@ -2727,7 +2957,7 @@ void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
       :REPACK_REQUEST_ID, :RETRIEVE_REQUEST_ID, 1, :STATUS, :ARCHIVE_FILE_ID,
       1000, 500, :START_TIME, :STORAGE_CLASS, :VID, :TAPE_POOL, 'mountPolicy',
       1, 0, 1, 10, 100,
-      :VID, '1', '10', '100',
+      :ALT_VIDS, '1', '10', '100',
       'test://retrieve-report-url', 'test://retrieve-error-report-url', 'user', 'group',
       'root://disk/repack-retrieve',
       0, :TOTAL_RETRIES, 0,
@@ -2743,6 +2973,9 @@ void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
   stmt.bindUint64(":START_TIME", static_cast<uint64_t>(cta::utils::getCurrentEpochTime()));
   stmt.bindString(":STORAGE_CLASS", s_storageClassName);
   stmt.bindString(":VID", vid);
+  // Same value as :VID (the single, self-referencing alternate of a one-copy file) - the
+  // statement parser rejects a repeated :name, so the second occurrence needs its own.
+  stmt.bindString(":ALT_VIDS", vid);
   stmt.bindString(":TAPE_POOL", tapePool);
   stmt.bindUint32(":TOTAL_RETRIES", totalRetries);
   stmt.bindUint32(":MAX_TOTAL_RETRIES", maxTotalRetries);
@@ -2782,7 +3015,7 @@ void insertRetrievePendingJobWithAlternates(cta::rdbms::Conn& conn,
       MAX_TOTAL_RETRIES, MAX_RETRIES_WITHIN_MOUNT, TOTAL_REPORT_RETRIES, MAX_REPORT_RETRIES,
       DRIVE, HOST, LOGICAL_LIBRARY
     ) VALUES (
-      :ARCHIVE_FILE_ID, 1, :STATUS, :ARCHIVE_FILE_ID,
+      :RETRIEVE_REQUEST_ID, 1, :STATUS, :ARCHIVE_FILE_ID,
       1000, 500, :START_TIME, :STORAGE_CLASS, :VID, :TAPE_POOL, 'mountPolicy',
       1, 0, :COPY_NB, :FSEQ, :BLOCK_ID,
       :ALT_VIDS, :ALT_COPY_NBS, :ALT_FSEQS, :ALT_BLOCK_IDS,
@@ -2793,6 +3026,9 @@ void insertRetrievePendingJobWithAlternates(cta::rdbms::Conn& conn,
       'drive', 'host', 'loglib'
     )
   )SQL");
+  // Same value as :ARCHIVE_FILE_ID - the statement parser rejects a repeated :name, so the
+  // RETRIEVE_REQUEST_ID occurrence needs its own placeholder.
+  stmt.bindUint64(":RETRIEVE_REQUEST_ID", archiveFileId);
   stmt.bindUint64(":ARCHIVE_FILE_ID", archiveFileId);
   stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::RetrieveJobStatus::RJS_ToTransfer));
   stmt.bindUint64(":START_TIME", static_cast<uint64_t>(cta::utils::getCurrentEpochTime()));
@@ -3327,7 +3563,7 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue) {
   }
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT, MAX(TOTAL_RETRIES) AS MAX_RETRIES FROM RETRIEVE_PENDING_QUEUE"
-                                " WHERE STATUS = 'RJS_ToTransferForUser'");
+                                " WHERE STATUS = 'RJS_ToTransfer'");
     auto rset = stmt.executeQuery();
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(2u, rset.columnUint64("CNT"));
@@ -3597,7 +3833,7 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_withinMountExhausted) 
   auto conn = db.getRelationalDB().getConn();
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM RETRIEVE_PENDING_QUEUE"
-                                " WHERE STATUS = 'RJS_ToTransferForUser' AND MOUNT_ID IS NULL");
+                                " WHERE STATUS = 'RJS_ToTransfer' AND MOUNT_ID IS NULL");
     auto rset = stmt.executeQuery();
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(1u, rset.columnUint64("CNT"));
@@ -4234,10 +4470,14 @@ TEST_P(RelationalDBTest, archiveFailReportBatch_persistsReportFailureLog) {
     const auto reportLog = rset.columnString("REPORT_FAILURE_LOG");
     ASSERT_NE(std::string::npos, reportLog.find(failureReason))
       << "REPORT_FAILURE_LOG does not contain the expected failure reason: " << reportLog;
-    // FAILURE_LOG (transfer log) must be untouched — prepareFailReport only writes REPORT_FAILURE_LOG.
-    auto transferLog = rset.columnOptionalString("FAILURE_LOG");
-    ASSERT_FALSE(transferLog.has_value())
-      << "FAILURE_LOG was unexpectedly written by prepareFailReport: " << transferLog.value_or("");
+    // prepareFailReport only writes REPORT_FAILURE_LOG: whatever FAILURE_LOG (transfer log)
+    // holds, the report failure reason must never leak into it - same tolerance as the retrieve
+    // twin of this test, which does not depend on the fixture leaving the column NULL.
+    const auto transferLog = rset.columnOptionalString("FAILURE_LOG");
+    if (transferLog.has_value()) {
+      ASSERT_EQ(std::string::npos, transferLog->find(failureReason))
+        << "FAILURE_LOG was unexpectedly written by prepareFailReport: " << *transferLog;
+    }
   }
 }
 
