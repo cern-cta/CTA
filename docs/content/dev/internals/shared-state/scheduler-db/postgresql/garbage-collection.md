@@ -22,29 +22,33 @@ told of the success. The archive flavour of the active-queue routine therefore r
 
 ```mermaid
 flowchart TB
-    DEAD(("dead mount's archive job,\nstill at AJS_ToTransferFor*")) --> FETCH["fetchOrphanedArchiveJobIdentities()\nlock-free read: JOB_ID, ARCHIVE_FILE_ID,\nCOPY_NB, VID, DISK_INSTANCE, DISK_FILE_ID"]
+    DEAD(("dead mount's archive job,\nstill at AJS_ToTransferFor*")) --> FETCH["fetchOrphanedArchiveJobIdentities()\nlock-free read: JOB_ID, ARCHIVE_FILE_ID,\nCOPY_NB, VID, DISK_INSTANCE, DISK_FILE_ID,\nand (repack) the repack SOURCE VID"]
     FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\nONE getArchiveFilesItor() query per disk\ninstance of the batch, keyed on the jobs'\nDISK_FILE_IDs - never one query per job;\nruns outside any scheduler row locks"]
-    LOOKUP -- "catalogue unreachable:\nno evidence either way" --> DEFER["whole batch deferred\nto a later pass"]
+    LOOKUP -- "catalogue unreachable:\nno evidence either way" --> DEFER["whole batch retried\non a later pass\n(transient, self-healing)"]
     LOOKUP --> RESCUE["rescueOrphanedArchiveJobs()\n(one transaction)"]
-    RESCUE -- "no (ARCHIVE_FILE_ID, COPY_NB)\nin the catalogue: the write\nnever happened" --> REQUEUE["requeue to PENDING,\nMOUNT_ID NULL -\nfresh transfer, as before"]
-    RESCUE -- "catalogued on THIS job's VID:\nonly the bookkeeping was lost" --> REPLAY["replay the completion the session\nwould have written:\nsingle-copy -> AJS_ToReportToUserForSuccess\nmulti-copy -> updateMultiCopyJobSuccess()\nrepack -> updateRepackJobSuccess()"]
-    RESCUE -- "catalogued on a DIFFERENT\ntape (not this mount's write)" --> OPERATOR["left in place and logged ERR\n- operator attention"]
+    RESCUE -- "COPY_NB not catalogued:\nthe write never happened" --> REQUEUE["requeue to PENDING,\nMOUNT_ID NULL -\nfresh transfer, as before"]
+    RESCUE -- "repack copy still on the repack\nSOURCE VID: the replacement write\nnever committed" --> REQUEUE
+    RESCUE -- "COPY_NB catalogued on any\nnon-source tape: copy is durable,\nits copy number fixes its pool" --> REPLAY["replay the completion the session\nwould have written:\nsingle-copy -> AJS_ToReportToUserForSuccess\nmulti-copy -> updateMultiCopyJobSuccess()\nrepack -> updateRepackJobSuccess()"]
 
     classDef action fill:#3498db,color:#ffffff,stroke:#333,stroke-width:1px;
     classDef okterm fill:#27ae60,color:#fff,stroke:#333;
     classDef warn fill:#f39c12,color:#fff,stroke:#333;
     class FETCH,LOOKUP,RESCUE action;
     class REPLAY,REQUEUE okterm;
-    class DEFER,OPERATOR warn;
+    class DEFER warn;
 ```
+
+There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The "catalogue unreachable" defer is transient — it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
 
 The replayed completion goes through the same settlement functions the live session would have
 called — all replay-safe by their monotonic guards — so multi-copy and repack group logic is never
-duplicated here. Confirmed multi-copy and repack jobs are deliberately not pre-locked by the
-rescue's own row selection: the settlement functions take their own sorted group locks, and
-pre-holding one group row would break that ordering against a live sibling's concurrent
-settlement. A second rescue pass after a committed-but-unacknowledged first one is harmless: the
-row is no longer at its transfer status, so it simply no longer matches.
+duplicated here. Because a single rescue transaction can touch two siblings of one multi-copy group
+across *both* its requeue and its replay bucket, it first pre-locks every affected group's rows in
+the canonical `(request id, JOB_ID)` order — the same order the settlement functions use — so a
+requeued and a replayed sibling can never be locked in the reverse of the order a concurrent live
+settlement takes them, which would otherwise deadlock (AB-BA). A second rescue pass after a
+committed-but-unacknowledged first one is harmless: the row is no longer at its transfer status, so
+it simply no longer matches.
 
 ## Every crash-reachable state has a collector
 

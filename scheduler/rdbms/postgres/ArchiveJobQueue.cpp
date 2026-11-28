@@ -105,6 +105,61 @@ void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& req
 }
 }  // namespace
 
+void ArchiveJobQueueRow::lockOrphanArchiveGroupsForRescue(Transaction& txn, const std::vector<std::string>& jobIDs) {
+  if (jobIDs.empty()) {
+    return;
+  }
+  std::string ids;
+  for (const auto& piece : jobIDs) {
+    if (!ids.empty()) {
+      ids += ",";
+    }
+    ids += piece;  // decimal JOB_ID strings, generated from uint64 - safe to inline
+  }
+  // Lock every row of every ARCHIVE_REQUEST_ID group touched by these JOB_IDs, in the same
+  // (ARCHIVE_REQUEST_ID, JOB_ID) order lockArchiveRequestGroupRows() uses.
+  std::string sql = "SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE ARCHIVE_REQUEST_ID IN ("
+                    "SELECT ARCHIVE_REQUEST_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID IN ("
+                    + ids
+                    + ")) "
+                      "ORDER BY ARCHIVE_REQUEST_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // Draining is the point - see lockArchiveRequestGroupRows()'s comment.
+  }
+}
+
+void ArchiveJobQueueRow::lockOrphanRepackGroupsForRescue(Transaction& txn, const std::vector<std::string>& jobIDs) {
+  if (jobIDs.empty()) {
+    return;
+  }
+  std::string ids;
+  for (const auto& piece : jobIDs) {
+    if (!ids.empty()) {
+      ids += ",";
+    }
+    ids += piece;  // decimal JOB_ID strings, generated from uint64 - safe to inline
+  }
+  // Lock every row of every (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group touched by these JOB_IDs, in
+  // the same order lockRepackGroupRows() uses.
+  std::string sql = "SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) IN ("
+                    "SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE JOB_ID IN ("
+                    + ids
+                    + ")) "
+                      "ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // Draining is the point - see lockRepackGroupRows()'s comment.
+  }
+}
+
 rdbms::Rset ArchiveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
                                                         ArchiveJobStatus newStatus,
                                                         const SchedulerDatabase::ArchiveMount::MountInfo& mountInfo,
@@ -290,40 +345,14 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
   }
   lockArchiveRequestGroupRows(txn, requestIds);
 
-  /* A target row just transferred successfully. Whether it (and the rest of its multi-copy
-   * request) is now ready to report to disk depends on every copy of the request having
-   * individually settled - success (parked at AJS_WaitReplicasBeforeReportingSuccessToDisk,
-   * waiting for the others) or failure (parked at AJS_WaitReplicasBeforeReportingFailureToDisk, or
-   * already fully terminal at AJS_ToReportToUserForFailure if failTransferBatchExceedRetries()
-   * found every copy already present - see that function, which is this one's mirror image on the
-   * failure side). sibling_settlement counts all three as "settled" (any_failed records whether any
-   * of them is a failure outcome): a sibling parked at either wait status, or already terminally
-   * failed, all count toward REQUEST_JOB_COUNT here, so a copy that permanently failed earlier is
-   * never lost from the count just because its row is no longer mid-transfer.
-   *
-   * This mirrors moveFailedRepackJobBatchToFailedQueueTable()'s settled_siblings/
-   * complete_failed_groups pattern (STATUS IN success, failure), which already gets this right for
-   * repack.
-   *
-   * The final UPDATE's WHERE is deliberately asymmetric between the complete and incomplete
-   * cases. When the group is NOT yet complete, only the literal target row(s) (aj2.JOB_ID =
-   * tsm.JOB_ID) are touched, parking them at the wait-for-success status - a sibling already
-   * parked at either wait status (or already terminally failed) must be left untouched here, or
-   * this UPDATE would silently overwrite a sibling's recorded failure with "waiting for success"
-   * and erase it. Only once the group IS complete (rg.ARCHIVE_REQUEST_ID IS NOT NULL) does the
-   * WHERE widen to every row sharing the ARCHIVE_REQUEST_ID, because that is the one moment every
-   * sibling's row - including one already parked from an earlier call - needs to move to the
-   * group's final verdict together, in this one statement. Request-wide outcomes settle exactly
-   * once, in whichever call turns out to be the group's last. Because of that,
-   * flagReportingJobsByStatus() never needs to re-derive completeness itself: by the time any row
-   * reaches a terminal status, the whole group was already set to a terminal status together in
-   * this one statement - reporting is free to just pick up rows whose STATUS says so, with no race
-   * against settlement. aj2.STATUS <> FAILED additionally excludes a row that already
-   * independently reached AJS_ToReportToUserForFailure, and aj2.STATUS <> this function's own
-   * newStatus excludes one that already reached AJS_ToReportToUserForSuccess (a replayed success -
-   * see that bind's own comment below for why this one matters) - both are already correctly
-   * decided and do not need re-touching, only counting (which they get via the UNION ALL above,
-   * not via this final UPDATE's WHERE).
+  /* Settle the group once every copy has: sibling_settlement counts a sibling at either wait
+   * status, or already terminally failed, toward REQUEST_JOB_COUNT (any_failed records if any was
+   * a failure). The final UPDATE's WHERE is asymmetric: incomplete group -> touch only the target
+   * row(s) (parking them at wait-for-success; widening here would overwrite a sibling's recorded
+   * failure); complete group (rg NOT NULL) -> widen to the whole ARCHIVE_REQUEST_ID so all rows
+   * reach the final verdict in this one statement. So the group settles exactly once, and
+   * flagReportingJobsByStatus() needs no completeness check of its own. The STATUS <> FAILED /
+   * <> newStatus exclusions skip rows already decided (a replayed success - see the bind below).
    */
   std::string sql = R"SQL(
       WITH target_success_multicopy AS (
@@ -380,18 +409,10 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
         AND aj2.STATUS <> :STATUS_FAILED4::ARCHIVE_JOB_STATUS
         AND aj2.STATUS <> :STATUS_ALREADY_SUCCESS::ARCHIVE_JOB_STATUS;
   )SQL";
-  // AJS_ToReportToUserForSuccess (this function's own destination) is monotonic exactly like
-  // ReadyForDeletion is for updateRepackJobSuccess(): once a row reaches it, this function must
-  // never target that row again. A caller can replay the same success more than once -
-  // ArchiveMount::reportJobsBatchTransferred() wraps setJobBatchTransferred() in
-  // retryWithBackoff(), so a commit that actually succeeded but whose acknowledgement was lost to
-  // the caller gets retried with the same job IDs. Without this exclusion, a replay would find its
-  // target via the plain JOB_ID match (aj2.STATUS <> FAILED4 alone does not stop it), see its own
-  // group as "incomplete" (sibling_settlement's sibling branch only counts a sibling still at a
-  // wait status or already terminally failed - not one already at this function's own success
-  // destination, since by definition a sibling that got there was never "waiting"), and demote the
-  // row back to AJS_WaitReplicasBeforeReportingSuccessToDisk while its sibling - possibly already
-  // reported and deleted by then - never returns to complete the group again.
+  // AJS_ToReportToUserForSuccess is monotonic: the :STATUS_ALREADY_SUCCESS exclusion stops a
+  // replay (setJobBatchTransferred is wrapped in retryWithBackoff, so a committed-but-unacked write
+  // is retried with the same job IDs) from demoting an already-settled row back to the wait status
+  // while its sibling may already be reported and gone.
   //
   // Four distinct placeholder names bind the same AJS_ToReportToUserForFailure value
   // (:STATUS_FAILED/2/3/4), two bind AJS_WaitReplicasBeforeReportingFailureToDisk
@@ -470,92 +491,35 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     }
     sqlpart += piece;
   }
-  /* For Repack, when we report success this query handles the check of all other replica
-   * rows/jobs with the same (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) which needed to be archived too.
-   * If all the rows in that group are in AJS_ToReportToRepackForSuccess except the one(s) being
-   * currently updated, then update all of them to ReadyForDeletion. This signals the next step
-   * that the source file can be deleted from disk; otherwise it updates the status just to
-   * AJS_ToReportToRepackForSuccess.
+  /* Settle a repack success against its (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group: once every
+   * copy is at AJS_ToReportToRepackForSuccess the whole group -> ReadyForDeletion (source file now
+   * deletable), otherwise just this copy -> AJS_ToReportToRepackForSuccess.
    *
-   * Single-copy jobs (REQUEST_JOB_COUNT = 1) need no sibling coordination and are settled
-   * immediately below, in their own statement, before any locking.
+   * Single-copy (REQUEST_JOB_COUNT = 1) settles immediately below, before any locking.
    *
-   * For multi-copy jobs, completion is decided by: row-lock (FOR UPDATE) every row of every
-   * group this call touches, regardless of that row's own status, in a single round trip in
-   * sorted order (see lockRepackGroupRows() - deliberately native row locks, not Postgres
-   * advisory locks, which would cost a max_locks_per_transaction-counted slot per distinct file
-   * regardless of contention; a repack batch can span hundreds of distinct files in one
-   * transaction), THEN read completion state in a separate statement, THEN update. Two separate
-   * statements rather than one combined FOR UPDATE SELECT, because whether a FOR UPDATE buried
-   * inside one CTE of a larger multi-CTE statement is guaranteed to make the *rest* of that same
-   * statement see the post-wait, freshly committed row is a subtle enough Postgres semantics
-   * question that this isn't where to bet correctness on it; a lock taken in its own statement,
-   * followed by a plain read in a new statement, gets an unambiguous fresh snapshot under READ
-   * COMMITTED once the lock is granted - no FOR UPDATE needed in the read at all, and DISTINCT
-   * becomes usable without the "FOR UPDATE forbids DISTINCT" restriction.
+   * Multi-copy: lock every touched group's rows in sorted key order in one round trip
+   * (lockRepackGroupRows - native row locks, not advisory, which would burn a
+   * max_locks_per_transaction slot per file), THEN read completeness in a fresh statement, THEN
+   * update. Separate statements because a fresh READ COMMITTED snapshot after the lock is granted
+   * is unambiguous (and lets the read use DISTINCT). Locking the whole group sorted, not just this
+   * call's targets, is what stops two concurrent calls completing different copies of one file
+   * from both reading "sibling not done" and stranding the group; sorting avoids a cross-group
+   * deadlock. Report recovery (failReportBatch's repack exceed branch) calls this, so it inherits
+   * the same discipline.
    *
-   * Locking every group a batch touches, in sorted key order, rather than locking only this
-   * call's own target rows, is what prevents two concurrent calls to this function - each
-   * completing a DIFFERENT copy of the SAME file - from both reading "sibling not done yet" and
-   * both committing without promoting the group: whichever call's lock acquisition goes first
-   * holds it until its commit; the second blocks until then and only reads completion state
-   * afterwards, seeing the first call's committed update. Sorting avoids a deadlock between two
-   * batches that each span more than one group in different orders.
+   * COUNT(DISTINCT JOB_ID), not COUNT(*): a sibling joins every target sharing its file, so two
+   * copies of one file succeeding in the same call would double-count it and over-promote.
    *
-   * report recovery (ArchiveMount::failReportBatch()'s repack "exceed" branch, which calls this
-   * same function to recover a lost updateRepackJobSuccess() write - see that function's own
-   * comment) automatically gets the same locking discipline, since it lives inside this function
-   * rather than at each call site.
+   * Final UPDATE matches a row only if it is a target OR already at AJS_ToReportToRepackForSuccess
+   * - never a sibling still AJS_ToTransferForRepack (owned by a live mount on another drive). A
+   * transfer failure (AJS_ToReportToRepackForFailure) is invisible to this count; the failure
+   * sweep settles that group. Group key is (REPACK_REQUEST_ID, ARCHIVE_FILE_ID), never
+   * ARCHIVE_FILE_ID alone (one file can be in two repack requests at once). HAVING >= not =, so a
+   * stray duplicate settles rather than stalls.
    *
-   * The completeness count below uses COUNT(DISTINCT ...JOB_ID), not COUNT(*): the sibling join
-   * is keyed on (REPACK_REQUEST_ID, ARCHIVE_FILE_ID), not JOB_ID, so one already-successful
-   * sibling joins against EVERY target row sharing its file - if two copies of the same file both
-   * succeed in this one call, that sibling would otherwise be counted twice, which can inflate
-   * the total past REQUEST_JOB_COUNT while a genuinely still-transferring copy exists, promoting
-   * an incomplete group to ReadyForDeletion. Targets and siblings are disjoint JOB_ID sets by
-   * construction (aj.JOB_ID <> t.JOB_ID), so deduplicating can only remove genuine duplicates,
-   * never under-count.
-   *
-   * The final UPDATE is restricted to aj2.JOB_ID IN the targets themselves (touched because
-   * settling them is this call's own job - target_success_multicopy already excludes a target
-   * at ReadyForDeletion, so "the targets" here never includes one) OR aj2.STATUS already =
-   * AJS_ToReportToRepackForSuccess (an already-settled sibling, safe to promote or re-affirm).
-   * It must NOT match a sibling purely by (REPACK_REQUEST_ID, ARCHIVE_FILE_ID)
-   * regardless of that sibling's own status: a sibling still mid-transfer (STATUS still
-   * AJS_ToTransferForRepack, actively owned by a live mount session on a different drive) would
-   * otherwise also get matched and have its STATUS overwritten out from under that session.
-   *
-   * A transfer failure (AJS_ToReportToRepackForFailure, set directly by
-   * failTransferBatchExceedRetries(), not through this function) is deliberately invisible to the
-   * counting here: it is not a success-side "sibling for the moment", so a still-waiting
-   * successful copy correctly neither stalls nor gets promoted on its own - it is
-   * getNextFailedArchiveRepackReportBatch()'s own completeness check (see that function) that
-   * eventually sweeps up the whole group, successes included, once every copy has settled and at
-   * least one failed.
-   *
-   * The sibling lookup and the completeness count are scoped to (REPACK_REQUEST_ID,
-   * ARCHIVE_FILE_ID), not ARCHIVE_FILE_ID alone, matching
-   * moveFailedRepackJobBatchToFailedQueueTable(). The same file can be in two repack requests at
-   * once - two tapes each holding one of its copies, both being repacked - and those rows are not
-   * siblings: counting them together both inflates the count (so a group that really is complete
-   * never promotes) and lets this UPDATE's STATUS = AJS_ToReportToRepackForSuccess term reach into
-   * the other request's rows.
-   *
-   * HAVING uses >= rather than =, for the same reason it does there: with the group correctly
-   * scoped the count cannot exceed REQUEST_JOB_COUNT, so the two forms agree - and if some future
-   * path does produce a duplicate row, >= settles the group instead of stalling it forever.
-   *
-   * ReadyForDeletion is monotonic: once a row reaches it, this function must never target that
-   * row again. A caller can replay the same success more than once - a mount session retrying
-   * after it committed but never saw the acknowledgement, or report recovery
-   * (failReportBatchExceedRetries()'s repack branch) replaying a write whose first attempt
-   * actually went through - and without this, replaying a job whose group had already reached
-   * ReadyForDeletion would find it via the plain JOB_ID match below (no STATUS check), see its
-   * own group as "incomplete" (locked_siblings only counts AJS_ToReportToRepackForSuccess, not
-   * ReadyForDeletion), and demote it back to AJS_ToReportToRepackForSuccess while its sibling
-   * stays at ReadyForDeletion untouched. A maintd sweep that then collects the sibling deletes
-   * the shared buffer file while the demoted row - which still needs that file as far as it
-   * knows - is left behind with no sibling left to ever complete it again.
+   * ReadyForDeletion is monotonic: target_success_multicopy excludes it so a replay (retry of a
+   * committed-but-unacked write) can't demote an already-complete group and strand it after a
+   * maintd sweep deletes the shared buffer file.
    */
   uint64_t nrows = 0;
 
@@ -872,61 +836,27 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
 }
 
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
-  /* A multi-copy request's failed copy cannot simply be moved on its own: a sibling copy may
-   * still be mid-transfer and needs the shared source file (deleted by the caller once this
-   * returns) to still exist. So a multi-copy candidate's whole group (see below) is only moved
-   * once every copy (REQUEST_JOB_COUNT of them) has itself settled - success or failure - exactly
-   * mirroring updateRepackJobSuccess()'s own completeness check from the other direction. A
-   * surviving successful sibling (STATUS still AJS_ToReportToRepackForSuccess, never flipped -
-   * updateRepackJobSuccess() deliberately leaves a failed sibling invisible to its own check, see
-   * that function) is swept into REPACK_ARCHIVE_FAILED_QUEUE here too, alongside the copy that
-   * actually failed - the request's outcome is "failed" as a whole once any copy is.
+  /* Move a failed repack copy's whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group - surviving
+   * successful siblings included - only once every copy has settled (success or failure), the
+   * mirror of updateRepackJobSuccess()'s check: the caller deletes the shared source file on
+   * return, so a still-transferring sibling must not have the file pulled from under it. The
+   * request's outcome is "failed" once any copy is. Group key is (REPACK_REQUEST_ID,
+   * ARCHIVE_FILE_ID) (one file can be in two repack requests at once).
    *
-   * REQUEST_JOB_COUNT=1 has no siblings at all, so a failed single-copy row is complete - and
-   * moved - the instant it exists: single_copy_candidates below is a plain scan/lock/delete with
-   * no join or GROUP BY, the same shape as every other single-row move in this file, so the
-   * common case never pays for the multi-copy machinery it has no use for.
+   * REQUEST_JOB_COUNT=1 is complete the instant it fails: single_copy_candidates is a join-free
+   * scan/lock/delete, so the common case skips the multi-copy machinery.
    *
-   * The multi-copy group is (REPACK_REQUEST_ID, ARCHIVE_FILE_ID), not ARCHIVE_FILE_ID alone. The
-   * same file can legitimately be in two repack requests at once - two tapes each holding one of
-   * its copies, both being repacked - and those rows are not siblings of each other: each request
-   * has its own buffer copy, its own completeness, and its own statistics. With bare
-   * ARCHIVE_FILE_ID there a one-copy request whose copy had already succeeded would be counted
-   * into the other request's group, swept into REPACK_ARCHIVE_FAILED_QUEUE as a failure, and have
-   * its buffer file deleted - all off the back of an unrelated repack's failure.
+   * Multi-copy eligibility runs in two passes so :LIMIT2 cannot hide a ready group behind a
+   * backlog of incomplete ones: an unbounded, LOCK-FREE pass (multi_copy_failed ->
+   * eligible_multi_groups) determines completeness over all outstanding failures (cost bounded by
+   * concurrent multi-copy failures, not throughput); :LIMIT2 then bounds only the groups this call
+   * locks and moves; locked_multi_siblings re-locks just those and rechecks completeness from what
+   * is actually locked.
    *
-   * Multi-copy group eligibility is determined in two passes, specifically so that :LIMIT2 cannot
-   * hide a ready group behind a backlog of unrelated, still-incomplete ones:
-   *  - multi_copy_failed/unlocked_siblings/eligible_multi_groups read every currently-failed
-   *    multi-copy row and its siblings, unbounded by :LIMIT2, with no locks taken - a group's
-   *    completeness must not depend on whether its own failed row happens to rank inside one
-   *    call's PRIORITY/JOB_ID window, or a ready group stuck behind older incomplete ones would
-   *    never be reached by a bounded scan (every call would re-examine the same stale candidates
-   *    first and never get further). This pass is read-only and therefore cannot deadlock or
-   *    block on another transaction's lock; its cost is bounded by how many multi-copy failures
-   *    are simultaneously outstanding, not by overall system throughput.
-   *  - :LIMIT2 is applied only afterwards, to how many of the now-known-eligible groups this call
-   *    actually locks and moves (limited_multi_groups) - keeping the expensive, lock-taking part
-   *    bounded exactly as before.
-   *  - locked_multi_siblings/complete_multi_groups then re-locks just those (already small)
-   *    groups and recomputes completeness from what is actually locked: a concurrent reporter may
-   *    hold one of these rows (SKIP LOCKED drops it from the count here), making a group that
-   *    looked complete in the unlocked pass above incomplete again.
-   *
-   * Every lock taken here (single_copy_candidates and locked_multi_siblings) is SKIP LOCKED,
-   * deliberately. A blocking lock would deadlock: with both copies of one file failed and two
-   * reporters running, SKIP LOCKED hands reporter A copy 1 and reporter B copy 2, then each would
-   * block on the row the other holds and PostgreSQL would abort one with 40P01, dropping the
-   * whole batch. Skipping instead cannot deadlock - no reporter ever waits - and it fails in the
-   * safe direction: a sibling locked by someone else drops out of the count, the group reads as
-   * incomplete, and the move is deferred rather than done early. Whichever reporter next finds the
-   * group uncontended completes it. The lost "authoritative view" is no loss: this check may only
-   * ever err towards waiting, never towards moving.
-   *
-   * The count is only ever right because transformJobBatchToArchive() guarantees
-   * REQUEST_JOB_COUNT == the number of archive rows it inserts for the file (see that function); a
-   * count short of the real group would let this move - and the caller's disk-source deletion -
-   * fire while a copy was still being written.
+   * Every lock is SKIP LOCKED: two reporters each holding one copy of a two-copy file would
+   * otherwise deadlock (40P01). Skipping can only make a group read incomplete and defer the move -
+   * never move early - so whichever reporter finds it uncontended completes it. The count is right
+   * because transformJobBatchToArchive() makes REQUEST_JOB_COUNT == the file's archive-row count.
    */
   std::string sql = R"SQL(
     WITH single_copy_candidates AS (
@@ -1530,49 +1460,25 @@ uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
     return ArchiveJobQueueRow::updateRepackJobSuccess(txn, jobIds);
   }
 
-  // USER: a genuine terminal failure. Statement 1 writes the terminal status and the report
-  // counters, expanding to every sibling copy by ARCHIVE_REQUEST_ID for a multi-copy request so
-  // the whole request settles atomically. Statement 2 moves exactly the rows statement 1 touched
-  // into ARCHIVE_FAILED_QUEUE.
+  // USER terminal failure. Statement 1 writes the terminal status + report counters, expanding to
+  // every sibling by ARCHIVE_REQUEST_ID for a multi-copy request so the request settles atomically;
+  // statement 2 moves exactly those rows to ARCHIVE_FAILED_QUEUE. Must stay two statements: a
+  // chained UPDATE...RETURNING->DELETE runs under one command id, so PostgreSQL skips the DELETE of
+  // a row the same statement just updated (TM_SelfModified) - the row is duplicated into
+  // ARCHIVE_FAILED_QUEUE and stranded at ReadyForDeletion, which nothing collects. Hence the
+  // DELETE...RETURNING-leads shape used by every move in this file.
   //
-  // These MUST stay two statements. Folding them into one chained CTE
-  // (UPDATE ... RETURNING -> INSERT -> DELETE) silently does not work: every sub-statement of a
-  // single statement runs under one snapshot and one command id, and PostgreSQL discards a DELETE
-  // of a row that same statement has already updated - "only the update is performed", see the
-  // notes on data-modifying statements in WITH. The delete scan still sees the pre-update tuple,
-  // attempts the delete, gets TM_SelfModified with cmax == es_output_cid, and is skipped without an
-  // error. Each row would then be duplicated into ARCHIVE_FAILED_QUEUE and left behind in
-  // ARCHIVE_ACTIVE_QUEUE at ReadyForDeletion, where nothing collects it: the ReadyForDeletion sweep
-  // (getNextSuccessfulArchiveRepackReportBatch()) only reads REPACK_ARCHIVE_ACTIVE_QUEUE, and the
-  // reporting-recycle index is restricted to IS_REPORTING IS TRUE. Worse for a multi-copy request,
-  // the stranded rows stay matchable, and updateMultiCopyJobSuccess()'s guard excludes only
-  // AJS_ToReportToUserForFailure - not ReadyForDeletion - so a later success on another copy would
-  // flip them back to AJS_ToReportToUserForSuccess and report success to EOS for a file already
-  // filed as failed. Every other move in this file has the same two-step shape for the same reason:
-  // the row is modified once, and a DELETE ... RETURNING * leads.
+  // sibling_presence (mirrors failTransferBatchExceedRetries()): only already-dispatched copies are
+  // visible here, so setting every visible row to ReadyForDeletion would move the group to
+  // ARCHIVE_FAILED_QUEUE before a still-pending copy runs, orphaning it. Visible rows go terminal
+  // only when present_count already == REQUEST_JOB_COUNT; otherwise they park at
+  // AJS_WaitReplicasBeforeReportingFailureToDisk until the last copy settles.
   //
-  // sibling_presence mirrors failTransferBatchExceedRetries()'s guard of the same name, for the
-  // same reason: a multi-copy request's rows visible here are only the copies already dispatched
-  // out of ARCHIVE_PENDING_QUEUE. Setting every visible row straight to ReadyForDeletion -
-  // unconditionally, as this used to do - lets statement 2 move the group into ARCHIVE_FAILED_QUEUE
-  // before a copy that is still pending even gets a chance to run, orphaning it: nothing ever
-  // revisits a row already deleted from ARCHIVE_ACTIVE_QUEUE. So only when present_count already
-  // reaches REQUEST_JOB_COUNT do the visible rows go straight to ReadyForDeletion; otherwise they
-  // park at AJS_WaitReplicasBeforeReportingFailureToDisk, to be collected once the group's last
-  // copy settles.
-  //
-  // That pending-sibling park must NOT apply once this row's own group outcome was already
-  // decided before this call - the a.STATUS branch below, checked first. This function is reached
-  // from two callers with different histories: ArchiveMount::failReportBatch()'s write-recovery
-  // path (STATUS still AJS_ToTransferForUser - completeness genuinely was never determined, the
-  // park above is correct) and RelationalDB::failArchiveJobBatchReport()'s EOS-notification-retry
-  // path, fed only by getNextArchiveJobsToReportBatch() (STATUS already
-  // AJS_ToReportToUserForSuccess/ForFailure - the group's fate was already decided, atomically,
-  // by whichever settlement call got there last; a missing sibling row here means it was already
-  // reported and deleted, not that it is still pending). Applying the park to the second caller
-  // would wait forever on a sibling that will never return: nothing revisits an
-  // AJS_WaitReplicasBeforeReportingFailureToDisk row once the one event that could complete its
-  // group (the sibling settling) already happened and that sibling's row is gone.
+  // That park must NOT apply when the group outcome was already decided before this call (a.STATUS
+  // branch, checked first): the EOS-retry caller feeds rows already at
+  // AJS_ToReportToUserFor{Success,Failure}, where a missing sibling means already-reported-and-gone,
+  // not still-pending - parking would wait forever. The write-recovery caller feeds
+  // AJS_ToTransferForUser, where the park is correct.
   std::string sql = R"SQL(
   WITH per_job(job_id, total_report_retries, report_failure_log,
                archive_request_id, req_job_count) AS (
