@@ -166,6 +166,35 @@ def _seed_repack_tracking(scheduler_postgres: SchedulerPostgresHost, vid: str) -
     )
 
 
+REPACK_ARCHIVE_ACTIVE_COLUMNS = "REPACK_REQUEST_ID, " + ARCHIVE_ACTIVE_COLUMNS
+
+
+def _seed_repack_archive_active_row(
+    scheduler_postgres: SchedulerPostgresHost,
+    mount_id: int,
+    repack_request_id: str,
+    tape_pool: str,
+    *,
+    archive_file_id: int,
+    disk_instance: str,
+    disk_file_id: str,
+    vid: str,
+    copy_nb: int,
+    size_in_bytes: int,
+) -> str:
+    """One repack archive job orphaned at AJS_ToTransferForRepack, owned by a dead mount."""
+    values = (
+        f"{repack_request_id}, {archive_file_id}, 1, 'AJS_ToTransferForRepack', '{tape_pool}', 'deadmountgc_mp', 1, "
+        f"0, {archive_file_id}, {size_in_bytes}, {copy_nb}, 500, '\\x', "
+        f"500, '{disk_instance}', '{disk_file_id}', 9751, 9752, '/deadmountgc/path', "
+        "'', '', 'user1', 'eosusers', 'root://deadmountgc/src', 'deadmountgc_sc', "
+        "0, 2, 0, 0, 2, "
+        f"0, 2, '{vid}', 'deadmountgc_drive', 'deadmountgc_host', 'ARCHIVE_FOR_REPACK', 'deadmountgc_lib', {mount_id}, "
+        "FALSE"
+    )
+    return scheduler_postgres.insert_row("REPACK_ARCHIVE_ACTIVE_QUEUE", REPACK_ARCHIVE_ACTIVE_COLUMNS, values)
+
+
 def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
     scheduler_postgres: SchedulerPostgresHost,
     cta_cli: CtaCliHost,
@@ -487,6 +516,64 @@ def test_dead_mount_repack_retrieve_job_is_requeued(
         )
     finally:
         # ON DELETE CASCADE from the tracking row removes any queue row that still references it.
+        scheduler_postgres.run_sql(
+            f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
+        )
+
+
+def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
+    scheduler_postgres: SchedulerPostgresHost,
+    cta_cli: CtaCliHost,
+    archived_file: ArchivedFile,
+    parked_tape_pool: str,
+) -> None:
+    """Replay a catalogued repack archive copy to ReadyForDeletion, never requeue it.
+
+    The repack branch of the catalogue reconciliation: a repack archive copy whose tape write
+    already reached the catalogue has its completion replayed through updateRepackJobSuccess(),
+    reaching ReadyForDeletion, never requeued for a second write. The reconciliation matches on
+    (ARCHIVE_FILE_ID, COPY_NB, VID) and does not care whether the catalogue entry came from a
+    repack or a user write, so the real catalogued copy from the archived_file fixture is a valid
+    stand-in for a repack destination copy. repackReport is disabled in this CI job, so the
+    replayed row stays at ReadyForDeletion for the assertion instead of being swept and deleted by
+    getNextSuccessfulArchiveRepackReportBatch().
+    """
+    mount_id = 987650009
+    repack_request_id = _seed_repack_tracking(scheduler_postgres, archived_file.vid)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
+    job_id = _seed_repack_archive_active_row(
+        scheduler_postgres,
+        mount_id,
+        repack_request_id,
+        parked_tape_pool,
+        archive_file_id=archived_file.archive_file_id,
+        disk_instance=archived_file.disk_instance,
+        disk_file_id=archived_file.disk_file_id,
+        vid=archived_file.vid,
+        copy_nb=archived_file.copy_nb,
+        size_in_bytes=archived_file.size_in_bytes,
+    )
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM REPACK_ARCHIVE_ACTIVE_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND STATUS = 'ReadyForDeletion'"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+        # Never requeued for a second tape write, and the catalogue copy count is unchanged.
+        assert _count(scheduler_postgres, "REPACK_ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
+        tape_files = json.loads(
+            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+        )
+        assert len(tape_files) == 1
+    finally:
         scheduler_postgres.run_sql(
             f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
         )

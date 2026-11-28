@@ -259,6 +259,7 @@ test-dead-mount-gc:
       --set=maintd.routines.repackActiveQueueCleanup.ageForCollectionSecs=5
       --set=maintd.routines.repackPendingQueueCleanup.sleepIntervalSecs=5
       --set=maintd.routines.repackPendingQueueCleanup.ageForCollectionSecs=5
+      --set=maintd.routines.repackReport.replicas=0
 
 # =========================================================================
 #  Manual tests
