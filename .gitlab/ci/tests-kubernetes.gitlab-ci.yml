@@ -235,6 +235,25 @@ test-cta-tools:
     # See the note here on failing cta-admin tests: https://gitlab.cern.ch/cta/CTA/-/issues/1032#note_10458246
     CTA_OVERRIDE_VALUES: "presets/cta/tests/disable-repack-maintenance.yaml"
 
+test-dead-mount-gc:
+  extends:
+    - .kubernetes-test
+  stage: system-test
+  rules:
+    # The dead-mount cleanup routines and their catalogue reconciliation are pgsched-only.
+    - if: '$SCHEDULER_TYPE == "objectstore"'
+      when: never
+    - !reference [.kubernetes-test, rules]
+  variables:
+    PYTESTS: "tests/dead_mount_gc_test.py"
+    # The default cleanup cadence (15 min sleep, 30 min collection age) is operator-scale; the test
+    # seeds dead-mount jobs and needs the routines to pick them up within seconds.
+    EXTRA_CTA_HELM_FLAGS: >-
+      --set=maintd.routines.userActiveQueueCleanup.sleepIntervalSecs=5
+      --set=maintd.routines.userActiveQueueCleanup.ageForCollectionSecs=5
+      --set=maintd.routines.userPendingQueueCleanup.sleepIntervalSecs=5
+      --set=maintd.routines.userPendingQueueCleanup.ageForCollectionSecs=5
+
 # =========================================================================
 #  Manual tests
 # =========================================================================
