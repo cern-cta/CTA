@@ -25,7 +25,6 @@ from pathlib import Path
 
 import pytest
 
-from system_tests.helpers.error_expectations import ErrorExpectations
 from system_tests.helpers.hosts import (
     CtaCliHost,
     EosClientHost,
@@ -145,10 +144,17 @@ def _seed_archive_active_row(
     vid: str,
     copy_nb: int,
     size_in_bytes: int,
+    archive_request_id: int | None = None,
+    request_job_count: int = 1,
 ) -> str:
-    """One archive job orphaned at its transfer status (report URLs '' -> NullReporter on replay)."""
+    """One archive job orphaned at its transfer status (report URLs '' -> NullReporter on replay).
+
+    archive_request_id defaults to archive_file_id; pass it (with request_job_count > 1) to make two
+    seeded rows siblings of one multi-copy request.
+    """
+    request_id = archive_file_id if archive_request_id is None else archive_request_id
     values = (
-        f"{archive_file_id}, 1, 'AJS_ToTransferForUser', '{tape_pool}', 'deadmountgc_mp', 1, "
+        f"{request_id}, {request_job_count}, 'AJS_ToTransferForUser', '{tape_pool}', 'deadmountgc_mp', 1, "
         f"0, {archive_file_id}, {size_in_bytes}, {copy_nb}, 500, '\\x', "
         f"500, '{disk_instance}', '{disk_file_id}', 9751, 9752, '/deadmountgc/path', "
         "'', '', 'user1', 'eosusers', 'root://deadmountgc/src', 'deadmountgc_sc', "
@@ -282,54 +288,78 @@ def test_dead_mount_archive_job_without_catalogued_copy_is_requeued(
         scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
 
 
-def test_dead_mount_archive_job_with_copy_on_another_tape_is_left_for_the_operator(
+def test_dead_mount_multi_copy_group_splits_across_requeue_and_replay_buckets(
     scheduler_postgres: SchedulerPostgresHost,
     archived_file: ArchivedFile,
-    error_expectations: ErrorExpectations,
     parked_tape_pool: str,
 ) -> None:
-    """A copy catalogued on a DIFFERENT tape is left in place (deferred, logged), not re-written.
+    """A multi-copy request with one catalogued and one uncatalogued copy is rescued cleanly.
 
-    Only its LAST_UPDATE_TIME is touched, rotating it to the back of the cleanup's page.
+    Both copies of one ARCHIVE_REQUEST_ID died on the same mount: copy A's write reached the
+    catalogue (replay to completion), copy B's never did (requeue). The rescue therefore touches two
+    siblings of one group in a single transaction, across BOTH buckets - the case that, without the
+    up-front group pre-lock in the canonical order, could deadlock a concurrent live settlement
+    (AB-BA on the two sibling rows). Here the rescue must simply partition them correctly: B requeues
+    to PENDING, and A parks at AJS_WaitReplicasBeforeReportingSuccessToDisk because its sibling has
+    not settled yet. No error, no row stranded.
     """
-    # The deferral deliberately logs an operator-attention error on every cleanup pass that sees
-    # the row - that error IS the behavior under test.
-    error_expectations.allow_message("orphaned job's copy is catalogued on a different tape")
-    mount_id = 987650003
+    mount_id = 987650012
+    archive_request_id = 4200099012
+    copy_b_nb = archived_file.copy_nb + 1  # a copy number the catalogue does NOT hold -> requeue
     _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
-    job_id = _seed_archive_active_row(
+    # Copy A: catalogued on its destination tape -> completion replay.
+    job_a = _seed_archive_active_row(
         scheduler_postgres,
         mount_id,
         parked_tape_pool,
         archive_file_id=archived_file.archive_file_id,
         disk_instance=archived_file.disk_instance,
         disk_file_id=archived_file.disk_file_id,
-        vid="VDEADGC02",  # NOT the tape the catalogue has the copy on
+        vid=archived_file.vid,
         copy_nb=archived_file.copy_nb,
         size_in_bytes=archived_file.size_in_bytes,
+        archive_request_id=archive_request_id,
+        request_job_count=2,
     )
-    scheduler_postgres.run_sql(
-        f"UPDATE ARCHIVE_ACTIVE_QUEUE SET LAST_UPDATE_TIME = 1 WHERE JOB_ID = {job_id}"  # noqa: S608
+    # Copy B: same request, a copy number never written -> requeue.
+    job_b = _seed_archive_active_row(
+        scheduler_postgres,
+        mount_id,
+        parked_tape_pool,
+        archive_file_id=archived_file.archive_file_id,
+        disk_instance=archived_file.disk_instance,
+        disk_file_id=archived_file.disk_file_id,
+        vid="VDEADGCDST3",
+        copy_nb=copy_b_nb,
+        size_in_bytes=archived_file.size_in_bytes,
+        archive_request_id=archive_request_id,
+        request_job_count=2,
     )
     try:
-        # The deferral's only visible effect is the LAST_UPDATE_TIME touch - the status and the
-        # queue must not change.
+        # B requeued to pending; A parked waiting for its sibling - both outcomes in one rescue txn.
         wait_for_condition(
             lambda: (
-                int(
-                    scheduler_postgres.run_sql(
-                        "SELECT COUNT(*) FROM ARCHIVE_ACTIVE_QUEUE "  # noqa: S608
-                        f"WHERE JOB_ID = {job_id} AND STATUS = 'AJS_ToTransferForUser' AND LAST_UPDATE_TIME > 1"
-                    )
+                _count(scheduler_postgres, "ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_b} AND MOUNT_ID IS NULL") == 1
+                and _count(
+                    scheduler_postgres,
+                    "ARCHIVE_ACTIVE_QUEUE",
+                    f"JOB_ID = {job_a} AND STATUS = 'AJS_WaitReplicasBeforeReportingSuccessToDisk'",
                 )
                 == 1
             ),
             timeout_secs=GC_WAIT_SECS,
             interval_secs=GC_POLL_SECS,
         )
-        assert _count(scheduler_postgres, "ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
+        # A was never requeued for a second write, and B never completed.
+        assert _count(scheduler_postgres, "ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_a}") == 0
+        assert _count(scheduler_postgres, "ARCHIVE_ACTIVE_QUEUE", f"JOB_ID = {job_b}") == 0
     finally:
-        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(
+            f"DELETE FROM ARCHIVE_ACTIVE_QUEUE WHERE ARCHIVE_REQUEST_ID = {archive_request_id}"  # noqa: S608
+        )
+        scheduler_postgres.run_sql(
+            f"DELETE FROM ARCHIVE_PENDING_QUEUE WHERE ARCHIVE_REQUEST_ID = {archive_request_id}"  # noqa: S608
+        )
         scheduler_postgres.run_sql(
             f"DELETE FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = {mount_id}"  # noqa: S608
         )
@@ -537,16 +567,16 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
     """Replay a catalogued repack archive copy to ReadyForDeletion, never requeue it.
 
     The repack branch of the catalogue reconciliation: a repack archive copy whose tape write
-    already reached the catalogue has its completion replayed through updateRepackJobSuccess(),
-    reaching ReadyForDeletion, never requeued for a second write. The reconciliation matches on
-    (ARCHIVE_FILE_ID, COPY_NB, VID) and does not care whether the catalogue entry came from a
-    repack or a user write, so the real catalogued copy from the archived_file fixture is a valid
-    stand-in for a repack destination copy. repackReport is disabled in this CI job, so the
-    replayed row stays at ReadyForDeletion for the assertion instead of being swept and deleted by
-    getNextSuccessfulArchiveRepackReportBatch().
+    already reached the catalogue (on the DESTINATION tape, distinct from the repack source tape)
+    has its completion replayed through updateRepackJobSuccess(), reaching ReadyForDeletion, never
+    requeued for a second write. The source VID is seeded distinct from the destination VID so this
+    exercises the destination-match branch specifically, not a source==destination coincidence.
+    repackReport is disabled in this CI job, so the replayed row stays at ReadyForDeletion for the
+    assertion instead of being swept and deleted by getNextSuccessfulArchiveRepackReportBatch().
     """
     mount_id = 987650009
-    repack_request_id = _seed_repack_tracking(scheduler_postgres, archived_file.vid)
+    # Source tape distinct from the catalogued destination copy (archived_file.vid).
+    repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGCSRC1")
     _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
     job_id = _seed_repack_archive_active_row(
         scheduler_postgres,
@@ -556,7 +586,7 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
         archive_file_id=archived_file.archive_file_id,
         disk_instance=archived_file.disk_instance,
         disk_file_id=archived_file.disk_file_id,
-        vid=archived_file.vid,
+        vid=archived_file.vid,  # destination == the catalogued copy's tape -> completion replay
         copy_nb=archived_file.copy_nb,
         size_in_bytes=archived_file.size_in_bytes,
     )
@@ -581,6 +611,126 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
         )
         assert len(tape_files) == 1
     finally:
+        scheduler_postgres.run_sql(
+            f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
+        )
+
+
+def test_dead_mount_repack_archive_copy_still_on_source_tape_is_requeued(
+    scheduler_postgres: SchedulerPostgresHost,
+    cta_cli: CtaCliHost,
+    archived_file: ArchivedFile,
+    parked_tape_pool: str,
+) -> None:
+    """A repack whose replacement write never committed is requeued, not deferred.
+
+    For MoveOnly/MoveAndAddCopies the catalogue still holds the original copy on the repack SOURCE
+    tape until the replacement write commits. When the drive dies before that commit, the copy the
+    catalogue reports sits on the source VID, not on this mount's destination VID. Reconciliation
+    must recognise that as "replacement not yet written" and requeue the job to re-drive it - NOT
+    leave it deferred for an operator (the pre-fix behaviour, which stalled the repack forever).
+    """
+    mount_id = 987650010
+    # Repack source tape == the tape the catalogue still holds the copy on.
+    repack_request_id = _seed_repack_tracking(scheduler_postgres, archived_file.vid)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
+    job_id = _seed_repack_archive_active_row(
+        scheduler_postgres,
+        mount_id,
+        repack_request_id,
+        parked_tape_pool,
+        archive_file_id=archived_file.archive_file_id,
+        disk_instance=archived_file.disk_instance,
+        disk_file_id=archived_file.disk_file_id,
+        vid="VDEADGCDST1",  # attempted destination, distinct from the catalogued source copy
+        copy_nb=archived_file.copy_nb,
+        size_in_bytes=archived_file.size_in_bytes,
+    )
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM REPACK_ARCHIVE_PENDING_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND MOUNT_ID IS NULL"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+        # Requeued, not replayed to completion: the row left the active queue and the catalogue copy
+        # count is unchanged (no second write was filed).
+        assert _count(scheduler_postgres, "REPACK_ARCHIVE_ACTIVE_QUEUE", f"JOB_ID = {job_id}") == 0
+        tape_files = json.loads(
+            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+        )
+        assert len(tape_files) == 1
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM REPACK_ARCHIVE_PENDING_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(f"DELETE FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(
+            f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
+        )
+
+
+def test_dead_mount_repack_archive_copy_on_a_non_source_tape_is_completed(
+    scheduler_postgres: SchedulerPostgresHost,
+    cta_cli: CtaCliHost,
+    archived_file: ArchivedFile,
+    parked_tape_pool: str,
+) -> None:
+    """A repack copy catalogued on any non-source tape is completed, not deferred.
+
+    Even if it is not this mount's exact destination tape: only a copy still on the repack SOURCE
+    tape means "replacement not written yet" (requeue). A copy catalogued anywhere else means copy N
+    is durably on tape and its copy number fixes its pool, so the repack's objective (vacate the
+    source) is met - the completion is replayed. This guards that completion does not require an
+    exact destination-VID match, and that nothing is left deferred.
+    """
+    mount_id = 987650011
+    # Source, destination and catalogued-copy tape all distinct: catalogued on neither source nor
+    # this mount's destination, yet still completes.
+    repack_request_id = _seed_repack_tracking(scheduler_postgres, "VDEADGCSRC2")
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "REPACK_ARCHIVE_ACTIVE")
+    job_id = _seed_repack_archive_active_row(
+        scheduler_postgres,
+        mount_id,
+        repack_request_id,
+        parked_tape_pool,
+        archive_file_id=archived_file.archive_file_id,
+        disk_instance=archived_file.disk_instance,
+        disk_file_id=archived_file.disk_file_id,
+        vid="VDEADGCDST2",  # attempted destination, not the catalogued copy's tape
+        copy_nb=archived_file.copy_nb,
+        size_in_bytes=archived_file.size_in_bytes,
+    )
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM REPACK_ARCHIVE_ACTIVE_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND STATUS = 'ReadyForDeletion'"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+        # Completed, never requeued for a second write; catalogue copy count unchanged.
+        assert _count(scheduler_postgres, "REPACK_ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
+        tape_files = json.loads(
+            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+        )
+        assert len(tape_files) == 1
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(
+            f"DELETE FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = {mount_id}"  # noqa: S608
+        )
         scheduler_postgres.run_sql(
             f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
         )

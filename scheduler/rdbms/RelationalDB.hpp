@@ -471,7 +471,8 @@ public:
     uint64_t jobId = 0;
     uint64_t archiveFileId = 0;
     uint32_t copyNb = 0;
-    std::string vid;
+    std::string vid;        // the tape this mount was writing to (attempted destination)
+    std::string sourceVid;  // repack source tape (REPACK_REQUEST.VID); empty for user archive
     std::string diskInstance;
     std::string diskFileId;
     uint32_t requestJobCount = 1;
@@ -493,14 +494,19 @@ public:
 
   /**
    * Batched catalogue check for orphaned archive jobs: one set-based getArchiveFilesItor() query
-   * per disk instance (keyed on the jobs' DISK_FILE_IDs), not one per job. Returns the JOB_IDs
-   * whose (ARCHIVE_FILE_ID, COPY_NB, VID) is already in the catalogue - the tape write happened
-   * and only the scheduler bookkeeping was lost. A copy found on a DIFFERENT tape goes into
-   * mismatchedJobIds instead: re-writing it would be rejected by the catalogue, but completing it
-   * against another mount's write is not this mount's call - it is left alone and logged.
+   * per disk instance (keyed on the jobs' DISK_FILE_IDs), not one per job. Returns the JOB_IDs to
+   * COMPLETE; every other candidate requeues (the caller's default bucket). The rule, keyed on
+   * whether COPY_NB is catalogued:
+   *  - catalogued on the repack SOURCE VID (repack only): the replacement write never committed -
+   *    NOT returned, so it requeues and the replacement is re-driven.
+   *  - catalogued on any other (non-source) tape: copy N is durably on tape and its copy number
+   *    fixes its routing pool, so the intended copy-number-and-pool is satisfied - returned to
+   *    replay the completion. A user archive, by catalogue UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus
+   *    reconcile-before-requeue, can only be catalogued on its own VID, so it always completes.
+   *  - COPY_NB not catalogued at all: the write never happened - NOT returned, so it requeues.
+   * There is deliberately no "leave for operator" outcome: nothing stays in ACTIVE indefinitely.
    */
   std::set<uint64_t> lookupCataloguedOrphanCopies(const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                                  std::set<uint64_t>& mismatchedJobIds,
                                                   log::LogContext& lc);
 
   /**
@@ -511,11 +517,12 @@ public:
    *  - unconfirmed candidates are re-selected BY ID, their mount/status/IS_REPORTING revalidated
    *    under FOR UPDATE SKIP LOCKED, and requeued to PENDING exactly as before;
    *  - confirmedJobIds replay the completion transition (single-copy: a guarded in-place status
-   *    flip; multi-copy: updateMultiCopyJobSuccess(); repack: updateRepackJobSuccess()) - no row
-   *    lock is taken here before the settlement functions, so they acquire their sorted group
-   *    locks in the established order;
-   *  - deferredJobIds only get their LAST_UPDATE_TIME touched (status untouched, still visible to
-   *    operators), rotating them to the back of the fetch page.
+   *    flip; multi-copy: updateMultiCopyJobSuccess(); repack: updateRepackJobSuccess()) - every
+   *    affected multi-copy group is pre-locked in the canonical order up front (so a requeued and a
+   *    replayed sibling of one group can never deadlock a concurrent live settlement).
+   * Every candidate ends up requeued or completed - there is no deferred bucket, so a crash at any
+   * point rolls the whole transaction back to the rows' original ACTIVE/ToTransfer state (re-found
+   * next pass) and no job is ever left idle in ACTIVE.
    *
    * @return the number of candidates attempted - never 0 for a non-empty page, so the caller only
    *         retires the mount's heartbeat after a full, clean check found no jobs at all.
@@ -523,7 +530,6 @@ public:
   uint64_t rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
                                      const std::vector<OrphanedArchiveJobIdentity>& candidates,
                                      const std::set<uint64_t>& confirmedJobIds,
-                                     const std::set<uint64_t>& deferredJobIds,
                                      bool isRepack,
                                      log::LogContext& lc);
 
