@@ -2892,9 +2892,10 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
 
   // Placement check, batched and diagnostic-only: a confirmed copy may sit on a tape whose pool
   // differs from the job's stored destination pool (route edited between attempts, or the tape
-  // moved pools). A catalogued copy cannot be written again (catalogue UNIQUE(ARCHIVE_FILE_ID,
-  // COPY_NB)), so completion is the only non-failing outcome either way - the mismatch is surfaced
-  // for the operator, never auto-rewritten. Guarded: a failure here must not defer the batch.
+  // moved pools). Completing in place is recovery POLICY, not necessity - the catalogue can replace
+  // a copy (recycle log + delete in the replacement transaction), but relocating an already-durable
+  // copy would cost a second tape write and recycle a good one - so the mismatch is surfaced for
+  // the operator, never auto-rewritten. Guarded: a failure here must not defer the batch.
   if (!confirmedCatalogueVids.empty()) {
     try {
       std::set<std::string, std::less<>> vids;

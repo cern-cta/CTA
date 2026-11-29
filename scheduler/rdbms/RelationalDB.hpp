@@ -522,15 +522,18 @@ public:
    *  - catalogued on the repack SOURCE VID (repack only): the replacement write never committed -
    *    NOT returned, so it requeues and the replacement is re-driven.
    *  - catalogued on any other (non-source) tape: copy N is durably on tape - returned to replay
-   *    the completion. The catalogue's UNIQUE(ARCHIVE_FILE_ID, COPY_NB) makes re-writing a
-   *    catalogued copy impossible (a requeue would only produce a rejected duplicate write), so
-   *    completion is the only non-failing outcome and recovery ACCEPTS the existing placement: the
-   *    job's stored destination pool is NOT re-imposed; when the catalogued tape's pool differs
-   *    (route edited between attempts, tape moved pools) the mismatch is surfaced with a WARN, never
-   *    auto-rewritten. When that tape is not the one the row targeted, the actual catalogue VID is
-   *    recorded in vidCorrections so the completion credits the real tape. A user archive, by
-   *    catalogue UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus reconcile-before-requeue, can only be
-   *    catalogued on its own VID, so it always completes against that VID.
+   *    the completion. Completing in place is an explicit recovery POLICY, not a necessity: the
+   *    catalogue CAN replace a catalogued copy (a repack write of the same COPY_NB records the old
+   *    tape file in the recycle log and deletes it in the replacement transaction), so a requeue
+   *    could relocate the copy - but it would spend a second tape write on an already-durable copy
+   *    and recycle a good one (and the plain user-archive write path rejects the duplicate
+   *    outright). Recovery therefore ACCEPTS the existing placement: the job's stored destination
+   *    pool is NOT re-imposed; when the catalogued tape's pool differs (route edited between
+   *    attempts, tape moved pools) the mismatch is surfaced with a WARN, never auto-rewritten.
+   *    When that tape is not the one the row targeted, the actual catalogue VID is recorded in
+   *    vidCorrections so the completion credits the real tape. A user archive, by catalogue
+   *    UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus reconcile-before-requeue, can only be catalogued on
+   *    its own VID, so it always completes against that VID.
    *  - COPY_NB not catalogued at all: the write never happened - NOT returned, so it requeues.
    * There is deliberately no "leave for operator" outcome: nothing stays in ACTIVE indefinitely.
    *
