@@ -3246,7 +3246,9 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
     // reconciliation keeps deferring (e.g. a long outage) until the heartbeat ages out, deleting it
     // would strand those jobs with no discovery record once the catalogue recovers. The NOT EXISTS
     // guard dispatches on QUEUE_TYPE to the matching queue table and sees ALL rows (locked included),
-    // keeping the documented guarantee that heartbeats outlive the jobs they protect.
+    // keeping the documented guarantee that heartbeats outlive the jobs they protect. Each branch is
+    // index-only (ACTIVE: IS_REPORTING IS FALSE -> IDX_*_ACTIVE_QUEUE_MOUNT_ID_CLEAN_UP; PENDING:
+    // MOUNT_ID -> IDX_*_PENDING_QUEUE_MOUNT_ID_NN) and only one branch runs per row, so no scan.
     sql = R"SQL(
         WITH ROWS_TO_DELETE AS (
           SELECT MOUNT_ID, QUEUE_TYPE
@@ -3260,13 +3262,13 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
         USING ROWS_TO_DELETE r
         WHERE (mh.MOUNT_ID, mh.QUEUE_TYPE) = (r.MOUNT_ID, r.QUEUE_TYPE)
           AND NOT (
-            (mh.QUEUE_TYPE = 'ARCHIVE_ACTIVE'          AND EXISTS (SELECT 1 FROM ARCHIVE_ACTIVE_QUEUE          q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+            (mh.QUEUE_TYPE = 'ARCHIVE_ACTIVE'          AND EXISTS (SELECT 1 FROM ARCHIVE_ACTIVE_QUEUE          q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'ARCHIVE_PENDING'         AND EXISTS (SELECT 1 FROM ARCHIVE_PENDING_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-         OR (mh.QUEUE_TYPE = 'RETRIEVE_ACTIVE'         AND EXISTS (SELECT 1 FROM RETRIEVE_ACTIVE_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'RETRIEVE_ACTIVE'         AND EXISTS (SELECT 1 FROM RETRIEVE_ACTIVE_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'RETRIEVE_PENDING'        AND EXISTS (SELECT 1 FROM RETRIEVE_PENDING_QUEUE        q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-         OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_ACTIVE'   AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_ACTIVE_QUEUE   q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_ACTIVE'   AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_ACTIVE_QUEUE   q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_PENDING'  AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_PENDING_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_ACTIVE'  AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_ACTIVE_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_ACTIVE'  AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_ACTIVE_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_PENDING' AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_PENDING_QUEUE q WHERE q.MOUNT_ID = mh.MOUNT_ID))
           )
        )SQL";
@@ -3315,10 +3317,16 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanMountLastFetchTimes");
   try {
-    // Retire a mount's heartbeat only when it genuinely owns no more rows in the matching queue. The
-    // NOT EXISTS sees ALL rows, locked ones included, so a cleanup pass that returned zero merely
-    // because every row was SKIP-LOCKED (or because it rolled back on a DB error) does not let the
-    // heartbeat - the only dead-mount discovery record - be deleted out from under those jobs.
+    // Retire a mount's heartbeat only when it genuinely owns no more rows the matching cleanup would
+    // handle. The NOT EXISTS sees ALL rows, locked ones included, so a cleanup pass that returned
+    // zero merely because every row was SKIP-LOCKED (or because it rolled back on a DB error) does
+    // not let the heartbeat - the only dead-mount discovery record - be deleted out from under those
+    // jobs. The predicate is index-only, never a full scan: ACTIVE adds IS_REPORTING IS FALSE to hit
+    // IDX_*_ACTIVE_QUEUE_MOUNT_ID_CLEAN_UP (exactly the rows the active cleanup owns; reporting rows
+    // belong to the age-based reporting routine, not the heartbeat); PENDING keys on MOUNT_ID
+    // (non-null for a dispatched mount) to hit IDX_*_PENDING_QUEUE_MOUNT_ID_NN.
+    const std::string existsFilter =
+      isPending ? "q.MOUNT_ID = mf.MOUNT_ID" : "q.MOUNT_ID = mf.MOUNT_ID AND q.IS_REPORTING IS FALSE";
     sql = R"SQL(
       WITH TMP_MOUNT_IDS(MOUNT_ID) AS (
         SELECT unnest(ARRAY[
@@ -3329,7 +3337,7 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
           WHERE mf.MOUNT_ID = tm.MOUNT_ID
             AND mf.QUEUE_TYPE = :QUEUE_TYPE
             AND NOT EXISTS (SELECT 1 FROM )SQL";
-    sql += queueTable + R"SQL( q WHERE q.MOUNT_ID = mf.MOUNT_ID)
+    sql += queueTable + " q WHERE " + existsFilter + R"SQL()
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindString(":QUEUE_TYPE", queue_type);
