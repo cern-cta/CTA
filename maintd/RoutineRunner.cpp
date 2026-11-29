@@ -37,20 +37,24 @@ void RoutineRunner::stop() {
   m_running = false;
 }
 
-void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) const {
+RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName());
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
-    routine.execute();
+    RoutineOutcome outcome = routine.runBatch(roundSeq);
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
-    cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
-      t.msecs(),
-      {
-        {cta::semconv::attr::kCtaRoutineName, routine.getName()}
-    },
-      opentelemetry::context::RuntimeContext::GetCurrent());
+    // The histogram is only instantiated once telemetry is configured; skip it otherwise.
+    if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
+      cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
+        t.msecs(),
+        {
+          {cta::semconv::attr::kCtaRoutineName, routine.getName()}
+      },
+        opentelemetry::context::RuntimeContext::GetCurrent());
+    }
+    return outcome;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
@@ -61,6 +65,8 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
+  // An exception already means no committed progress and no reason to drain again this cycle.
+  return {};
 }
 
 //------------------------------------------------------------------------------
@@ -77,18 +83,47 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
+  // Keep the drain below the liveness ceiling: isLive() restarts the process once a single
+  // execution runs longer than max_cycle_duration_secs, so stop starting new rounds well before
+  // that and leave room for the final round to finish. A routine that does not report backlog
+  // (the default) is simply never given a second turn, so this loop degenerates to one batch per
+  // routine per cycle for every routine that has not opted into draining.
+  const int64_t drainBudgetSecs = (static_cast<int64_t>(m_config.max_cycle_duration_secs) * 4) / 5;
+  // Round numbers are monotonic across the whole run so a cached per-round result is never reused
+  // across rounds; 0 is reserved for a direct, non-drain execute() call.
+  uint64_t roundSeq = 0;
   while (m_running) {
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
-    for (const auto& routine : m_routines) {
-      safeRunRoutine(*routine, lc);
-      if (!m_running) {
-        lc.logger()(cta::log::INFO,
-                    std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
-                    {
-                      {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
-        });
-        return;
+    // Drain: run each routine one batch per round, in a fixed order, so no routine with a long
+    // backlog starves another. A routine stays eligible only while its last batch made committed
+    // progress on a full batch; the pass ends once nothing has backlog left or the drain budget is
+    // reached, and only then do we sleep.
+    std::vector<bool> drainEligible(m_routines.size(), true);
+    size_t eligibleCount = m_routines.size();
+    while (eligibleCount > 0 && m_running) {
+      ++roundSeq;
+      for (size_t i = 0; i < m_routines.size(); ++i) {
+        if (!drainEligible[i]) {
+          continue;
+        }
+        RoutineOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, lc);
+        if (!m_running) {
+          lc.logger()(cta::log::INFO,
+                      std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
+                      {
+                        {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
+          });
+          return;
+        }
+        if (!(outcome.madeProgress && outcome.backlogLikely)) {
+          drainEligible[i] = false;
+          --eligibleCount;
+        }
+      }
+      if ((nowSecs() - m_executionStartTime) >= drainBudgetSecs) {
+        lc.log(log::INFO, "In RoutineRunner::run(): drain budget reached; deferring remaining backlog to next cycle.");
+        break;
       }
     }
     m_sleepStartTime = nowSecs();

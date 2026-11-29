@@ -421,6 +421,25 @@ public:
   std::string getQueueTypePrefix(bool isArchive, bool isRepack);
 
   /**
+   * Outcome of one cleanup/recovery batch, so a caller can tell committed progress apart from work
+   * merely selected or deferred - and drive a drain loop safely from it:
+   *  - selected:  rows the batch's bounded SELECT returned. selected == batchSize signals a likely
+   *               backlog (another batch is worth running).
+   *  - committed: rows durably requeued/completed/updated and committed by this batch.
+   *  - deferred:  a failure, rollback or wholly-locked batch left work behind. The caller must NOT
+   *               retire the mount's heartbeat and must NOT drain again this cycle (so a failing or
+   *               contended batch is retried on the next regular cycle, never hammered in a loop).
+   * The mount heartbeat is retired only on a clean, empty check (!deferred && selected == 0); the
+   * drain runs another batch only on committed progress over a full batch
+   * (!deferred && committed > 0 && selected == batchSize).
+   */
+  struct CleanupBatchOutcome {
+    uint64_t selected = 0;
+    uint64_t committed = 0;
+    bool deferred = false;
+  };
+
+  /**
    * @brief Cleans up pending queues for inactive mounts.
    *
    * For jobs in PENDING queues that are still assigned to inactive mounts,
@@ -433,13 +452,14 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return Number of jobs updated.
+   * @return CleanupBatchOutcome: committed == selected == rows whose MOUNT_ID was cleared and
+   *         committed; deferred on rollback.
    */
-  uint64_t handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                            size_t batchSize,
-                                            bool isArchive,
-                                            bool isRepack,
-                                            log::LogContext& lc);
+  CleanupBatchOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                                       size_t batchSize,
+                                                       bool isArchive,
+                                                       bool isRepack,
+                                                       log::LogContext& lc);
 
   /**
    * @brief Requeues jobs from active queues associated with inactive mounts.
@@ -455,13 +475,15 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return Number of jobs selected for requeueing.
+   * @return CleanupBatchOutcome: selected == rows the batch picked up, committed == rows durably
+   *         requeued/completed, deferred when a read, catalogue lookup or transaction failed (so
+   *         the caller keeps the heartbeat and retries next cycle instead of looping on it).
    */
-  uint64_t handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                           size_t batchSize,
-                                           bool isArchive,
-                                           bool isRepack,
-                                           log::LogContext& lc);
+  CleanupBatchOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                                      size_t batchSize,
+                                                      bool isArchive,
+                                                      bool isRepack,
+                                                      log::LogContext& lc);
 
   /**
    * Identity of an orphaned archive job (dead mount, still at its transfer status) - everything
@@ -533,15 +555,16 @@ public:
    *
    * @param vidCorrections  confirmed JOB_ID -> actual catalogue VID (from lookupCataloguedOrphanCopies),
    *                        applied to the row before its completion is replayed.
-   * @return the number of candidates attempted - never 0 for a non-empty page, so the caller only
-   *         retires the mount's heartbeat after a full, clean check found no jobs at all.
+   * @return CleanupBatchOutcome: selected == candidates.size() (never 0 for a non-empty page, so the
+   *         caller never retires the heartbeat while jobs may remain); committed == rows requeued
+   *         plus completions replayed; deferred when the transaction rolled back (committed then 0).
    */
-  uint64_t rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
-                                     const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                     const std::set<uint64_t>& confirmedJobIds,
-                                     const std::map<uint64_t, std::string>& vidCorrections,
-                                     bool isRepack,
-                                     log::LogContext& lc);
+  CleanupBatchOutcome rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
+                                                const std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                                const std::set<uint64_t>& confirmedJobIds,
+                                                const std::map<uint64_t, std::string>& vidCorrections,
+                                                bool isRepack,
+                                                log::LogContext& lc);
 
   /**
    * @brief Deletes old entries from failed job queue tables.
@@ -564,8 +587,12 @@ public:
    * @param deletionAge  Age threshold in seconds.
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
+   *
+   * @return CleanupBatchOutcome aggregated over the archive and retrieve active tables: committed ==
+   *         total rows reset; selected == the larger of the two tables' batches (so selected ==
+   *         batchSize signals a full batch in either); deferred if either table's update rolled back.
    */
-  void resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  CleanupBatchOutcome resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
    * @brief Removes stale mount last-fetch records.
@@ -619,7 +646,7 @@ private:
   log::Logger& m_logger;
   std::unique_ptr<TapeDrivesCatalogueState> m_tapeDrivesState;
 
-  const size_t c_repackArchiveReportBatchSize = 10000;
+  const size_t c_repackArchiveReportBatchSize = 2000;
   const size_t c_repackRetrieveReportBatchSize = 10000;
 
   void populateRepackRequestsStatistics(SchedulerDatabase::RepackRequestStatistics& stats);

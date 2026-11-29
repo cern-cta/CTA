@@ -24,7 +24,10 @@ class ResubmitInactiveReportingRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  void execute() final { runBatch(0); }
+
+  // Reactivate one batch of stale reporting rows and report backlog for the runner's drain loop.
+  RoutineOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~ResubmitInactiveReportingRoutine() = default;
 
