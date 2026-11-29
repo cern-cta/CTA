@@ -86,9 +86,10 @@ struct QueueCleanupRoutineConfig final {
 #else
 
 /// Batch size and age threshold for collecting PostgreSQL active or pending queue entries.
+template<uint32_t DefaultCollectionAgeSecs>
 struct ActivePendingQueueCleanupRoutineConfig final {
-  uint32_t batch_size = 500;
-  uint32_t age_for_collection_secs = 900;
+  uint32_t batch_size = 2000;
+  uint32_t age_for_collection_secs = DefaultCollectionAgeSecs;
 
   static constexpr std::size_t memberCount() { return 2; }
 
@@ -106,8 +107,8 @@ struct ActivePendingQueueCleanupRoutineConfig final {
 
 /// Batch size and retention period for cleaning PostgreSQL scheduler maintenance entries.
 struct SchedulerMaintenanceCleanupRoutineConfig final {
-  uint32_t batch_size = 500;
-  uint32_t age_for_deletion_secs = 1209600;
+  uint32_t batch_size = 2000;
+  uint32_t age_for_deletion_secs = 604800;
 
   static constexpr std::size_t memberCount() { return 2; }
 
@@ -161,14 +162,14 @@ struct RoutinesConfig final {
 
   static constexpr std::size_t memberCount() { return 8; }
 #else
-  std::optional<ActivePendingQueueCleanupRoutineConfig> user_active_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig> repack_active_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig> user_pending_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig> repack_pending_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<3600>> user_active_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<3600> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<3600>> repack_active_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<3600> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<900>> user_pending_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<900> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<900>> repack_pending_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<900> {};
   std::optional<SchedulerMaintenanceCleanupRoutineConfig> scheduler_maintenance_cleanup =
     SchedulerMaintenanceCleanupRoutineConfig {};
 

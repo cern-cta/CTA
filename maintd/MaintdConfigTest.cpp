@@ -170,11 +170,21 @@ TEST(MaintdConfig, AllSupportedRoutinesAreEnabledByDefault) {
   EXPECT_TRUE(config.routineEnabled(cta::maintd::Routine::GarbageCollect));
 #else
   EXPECT_EQ(config.enabled_routines.size(), 9);
-  EXPECT_TRUE(config.user_active_queue_cleanup);
-  EXPECT_TRUE(config.repack_active_queue_cleanup);
-  EXPECT_TRUE(config.user_pending_queue_cleanup);
-  EXPECT_TRUE(config.repack_pending_queue_cleanup);
-  EXPECT_TRUE(config.scheduler_maintenance_cleanup);
+  ASSERT_TRUE(config.user_active_queue_cleanup);
+  ASSERT_TRUE(config.repack_active_queue_cleanup);
+  ASSERT_TRUE(config.user_pending_queue_cleanup);
+  ASSERT_TRUE(config.repack_pending_queue_cleanup);
+  ASSERT_TRUE(config.scheduler_maintenance_cleanup);
+  EXPECT_EQ(config.user_active_queue_cleanup->batch_size, 2000u);
+  EXPECT_EQ(config.user_active_queue_cleanup->age_for_collection_secs, 3600u);
+  EXPECT_EQ(config.repack_active_queue_cleanup->batch_size, 2000u);
+  EXPECT_EQ(config.repack_active_queue_cleanup->age_for_collection_secs, 3600u);
+  EXPECT_EQ(config.user_pending_queue_cleanup->batch_size, 2000u);
+  EXPECT_EQ(config.user_pending_queue_cleanup->age_for_collection_secs, 900u);
+  EXPECT_EQ(config.repack_pending_queue_cleanup->batch_size, 2000u);
+  EXPECT_EQ(config.repack_pending_queue_cleanup->age_for_collection_secs, 900u);
+  EXPECT_EQ(config.scheduler_maintenance_cleanup->batch_size, 2000u);
+  EXPECT_EQ(config.scheduler_maintenance_cleanup->age_for_deletion_secs, 604800u);
 #endif
   const auto app = cta::runtime::loadFromTomlString<cta::maintd::MaintdConfig>("[scheduler]\nbackend_name = 'test'",
                                                                                "maintd.toml",
