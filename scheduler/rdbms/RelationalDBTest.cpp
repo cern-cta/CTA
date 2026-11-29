@@ -2532,9 +2532,11 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
 
   // Only jobCatalogued is confirmed; every other candidate requeues. There is no deferred bucket,
   // so nothing can be left idle in ACTIVE.
-  const uint64_t njobs =
+  const auto outcome =
     db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
-  ASSERT_EQ(2u, njobs);
+  ASSERT_EQ(2u, outcome.selected);
+  ASSERT_EQ(2u, outcome.committed);  // one requeued + one completion replayed
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   {
@@ -2696,9 +2698,11 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
 
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(2u, identities.size());
-  const uint64_t njobs =
+  const auto outcome =
     db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
-  ASSERT_EQ(2u, njobs);
+  ASSERT_EQ(2u, outcome.selected);
+  ASSERT_GT(outcome.committed, 0u);  // the park and the requeue both committed
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   {
@@ -2762,9 +2766,10 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
 
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
   ASSERT_EQ(1u, identities.size());
-  const uint64_t njobs =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, true, lc);
-  ASSERT_EQ(1u, njobs);
+  const auto outcome = db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, true, lc);
+  ASSERT_EQ(1u, outcome.selected);
+  ASSERT_GT(outcome.committed, 0u);
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
@@ -2819,9 +2824,11 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedT
   const std::map<uint64_t, std::string> vidCorrections {
     {jobId, "V-ORPHAN-RPK-REAL"}
   };
-  const uint64_t njobs =
+  const auto outcome =
     db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, vidCorrections, true, lc);
-  ASSERT_EQ(1u, njobs);
+  ASSERT_EQ(1u, outcome.selected);
+  ASSERT_GT(outcome.committed, 0u);
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS, VID FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
