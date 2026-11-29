@@ -56,7 +56,8 @@ InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArch
   // Retire the heartbeat only on a clean, genuinely empty check - never on a deferred/failed batch,
   // where selected==0 would otherwise look like "nothing left".
   if (!result.deferred && result.selected == 0 && !deadMountIds.empty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_lc);
+    m_RelationalDB
+      .cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_inactiveTimeLimit, m_lc);
   }
   RoutineOutcome outcome;
   outcome.madeProgress = result.committed > 0;
@@ -74,7 +75,8 @@ RoutineOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRou
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
   auto result = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
   if (!result.deferred && result.selected == 0 && !deadMountIds.empty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
+    m_RelationalDB
+      .cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_inactiveTimeLimit, m_lc);
   }
   RoutineOutcome outcome;
   outcome.madeProgress = result.committed > 0;

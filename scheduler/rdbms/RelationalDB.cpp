@@ -1086,18 +1086,11 @@ common::dataStructures::RepackInfo RelationalDB::getRepackInfo(const std::string
 void RelationalDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
   schedulerdb::Transaction txn(m_connPool, lc);
   try {
-    // we are deleting all jobs in all REPACK_* tables in a cascade deletion using foreign key, this means that
-    // for running repack the taped will be trying to report jobs which do not exist anymore
-    // in the ACTIVE table and fail to do so ! For the moment we let these failures proceed.
-    // RetrieveMount reporting successful Retrieve will not update the corresponding job IDs in the ACTIVE table
-    // as they will not exist anymore. The RepackReportRoutine will not be able to pick these up
-    // and transform them to archival jobs, which is good.
-    // For RetrieveMount or ArchiveMount which requeueJobBatch due to failures/end of tape,
-    // this is no problem as these deleted jobs will get ignored (prints error in log, error
-    // we print error as it could be also due to disk space problems).
-    // For RetrieveMount or ArchiveMount which report transferFailed and execute
-    // updateFailedJobStatus per non-existing job, this will also get ignored (prints warning in the log)
-    // as there is no such job id.
+    // The tracking row is deleted and the ON DELETE CASCADE foreign keys remove every row in the
+    // REPACK_* queue tables (cancelRepack() pre-locks them first - see its lock-order note). A still
+    // running session's later statements against the deleted jobs are tolerated: its batch updates
+    // and requeues simply match no rows (logged, as the mismatch could also mean disk problems), and
+    // the repack report sweeps no longer find anything to transform or settle - which is the point.
     uint64_t cancelledRepackRequests = schedulerdb::postgres::RepackRequestTrackingRow::cancelRepack(txn, vid);
     log::ScopedParamContainer(lc).add("VID", vid);
     if (cancelledRepackRequests > 1) {
@@ -1128,7 +1121,6 @@ void RelationalDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
     txn.abort();
     throw;
   }
-  return;
 }
 
 cta::rdbms::Conn RelationalDB::getConn() {
@@ -3379,6 +3371,7 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                             bool isArchive,
                                             bool isRepack,
                                             bool isPending,
+                                            uint64_t inactiveTimeLimit,
                                             log::LogContext& lc) {
   const std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);  // trailing '_', e.g. "ARCHIVE_"
   const std::string queueTable = queueTypePrefix + (isPending ? "PENDING_QUEUE" : "ACTIVE_QUEUE");
@@ -3407,6 +3400,14 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
     // (non-null for a dispatched mount) to hit IDX_*_PENDING_QUEUE_MOUNT_ID_NN.
     const std::string existsFilter =
       isPending ? "q.MOUNT_ID = mf.MOUNT_ID" : "q.MOUNT_ID = mf.MOUNT_ID AND q.IS_REPORTING IS FALSE";
+    // The LAST_UPDATE_TIME qual guards against a race with a dispatch that revived the mount: the
+    // emptiness check above runs on this statement's snapshot and cannot see a concurrent dispatch's
+    // uncommitted jobs, and if that dispatch also refreshed the heartbeat (same transaction) this
+    // DELETE blocks on the row and would otherwise delete the FRESH heartbeat once the dispatch
+    // commits - the NOT EXISTS is NOT re-evaluated against the new snapshot on the post-wait
+    // re-check, but quals on the target row itself ARE, so a refreshed (now recent) timestamp fails
+    // this qual and the heartbeat survives. Only a heartbeat still older than the same inactivity
+    // threshold the discovery used is ever retired.
     sql = R"SQL(
       WITH TMP_MOUNT_IDS(MOUNT_ID) AS (
         SELECT unnest(ARRAY[
@@ -3416,11 +3417,13 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
           USING TMP_MOUNT_IDS tm
           WHERE mf.MOUNT_ID = tm.MOUNT_ID
             AND mf.QUEUE_TYPE = :QUEUE_TYPE
+            AND mf.LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
             AND NOT EXISTS (SELECT 1 FROM )SQL";
     sql += queueTable + " q WHERE " + existsFilter + R"SQL()
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindString(":QUEUE_TYPE", queue_type);
+    stmt.bindUint64(":OLDER_THAN_TIMESTAMP", (uint64_t) cta::utils::getCurrentEpochTime() - inactiveTimeLimit);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteMountLastFetchTimes);
     stmt.executeNonQuery();
     auto nrows = stmt.getNbAffectedRows();
