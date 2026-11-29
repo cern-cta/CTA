@@ -1241,6 +1241,29 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
   const RetrieveJobStatus newStatus =
     isRepack ? RetrieveJobStatus::RJS_ToReportToRepackForFailure : RetrieveJobStatus::RJS_ToReportToUserForFailure;
 
+  if (isRepack) {
+    // Pre-lock the batch rows in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order
+    // before the UPDATE below, which would otherwise lock its targets in VALUES order: the other
+    // blocking locker of this table (cancellation's pre-lock) acquires in canonical order, so an
+    // unsorted multi-row UPDATE could hold a later-sorting row while waiting for an earlier one the
+    // canceller already holds (40P01).
+    std::string ids;
+    for (const auto* row : jobs) {
+      if (!ids.empty()) {
+        ids += ",";
+      }
+      ids += std::to_string(row->jobId);
+    }
+    std::string lockSql = "SELECT JOB_ID FROM REPACK_RETRIEVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + ids
+                          + ") ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+    auto lockRset = lockStmt.executeQuery();
+    while (lockRset.next()) {
+      // Draining is the point - see ArchiveJobQueueRow::lockRepackGroupRows()'s comment.
+    }
+  }
+
   std::string values_rows;
   for (size_t i = 0; i < jobs.size(); ++i) {
     if (i > 0) {
@@ -1251,6 +1274,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                    + s + "::TEXT)";
   }
 
+  // STATUS qual: a stale terminal failure (from a session that outlived its mount's discovery
+  // record) must not overwrite a row some recovery or settlement has already advanced - the same
+  // defensive guard failTransferBatchRequeue() carries.
   std::string sql = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure, failure_log) AS (
     VALUES )SQL";
@@ -1268,10 +1294,12 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
   FROM per_job d
   WHERE a.JOB_ID = d.job_id
+    AND a.STATUS = :EXPECTED_STATUS::RETRIEVE_JOB_STATUS
   )SQL";
 
   auto stmt1 = txn.getConn().createStmt(sql);
   stmt1.bindString(":STATUS", to_string(newStatus));
+  stmt1.bindString(":EXPECTED_STATUS", to_string(RetrieveJobStatus::RJS_ToTransfer));
   for (size_t i = 0; i < jobs.size(); ++i) {
     const auto* row = jobs[i];
     const std::string s = std::to_string(i);
