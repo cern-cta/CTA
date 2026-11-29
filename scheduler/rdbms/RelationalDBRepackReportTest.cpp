@@ -948,7 +948,7 @@ TEST_P(RelationalDBTest, repackStaleTerminalFailureDoesNotOverwriteRecoveredSucc
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt("UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE SET STATUS = :STATUS "
                                 "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
-    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ReadyForDeletion));
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion));
     stmt.bindUint64(":ARCHIVE_FILE_ID", recoveredFileId);
     stmt.executeNonQuery();
   }
@@ -981,7 +981,7 @@ TEST_P(RelationalDBTest, repackStaleTerminalFailureDoesNotOverwriteRecoveredSucc
     stmt.bindUint64(":ARCHIVE_FILE_ID", recoveredFileId);
     auto rset = stmt.executeQuery();
     ASSERT_TRUE(rset.next());
-    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ReadyForDeletion), rset.columnString("STATUS"));
+    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
     ASSERT_EQ(1u, rset.columnUint64("TOTAL_RETRIES"));
   }
   {
