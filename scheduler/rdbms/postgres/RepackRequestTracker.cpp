@@ -44,6 +44,10 @@ uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::str
   // a sweep settling the same request could AB-BA deadlock. Pre-lock the request's queue rows here,
   // in the sweeps' object order, BEFORE deleting the parent: both paths then acquire
   // {queue rows -> tracking -> destination statistics} and can only wait on each other, never cycle.
+  // WITHIN each table the rows are locked by (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) - the
+  // SAME canonical order the settlement and rescue group locks use (lockRepackGroupRows,
+  // lockOrphanRepackGroupsForRescue): two files of one request whose JOB_IDs sort opposite to their
+  // ARCHIVE_FILE_IDs would otherwise be taken in reverse and AB-BA inside the table itself.
   // DESTINATION_STATISTICS is deliberately NOT pre-locked: the sweeps reach it after the tracking
   // row, and so does the cascade, so it is already in order.
   for (const char* queueTable : {"REPACK_ARCHIVE_ACTIVE_QUEUE",
@@ -54,7 +58,8 @@ uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::str
                                  "REPACK_RETRIEVE_FAILED_QUEUE"}) {
     std::string lockSql = "SELECT COUNT(*) AS LOCKED_ROWS FROM (SELECT JOB_ID FROM ";
     lockSql += queueTable;
-    lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds + "]::BIGINT[]) ORDER BY JOB_ID FOR UPDATE) AS L";
+    lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
+               + "]::BIGINT[]) ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE) AS L";
     auto lockStmt = txn.getConn().createStmt(lockSql);
     auto lockRset = lockStmt.executeQuery();
     lockRset.next();

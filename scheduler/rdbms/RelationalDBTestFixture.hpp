@@ -38,6 +38,9 @@ cta::common::dataStructures::MountPolicy makeMountPolicy(time_t t);
 
 std::unique_ptr<cta::log::Logger> makeLogger();
 
+// Looks up the REPACK_REQUEST_TRACKING id of the (single) repack request queued for the given VID.
+uint64_t getRepackRequestId(cta::RelationalDB& relationalDb, const std::string& vid);
+
 void queueArchiveJob(cta::SchedulerDatabase& db,
                      cta::log::LogContext& lc,
                      uint64_t fileId,
