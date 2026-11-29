@@ -333,6 +333,149 @@ TEST_P(RelationalDBTest, repackCancelWaitsBehindSettlingSweepInsteadOfDeadlockin
   }
 }
 
+// Dispatch -> cancel interleaving: a job can move BETWEEN queue tables while cancellation scans
+// them (here pending -> active, exactly what a dispatch does), landing in a table cancellation has
+// already locked down and leaving the new row unlocked when the cascade reaches it - the
+// parent/child inversion again, if a settlement worker grabs that row meanwhile. Cancellation's
+// pre-lock therefore REPEATS until the locked-row count is stable, picking up the moved row before
+// the parent delete. This test drives the move while the cancel waits on the pending row and
+// verifies cancellation completes cleanly with every row (including the moved one) gone.
+TEST_P(RelationalDBTest, repackCancelPicksUpJobMovedToActiveWhileItWaited) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-CANCEL-MOVE";
+  auto mountPolicy = makeMountPolicy(1000);
+  const uint64_t requestId =
+    queueRepackAndGetId(db, lc, vid, common::dataStructures::RepackInfo::Type::MoveOnly, mountPolicy);
+
+  constexpr uint64_t pendingJobId = 931001;
+  constexpr uint64_t movedJobId = 931002;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_PENDING_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 989001, 1, :STATUS, 'cancelMovePool',
+        'mountPolicy', 1, 0, 989001, 1000, 1,
+        500, 500, 'root://disk/cancel-move', 'storageClass'
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", pendingJobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", requestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.executeNonQuery();
+  }
+
+  // Connection 1 plays the dispatch: it holds the pending row (where the cancel's pending scan will
+  // wait), then moves the job to ACTIVE and commits while the cancel is blocked.
+  auto conn1 = db.getRelationalDB().getConn();
+  conn1.executeNonQuery("BEGIN");
+  uint64_t conn1Pid = 0;
+  {
+    auto stmt = conn1.createStmt("SELECT PG_BACKEND_PID() AS PID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    conn1Pid = rset.columnUint64("PID");
+  }
+  {
+    auto stmt = conn1.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID FOR UPDATE");
+    stmt.bindUint64(":JOB_ID", pendingJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+  }
+
+  std::atomic<bool> cancelSucceeded = false;
+  std::thread canceller([&db, &vid, &cancelSucceeded] {
+    try {
+      auto cancelLogger = makeLogger();
+      cta::log::LogContext cancelLc(*cancelLogger);
+      db.getRelationalDB().cancelRepack(vid, cancelLc);
+      cancelSucceeded = true;
+    } catch (...) {}
+  });
+
+  // Wait until the canceller is blocked by conn1 on the pending row.
+  bool sawLockWait = false;
+  {
+    auto pollConn = db.getRelationalDB().getConn();
+    for (int i = 0; i < 100 && !sawLockWait; i++) {
+      auto stmt = pollConn.createStmt("SELECT COUNT(*) AS C FROM PG_STAT_ACTIVITY "
+                                      "WHERE WAIT_EVENT_TYPE = 'Lock' "
+                                      "AND CAST(:BLOCKER_PID AS INTEGER) = ANY(PG_BLOCKING_PIDS(PID))");
+      stmt.bindUint64(":BLOCKER_PID", conn1Pid);
+      auto rset = stmt.executeQuery();
+      rset.next();
+      sawLockWait = rset.columnUint64("C") > 0;
+      if (!sawLockWait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+  }
+
+  // The dispatch move, committed while the cancel waits: delete from PENDING, insert into ACTIVE.
+  {
+    auto stmt = conn1.createStmt("DELETE FROM REPACK_ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", pendingJobId);
+    stmt.executeNonQuery();
+  }
+  {
+    auto stmt = conn1.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID,
+        MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 989001, 1, :STATUS, 'cancelMovePool',
+        'mountPolicy', 1, 0, 989001, 1000, 1,
+        500, 500, 'root://disk/cancel-move', 'storageClass', 'V-CANCEL-MOVE-DST', 'cancelDiskInstance', 'df-989001',
+        88, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", movedJobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", requestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.executeNonQuery();
+  }
+  conn1.commit();
+  canceller.join();
+
+  ASSERT_TRUE(sawLockWait);
+  EXPECT_TRUE(cancelSucceeded);
+
+  // Everything is gone: the tracking row, the (deleted) pending row and the moved active row the
+  // re-pass locked before the parent delete.
+  auto conn = db.getRelationalDB().getConn();
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = :ID");
+    stmt.bindUint64(":ID", requestId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", movedJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", pendingJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+}
+
 // A ',' inside a destination tape pool name would corrupt the positional comma-separated
 // REPACK_REARCHIVE_COPY_NBS / REPACK_REARCHIVE_TAPE_POOLS routing lists (string_to_array pairs them
 // by position at retrieve->archive conversion), silently shifting every later copy onto the wrong

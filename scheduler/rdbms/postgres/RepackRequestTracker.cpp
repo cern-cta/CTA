@@ -50,19 +50,40 @@ uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::str
   // ARCHIVE_FILE_IDs would otherwise be taken in reverse and AB-BA inside the table itself.
   // DESTINATION_STATISTICS is deliberately NOT pre-locked: the sweeps reach it after the tracking
   // row, and so does the cascade, so it is already in order.
-  for (const char* queueTable : {"REPACK_ARCHIVE_ACTIVE_QUEUE",
-                                 "REPACK_ARCHIVE_PENDING_QUEUE",
-                                 "REPACK_ARCHIVE_FAILED_QUEUE",
-                                 "REPACK_RETRIEVE_ACTIVE_QUEUE",
-                                 "REPACK_RETRIEVE_PENDING_QUEUE",
-                                 "REPACK_RETRIEVE_FAILED_QUEUE"}) {
-    std::string lockSql = "SELECT COUNT(*) AS LOCKED_ROWS FROM (SELECT JOB_ID FROM ";
-    lockSql += queueTable;
-    lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
-               + "]::BIGINT[]) ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE) AS L";
-    auto lockStmt = txn.getConn().createStmt(lockSql);
-    auto lockRset = lockStmt.executeQuery();
-    lockRset.next();
+  //
+  // The pre-lock REPEATS until the row count across all tables is stable: a job can move BETWEEN
+  // tables mid-scan (dispatch pending->active, the retrieve->archive transform) and land in a table
+  // already scanned, leaving it unlocked when the cascade reaches it - the parent/child inversion
+  // again. Each pass waits out such movers on their source rows (plain FOR UPDATE, no SKIP), so by
+  // the next pass (a fresh READ COMMITTED snapshot) the moved rows are visible and get locked; rows
+  // we already hold block any further movement out of the locked set, so the count converges -
+  // normally on the second pass. A bounded failure throws, and the caller's transaction aborts
+  // cleanly for the admin to retry.
+  uint64_t previousLockedRows = 0;
+  bool stable = false;
+  for (int pass = 0; pass < 5 && !stable; ++pass) {
+    uint64_t lockedRows = 0;
+    for (const char* queueTable : {"REPACK_ARCHIVE_ACTIVE_QUEUE",
+                                   "REPACK_ARCHIVE_PENDING_QUEUE",
+                                   "REPACK_ARCHIVE_FAILED_QUEUE",
+                                   "REPACK_RETRIEVE_ACTIVE_QUEUE",
+                                   "REPACK_RETRIEVE_PENDING_QUEUE",
+                                   "REPACK_RETRIEVE_FAILED_QUEUE"}) {
+      std::string lockSql = "SELECT COUNT(*) AS LOCKED_ROWS FROM (SELECT JOB_ID FROM ";
+      lockSql += queueTable;
+      lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
+                 + "]::BIGINT[]) ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE) AS L";
+      auto lockStmt = txn.getConn().createStmt(lockSql);
+      auto lockRset = lockStmt.executeQuery();
+      lockRset.next();
+      lockedRows += lockRset.columnUint64NoOpt("LOCKED_ROWS");
+    }
+    stable = pass > 0 && lockedRows == previousLockedRows;
+    previousLockedRows = lockedRows;
+  }
+  if (!stable) {
+    throw exception::Exception("In RepackRequestTrackingRow::cancelRepack(): the repack request's queue rows kept "
+                               "changing under the cancellation pre-lock; aborting for a clean retry.");
   }
   std::string sql = "DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
                     + "]::BIGINT[]) AND " + statusFilter;
