@@ -32,31 +32,41 @@ DiskReportRetrieveRoutine::DiskReportRetrieveRoutine(cta::log::LogContext& lc,
   m_lc.log(cta::log::INFO, "In DiskReportRetrieveRoutine: Created DiskReportRetrieveRoutine");
 }
 
+uint64_t DiskReportRetrieveRoutine::reportOneBatch() {
+  log::TimingList timings;
+  m_lc.log(cta::log::DEBUG,
+           "In DiskReportRetrieveRoutine::reportOneBatch(): getting next retrieve jobs to report from Scheduler DB");
+  utils::Timer t1;
+  auto retrieveJobsToReport = m_scheduler.getNextRetrieveJobsToReportBatch(m_batchSize, m_lc);
+
+  if (retrieveJobsToReport.empty()) {
+    // We are done for now
+    return 0;
+  }
+
+  const uint64_t reported = retrieveJobsToReport.size();
+  timings.insertAndReset("getRetrieveJobsToReportTime", t1);
+  log::ScopedParamContainer params(m_lc);
+  params.add("retrieveJobsReported", reported);
+  utils::Timer t2;
+  m_scheduler.reportRetrieveJobsBatch(retrieveJobsToReport, m_reporterFactory, timings, t1, m_lc);
+  timings.insertAndReset("reportRetrieveJobsTime", t2);
+  timings.addToLog(params);
+  m_lc.log(cta::log::DEBUG, "In DiskReportRetrieveRoutine::reportOneBatch(): did one round of retrieve reports.");
+  return reported;
+}
+
 void DiskReportRetrieveRoutine::execute() {
   utils::Timer totalTime;
   uint64_t numberOfBatchReported = 0;
 
   while (totalTime.secs() < m_softTimeout) {
-    log::TimingList timings;
-    m_lc.log(cta::log::DEBUG,
-             "In DiskReportRetrieveRoutine::execute(): getting next retrieve jobs to report from Scheduler DB");
-    utils::Timer t1;
-    auto retrieveJobsToReport = m_scheduler.getNextRetrieveJobsToReportBatch(m_batchSize, m_lc);
-
-    if (retrieveJobsToReport.empty()) {
+    const uint64_t reported = reportOneBatch();
+    if (reported == 0) {
       // We are done for now
       break;
     }
-
-    timings.insertAndReset("getRetrieveJobsToReportTime", t1);
-    log::ScopedParamContainer params(m_lc);
-    params.add("retrieveJobsReported", retrieveJobsToReport.size());
-    utils::Timer t2;
-    m_scheduler.reportRetrieveJobsBatch(retrieveJobsToReport, m_reporterFactory, timings, t1, m_lc);
-    numberOfBatchReported += retrieveJobsToReport.size();
-    timings.insertAndReset("reportRetrieveJobsTime", t2);
-    timings.addToLog(params);
-    m_lc.log(cta::log::DEBUG, "In DiskReportRetrieveRoutine::execute(): did one round of retrieve reports.");
+    numberOfBatchReported += reported;
     if (m_iterSleepMs > 0) {
       std::this_thread::sleep_for(std::chrono::milliseconds(m_iterSleepMs));
     }
@@ -69,6 +79,17 @@ void DiskReportRetrieveRoutine::execute() {
     m_lc.log(log::INFO, "In DiskReportRetrieveRoutine::execute(): finished one pass.");
   }
 }
+
+#ifdef CTA_PGSCHED
+RoutineOutcome DiskReportRetrieveRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
+  const uint64_t reported = reportOneBatch();
+  RoutineOutcome outcome;
+  outcome.madeProgress = reported > 0;
+  // A full batch may hide a backlog; the runner's drain loop then gives this routine another round.
+  outcome.backlogLikely = reported == static_cast<uint64_t>(m_batchSize);
+  return outcome;
+}
+#endif
 
 std::string DiskReportRetrieveRoutine::getName() const {
   return "DiskReportRetrieveRoutine";

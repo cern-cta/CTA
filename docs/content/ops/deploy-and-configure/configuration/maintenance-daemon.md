@@ -30,8 +30,10 @@ Explicit values in an existing deployment continue to override the compiled defa
 | `scheduler_maintenance_cleanup` | `age_for_deletion_secs` | `604800` (7 days) | Retention for failed scheduler jobs and old mount heartbeats with no remaining jobs. |
 
 Each group defaults to a `batch_size` of 2,000 rows per cleanup operation.
-By default, maintd waits 10 seconds after each cycle of enabled routines before starting the next one.
-The age settings determine when work becomes eligible. A routine collects eligible work on a subsequent maintenance cycle, subject to its batch limit.
+The age settings determine when work becomes eligible.
+Within a cycle each routine drains in batches of `batch_size`, round-robin with the other routines in the process, until its backlog is cleared or a time budget (a fraction of `max_cycle_duration_secs`) is reached.
+By default, maintd then waits 10 seconds (`cycle_sleep_interval_secs`) before starting the next cycle.
+So `batch_size` bounds a single transaction, not the work done per cycle; raising it trades larger transactions for fewer rounds when recovering a large backlog.
 
 The active-queue threshold allows for gaps in mount activity during large transfers. For example, a deployment configured to fetch 500 GB per batch needs about 21 minutes of continuous streaming at 400 MB/s, or about 42 minutes at an effective 200 MB/s, before allowing for seeks, disk backpressure, or reporting delays.
 Fetches and transfer reports refresh the mount heartbeat, and cleanup also excludes mounts still registered as active in the catalogue.
