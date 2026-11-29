@@ -539,26 +539,27 @@ def test_stuck_reporting_job_is_resubmitted(
     """ResubmitInactiveReportingRoutine clears IS_REPORTING on a row whose reporter died.
 
     The row is at a report status (not a transfer status), so the dead-mount reconciliation never
-    touches it - this isolates the IS_REPORTING reset. It carries full disk-file identity (like any
-    real stuck reporting row), with empty report URLs so the reporter that picks it up after the
-    reset reports via the NullReporter. The assertion only checks that the row is no longer stuck at
-    IS_REPORTING = TRUE - whether it is then reported out is the report routine's business.
+    touches it - this isolates the IS_REPORTING reset. It carries the FULL shape of a real stuck
+    reporting row (every column the report routine reads once the reset frees the row: disk-file
+    identity, VID, retry counters, mount identity), with empty report URLs so the reporter that
+    picks it up after the reset reports via the NullReporter. A partial seed poisons the reporter
+    instead: it throws on the first NULL column mid-result-set, logging errors the error-verification
+    test rejects. The assertion only checks that the row is no longer stuck at IS_REPORTING = TRUE -
+    whether it is then reported out is the report routine's business. No heartbeat is seeded for the
+    mount id, so no dead-mount routine ever considers it; the resubmit is interval-only.
     """
-    columns = (
-        "ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
-        "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
-        "DISK_INSTANCE, DISK_FILE_ID, DISK_FILE_OWNER_UID, DISK_FILE_GID, DISK_FILE_PATH, "
-        "ARCHIVE_REPORT_URL, ARCHIVE_ERROR_REPORT_URL, REQUESTER_NAME, REQUESTER_GROUP, "
-        "SRC_URL, STORAGE_CLASS, IS_REPORTING, LAST_UPDATE_TIME"
-    )
     values = (
         f"4200099005, 1, 'AJS_ToReportToUserForFailure', '{parked_tape_pool}', 'deadmountgc_mp', 1, "
-        "0, 4200099005, 1000, 1, 500, 500, "
-        "'deadmountgc_di', '999999999005', 9751, 9752, '/deadmountgc/path', "
-        "'', '', 'user1', 'eosusers', "
-        "'root://deadmountgc/src', 'deadmountgc_sc', TRUE, 1"
+        "0, 4200099005, 1000, 1, 500, '\\x', "
+        "500, 'deadmountgc_di', '999999999005', 9751, 9752, '/deadmountgc/path', "
+        "'', '', 'user1', 'eosusers', 'root://deadmountgc/src', 'deadmountgc_sc', "
+        "0, 2, 0, 0, 2, "
+        "0, 2, 'V99005', 'deadmountgc_drive', 'deadmountgc_host', 'ARCHIVE_FOR_USER', 'deadmountgc_lib', 987650099, "
+        "TRUE"
     )
-    job_id = scheduler_postgres.insert_row("ARCHIVE_ACTIVE_QUEUE", columns, values)
+    job_id = scheduler_postgres.insert_row(
+        "ARCHIVE_ACTIVE_QUEUE", ARCHIVE_ACTIVE_COLUMNS + ", LAST_UPDATE_TIME", values + ", 1"
+    )
     try:
         # Resubmit un-sticks the row: it is no longer parked at IS_REPORTING = TRUE in the active
         # queue (it may then be reported out by the report routine - either way it left that state).
