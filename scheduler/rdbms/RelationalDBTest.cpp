@@ -3,9 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "common/exception/UserError.hpp"
 #include "scheduler/rdbms/RelationalDBTestFixture.hpp"
+#include "scheduler/rdbms/RetrieveRequest.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <limits>
 #include <list>
@@ -2287,6 +2290,168 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
     ASSERT_EQ(1u, rset.columnUint64("RETRIEVED_FILES"));
     ASSERT_FALSE(rset.next());
   }
+}
+
+// Repack cancellation used to delete the TRACKING row first and only then reach the queue rows via
+// the ON DELETE CASCADE - the reverse of the report sweeps' {queue rows -> tracking} order - so a
+// cancel racing a sweep settling the same request could AB-BA deadlock (40P01). Cancellation now
+// pre-locks the request's queue rows in the sweeps' order BEFORE deleting the parent, so it WAITS
+// behind a settling sweep instead of deadlocking. Connection 1 plays the sweep: it holds a queue
+// row; the cancel must block there WITHOUT holding the tracking row (probed NOWAIT), then complete
+// cleanly once the "sweep" ends.
+TEST_P(RelationalDBTest, repackCancelWaitsBehindSettlingSweepInsteadOfDeadlocking) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-CANCEL-LOCK";
+  auto mountPolicy = makeMountPolicy(1000);
+  SchedulerDatabase::QueueRepackRequest repackRequest(vid,
+                                                      "/repack/buffer",
+                                                      common::dataStructures::RepackInfo::Type::AddCopiesOnly,
+                                                      mountPolicy,
+                                                      false,
+                                                      10);
+  repackRequest.m_creationLog = {"user", "host", 1000};
+  db.queueRepack(repackRequest, lc);
+  const uint64_t requestId = getRepackRequestId(db.getRelationalDB(), vid);
+
+  constexpr uint64_t jobId = 930001;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID,
+        MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 988001, 1, :STATUS, 'cancelLockPool',
+        'mountPolicy', 1, 0, 988001, 1000, 1,
+        500, 500, 'root://disk/cancel-lock', 'storageClass', 'V-CANCEL-LOCK-DST', 'cancelDiskInstance', 'df-988001',
+        77, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", jobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", requestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.executeNonQuery();
+  }
+
+  // Connection 1 holds the queue row, exactly where a settling sweep holds it.
+  auto conn1 = db.getRelationalDB().getConn();
+  conn1.executeNonQuery("BEGIN");
+  uint64_t conn1Pid = 0;
+  {
+    auto stmt = conn1.createStmt("SELECT PG_BACKEND_PID() AS PID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    conn1Pid = rset.columnUint64("PID");
+  }
+  {
+    auto stmt = conn1.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID FOR UPDATE");
+    stmt.bindUint64(":JOB_ID", jobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+  }
+
+  // catch (...) so an unexpected exception fails this test via the flags below instead of escaping
+  // the thread and std::terminate()ing the whole test binary.
+  std::atomic<bool> cancelSucceeded = false;
+  std::thread canceller([&db, &vid, &cancelSucceeded] {
+    try {
+      auto cancelLogger = makeLogger();
+      cta::log::LogContext cancelLc(*cancelLogger);
+      db.getRelationalDB().cancelRepack(vid, cancelLc);
+      cancelSucceeded = true;
+    } catch (...) {}
+  });
+
+  // Wait until the canceller is blocked by conn1 (polled from a separate autocommit connection -
+  // see repackProgressBatchLocksTrackingRowsInRequestIdOrder for why).
+  bool sawLockWait = false;
+  {
+    auto pollConn = db.getRelationalDB().getConn();
+    for (int i = 0; i < 100 && !sawLockWait; i++) {
+      auto stmt = pollConn.createStmt("SELECT COUNT(*) AS C FROM PG_STAT_ACTIVITY "
+                                      "WHERE WAIT_EVENT_TYPE = 'Lock' "
+                                      "AND CAST(:BLOCKER_PID AS INTEGER) = ANY(PG_BLOCKING_PIDS(PID))");
+      stmt.bindUint64(":BLOCKER_PID", conn1Pid);
+      auto rset = stmt.executeQuery();
+      rset.next();
+      sawLockWait = rset.columnUint64("C") > 0;
+      if (!sawLockWait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+  }
+
+  // While the canceller waits on the queue row it must NOT hold the tracking row - holding it is
+  // the old tracking-first order whose cascade deadlocks against a sweep. The NOWAIT probe throws
+  // exactly in that broken case.
+  bool trackingStillFree = false;
+  if (sawLockWait) {
+    try {
+      auto stmt = conn1.createStmt("SELECT REPACK_REQUEST_ID FROM REPACK_REQUEST_TRACKING "
+                                   "WHERE REPACK_REQUEST_ID = :ID FOR NO KEY UPDATE NOWAIT");
+      stmt.bindUint64(":ID", requestId);
+      auto rset = stmt.executeQuery();
+      trackingStillFree = rset.next();
+    } catch (...) {
+      trackingStillFree = false;  // lock_not_available: the canceller already locked tracking first
+    }
+  }
+
+  conn1.rollback();  // releases the queue row (and clears any aborted-probe state); cancel proceeds
+  canceller.join();
+
+  ASSERT_TRUE(sawLockWait);
+  EXPECT_TRUE(trackingStillFree) << "cancelRepack locked the tracking row before the queue rows - "
+                                    "the cascade order that AB-BA deadlocks against a settling sweep";
+  EXPECT_TRUE(cancelSucceeded);
+
+  // The cancel went through: tracking row and queue row both gone.
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = :ID");
+    stmt.bindUint64(":ID", requestId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", jobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+}
+
+// A ',' inside a destination tape pool name would corrupt the positional comma-separated
+// REPACK_REARCHIVE_COPY_NBS / REPACK_REARCHIVE_TAPE_POOLS routing lists (string_to_array pairs them
+// by position at retrieve->archive conversion), silently shifting every later copy onto the wrong
+// pool. makeJobRow() refuses to queue such a row instead.
+TEST_P(RelationalDBTest, repackRetrieveRequestRejectsDestinationPoolNameWithComma) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  auto conn = db.getRelationalDB().getConn();
+  cta::schedulerdb::RetrieveRequest request(conn, lc);
+  cta::schedulerdb::RetrieveRequest::RetrieveReqRepackInfo repackInfo;
+  repackInfo.isRepack = true;
+  repackInfo.repackRequestId = 1;
+  repackInfo.copyNbsToRearchive = {2};
+  repackInfo.archiveRouteMap[2] = "pool,with,commas";
+  request.setRepackInfo(repackInfo);
+
+  ASSERT_THROW(request.makeJobRow(), cta::exception::UserError);
 }
 
 // The failure sweep and the success batch both touch the same REPACK_REQUEST_TRACKING row and -

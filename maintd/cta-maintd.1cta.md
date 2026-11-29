@@ -31,7 +31,9 @@ All enabled routines are executed sequentially in a cycle:
 
 A -> B -> C -> sleep -> A -> B -> C -> sleep ...
 
-A cycle consists of executing each enabled routine once.
+A cycle runs each enabled routine at least once. With the PostgreSQL scheduler, a cleanup or
+recovery routine that still has a backlog is given further batches within the same cycle
+(round-robin with the other routines, bounded by a time budget) before the sleep.
 The sleep interval between cycles is configurable.
 It is not possible to define different sleep intervals per routine within a single process.
 If per-routine intervals are required, run multiple **cta-maintd** instances with different subsets of routines enabled.

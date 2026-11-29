@@ -6,14 +6,11 @@
 #pragma once
 
 #include "DeadMountCache.hpp"
-#include "catalogue/Catalogue.hpp"
 #include "common/log/LogContext.hpp"
 #include "maintd/IRoutine.hpp"
-#include "rdbms/Conn.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
 
 #include <memory>
-#include <unordered_map>
 
 namespace cta::maintd {
 
@@ -96,15 +93,14 @@ protected:
    * @brief Constructs a base inactive-mount queue cleanup routine.
    *
    * @param lc                 Logging context.
-   * @param catalogue          CTA catalogue interface.
-   * @param pgs                Scheduler relational database interface.
+   * @param pgs                Scheduler relational database interface (also serves the catalogue
+   *                           reads of the dead-mount discovery and reconciliation).
    * @param deadMountCache     Per-round dead-mount discovery, shared across the group's routines.
    * @param batchSize          Maximum number of jobs processed per iteration.
    * @param routineName        Name of the routine.
    * @param inactiveTimeLimit  Inactivity threshold in seconds.
    */
   InactiveMountQueueRoutineBase(log::LogContext& lc,
-                                catalogue::Catalogue& catalogue,
                                 RelationalDB& pgs,
                                 std::shared_ptr<DeadMountCache> deadMountCache,
                                 size_t batchSize,
@@ -112,7 +108,6 @@ protected:
                                 uint64_t inactiveTimeLimit);
 
   cta::log::LogContext& m_lc;
-  catalogue::Catalogue& m_catalogue;
   cta::RelationalDB& m_RelationalDB;
   std::shared_ptr<DeadMountCache> m_deadMountCache;
   size_t m_batchSize;
@@ -123,7 +118,6 @@ protected:
 class ArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   ArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                         catalogue::Catalogue& catalogue,
                                          RelationalDB& pgs,
                                          std::shared_ptr<DeadMountCache> deadMountCache,
                                          size_t batchSize,
@@ -135,7 +129,6 @@ public:
 class RetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                          catalogue::Catalogue& catalogue,
                                           RelationalDB& pgs,
                                           std::shared_ptr<DeadMountCache> deadMountCache,
                                           size_t batchSize,
@@ -147,7 +140,6 @@ public:
 class RepackRetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackRetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                                catalogue::Catalogue& catalogue,
                                                 RelationalDB& pgs,
                                                 std::shared_ptr<DeadMountCache> deadMountCache,
                                                 size_t batchSize,
@@ -159,7 +151,6 @@ public:
 class RepackArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                               catalogue::Catalogue& catalogue,
                                                RelationalDB& pgs,
                                                std::shared_ptr<DeadMountCache> deadMountCache,
                                                size_t batchSize,
@@ -171,7 +162,6 @@ public:
 class ArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                          catalogue::Catalogue& catalogue,
                                           RelationalDB& pgs,
                                           std::shared_ptr<DeadMountCache> deadMountCache,
                                           size_t batchSize,
@@ -183,7 +173,6 @@ public:
 class RetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                           catalogue::Catalogue& catalogue,
                                            RelationalDB& pgs,
                                            std::shared_ptr<DeadMountCache> deadMountCache,
                                            size_t batchSize,
@@ -195,7 +184,6 @@ public:
 class RepackRetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackRetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                 catalogue::Catalogue& catalogue,
                                                  RelationalDB& pgs,
                                                  std::shared_ptr<DeadMountCache> deadMountCache,
                                                  size_t batchSize,
@@ -207,7 +195,6 @@ public:
 class RepackArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                catalogue::Catalogue& catalogue,
                                                 RelationalDB& pgs,
                                                 std::shared_ptr<DeadMountCache> deadMountCache,
                                                 size_t batchSize,
