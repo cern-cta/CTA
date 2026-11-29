@@ -28,6 +28,17 @@ std::unique_ptr<cta::log::Logger> makeLogger() {
 #endif
 }
 
+uint64_t getRepackRequestId(cta::RelationalDB& relationalDb, const std::string& vid) {
+  auto conn = relationalDb.getConn();
+  auto stmt = conn.createStmt("SELECT REPACK_REQUEST_ID FROM REPACK_REQUEST_TRACKING WHERE VID = :VID");
+  stmt.bindString(":VID", vid);
+  auto rset = stmt.executeQuery();
+  if (!rset.next()) {
+    throw cta::exception::Exception("In getRepackRequestId(): no REPACK_REQUEST_TRACKING row for VID " + vid);
+  }
+  return rset.columnUint64("REPACK_REQUEST_ID");
+}
+
 void queueArchiveJob(cta::SchedulerDatabase& db,
                      cta::log::LogContext& lc,
                      uint64_t fileId,
