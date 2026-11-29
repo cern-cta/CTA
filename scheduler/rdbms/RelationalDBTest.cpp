@@ -2852,6 +2852,44 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
 }
 
+// Variant of the above: the re-dispatch moved the job onto a DIFFERENT (live) mount. The under-lock
+// revalidation's MOUNT_ID check drops it (as does the single-copy replay's own mount guard), so the
+// stale confirmation never settles the live attempt.
+TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsConfirmedJobOnAnotherMount) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 778004;
+  constexpr uint64_t liveMountId = 778005;
+  constexpr uint64_t jobId = 920021;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    insertUserArchiveActiveJob(conn, jobId, deadMountId, 985021, "V-SAME", "df-985021");
+  }
+  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
+  ASSERT_EQ(1u, identities.size());
+  // Re-dispatched onto a live mount (same VID, new MOUNT_ID) after the catalogue read.
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("UPDATE ARCHIVE_ACTIVE_QUEUE SET MOUNT_ID = :NEW WHERE JOB_ID = :J");
+    stmt.bindUint64(":NEW", liveMountId);
+    stmt.bindUint64(":J", jobId);
+    stmt.executeNonQuery();
+  }
+  db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, false, lc);
+
+  auto conn = db.getRelationalDB().getConn();
+  auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :J");
+  stmt.bindUint64(":J", jobId);
+  auto rset = stmt.executeQuery();
+  ASSERT_TRUE(rset.next());
+  ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
+  ASSERT_EQ(liveMountId, rset.columnUint64("MOUNT_ID"));  // the live attempt is left intact
+}
+
 // The retrieve side of the dead-mount GC: no catalogue is involved (a re-read is always safe), so
 // an orphaned RJS_ToTransfer row goes straight back to RETRIEVE_PENDING_QUEUE for a new mount.
 TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
