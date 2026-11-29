@@ -2555,7 +2555,10 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
     ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
-    // And it is gone from the active queue: no job lingers.
+  }
+  {
+    // And it is gone from the active queue: no job lingers. (Separate scope so the previous result
+    // set is closed first - one connection serves one query at a time.)
     auto activeStmt = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
     activeStmt.bindUint64(":JOB_ID", jobLost);
     auto activeRset = activeStmt.executeQuery();
@@ -3529,9 +3532,10 @@ TEST_P(RelationalDBTest, createArchiveMountSetsNextMountTypeBeforeLockRelease) {
 
 // Regression test: a mount busy reporting an already-fetched batch must not look inactive to
 // the dead-mount reclaim routine for not having fetched new work recently -
-// refreshMountLivenessHeartbeat() must also run on report, not just on fetch. Before the fix,
-// the window between a file being written and the report's commit let the reclaim routine
-// grab and re-queue the job, causing a duplicate re-transfer.
+// The dead-mount heartbeat must be refreshed on report, not just on fetch: the report transaction
+// itself upserts MOUNT_QUEUE_LAST_FETCH (updateMountQueueLastFetch()). Before that, the window
+// between a file being written and the report's commit let the reclaim routine grab and re-queue
+// the job, causing a duplicate re-transfer.
 TEST_P(RelationalDBTest, archiveMountHeartbeatRefreshedOnReportNotJustFetch) {
   using namespace cta;
 
@@ -3562,12 +3566,10 @@ TEST_P(RelationalDBTest, archiveMountHeartbeatRefreshedOnReportNotJustFetch) {
   ASSERT_EQ(1u, jobs.size());
   const uint64_t mountId = mount->getMountInfo().mountId;
 
-  // refreshMountLivenessHeartbeat() self-throttles to one DB round-trip per 5s, tracked by an
-  // in-process atomic on the mount object (m_lastHeartbeatRefreshEpoch) - not by reading the DB
-  // row back. Faking staleness by writing MOUNT_QUEUE_LAST_FETCH directly would leave that
-  // atomic still "fresh", so the report call below would skip its own round-trip as a no-op and
-  // never actually refresh the row - wait out the real window instead, exactly as a mount that
-  // spent a long time writing/reporting since its last fetch would.
+  // The heartbeat upsert self-throttles server-side (updateMountQueueLastFetch()'s 5s ON CONFLICT
+  // guard), so a report less than 5s after the fetch's heartbeat would be a deliberate no-op. Wait
+  // out the real window so the report below actually rewrites the row, exactly as a mount that spent
+  // a long time writing/reporting since its last fetch would.
   std::this_thread::sleep_for(std::chrono::seconds(6));
 
   // Sanity check: 6s since the only heartbeat (the fetch above) already exceeds this 3s
