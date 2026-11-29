@@ -541,18 +541,22 @@ def test_stuck_reporting_job_is_resubmitted(
     The row is at a report status (not a transfer status), so the dead-mount reconciliation never
     touches it - this isolates the IS_REPORTING reset. It carries the FULL shape of a real stuck
     reporting row (every column the report routine reads once the reset frees the row: disk-file
-    identity, VID, retry counters, mount identity), with empty report URLs so the reporter that
-    picks it up after the reset reports via the NullReporter. A partial seed poisons the reporter
-    instead: it throws on the first NULL column mid-result-set, logging errors the error-verification
-    test rejects. The assertion only checks that the row is no longer stuck at IS_REPORTING = TRUE -
-    whether it is then reported out is the report routine's business. No heartbeat is seeded for the
-    mount id, so no dead-mount routine ever considers it; the resubmit is interval-only.
+    identity, VID, retry counters, mount identity), with report URLs the reporter resolves to the
+    NullReporter. The ERROR report URL must be 'null:' rather than '': a FAILURE report appends the
+    base64-encoded failure reason to it, so an empty prefix yields a bare base64 blob no reporter
+    scheme matches ("failed to launch reporter" ERRORs the verification test rejects), while the
+    success-side URL may stay '' (returned verbatim, and ^$ already maps to the NullReporter).
+    A partial seed poisons the reporter the same way: it throws on the first NULL column
+    mid-result-set. The assertion only checks that the row is no longer stuck at
+    IS_REPORTING = TRUE - whether it is then reported out is the report routine's business. No
+    heartbeat is seeded for the mount id, so no dead-mount routine ever considers it; the resubmit
+    is interval-only.
     """
     values = (
         f"4200099005, 1, 'AJS_ToReportToUserForFailure', '{parked_tape_pool}', 'deadmountgc_mp', 1, "
         "0, 4200099005, 1000, 1, 500, '\\x', "
         "500, 'deadmountgc_di', '999999999005', 9751, 9752, '/deadmountgc/path', "
-        "'', '', 'user1', 'eosusers', 'root://deadmountgc/src', 'deadmountgc_sc', "
+        "'', 'null:', 'user1', 'eosusers', 'root://deadmountgc/src', 'deadmountgc_sc', "
         "0, 2, 0, 0, 2, "
         "0, 2, 'V99005', 'deadmountgc_drive', 'deadmountgc_host', 'ARCHIVE_FOR_USER', 'deadmountgc_lib', 987650099, "
         "TRUE"
