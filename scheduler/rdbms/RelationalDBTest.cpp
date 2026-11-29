@@ -2584,8 +2584,10 @@ TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) 
     insertUserArchiveActiveJob(conn, jobId, deadMountId, 981011, "V-ORPHAN-2", "df-981011");
   }
 
-  const uint64_t njobs = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, true, false, lc);
-  ASSERT_EQ(1u, njobs);
+  const auto outcome = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, true, false, lc);
+  ASSERT_EQ(1u, outcome.selected);
+  ASSERT_EQ(1u, outcome.committed);
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
@@ -2594,6 +2596,62 @@ TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) 
   ASSERT_TRUE(rset.next());
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+}
+
+// The committed/selected accounting that drives the runner's drain loop: with batchSize smaller than
+// the backlog, the first batch is FULL (selected == batchSize) with committed progress so the loop
+// keeps going; the next batch is SHORT (selected < batchSize) which ends the drain; the final batch
+// is EMPTY so the mount's heartbeat may retire. Never deferred on the happy path.
+TEST_P(RelationalDBTest, archiveDeadMountGcDrainsFullThenShortThenEmptyBatch) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 777055;
+  const std::vector<uint64_t> jobIds = {910061, 910062, 910063};
+  {
+    auto conn = db.getRelationalDB().getConn();
+    uint64_t archiveFileId = 986061;
+    for (auto jobId : jobIds) {
+      insertUserArchiveActiveJob(conn,
+                                 jobId,
+                                 deadMountId,
+                                 archiveFileId,
+                                 "V-DRAIN",
+                                 "df-" + std::to_string(archiveFileId));
+      ++archiveFileId;
+    }
+  }
+
+  // Full batch: 2 of 3, backlog remains.
+  const auto b1 = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, true, false, lc);
+  EXPECT_EQ(2u, b1.selected);
+  EXPECT_EQ(2u, b1.committed);
+  EXPECT_FALSE(b1.deferred);
+
+  // Short batch: last 1, ends the drain.
+  const auto b2 = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, true, false, lc);
+  EXPECT_EQ(1u, b2.selected);
+  EXPECT_EQ(1u, b2.committed);
+  EXPECT_FALSE(b2.deferred);
+
+  // Empty, clean check: selected 0 lets the caller retire the heartbeat.
+  const auto b3 = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, true, false, lc);
+  EXPECT_EQ(0u, b3.selected);
+  EXPECT_EQ(0u, b3.committed);
+  EXPECT_FALSE(b3.deferred);
+
+  // All three requeued to PENDING with the mount pin cleared.
+  auto conn = db.getRelationalDB().getConn();
+  for (auto jobId : jobIds) {
+    auto stmt = conn.createStmt("SELECT MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", jobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+  }
 }
 
 // A confirmed-catalogued copy of a USER MULTI-COPY request must go through the group settlement,
@@ -2924,8 +2982,10 @@ TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
     stmt.executeNonQuery();
   }
 
-  const uint64_t njobs = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, false, false, lc);
-  ASSERT_EQ(1u, njobs);
+  const auto outcome = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, false, false, lc);
+  ASSERT_EQ(1u, outcome.selected);
+  ASSERT_EQ(1u, outcome.committed);
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM RETRIEVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
@@ -2966,8 +3026,10 @@ TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) 
     stmt.executeNonQuery();
   }
 
-  const uint64_t njobs = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 100, true, false, lc);
-  ASSERT_EQ(1u, njobs);
+  const auto outcome = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 100, true, false, lc);
+  ASSERT_EQ(1u, outcome.selected);
+  ASSERT_EQ(1u, outcome.committed);
+  ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
@@ -2975,6 +3037,68 @@ TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) 
   auto rset = stmt.executeQuery();
   ASSERT_TRUE(rset.next());
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+}
+
+// Pending-queue drain accounting: committed == selected == rows whose MOUNT_ID was cleared, so a
+// full batch signals a backlog and the short/empty batch ends the drain. Mirrors the active-queue
+// drain test for the MOUNT_ID-null path.
+TEST_P(RelationalDBTest, archivePendingDeadMountGcDrainsFullThenShortThenEmptyBatch) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 777066;
+  const std::vector<uint64_t> jobIds = {910071, 910072, 910073};
+  {
+    auto conn = db.getRelationalDB().getConn();
+    uint64_t archiveFileId = 987071;
+    for (auto jobId : jobIds) {
+      auto stmt = conn.createStmt(R"SQL(
+        INSERT INTO ARCHIVE_PENDING_QUEUE (
+          JOB_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
+          PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
+          CREATION_TIME, SRC_URL, STORAGE_CLASS, MOUNT_ID
+        ) VALUES (
+          :JOB_ID, :ARCHIVE_REQUEST_ID, 1, :STATUS, 'orphanPoolPendDrain', 'mountPolicy',
+          1, 0, :ARCHIVE_FILE_ID, 1000, 1, 500,
+          500, 'root://disk/orphan-pend-drain', 'storageClass', :MOUNT_ID
+        )
+      )SQL");
+      stmt.bindUint64(":JOB_ID", jobId);
+      stmt.bindUint64(":ARCHIVE_REQUEST_ID", archiveFileId);
+      stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser));
+      stmt.bindUint64(":ARCHIVE_FILE_ID", archiveFileId);
+      stmt.bindUint64(":MOUNT_ID", deadMountId);
+      stmt.executeNonQuery();
+      ++archiveFileId;
+    }
+  }
+
+  const auto b1 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  EXPECT_EQ(2u, b1.selected);
+  EXPECT_EQ(2u, b1.committed);
+  EXPECT_FALSE(b1.deferred);
+
+  const auto b2 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  EXPECT_EQ(1u, b2.selected);
+  EXPECT_EQ(1u, b2.committed);
+  EXPECT_FALSE(b2.deferred);
+
+  const auto b3 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  EXPECT_EQ(0u, b3.selected);
+  EXPECT_EQ(0u, b3.committed);
+  EXPECT_FALSE(b3.deferred);
+
+  auto conn = db.getRelationalDB().getConn();
+  for (auto jobId : jobIds) {
+    auto stmt = conn.createStmt("SELECT MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+    stmt.bindUint64(":JOB_ID", jobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
+  }
 }
 
 // Covers the BATCH equivalent of repackArchiveBookkeepingReportFailureRecoversMultiCopyCorrectly:

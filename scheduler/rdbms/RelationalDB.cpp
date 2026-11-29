@@ -2548,14 +2548,15 @@ std::string RelationalDB::getQueueTypePrefix(bool isArchive, bool isRepack) {
   return prefix;
 }
 
-uint64_t RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                                        size_t batchSize,
-                                                        bool isArchive,
-                                                        bool isRepack,
-                                                        log::LogContext& lc) {
-  uint64_t njobs = 0;
+RelationalDB::CleanupBatchOutcome
+RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                               size_t batchSize,
+                                               bool isArchive,
+                                               bool isRepack,
+                                               log::LogContext& lc) {
+  CleanupBatchOutcome outcome;
   if (deadMountIds.empty()) {
-    return njobs;
+    return outcome;
   }
   std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
   // Cleaning up the PENDING tables
@@ -2598,22 +2599,28 @@ uint64_t RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64
     stmt.bindUint64(":LIMIT", batchSize);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateInactiveMountInPendingQueue);
     stmt.executeNonQuery();
-    njobs = stmt.getNbAffectedRows();
+    uint64_t njobs = stmt.getNbAffectedRows();
     txn.setRowCountForTelemetry(njobs);
     txn.commit();
+    // The SELECT ... FOR UPDATE SKIP LOCKED feeds the UPDATE directly, so every selected row is
+    // also updated: committed == selected == njobs, and njobs == batchSize signals a full batch.
+    outcome.selected = njobs;
+    outcome.committed = njobs;
 
     cta::log::ScopedParamContainer(lc)
       .add("nrows", njobs)
       .add("queueTypePrefix", queueTypePrefix)
       .log(cta::log::INFO, "In RelationalDB::handleInactiveMountQueues(): Cleaned up PENDING table.");
-    return njobs;
+    return outcome;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR, "In RelationalDB::handleInactiveMountQueues(): Failed cleaned up PENDING table.");
     txn.abort();
+    // A rollback is not an empty queue: mark it deferred so the caller keeps the heartbeat.
+    outcome.deferred = true;
   }
-  return njobs;
+  return outcome;
 }
 
 namespace {
@@ -2629,14 +2636,15 @@ std::string joinMountIds(const std::vector<uint64_t>& deadMountIds) {
 }
 }  // namespace
 
-uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                                       size_t batchSize,
-                                                       bool isArchive,
-                                                       bool isRepack,
-                                                       log::LogContext& lc) {
-  uint64_t njobs = 0;
+RelationalDB::CleanupBatchOutcome
+RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                              size_t batchSize,
+                                              bool isArchive,
+                                              bool isRepack,
+                                              log::LogContext& lc) {
+  CleanupBatchOutcome outcome;
   if (deadMountIds.empty()) {
-    return njobs;
+    return outcome;
   }
   if (isArchive) {
     // An archive job can be orphaned AFTER its tape write and catalogue update succeeded: only the
@@ -2657,11 +2665,12 @@ uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_
         .log(log::ERR,
              "In RelationalDB::handleInactiveMountActiveQueues(): failed to read orphaned archive jobs; deferring "
              "the batch to a later pass.");
-      return 1;
+      outcome.deferred = true;
+      return outcome;
     }
     if (candidates.empty()) {
       // A clean check that genuinely found nothing: the caller may retire the heartbeat.
-      return 0;
+      return outcome;
     }
     std::set<uint64_t> confirmedJobIds;
     std::map<uint64_t, std::string> vidCorrections;  // confirmed job -> actual catalogue VID, when it differs
@@ -2678,11 +2687,14 @@ uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_
         .log(log::ERR,
              "In RelationalDB::handleInactiveMountActiveQueues(): catalogue reconciliation failed; deferring the "
              "orphaned archive job batch to a later pass.");
-      return candidates.size();
+      outcome.selected = candidates.size();
+      outcome.deferred = true;
+      return outcome;
     }
     return rescueOrphanedArchiveJobs(deadMountIds, candidates, confirmedJobIds, vidCorrections, isRepack, lc);
   }
   // Retrieve: no catalogue write exists, so a re-read is always safe - plain requeue.
+  uint64_t njobs = 0;
   std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock(queueTypePrefix + "handleInactiveMountActiveQueues");
@@ -2732,15 +2744,21 @@ uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_
              "In RelationalDB::handleInactiveMountActiveQueues(): Number of jobs selected for requeueing does not "
              "correspond to number of jobs requeued !");
     }
-    return njobs;
+    outcome.selected = njobs;
+    outcome.committed = nrows;
+    return outcome;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR,
            "In RelationalDB::handleInactiveMountActiveQueues(): failed to requeue rows from ACTIVE to PENDING queue.");
     txn.abort();
+    // The select counted njobs before the requeue failed; report it, but deferred so the caller
+    // keeps the heartbeat and retries next cycle rather than looping on a failing batch.
+    outcome.selected = njobs;
+    outcome.deferred = true;
   }
-  return njobs;
+  return outcome;
 }
 
 std::vector<RelationalDB::OrphanedArchiveJobIdentity>
@@ -2880,15 +2898,20 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
   return confirmedJobIds;
 }
 
-uint64_t RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
-                                                 const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                                 const std::set<uint64_t>& confirmedJobIds,
-                                                 const std::map<uint64_t, std::string>& vidCorrections,
-                                                 bool isRepack,
-                                                 log::LogContext& lc) {
+RelationalDB::CleanupBatchOutcome
+RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
+                                        const std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                        const std::set<uint64_t>& confirmedJobIds,
+                                        const std::map<uint64_t, std::string>& vidCorrections,
+                                        bool isRepack,
+                                        log::LogContext& lc) {
+  CleanupBatchOutcome outcome;
   if (deadMountIds.empty() || candidates.empty()) {
-    return 0;
+    return outcome;
   }
+  // A non-empty page was attempted: selected is never 0 here, so the caller cannot retire the
+  // mount's heartbeat while jobs may remain. committed stays 0 unless the transaction commits.
+  outcome.selected = candidates.size();
   const std::string queueTypePrefix = getQueueTypePrefix(true, isRepack);
   const auto transferStatus = isRepack ? schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack :
                                          schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser;
@@ -3095,6 +3118,7 @@ uint64_t RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& de
     }
     txn.setRowCountForTelemetry(candidates.size());
     txn.commit();
+    outcome.committed = nrequeued + ncompleted;
     cta::log::ScopedParamContainer(lc)
       .add("ncandidates", candidates.size())
       .add("nrows_requeued", nrequeued)
@@ -3107,10 +3131,10 @@ uint64_t RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& de
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR, "In RelationalDB::rescueOrphanedArchiveJobs(): failed to rescue orphaned archive jobs.");
     txn.abort();
+    // Nothing committed on rollback: deferred keeps the heartbeat and leaves the page for next cycle.
+    outcome.deferred = true;
   }
-  // Candidates were attempted (or the attempt failed): never report 0 for a non-empty page, so
-  // the caller cannot retire the mount's heartbeat while jobs may remain.
-  return candidates.size();
+  return outcome;
 }
 
 void RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
@@ -3160,7 +3184,9 @@ void RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSiz
   }
 }
 
-void RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+RelationalDB::CleanupBatchOutcome
+RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+  CleanupBatchOutcome outcome;
   std::vector<std::string> activeTables = {"ARCHIVE_ACTIVE_QUEUE", "RETRIEVE_ACTIVE_QUEUE"};
 
   uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
@@ -3220,6 +3246,11 @@ void RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batc
       stmt.executeNonQuery();
       auto nrows = stmt.getNbAffectedRows();
       txn.commit();
+      outcome.committed += nrows;
+      // Each table is its own batch; a full batch in either means there may be more to do.
+      if (nrows > outcome.selected) {
+        outcome.selected = nrows;
+      }
       cta::log::ScopedParamContainer(lc)
         .add("reactivatedReportsInTable", tbl)
         .add("reactivatedReports", nrows)
@@ -3232,8 +3263,10 @@ void RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batc
         .log(log::ERR,
              "In RelationalDB::resubmitInactiveReporting(): Failed to reactivated reports for reporting to disk.");
       txn.abort();
+      outcome.deferred = true;
     }
   }
+  return outcome;
 }
 
 void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
