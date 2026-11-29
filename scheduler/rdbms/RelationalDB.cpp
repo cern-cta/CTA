@@ -1102,14 +1102,13 @@ void RelationalDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
     log::ScopedParamContainer(lc).add("VID", vid);
     if (cancelledRepackRequests > 1) {
       lc.log(cta::log::WARNING,
-             "In RelationalDB::cancelRepack(): deleted more than 1 request (in any state except RRS_Running), please "
+             "In RelationalDB::cancelRepack(): deleted more than 1 request for this VID, please "
              "check if that is expected !");
     } else if (cancelledRepackRequests == 1) {
       lc.log(log::INFO, "In RelationalDB::cancelRepack(): deleted repack request.");
     } else if (cancelledRepackRequests == 0) {
-      lc.log(
-        cta::log::WARNING,
-        "In RelationalDB::cancelRepack(): nothing to cancel, failed to find request in ToExpand or Pending state.");
+      lc.log(cta::log::WARNING,
+             "In RelationalDB::cancelRepack(): nothing to cancel, no repack request found for this VID.");
     }
     txn.setRowCountForTelemetry(cancelledRepackRequests);
     txn.commit();
@@ -2785,7 +2784,7 @@ RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& dea
   const std::string sourceVidJoin =
     isRepack ? "LEFT JOIN REPACK_REQUEST_TRACKING rr ON a.REPACK_REQUEST_ID = rr.REPACK_REQUEST_ID" : "";
   sql += joinMountIds(deadMountIds) + R"SQL( ]::BIGINT[]) AS MOUNT_ID
-    ) SELECT a.JOB_ID, a.ARCHIVE_FILE_ID, a.COPY_NB, a.VID, a.REQUEST_JOB_COUNT, )SQL";
+    ) SELECT a.JOB_ID, a.ARCHIVE_FILE_ID, a.COPY_NB, a.VID, a.TAPE_POOL, a.REQUEST_JOB_COUNT, )SQL";
   sql += sourceVidSelect + R"SQL(
         FROM
   )SQL";
@@ -2813,6 +2812,7 @@ RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& dea
     identity.copyNb = static_cast<uint32_t>(rset.columnUint64NoOpt("COPY_NB"));
     identity.vid = rset.columnOptionalString("VID").value_or("");
     identity.sourceVid = rset.columnOptionalString("SOURCE_VID").value_or("");
+    identity.tapePool = rset.columnOptionalString("TAPE_POOL").value_or("");
     identity.requestJobCount = static_cast<uint32_t>(rset.columnUint64NoOpt("REQUEST_JOB_COUNT"));
     ret.emplace_back(std::move(identity));
   }
@@ -2841,6 +2841,8 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
   for (const auto& archiveFile : catalogueFiles) {
     byArchiveFileId[archiveFile.archiveFileID] = &archiveFile;  // list elements are stable
   }
+  // Confirmed job -> the tape the catalogue holds its copy on, for the placement check below.
+  std::map<uint64_t, std::string> confirmedCatalogueVids;
 
   for (const auto& candidate : candidates) {
     const auto found = byArchiveFileId.find(candidate.archiveFileId);
@@ -2869,6 +2871,7 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
                "tape; requeueing to re-drive the replacement write.");
       } else {
         confirmedJobIds.insert(candidate.jobId);
+        confirmedCatalogueVids[candidate.jobId] = tapeFile.vid;
         if (tapeFile.vid != candidate.vid) {
           vidCorrections[candidate.jobId] = tapeFile.vid;
           log::ScopedParamContainer(lc)
@@ -2885,6 +2888,47 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
       break;
     }
     // archive file exists but COPY_NB absent -> the write never happened -> requeue.
+  }
+
+  // Placement check, batched and diagnostic-only: a confirmed copy may sit on a tape whose pool
+  // differs from the job's stored destination pool (route edited between attempts, or the tape
+  // moved pools). A catalogued copy cannot be written again (catalogue UNIQUE(ARCHIVE_FILE_ID,
+  // COPY_NB)), so completion is the only non-failing outcome either way - the mismatch is surfaced
+  // for the operator, never auto-rewritten. Guarded: a failure here must not defer the batch.
+  if (!confirmedCatalogueVids.empty()) {
+    try {
+      std::set<std::string, std::less<>> vids;
+      for (const auto& [jobId, vid] : confirmedCatalogueVids) {
+        vids.insert(vid);
+      }
+      const auto tapesByVid = m_catalogue.Tape()->getTapesByVid(vids);
+      for (const auto& candidate : candidates) {
+        const auto confirmedVid = confirmedCatalogueVids.find(candidate.jobId);
+        if (confirmedVid == confirmedCatalogueVids.end() || candidate.tapePool.empty()) {
+          continue;
+        }
+        const auto tape = tapesByVid.find(confirmedVid->second);
+        if (tape != tapesByVid.end() && tape->second.tapePoolName != candidate.tapePool) {
+          log::ScopedParamContainer(lc)
+            .add("jobId", candidate.jobId)
+            .add("archiveFileId", candidate.archiveFileId)
+            .add("copyNb", candidate.copyNb)
+            .add("storedDestinationPool", candidate.tapePool)
+            .add("catalogueVid", confirmedVid->second)
+            .add("cataloguePool", tape->second.tapePoolName)
+            .log(log::WARNING,
+                 "In RelationalDB::lookupCataloguedOrphanCopies(): confirmed copy is catalogued in a different "
+                 "tape pool than the job's stored destination; completing anyway - a catalogued copy cannot be "
+                 "re-written - and surfacing the placement mismatch.");
+        }
+      }
+    } catch (exception::Exception& ex) {
+      log::ScopedParamContainer(lc)
+        .add(semconv::log::exceptionMessage, ex.getMessageValue())
+        .log(log::WARNING,
+             "In RelationalDB::lookupCataloguedOrphanCopies(): placement check skipped (tape lookup failed); "
+             "confirmed copies are completed regardless.");
+    }
   }
 
   if (!confirmedJobIds.empty()) {

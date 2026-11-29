@@ -14,18 +14,18 @@
 namespace cta::maintd {
 
 /**
- * Responsible for running routines. It does so as follows:
- * 1. for all registered routines, execute the routine (synchronously)
- * 2. sleep
- * 3. Go to 1.
+ * Responsible for running routines. Each cycle it drains: it runs rounds, and in every round each
+ * still-eligible routine gets exactly one runBatch() (synchronously, in a fixed order). A routine
+ * stays eligible only while its last batch reported committed progress on a full batch; once no
+ * routine has backlog left - immediately, for routines that never report one - or a time budget
+ * derived from max_cycle_duration_secs is reached, the runner sleeps cycle_sleep_interval_secs and
+ * starts the next cycle. A stop() is honoured between batches.
  */
 class RoutineRunner final {
 public:
   RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<std::unique_ptr<IRoutine>> routines);
 
   ~RoutineRunner() = default;
-
-  void registerRoutine(std::unique_ptr<IRoutine> routine);
 
   void stop();
 

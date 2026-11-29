@@ -14,20 +14,54 @@
 namespace cta::schedulerdb::postgres {
 
 uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::string& vid) {
-  // Cancelling repack has never been used with objectstore. Whenever repack wound need to be cancelled,
-  // the entire objectstore had to be wiped. This is going towards enabling this functionality for the first time.
-  // It will need a bit more logic to be implemented to clean-up properly all the tables. For the moment, this does
-  // work only for repack which has not started yet. The cancelRepack() call will just delete all the rows for which
-  // the process has not started yet. Curently this functionality is not used at all in production.
-  // Marking as 'Cancelled' all active jobs and deleting files from disk will be an upgrade implemented in the next MR.
-  std::string sql = R"SQL(
-    DELETE FROM REPACK_REQUEST_TRACKING
-    WHERE
-      VID = :VID
-      AND STATUS = ANY(ARRAY['RRS_Pending','RRS_ToExpand','RRS_Starting','RRS_Running','RRS_Complete','RRS_Failed']::REPACK_REQ_STATUS[])
-    )SQL";
+  // Cancels a repack request in ANY state (including a running one): the tracking row is deleted and
+  // the ON DELETE CASCADE foreign keys remove every row in the REPACK_* queue tables. An in-flight
+  // session's later reports against the deleted jobs fail and are tolerated (see the caller's note).
+  // Marking active jobs as 'Cancelled' and deleting buffer files are upgrades left for a later MR.
+  const std::string statusFilter =
+    "STATUS = ANY(ARRAY['RRS_Pending','RRS_ToExpand','RRS_Starting','RRS_Running','RRS_Complete','RRS_Failed']"
+    "::REPACK_REQ_STATUS[])";
+  // Read the matching request ids without locking; everything below re-matches by id.
+  std::string requestIds;
+  {
+    auto stmt = txn.getConn().createStmt("SELECT REPACK_REQUEST_ID FROM REPACK_REQUEST_TRACKING WHERE VID = :VID AND "
+                                         + statusFilter);
+    stmt.bindString(":VID", vid);
+    auto rset = stmt.executeQuery();
+    while (rset.next()) {
+      if (!requestIds.empty()) {
+        requestIds += ",";
+      }
+      requestIds += std::to_string(rset.columnUint64NoOpt("REPACK_REQUEST_ID"));
+    }
+  }
+  if (requestIds.empty()) {
+    return 0;
+  }
+  // LOCK ORDER: the report sweeps lock {repack queue rows} FIRST and the tracking row SECOND
+  // (FOR NO KEY UPDATE), then touch REPACK_REQUEST_DESTINATION_STATISTICS. The parent DELETE's
+  // cascade acquires the child queue rows AFTER the tracking row - the reverse - so a cancel racing
+  // a sweep settling the same request could AB-BA deadlock. Pre-lock the request's queue rows here,
+  // in the sweeps' object order, BEFORE deleting the parent: both paths then acquire
+  // {queue rows -> tracking -> destination statistics} and can only wait on each other, never cycle.
+  // DESTINATION_STATISTICS is deliberately NOT pre-locked: the sweeps reach it after the tracking
+  // row, and so does the cascade, so it is already in order.
+  for (const char* queueTable : {"REPACK_ARCHIVE_ACTIVE_QUEUE",
+                                 "REPACK_ARCHIVE_PENDING_QUEUE",
+                                 "REPACK_ARCHIVE_FAILED_QUEUE",
+                                 "REPACK_RETRIEVE_ACTIVE_QUEUE",
+                                 "REPACK_RETRIEVE_PENDING_QUEUE",
+                                 "REPACK_RETRIEVE_FAILED_QUEUE"}) {
+    std::string lockSql = "SELECT COUNT(*) AS LOCKED_ROWS FROM (SELECT JOB_ID FROM ";
+    lockSql += queueTable;
+    lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds + "]::BIGINT[]) ORDER BY JOB_ID FOR UPDATE) AS L";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    auto lockRset = lockStmt.executeQuery();
+    lockRset.next();
+  }
+  std::string sql = "DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
+                    + "]::BIGINT[]) AND " + statusFilter;
   auto stmt = txn.getConn().createStmt(sql);
-  stmt.bindString(":VID", vid);
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteRepack);
   stmt.executeNonQuery();
   return stmt.getNbAffectedRows();

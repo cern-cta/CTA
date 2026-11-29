@@ -7,10 +7,7 @@
 
 #include "common/log/LogContext.hpp"
 #include "maintd/IRoutine.hpp"
-#include "rdbms/Conn.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
-
-#include <unordered_map>
 
 namespace cta::maintd {
 
