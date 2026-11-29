@@ -11,7 +11,6 @@
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"
-#include "common/exception/UserError.hpp"
 #include "common/log/TimingList.hpp"
 #include "common/process/threading/MutexLocker.hpp"
 #include "common/utils/utils.hpp"
@@ -2768,7 +2767,7 @@ RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& dea
   const std::string sourceVidJoin =
     isRepack ? "LEFT JOIN REPACK_REQUEST_TRACKING rr ON a.REPACK_REQUEST_ID = rr.REPACK_REQUEST_ID" : "";
   sql += joinMountIds(deadMountIds) + R"SQL( ]::BIGINT[]) AS MOUNT_ID
-    ) SELECT a.JOB_ID, a.ARCHIVE_FILE_ID, a.COPY_NB, a.VID, a.DISK_INSTANCE, a.DISK_FILE_ID, a.REQUEST_JOB_COUNT, )SQL";
+    ) SELECT a.JOB_ID, a.ARCHIVE_FILE_ID, a.COPY_NB, a.VID, a.REQUEST_JOB_COUNT, )SQL";
   sql += sourceVidSelect + R"SQL(
         FROM
   )SQL";
@@ -2796,8 +2795,6 @@ RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& dea
     identity.copyNb = static_cast<uint32_t>(rset.columnUint64NoOpt("COPY_NB"));
     identity.vid = rset.columnOptionalString("VID").value_or("");
     identity.sourceVid = rset.columnOptionalString("SOURCE_VID").value_or("");
-    identity.diskInstance = rset.columnOptionalString("DISK_INSTANCE").value_or("");
-    identity.diskFileId = rset.columnOptionalString("DISK_FILE_ID").value_or("");
     identity.requestJobCount = static_cast<uint32_t>(rset.columnUint64NoOpt("REQUEST_JOB_COUNT"));
     ret.emplace_back(std::move(identity));
   }
@@ -2808,21 +2805,40 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
                                                               std::map<uint64_t, std::string>& vidCorrections,
                                                               log::LogContext& lc) {
   std::set<uint64_t> confirmedJobIds;
+  if (candidates.empty()) {
+    return confirmedJobIds;
+  }
 
-  // Classify one candidate against its catalogue ArchiveFile (nullptr == not catalogued at all).
-  // Confirms (-> complete) a copy catalogued on any NON-source tape, recording the actual catalogue
-  // VID in vidCorrections when it differs from the row's targeted VID so completion credits the real
-  // destination tape and not the one that never received the copy. Requeues (leaves unconfirmed) a
-  // repack copy still on its source tape, or a COPY_NB not catalogued at all.
-  auto classify = [&](const OrphanedArchiveJobIdentity& candidate,
-                      const common::dataStructures::ArchiveFile* archiveFile) {
-    if (archiveFile == nullptr) {
-      return;  // COPY_NB not catalogued -> requeue
+  // ONE batched catalogue query, keyed on the IMMUTABLE ARCHIVE_FILE_ID. NOT on DISK_FILE_ID: CTA
+  // can change a file's disk file id independently of its tape copies, so a copy that was actually
+  // written (archive file id and copy number unchanged) would vanish from a disk-file-id query and
+  // get requeued for a duplicate tape write the catalogue rejects. Archive files with no tape copies
+  // are simply absent from the result (never written -> requeue). Runs outside any scheduler lock.
+  std::set<uint64_t> archiveFileIds;
+  for (const auto& c : candidates) {
+    archiveFileIds.insert(c.archiveFileId);
+  }
+  const auto catalogueFiles = m_catalogue.ArchiveFile()->getArchiveFilesByArchiveFileIds(archiveFileIds);
+  std::map<uint64_t, const common::dataStructures::ArchiveFile*> byArchiveFileId;
+  for (const auto& archiveFile : catalogueFiles) {
+    byArchiveFileId[archiveFile.archiveFileID] = &archiveFile;  // list elements are stable
+  }
+
+  for (const auto& candidate : candidates) {
+    const auto found = byArchiveFileId.find(candidate.archiveFileId);
+    if (found == byArchiveFileId.end()) {
+      continue;  // archive file not catalogued (never written) -> requeue
     }
-    for (const auto& tapeFile : archiveFile->tapeFiles) {
+    for (const auto& tapeFile : found->second->tapeFiles) {
       if (static_cast<uint32_t>(tapeFile.copyNb) != candidate.copyNb) {
         continue;
       }
+      // COPY_NB is catalogued. A repack copy still on the SOURCE tape means the replacement write
+      // never committed -> requeue (do NOT confirm). Any other (non-source) tape means copy N is
+      // durably on tape -> confirm; if it is a tape other than the one this mount targeted, record
+      // the actual VID so the completion credits the real tape, not the never-written target. A user
+      // archive has no source tape and, by catalogue UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus
+      // reconcile-before-requeue, can only be catalogued on its own VID, so it always confirms.
       if (!candidate.sourceVid.empty() && tapeFile.vid == candidate.sourceVid) {
         log::ScopedParamContainer(lc)
           .add("jobId", candidate.jobId)
@@ -2836,9 +2852,6 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
       } else {
         confirmedJobIds.insert(candidate.jobId);
         if (tapeFile.vid != candidate.vid) {
-          // Durable on a tape other than the one this mount targeted (a repack whose move landed
-          // elsewhere). Carry the real VID into the replay so the success sweep credits that tape,
-          // not the never-written target.
           vidCorrections[candidate.jobId] = tapeFile.vid;
           log::ScopedParamContainer(lc)
             .add("jobId", candidate.jobId)
@@ -2851,69 +2864,9 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
                  "than targeted; completing against the actual tape - the copy is durably archived.");
         }
       }
-      return;
+      break;
     }
-    // archive file exists but COPY_NB is absent -> the write never happened -> requeue.
-  };
-
-  // Phase 1: ONE batched getArchiveFilesItor() per disk instance, keyed on the saved DISK_FILE_IDs -
-  // resolves the common case (catalogued copy, disk file id unchanged) without a per-job query.
-  std::map<std::string, std::vector<size_t>> candidateIdxByInstance;
-  for (size_t i = 0; i < candidates.size(); ++i) {
-    const auto& c = candidates[i];
-    if (c.diskInstance.empty() || c.diskFileId.empty() || c.vid.empty()) {
-      continue;  // not written yet / insufficient identity -> plain requeue, no reconciliation
-    }
-    candidateIdxByInstance[c.diskInstance].push_back(i);
-  }
-  std::set<uint64_t> resolvedArchiveFileIds;  // archive files the batched pass actually returned
-  for (const auto& [diskInstance, idxs] : candidateIdxByInstance) {
-    catalogue::TapeFileSearchCriteria criteria;
-    criteria.diskInstance = diskInstance;
-    std::set<std::string> diskFileIdSet;
-    std::multimap<uint64_t, size_t> candidateIdxByArchiveFileId;
-    for (const auto idx : idxs) {
-      diskFileIdSet.insert(candidates[idx].diskFileId);
-      candidateIdxByArchiveFileId.emplace(candidates[idx].archiveFileId, idx);
-    }
-    criteria.diskFileIds = std::vector<std::string>(diskFileIdSet.begin(), diskFileIdSet.end());
-    auto archiveFileItor = m_catalogue.ArchiveFile()->getArchiveFilesItor(criteria);
-    while (archiveFileItor.hasMore()) {
-      const auto archiveFile = archiveFileItor.next();
-      resolvedArchiveFileIds.insert(archiveFile.archiveFileID);
-      const auto [first, last] = candidateIdxByArchiveFileId.equal_range(archiveFile.archiveFileID);
-      for (auto it = first; it != last; ++it) {
-        classify(candidates[it->second], &archiveFile);
-      }
-    }
-  }
-
-  // Phase 2: CTA can change a file's DISK_FILE_ID independently of its tape copies, so a copy that
-  // WAS written (ARCHIVE_FILE_ID and COPY_NB unchanged) can vanish from the disk-file-id query above
-  // and look like a loss. Before requeueing such a miss - which would duplicate the tape write and
-  // get rejected by the catalogue - verify it by its immutable ARCHIVE_FILE_ID. Only misses with
-  // full identity are checked (an empty VID means never written -> plain requeue). A nonexistent
-  // ARCHIVE_FILE_ID makes getArchiveFilesItor() throw UserError (not return empty): that IS the
-  // genuine "never catalogued" case -> requeue; any OTHER exception is a real catalogue failure and
-  // propagates to defer the whole batch.
-  for (const auto& candidate : candidates) {
-    if (candidate.diskInstance.empty() || candidate.diskFileId.empty() || candidate.vid.empty()) {
-      continue;
-    }
-    if (confirmedJobIds.count(candidate.jobId) != 0 || resolvedArchiveFileIds.count(candidate.archiveFileId) != 0) {
-      continue;  // already confirmed, or its archive file was seen (COPY_NB genuinely absent -> requeue)
-    }
-    catalogue::TapeFileSearchCriteria criteria;
-    criteria.archiveFileId = candidate.archiveFileId;
-    try {
-      auto itor = m_catalogue.ArchiveFile()->getArchiveFilesItor(criteria);
-      if (itor.hasMore()) {
-        const auto archiveFile = itor.next();
-        classify(candidate, &archiveFile);
-      }
-    } catch (const exception::UserError&) {
-      // Archive file does not exist -> genuinely not catalogued -> requeue (nothing to do).
-    }
+    // archive file exists but COPY_NB absent -> the write never happened -> requeue.
   }
 
   if (!confirmedJobIds.empty()) {
@@ -2945,9 +2898,14 @@ uint64_t RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& de
   // by default, requeued: reconciliation never leaves a job for an operator, so there is no
   // deferred bucket and nothing can stay in ACTIVE indefinitely.
   std::string requeueCandidateIdList;
-  std::string confirmedSingleCopyIdList;
-  std::vector<std::string> confirmedMultiCopy;
-  std::vector<std::string> confirmedRepack;
+  // Confirmed candidates with the ORIGINAL VID they were reconciled at. The catalogue is read before
+  // this transaction's lock (so it never holds scheduler row locks), so the "confirmed" verdict can
+  // be stale by the time we lock: if an operator removed the catalogued copy and a later pass
+  // requeued the job, a live mount could re-dispatch it onto a new attempt. The single-copy replay
+  // already guards MOUNT_ID, but the group replays settle by request/repack id and the VID fix guards
+  // only status - so the buckets below are built only from candidates that REVALIDATE under the lock
+  // (same dead mount, VID, transfer status, not reporting), never acting on a live new attempt.
+  std::vector<std::pair<uint64_t, std::string>> confirmedJobVids;
   auto appendId = [](std::string& list, uint64_t jobId) {
     if (!list.empty()) {
       list += ",";
@@ -2956,13 +2914,7 @@ uint64_t RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& de
   };
   for (const auto& candidate : candidates) {
     if (confirmedJobIds.count(candidate.jobId) != 0) {
-      if (isRepack) {
-        confirmedRepack.emplace_back(std::to_string(candidate.jobId));
-      } else if (candidate.requestJobCount > 1) {
-        confirmedMultiCopy.emplace_back(std::to_string(candidate.jobId));
-      } else {
-        appendId(confirmedSingleCopyIdList, candidate.jobId);
-      }
+      confirmedJobVids.emplace_back(candidate.jobId, candidate.vid);
     } else {
       appendId(requeueCandidateIdList, candidate.jobId);
     }
@@ -2991,32 +2943,80 @@ uint64_t RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& de
         schedulerdb::postgres::ArchiveJobQueueRow::lockOrphanArchiveGroupsForRescue(txn, groupLockJobIds);
       }
     }
-    // Correct the VID of any confirmed copy found catalogued on a tape OTHER than the one it
-    // targeted, BEFORE the completion replay settles it: the success sweep groups archived counts
-    // and bytes by the row's VID, so without this it would credit a tape that never received the
-    // copy. Still guarded by the transfer status - a row that already moved on is left untouched.
-    if (!vidCorrections.empty()) {
-      std::string sql = R"SQL(UPDATE )SQL";
-      sql += queueTypePrefix + R"SQL(ACTIVE_QUEUE a SET VID = v.vid
-        FROM (VALUES )SQL";
-      size_t i = 0;
-      for (auto it = vidCorrections.begin(); it != vidCorrections.end(); ++it) {
+    // Revalidate the confirmed jobs UNDER the lock before any correction or replay (see the note
+    // above the confirmedJobVids build): only rows still owned by a dead mount, still at the transfer
+    // status, still not reporting, and still on their original VID are the SAME attempt we
+    // reconciled; anything else is a live new attempt and is left for a later pass. SKIP LOCKED drops
+    // a row held elsewhere.
+    std::set<uint64_t> revalidatedConfirmed;
+    if (!confirmedJobVids.empty()) {
+      std::string sql = "SELECT a.JOB_ID FROM " + queueTypePrefix + "ACTIVE_QUEUE a JOIN (VALUES ";
+      for (size_t i = 0; i < confirmedJobVids.size(); ++i) {
         if (i > 0) {
           sql += ",";
         }
         const std::string s = std::to_string(i);
         sql += "(:J" + s + "::BIGINT, :V" + s + "::VARCHAR)";
-        ++i;
+      }
+      sql += ") v(job_id, vid) ON a.JOB_ID = v.job_id AND a.VID = v.vid WHERE a.MOUNT_ID = ANY(ARRAY[";
+      sql += joinMountIds(deadMountIds)
+             + "]::BIGINT[]) AND a.STATUS = :STATUS AND a.IS_REPORTING IS FALSE "
+               "ORDER BY a.JOB_ID FOR UPDATE OF a SKIP LOCKED";
+      auto stmt = txn.getConn().createStmt(sql);
+      for (size_t i = 0; i < confirmedJobVids.size(); ++i) {
+        const std::string s = std::to_string(i);
+        stmt.bindUint64(":J" + s, confirmedJobVids[i].first);
+        stmt.bindString(":V" + s, confirmedJobVids[i].second);
+      }
+      stmt.bindString(":STATUS", to_string(transferStatus));
+      auto rset = stmt.executeQuery();
+      while (rset.next()) {
+        revalidatedConfirmed.insert(rset.columnUint64NoOpt("JOB_ID"));
+      }
+    }
+    // Confirmed buckets built from the REVALIDATED jobs only.
+    std::string confirmedSingleCopyIdList;
+    std::vector<std::string> confirmedMultiCopy;
+    std::vector<std::string> confirmedRepack;
+    for (const auto& candidate : candidates) {
+      if (revalidatedConfirmed.count(candidate.jobId) == 0) {
+        continue;
+      }
+      if (isRepack) {
+        confirmedRepack.emplace_back(std::to_string(candidate.jobId));
+      } else if (candidate.requestJobCount > 1) {
+        confirmedMultiCopy.emplace_back(std::to_string(candidate.jobId));
+      } else {
+        appendId(confirmedSingleCopyIdList, candidate.jobId);
+      }
+    }
+    // Correct the VID of any revalidated copy found catalogued on a tape OTHER than the one it
+    // targeted, BEFORE the completion replay settles it: the success sweep groups archived counts and
+    // bytes by the row's VID, so without this it would credit a tape that never received the copy.
+    std::vector<std::pair<uint64_t, std::string>> vidFixes;
+    for (const auto& [jobId, vid] : vidCorrections) {
+      if (revalidatedConfirmed.count(jobId) != 0) {
+        vidFixes.emplace_back(jobId, vid);
+      }
+    }
+    if (!vidFixes.empty()) {
+      std::string sql = R"SQL(UPDATE )SQL";
+      sql += queueTypePrefix + R"SQL(ACTIVE_QUEUE a SET VID = v.vid
+        FROM (VALUES )SQL";
+      for (size_t i = 0; i < vidFixes.size(); ++i) {
+        if (i > 0) {
+          sql += ",";
+        }
+        const std::string s = std::to_string(i);
+        sql += "(:J" + s + "::BIGINT, :V" + s + "::VARCHAR)";
       }
       sql += R"SQL() AS v(job_id, vid)
         WHERE a.JOB_ID = v.job_id AND a.STATUS = :STATUS)SQL";
       auto stmt = txn.getConn().createStmt(sql);
-      i = 0;
-      for (const auto& [jobId, vid] : vidCorrections) {
+      for (size_t i = 0; i < vidFixes.size(); ++i) {
         const std::string s = std::to_string(i);
-        stmt.bindUint64(":J" + s, jobId);
-        stmt.bindString(":V" + s, vid);
-        ++i;
+        stmt.bindUint64(":J" + s, vidFixes[i].first);
+        stmt.bindString(":V" + s, vidFixes[i].second);
       }
       stmt.bindString(":STATUS", to_string(transferStatus));
       stmt.executeNonQuery();
@@ -3242,6 +3242,11 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanOldMountLastFetchTimes");
   try {
+    // Even an ancient heartbeat must not be deleted while its mount still owns jobs: if catalogue
+    // reconciliation keeps deferring (e.g. a long outage) until the heartbeat ages out, deleting it
+    // would strand those jobs with no discovery record once the catalogue recovers. The NOT EXISTS
+    // guard dispatches on QUEUE_TYPE to the matching queue table and sees ALL rows (locked included),
+    // keeping the documented guarantee that heartbeats outlive the jobs they protect.
     sql = R"SQL(
         WITH ROWS_TO_DELETE AS (
           SELECT MOUNT_ID, QUEUE_TYPE
@@ -3254,6 +3259,16 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
         DELETE FROM MOUNT_QUEUE_LAST_FETCH mh
         USING ROWS_TO_DELETE r
         WHERE (mh.MOUNT_ID, mh.QUEUE_TYPE) = (r.MOUNT_ID, r.QUEUE_TYPE)
+          AND NOT (
+            (mh.QUEUE_TYPE = 'ARCHIVE_ACTIVE'          AND EXISTS (SELECT 1 FROM ARCHIVE_ACTIVE_QUEUE          q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'ARCHIVE_PENDING'         AND EXISTS (SELECT 1 FROM ARCHIVE_PENDING_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'RETRIEVE_ACTIVE'         AND EXISTS (SELECT 1 FROM RETRIEVE_ACTIVE_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'RETRIEVE_PENDING'        AND EXISTS (SELECT 1 FROM RETRIEVE_PENDING_QUEUE        q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_ACTIVE'   AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_ACTIVE_QUEUE   q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_PENDING'  AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_PENDING_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_ACTIVE'  AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_ACTIVE_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_PENDING' AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_PENDING_QUEUE q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+          )
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindUint64(":OLDER_THAN_TIMESTAMP", olderThanTimestamp);
@@ -3283,12 +3298,11 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                             bool isRepack,
                                             bool isPending,
                                             log::LogContext& lc) {
-  std::string queue_type = getQueueTypePrefix(isArchive, isRepack);
-  if (isPending) {
-    queue_type += "_PENDING";
-  } else {
-    queue_type += "_ACTIVE";
-  }
+  const std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);  // trailing '_', e.g. "ARCHIVE_"
+  const std::string queueTable = queueTypePrefix + (isPending ? "PENDING_QUEUE" : "ACTIVE_QUEUE");
+  // The stored QUEUE_TYPE is e.g. "ARCHIVE_ACTIVE" (single underscore); the prefix already ends in
+  // one, so append "ACTIVE"/"PENDING" without a leading underscore.
+  std::string queue_type = queueTypePrefix + (isPending ? "PENDING" : "ACTIVE");
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {
     const auto& deadMountId = deadMountIds[i];
@@ -3301,6 +3315,10 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanMountLastFetchTimes");
   try {
+    // Retire a mount's heartbeat only when it genuinely owns no more rows in the matching queue. The
+    // NOT EXISTS sees ALL rows, locked ones included, so a cleanup pass that returned zero merely
+    // because every row was SKIP-LOCKED (or because it rolled back on a DB error) does not let the
+    // heartbeat - the only dead-mount discovery record - be deleted out from under those jobs.
     sql = R"SQL(
       WITH TMP_MOUNT_IDS(MOUNT_ID) AS (
         SELECT unnest(ARRAY[
@@ -3310,6 +3328,8 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
           USING TMP_MOUNT_IDS tm
           WHERE mf.MOUNT_ID = tm.MOUNT_ID
             AND mf.QUEUE_TYPE = :QUEUE_TYPE
+            AND NOT EXISTS (SELECT 1 FROM )SQL";
+    sql += queueTable + R"SQL( q WHERE q.MOUNT_ID = mf.MOUNT_ID)
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindString(":QUEUE_TYPE", queue_type);
