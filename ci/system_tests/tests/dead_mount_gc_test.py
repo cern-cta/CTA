@@ -849,3 +849,52 @@ def test_dead_mount_repack_pending_job_is_released(
         scheduler_postgres.run_sql(
             f"DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = {repack_request_id}"  # noqa: S608
         )
+
+
+def test_old_failed_job_is_deleted_and_fresh_one_kept(
+    scheduler_postgres: SchedulerPostgresHost,
+    postgres_scheduler_enabled: bool,
+) -> None:
+    """DeleteOldFailedQueuesRoutine ages failed rows out after age_for_deletion_secs.
+
+    End-to-end proof that the schedulerMaintenanceCleanup group is deployed and working: a failed
+    row older than the retention disappears while a fresh one (timestamped in the future, so it can
+    never age out during the wait) survives for the operator to inspect. Needs this job's
+    schedulerMaintenanceCleanup overrides (second-scale sleepIntervalSecs/ageForDeletionSecs);
+    the age-based heartbeat cleanup of the same group is covered at unit level, where it can be
+    isolated from the per-mount retirement.
+    """
+    if not postgres_scheduler_enabled:
+        pytest.skip("The scheduler maintenance cleanup routines under test are specific to the postgres scheduler")
+    columns = (
+        "ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
+        "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
+        "SRC_URL, STORAGE_CLASS, LAST_UPDATE_TIME"
+    )
+    common_values = (
+        "1, 'AJS_ToReportToUserForFailure', 'deadmountgc_failed_pool', 'deadmountgc_mp', 1, "
+        "0, {afid}, 1000, 1, 500, 500, "
+        "'root://deadmountgc/failed', 'deadmountgc_sc', {last_update_time}"
+    )
+    old_job_id = scheduler_postgres.insert_row(
+        "ARCHIVE_FAILED_QUEUE", columns, "4200099006, " + common_values.format(afid=4200099006, last_update_time="1")
+    )
+    fresh_job_id = scheduler_postgres.insert_row(
+        "ARCHIVE_FAILED_QUEUE",
+        columns,
+        "4200099007, "
+        + common_values.format(
+            afid=4200099007, last_update_time="EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT + 3600"
+        ),
+    )
+    try:
+        wait_for_condition(
+            lambda: _count(scheduler_postgres, "ARCHIVE_FAILED_QUEUE", f"JOB_ID = {old_job_id}") == 0,
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+        assert _count(scheduler_postgres, "ARCHIVE_FAILED_QUEUE", f"JOB_ID = {fresh_job_id}") == 1
+    finally:
+        scheduler_postgres.run_sql(
+            f"DELETE FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID IN ({old_job_id}, {fresh_job_id})"  # noqa: S608
+        )

@@ -426,9 +426,15 @@ public:
    *  - selected:  rows the batch's bounded SELECT returned. selected == batchSize signals a likely
    *               backlog (another batch is worth running).
    *  - committed: rows durably requeued/completed/updated and committed by this batch.
-   *  - deferred:  a failure, rollback or wholly-locked batch left work behind. The caller must NOT
-   *               retire the mount's heartbeat and must NOT drain again this cycle (so a failing or
-   *               contended batch is retried on the next regular cycle, never hammered in a loop).
+   *  - deferred:  a failed read, a catalogue outage or a rolled-back transaction left work behind.
+   *               The caller must NOT retire the mount's heartbeat and must NOT drain again this
+   *               cycle (so a failing batch is retried on the next regular cycle, never hammered).
+   * A page whose rows are all LOCKED elsewhere is NOT deferred: the pending and retrieve paths
+   * select with SKIP LOCKED, so the page looks empty (selected == 0) and the caller then requests
+   * heartbeat retirement - the retirement DELETE's own guards (the NOT EXISTS that sees locked rows,
+   * and the staleness qual) are what keep the heartbeat; the next pass recovers the rows. The
+   * archive path's candidate read takes no locks, so locked rows still count into selected and the
+   * under-lock revalidation simply skips them (committed 0 ends the drain, the heartbeat stays).
    * The mount heartbeat is retired only on a clean, empty check (!deferred && selected == 0); the
    * drain runs another batch only on committed progress over a full batch
    * (!deferred && committed > 0 && selected == batchSize).
@@ -620,18 +626,25 @@ public:
    *
    * Removes entries from the MOUNT_QUEUE_LAST_FETCH table corresponding to
    * the provided mount IDs and the specified queue type (archive/retrieve/repack,
-   * pending/active).
+   * pending/active). Guarded twice: the row must still carry a heartbeat older than
+   * inactiveTimeLimit (so a concurrent dispatch's refresh - committed while this delete waited on
+   * the row - is never deleted and the revived mount's jobs keep their discovery record), and the
+   * mount must own no remaining rows in the matching queue (NOT EXISTS over all rows, locked ones
+   * included).
    *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
-   * @param isPending    True for pending queues, false for active queues.
-   * @param lc           Logging context.
+   * @param deadMountIds       List of inactive mount IDs.
+   * @param isArchive          True for archive queues, false for retrieve queues.
+   * @param isRepack           True for repack queues.
+   * @param isPending          True for pending queues, false for active queues.
+   * @param inactiveTimeLimit  The inactivity threshold (seconds) the dead-mount discovery used;
+   *                           only heartbeats still older than it are retired.
+   * @param lc                 Logging context.
    */
   void cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                 bool isArchive,
                                 bool isRepack,
                                 bool isPending,
+                                uint64_t inactiveTimeLimit,
                                 log::LogContext& lc);
 
 private:
