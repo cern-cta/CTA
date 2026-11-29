@@ -476,6 +476,213 @@ TEST_P(RelationalDBTest, repackCancelPicksUpJobMovedToActiveWhileItWaited) {
   }
 }
 
+// Three-way dispatch -> cancel -> settlement interleaving, for the second-pass lock-order reversal:
+// cancellation's first pass locks a HIGHER-sorting active row, a LOWER-sorting job lands in the
+// active table afterwards, and a settlement worker locks that lower row (and would, in production,
+// wait for the higher one). If cancellation's re-pass WAITED for the lower row while still holding
+// the higher one, the two would deadlock (40P01) - so on finding the landed row locked it must
+// instead RELEASE everything and restart from an empty lock set. The test freezes cancellation's
+// first pass on a held pending row to inject the landed row deterministically, then proves the
+// release: while the restarted cancel waits (ordered, so on the LOWER row first), a NOWAIT probe of
+// the higher row from the settlement connection must succeed - under the old hold-and-wait re-pass
+// it fails, the deadlock half re-created.
+TEST_P(RelationalDBTest, repackCancelReleasesItsLocksRatherThanWaitHoldingThem) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-CANCEL-3WAY";
+  auto mountPolicy = makeMountPolicy(1000);
+  const uint64_t requestId =
+    queueRepackAndGetId(db, lc, vid, common::dataStructures::RepackInfo::Type::MoveOnly, mountPolicy);
+
+  // The HIGHER-sorting active row (locked by cancellation's first pass), the pending row that
+  // freezes that first pass, and the LOWER-sorting active row landed mid-cancel.
+  constexpr uint64_t higherActiveJobId = 932002;  // ARCHIVE_FILE_ID 989102
+  constexpr uint64_t pendingJobId = 932003;       // ARCHIVE_FILE_ID 989103
+  constexpr uint64_t lowerActiveJobId = 932001;   // ARCHIVE_FILE_ID 989101
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID,
+        MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 989102, 1, :STATUS, 'cancel3wayPool',
+        'mountPolicy', 1, 0, 989102, 1000, 1,
+        500, 500, 'root://disk/cancel-3way-h', 'storageClass', 'V-CANCEL-3WAY-DST', 'cancelDiskInstance',
+        'df-989102', 90, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", higherActiveJobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", requestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.executeNonQuery();
+  }
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_PENDING_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 989103, 1, :STATUS, 'cancel3wayPool',
+        'mountPolicy', 1, 0, 989103, 1000, 1,
+        500, 500, 'root://disk/cancel-3way-p', 'storageClass'
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", pendingJobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", requestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.executeNonQuery();
+  }
+
+  // Connection 1 freezes cancellation's FIRST pass: the active scan locks the higher row, then the
+  // pending scan blocks here.
+  auto conn1 = db.getRelationalDB().getConn();
+  conn1.executeNonQuery("BEGIN");
+  uint64_t conn1Pid = 0;
+  {
+    auto stmt = conn1.createStmt("SELECT PG_BACKEND_PID() AS PID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    conn1Pid = rset.columnUint64("PID");
+  }
+  {
+    auto stmt = conn1.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID FOR UPDATE");
+    stmt.bindUint64(":JOB_ID", pendingJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+  }
+
+  std::atomic<bool> cancelSucceeded = false;
+  std::thread canceller([&db, &vid, &cancelSucceeded] {
+    try {
+      auto cancelLogger = makeLogger();
+      cta::log::LogContext cancelLc(*cancelLogger);
+      db.getRelationalDB().cancelRepack(vid, cancelLc);
+      cancelSucceeded = true;
+    } catch (...) {}
+  });
+
+  auto waitForBlockBy = [&db](uint64_t blockerPid) {
+    bool sawLockWait = false;
+    auto pollConn = db.getRelationalDB().getConn();
+    for (int i = 0; i < 100 && !sawLockWait; i++) {
+      auto stmt = pollConn.createStmt("SELECT COUNT(*) AS C FROM PG_STAT_ACTIVITY "
+                                      "WHERE WAIT_EVENT_TYPE = 'Lock' "
+                                      "AND CAST(:BLOCKER_PID AS INTEGER) = ANY(PG_BLOCKING_PIDS(PID))");
+      stmt.bindUint64(":BLOCKER_PID", blockerPid);
+      auto rset = stmt.executeQuery();
+      rset.next();
+      sawLockWait = rset.columnUint64("C") > 0;
+      if (!sawLockWait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+    return sawLockWait;
+  };
+  const bool cancelFrozeOnPending = waitForBlockBy(conn1Pid);
+
+  // DISPATCH lands the lower-sorting row (committed), and the SETTLEMENT worker locks it.
+  auto conn2 = db.getRelationalDB().getConn();
+  {
+    auto stmt = conn2.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        JOB_ID, REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL,
+        MOUNT_POLICY, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB,
+        START_TIME, CREATION_TIME, SRC_URL, STORAGE_CLASS, VID, DISK_INSTANCE, DISK_FILE_ID,
+        MOUNT_ID, IS_REPORTING
+      ) VALUES (
+        :JOB_ID, :REPACK_REQUEST_ID, 989101, 1, :STATUS, 'cancel3wayPool',
+        'mountPolicy', 1, 0, 989101, 1000, 1,
+        500, 500, 'root://disk/cancel-3way-l', 'storageClass', 'V-CANCEL-3WAY-DST', 'cancelDiskInstance',
+        'df-989101', 90, FALSE
+      )
+    )SQL");
+    stmt.bindUint64(":JOB_ID", lowerActiveJobId);
+    stmt.bindUint64(":REPACK_REQUEST_ID", requestId);
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
+    stmt.executeNonQuery();
+  }
+  conn2.executeNonQuery("BEGIN");
+  uint64_t conn2Pid = 0;
+  {
+    auto stmt = conn2.createStmt("SELECT PG_BACKEND_PID() AS PID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    conn2Pid = rset.columnUint64("PID");
+  }
+  {
+    auto stmt = conn2.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID FOR UPDATE");
+    stmt.bindUint64(":JOB_ID", lowerActiveJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+  }
+
+  // Unfreeze the first pass. Cancellation's verification pass now finds the landed lower row locked
+  // by the "settlement": it must release EVERYTHING and restart, ending up waiting (ordered, so on
+  // the lower row first) while holding nothing.
+  conn1.rollback();
+  const bool cancelWaitsOnSettlement = waitForBlockBy(conn2Pid);
+
+  // The deadlock-shape probe: the settlement side can still take the HIGHER row. Under a
+  // hold-and-wait re-pass the canceller would still hold it here, this NOWAIT would throw, and the
+  // settlement's own wait for it would complete the cycle.
+  bool higherRowStillFree = false;
+  if (cancelWaitsOnSettlement) {
+    try {
+      auto stmt = conn2.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                   "WHERE JOB_ID = :JOB_ID FOR UPDATE NOWAIT");
+      stmt.bindUint64(":JOB_ID", higherActiveJobId);
+      auto rset = stmt.executeQuery();
+      higherRowStillFree = rset.next();
+    } catch (...) {
+      higherRowStillFree = false;  // lock_not_available: the canceller kept its first-pass lock
+    }
+  }
+
+  conn2.rollback();  // the settlement ends; the canceller's ordered wait resumes and completes
+  canceller.join();
+
+  ASSERT_TRUE(cancelFrozeOnPending);
+  ASSERT_TRUE(cancelWaitsOnSettlement);
+  EXPECT_TRUE(higherRowStillFree) << "cancellation waited for a newly landed earlier-sorting row while STILL "
+                                     "holding a later-sorting one - the AB-BA half against an ordered settlement";
+  EXPECT_TRUE(cancelSucceeded);
+
+  // Everything is gone: tracking, both active rows (the landed one included) and the pending row.
+  auto conn = db.getRelationalDB().getConn();
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = :ID");
+    stmt.bindUint64(":ID", requestId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                "WHERE JOB_ID IN (:J1, :J2)");
+    stmt.bindUint64(":J1", lowerActiveJobId);
+    stmt.bindUint64(":J2", higherActiveJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM REPACK_ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :J");
+    stmt.bindUint64(":J", pendingJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("N"));
+  }
+}
+
 // A ',' inside a destination tape pool name would corrupt the positional comma-separated
 // REPACK_REARCHIVE_COPY_NBS / REPACK_REARCHIVE_TAPE_POOLS routing lists (string_to_array pairs them
 // by position at retrieve->archive conversion), silently shifting every later copy onto the wrong
