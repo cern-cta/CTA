@@ -114,7 +114,6 @@ ArchiveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested, 
     timings.addToLog(logParams);
     lc.log(cta::log::INFO, "In ArchiveMount::getNextJobBatch(): Finished fetching new jobs for execution.");
   }
-  refreshMountLivenessHeartbeat(lc);
   return ret;
 }
 
@@ -243,6 +242,10 @@ void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDat
              "In ArchiveMount::setJobBatchTransferred(): Finished ArchiveJobQueueRow::updateJobStatus() for "
              "the job list provided.");
     }
+    // Refresh the dead-mount heartbeat in THIS transaction (reusing its connection, and self-throttled
+    // server-side by updateMountQueueLastFetch()'s 5s ON CONFLICT guard): a reporting-only mount must
+    // stay discoverable, and opening a second transaction here could self-block a small pool.
+    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
     txn.setRowCountForTelemetry(totalRows);
     txn.commit();
     // After processing, return the job object to the job pool for re-use
@@ -254,7 +257,6 @@ void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDat
       "reporting. Aborting the transaction."
       + ex.getMessageValue());
   }
-  refreshMountLivenessHeartbeat(lc);
 }
 
 void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>>& jobsBatch,
@@ -298,6 +300,9 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
       .add("updatedRows", nrows)
       .add("jobListSize", jobIDsList.size())
       .log(log::INFO, "In ArchiveMount::updateRepackJobSuccess(): Finished DB report for job list provided.");
+    // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
+    // throttle) - see setJobBatchTransferred().
+    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
     txn.commit();
     // After processing, return the job object to the job pool for re-use
     recycleTransferredJobs(jobsBatch, lc);
@@ -307,36 +312,6 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
       "In schedulerdb::ArchiveMount::updateRepackJobSuccess(): Failed to update job status for "
       "reporting. Aborting the transaction."
       + ex.getMessageValue());
-  }
-  refreshMountLivenessHeartbeat(lc);
-}
-
-void ArchiveMount::refreshMountLivenessHeartbeat(log::LogContext& lc) {
-  // Mirrors updateMountQueueLastFetch()'s own 5s self-throttle, client-side, to skip the
-  // round-trip itself instead of paying for one that's a guaranteed server-side no-op. Set
-  // BEFORE the attempt so two callers racing from different threads only ever race to skip,
-  // never to both proceed (see m_lastHeartbeatRefreshEpoch's own comment).
-  const std::time_t now = cta::utils::getCurrentEpochTime();
-  const std::time_t last = m_lastHeartbeatRefreshEpoch.exchange(now);
-  if (now - last < 5) {
-    return;
-  }
-  cta::schedulerdb::Transaction txn(m_connPool, lc);
-  try {
-    auto nmountrows = postgres::updateMountQueueLastFetch(txn,
-                                                          mountInfo.mountId,
-                                                          true /* isActive */,
-                                                          m_isRepack,
-                                                          true /* isArchive */);
-    txn.commit();
-    if (nmountrows < 1) {
-      lc.log(cta::log::WARNING, "In postgres::updateMountQueueLastFetch: did not update any row.");
-    }
-  } catch (exception::Exception& ex) {
-    cta::log::ScopedParamContainer params(lc);
-    params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::WARNING, "In postgres::updateMountQueueLastFetch: failed to update table.");
-    txn.abort();
   }
 }
 
@@ -383,6 +358,8 @@ void ArchiveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Archive
     if (!requeueRepack.empty()) {
       totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueRepack, true);
     }
+    // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
+    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbFailTransferBatchArchive);
     txn.setRowCountForTelemetry(totalRows);
     txn.commit();
@@ -462,6 +439,8 @@ void ArchiveMount::failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJo
     if (!requeueRepack.empty()) {
       totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueRepack, true);
     }
+    // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
+    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbFailReportBatchArchive);
     txn.setRowCountForTelemetry(totalRows);
     txn.commit();

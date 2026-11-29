@@ -536,37 +536,48 @@ def test_stuck_reporting_job_is_resubmitted(
     scheduler_postgres: SchedulerPostgresHost,
     parked_tape_pool: str,
 ) -> None:
-    """ResubmitInactiveReportingRoutine clears IS_REPORTING on a row whose reporter died."""
-    # The row is at a report status (not a transfer status), so the dead-mount reconciliation never
-    # touches it - this isolates the IS_REPORTING reset. ARCHIVE_FILE_ID is a fresh, never-archived
-    # id so no reporting actually fires once the flag is cleared; the test only checks the reset.
+    """ResubmitInactiveReportingRoutine clears IS_REPORTING on a row whose reporter died.
+
+    The row is at a report status (not a transfer status), so the dead-mount reconciliation never
+    touches it - this isolates the IS_REPORTING reset. It carries full disk-file identity (like any
+    real stuck reporting row), with empty report URLs so the reporter that picks it up after the
+    reset reports via the NullReporter. The assertion only checks that the row is no longer stuck at
+    IS_REPORTING = TRUE - whether it is then reported out is the report routine's business.
+    """
     columns = (
         "ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
         "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
+        "DISK_INSTANCE, DISK_FILE_ID, DISK_FILE_OWNER_UID, DISK_FILE_GID, DISK_FILE_PATH, "
+        "ARCHIVE_REPORT_URL, ARCHIVE_ERROR_REPORT_URL, REQUESTER_NAME, REQUESTER_GROUP, "
         "SRC_URL, STORAGE_CLASS, IS_REPORTING, LAST_UPDATE_TIME"
     )
     values = (
         f"4200099005, 1, 'AJS_ToReportToUserForFailure', '{parked_tape_pool}', 'deadmountgc_mp', 1, "
         "0, 4200099005, 1000, 1, 500, 500, "
+        "'deadmountgc_di', '999999999005', 9751, 9752, '/deadmountgc/path', "
+        "'', '', 'user1', 'eosusers', "
         "'root://deadmountgc/src', 'deadmountgc_sc', TRUE, 1"
     )
     job_id = scheduler_postgres.insert_row("ARCHIVE_ACTIVE_QUEUE", columns, values)
     try:
+        # Resubmit un-sticks the row: it is no longer parked at IS_REPORTING = TRUE in the active
+        # queue (it may then be reported out by the report routine - either way it left that state).
         wait_for_condition(
             lambda: (
                 int(
                     scheduler_postgres.run_sql(
                         "SELECT COUNT(*) FROM ARCHIVE_ACTIVE_QUEUE "  # noqa: S608
-                        f"WHERE JOB_ID = {job_id} AND IS_REPORTING = FALSE"
+                        f"WHERE JOB_ID = {job_id} AND IS_REPORTING = TRUE"
                     )
                 )
-                == 1
+                == 0
             ),
             timeout_secs=GC_WAIT_SECS,
             interval_secs=GC_POLL_SECS,
         )
     finally:
         scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
 
 
 def test_dead_mount_repack_retrieve_job_is_requeued(

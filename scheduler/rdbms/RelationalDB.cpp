@@ -3246,21 +3246,16 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
     // reconciliation keeps deferring (e.g. a long outage) until the heartbeat ages out, deleting it
     // would strand those jobs with no discovery record once the catalogue recovers. The NOT EXISTS
     // guard dispatches on QUEUE_TYPE to the matching queue table and sees ALL rows (locked included),
-    // keeping the documented guarantee that heartbeats outlive the jobs they protect. Each branch is
-    // index-only (ACTIVE: IS_REPORTING IS FALSE -> IDX_*_ACTIVE_QUEUE_MOUNT_ID_CLEAN_UP; PENDING:
-    // MOUNT_ID -> IDX_*_PENDING_QUEUE_MOUNT_ID_NN) and only one branch runs per row, so no scan.
+    // keeping the documented guarantee that heartbeats outlive the jobs they protect. It lives INSIDE
+    // the LIMIT'd selection so a page full of still-protected heartbeats cannot starve later eligible
+    // ones out of retirement. Each branch is index-only (ACTIVE: IS_REPORTING IS FALSE ->
+    // IDX_*_ACTIVE_QUEUE_MOUNT_ID_CLEAN_UP; PENDING: MOUNT_ID -> IDX_*_PENDING_QUEUE_MOUNT_ID_NN) and
+    // only one branch runs per row, so no scan.
     sql = R"SQL(
         WITH ROWS_TO_DELETE AS (
-          SELECT MOUNT_ID, QUEUE_TYPE
-          FROM MOUNT_QUEUE_LAST_FETCH
-          WHERE LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
-          ORDER BY LAST_UPDATE_TIME
-          LIMIT :LIMIT
-          FOR UPDATE SKIP LOCKED
-        )
-        DELETE FROM MOUNT_QUEUE_LAST_FETCH mh
-        USING ROWS_TO_DELETE r
-        WHERE (mh.MOUNT_ID, mh.QUEUE_TYPE) = (r.MOUNT_ID, r.QUEUE_TYPE)
+          SELECT mh.MOUNT_ID, mh.QUEUE_TYPE
+          FROM MOUNT_QUEUE_LAST_FETCH mh
+          WHERE mh.LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
           AND NOT (
             (mh.QUEUE_TYPE = 'ARCHIVE_ACTIVE'          AND EXISTS (SELECT 1 FROM ARCHIVE_ACTIVE_QUEUE          q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'ARCHIVE_PENDING'         AND EXISTS (SELECT 1 FROM ARCHIVE_PENDING_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
@@ -3270,7 +3265,14 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
          OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_PENDING'  AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_PENDING_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
          OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_ACTIVE'  AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_ACTIVE_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_PENDING' AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_PENDING_QUEUE q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-          )
+            )
+          ORDER BY mh.LAST_UPDATE_TIME
+          LIMIT :LIMIT
+          FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
+        USING ROWS_TO_DELETE r
+        WHERE (mf.MOUNT_ID, mf.QUEUE_TYPE) = (r.MOUNT_ID, r.QUEUE_TYPE)
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindUint64(":OLDER_THAN_TIMESTAMP", olderThanTimestamp);
