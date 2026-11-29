@@ -103,8 +103,10 @@ else()
     rdbms/RelationalDBTestFixture.cpp
     rdbms/RelationalDBTest.cpp
     rdbms/RelationalDBDeadMountGcTest.cpp
+    rdbms/RelationalDBFailureBatchTest.cpp
     rdbms/RelationalDBMultiCopySettlementTest.cpp
     rdbms/RelationalDBRepackLockOrderTest.cpp
+    rdbms/RelationalDBRepackReportTest.cpp
     rdbms/TemporaryPostgresInstanceTest.cpp)
 endif()
 
