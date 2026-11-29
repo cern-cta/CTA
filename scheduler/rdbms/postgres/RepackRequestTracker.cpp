@@ -54,14 +54,18 @@ uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::str
   // The pre-lock REPEATS until the row count across all tables is stable: a job can move BETWEEN
   // tables mid-scan (dispatch pending->active, the retrieve->archive transform) and land in a table
   // already scanned, leaving it unlocked when the cascade reaches it - the parent/child inversion
-  // again. Each pass waits out such movers on their source rows (plain FOR UPDATE, no SKIP), so by
-  // the next pass (a fresh READ COMMITTED snapshot) the moved rows are visible and get locked; rows
-  // we already hold block any further movement out of the locked set, so the count converges -
-  // normally on the second pass. A bounded failure throws, and the caller's transaction aborts
-  // cleanly for the admin to retry.
-  uint64_t previousLockedRows = 0;
-  bool stable = false;
-  for (int pass = 0; pass < 5 && !stable; ++pass) {
+  // again. A fresh READ COMMITTED snapshot per pass sees the landed rows.
+  //
+  // The passes must never WAIT while holding: a row that lands in a table we already locked can sort
+  // BEFORE rows we hold (lower ARCHIVE_FILE_ID), and an ordered competitor (a settlement group lock)
+  // may hold that earlier row while waiting for our later one - blocking on it would be the AB-BA we
+  // are preventing, just one level up. So only the FIRST pass of an attempt, which holds no queue
+  // rows yet, locks blocking (ordered waits from an empty lock set are deadlock-free against the
+  // canonical-order lockers); every verification pass locks NOWAIT, and on any conflict - or when
+  // the count will not settle - ALL queue-row locks are released (ROLLBACK TO SAVEPOINT) and the
+  // attempt restarts from nothing. Bounded attempts throw, and the caller's transaction aborts
+  // cleanly for the admin to retry; normally the first verification pass already confirms stability.
+  auto lockPass = [&txn, &requestIds](bool nowait) -> uint64_t {
     uint64_t lockedRows = 0;
     for (const char* queueTable : {"REPACK_ARCHIVE_ACTIVE_QUEUE",
                                    "REPACK_ARCHIVE_PENDING_QUEUE",
@@ -72,19 +76,40 @@ uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::str
       std::string lockSql = "SELECT COUNT(*) AS LOCKED_ROWS FROM (SELECT JOB_ID FROM ";
       lockSql += queueTable;
       lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
-                 + "]::BIGINT[]) ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE) AS L";
+                 + "]::BIGINT[]) ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+      lockSql += nowait ? " NOWAIT) AS L" : ") AS L";
       auto lockStmt = txn.getConn().createStmt(lockSql);
       auto lockRset = lockStmt.executeQuery();
       lockRset.next();
       lockedRows += lockRset.columnUint64NoOpt("LOCKED_ROWS");
     }
-    stable = pass > 0 && lockedRows == previousLockedRows;
-    previousLockedRows = lockedRows;
+    return lockedRows;
+  };
+  bool stable = false;
+  txn.getConn().executeNonQuery("SAVEPOINT CANCEL_PRELOCK");
+  for (int attempt = 0; attempt < 5 && !stable; ++attempt) {
+    try {
+      uint64_t previousLockedRows = lockPass(false /* blocking: nothing held yet */);
+      for (int verifyPass = 0; verifyPass < 3 && !stable; ++verifyPass) {
+        const uint64_t lockedRows = lockPass(true /* NOWAIT: we hold rows now */);
+        stable = lockedRows == previousLockedRows;
+        previousLockedRows = lockedRows;
+      }
+    } catch (exception::Exception&) {
+      // A landed row is locked elsewhere; waiting for it while holding later-sorting rows could
+      // deadlock an ordered competitor. Fall through to the release below and start over.
+    }
+    if (!stable) {
+      // Releases every queue-row lock taken since the savepoint (also clears the aborted state a
+      // failed NOWAIT left), so the next attempt's blocking pass again starts from an empty set.
+      txn.getConn().executeNonQuery("ROLLBACK TO SAVEPOINT CANCEL_PRELOCK");
+    }
   }
   if (!stable) {
     throw exception::Exception("In RepackRequestTrackingRow::cancelRepack(): the repack request's queue rows kept "
                                "changing under the cancellation pre-lock; aborting for a clean retry.");
   }
+  txn.getConn().executeNonQuery("RELEASE SAVEPOINT CANCEL_PRELOCK");
   std::string sql = "DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
                     + "]::BIGINT[]) AND " + statusFilter;
   auto stmt = txn.getConn().createStmt(sql);
