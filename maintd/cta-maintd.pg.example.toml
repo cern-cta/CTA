@@ -87,32 +87,32 @@ enabled_experimental_features = ["telemetry"]
     soft_timeout_secs = 900
   [routines.user_active_queue_cleanup]
     # Maximum number of entries processed per batch.
-    # Type: integer; default: 500.
-    batch_size = 500
+    # Type: integer; default: 2000.
+    batch_size = 2000
 
     # Minimum queue-entry age in seconds before collection.
-    # Type: integer; default: 900.
-    age_for_collection_secs = 900
+    # Type: integer; default: 3600.
+    age_for_collection_secs = 3600
   [routines.repack_active_queue_cleanup]
     # Maximum number of entries processed per batch.
-    # Type: integer; default: 500.
-    batch_size = 500
+    # Type: integer; default: 2000.
+    batch_size = 2000
 
     # Minimum queue-entry age in seconds before collection.
-    # Type: integer; default: 900.
-    age_for_collection_secs = 900
+    # Type: integer; default: 3600.
+    age_for_collection_secs = 3600
   [routines.user_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
-    # Type: integer; default: 500.
-    batch_size = 500
+    # Type: integer; default: 2000.
+    batch_size = 2000
 
     # Minimum queue-entry age in seconds before collection.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
   [routines.repack_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
-    # Type: integer; default: 500.
-    batch_size = 500
+    # Type: integer; default: 2000.
+    batch_size = 2000
 
     # Minimum queue-entry age in seconds before collection.
     # Type: integer; default: 900.
@@ -122,12 +122,12 @@ enabled_experimental_features = ["telemetry"]
   # Disk-system sleep entries expire according to their own timestamps, independent of age_for_deletion_secs.
   [routines.scheduler_maintenance_cleanup]
     # Maximum number of entries processed per batch.
-    # Type: integer; default: 500.
-    batch_size = 500
+    # Type: integer; default: 2000.
+    batch_size = 2000
 
     # Minimum maintenance-entry age in seconds before deletion.
-    # Type: integer; default: 1209600.
-    age_for_deletion_secs = 1209600
+    # Type: integer; default: 604800.
+    age_for_deletion_secs = 604800
 
 [catalogue]
   # Path to the file containing the catalogue database connection string.
