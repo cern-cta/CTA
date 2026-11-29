@@ -8,6 +8,7 @@
 #include "catalogue/TapeFileSearchCriteria.hpp"
 
 #include <list>
+#include <set>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -144,6 +145,19 @@ public:
    * @return The archive file.
    */
   virtual common::dataStructures::ArchiveFile getArchiveFileById(const uint64_t id) const = 0;
+
+  /**
+   * Returns the archive file (with its tape files) for each of the given archive file ids that
+   * exists, fetched in a single batched query. Ids with no catalogue entry are simply absent from
+   * the result - no exception for a missing id (unlike getArchiveFileById()). Keyed on the immutable
+   * ARCHIVE_FILE_ID (not the mutable DISK_FILE_ID), this lets the PostgreSQL scheduler's dead-mount
+   * reconciliation decide which orphaned copies are already on tape without one query per job.
+   *
+   * @param archiveFileIds The archive file ids to look up.
+   * @return The archive files that exist, in no particular order.
+   */
+  virtual std::list<common::dataStructures::ArchiveFile>
+  getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const = 0;
 
   /**
   * Changes the name of hte storage class

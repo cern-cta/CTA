@@ -472,9 +472,7 @@ public:
     uint64_t archiveFileId = 0;
     uint32_t copyNb = 0;
     std::string vid;        // the tape this mount was writing to (attempted destination)
-    std::string sourceVid;  // repack source tape (REPACK_REQUEST.VID); empty for user archive
-    std::string diskInstance;
-    std::string diskFileId;
+    std::string sourceVid;  // repack source tape (REPACK_REQUEST_TRACKING.VID); empty for user archive
     uint32_t requestJobCount = 1;
   };
 
@@ -493,13 +491,11 @@ public:
                                                                             log::LogContext& lc);
 
   /**
-   * Batched catalogue check for orphaned archive jobs: one set-based getArchiveFilesItor() query
-   * per disk instance (keyed on the jobs' DISK_FILE_IDs) for the common case, plus a per-ARCHIVE_FILE_ID
-   * verification of any MISS before it is treated as a loss - CTA can change a file's DISK_FILE_ID
-   * independently of its tape copies, so a written copy can fall out of the disk-file-id query even
-   * though its (immutable) archive file id and copy number are unchanged, and must not be requeued
-   * (duplicate tape write). Returns the JOB_IDs to COMPLETE; every other candidate requeues (the
-   * caller's default bucket). The rule, keyed on whether COPY_NB is catalogued:
+   * Batched catalogue check for orphaned archive jobs: ONE getArchiveFilesByArchiveFileIds() query
+   * for the whole batch, keyed on the IMMUTABLE ARCHIVE_FILE_ID (not the mutable DISK_FILE_ID, which
+   * CTA can change independently of the tape copies - keying on it would let a written copy look like
+   * a loss and be requeued for a duplicate tape write). Returns the JOB_IDs to COMPLETE; every other
+   * candidate requeues (the caller's default bucket). The rule, keyed on whether COPY_NB is catalogued:
    *  - catalogued on the repack SOURCE VID (repack only): the replacement write never committed -
    *    NOT returned, so it requeues and the replacement is re-driven.
    *  - catalogued on any other (non-source) tape: copy N is durably on tape and its copy number

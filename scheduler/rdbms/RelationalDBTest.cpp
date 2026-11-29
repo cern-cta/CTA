@@ -2529,8 +2529,6 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   ASSERT_EQ(981001u, identities.front().archiveFileId);
   ASSERT_EQ(1u, identities.front().copyNb);
   ASSERT_EQ("V-ORPHAN-1", identities.front().vid);
-  ASSERT_EQ("orphanDiskInstance", identities.front().diskInstance);
-  ASSERT_EQ("df-981001", identities.front().diskFileId);
 
   // Only jobCatalogued is confirmed; every other candidate requeues. There is no deferred bucket,
   // so nothing can be left idle in ACTIVE.
@@ -2771,6 +2769,87 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedT
   ASSERT_TRUE(rset.next());
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
   ASSERT_EQ("V-ORPHAN-RPK-REAL", rset.columnString("VID"));
+}
+
+// A mount's heartbeat (the only dead-mount discovery record) must be retired ONLY when the mount
+// genuinely owns no more rows: the NOT EXISTS guard sees every row, locked ones included, so a
+// cleanup pass that returned zero merely because rows were SKIP-LOCKED (or rolled back) cannot
+// strand them. Covers both the per-mount (cleanMountLastFetchTimes) and age-based
+// (cleanOldMountLastFetchTimes) retirement paths.
+TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t mountWithJob = 778001;
+  constexpr uint64_t mountEmpty = 778002;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto hb = conn.createStmt("INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE) "
+                              "VALUES (:M1, 1, 'ARCHIVE_ACTIVE'), (:M2, 1, 'ARCHIVE_ACTIVE')");
+    hb.bindUint64(":M1", mountWithJob);
+    hb.bindUint64(":M2", mountEmpty);
+    hb.executeNonQuery();
+    insertUserArchiveActiveJob(conn, 920001, mountWithJob, 985001, "V-HB-1", "df-985001");
+  }
+
+  auto heartbeatCount = [&](uint64_t mountId) {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = :M");
+    stmt.bindUint64(":M", mountId);
+    auto rset = stmt.executeQuery();
+    EXPECT_TRUE(rset.next());
+    return rset.columnUint64("N");
+  };
+
+  // Per-mount retirement: the empty mount's heartbeat goes, the one that still owns a job stays.
+  db.getRelationalDB().cleanMountLastFetchTimes({mountWithJob, mountEmpty}, true, false, false, lc);
+  ASSERT_EQ(1u, heartbeatCount(mountWithJob));
+  ASSERT_EQ(0u, heartbeatCount(mountEmpty));
+
+  // Age-based retirement (deletionAge 0 = everything is "old") honours the same guard: still kept.
+  db.getRelationalDB().cleanOldMountLastFetchTimes(0, 100, lc);
+  ASSERT_EQ(1u, heartbeatCount(mountWithJob));
+}
+
+// A confirmed job that changed between the catalogue read and the lock (e.g. requeued and
+// re-dispatched onto a live attempt on a different tape) must NOT be settled by the stale result:
+// the under-lock revalidation checks the original VID, so a row now on a different VID is skipped.
+TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  constexpr uint64_t deadMountId = 778003;
+  constexpr uint64_t jobId = 920011;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    insertUserArchiveActiveJob(conn, jobId, deadMountId, 985011, "V-ORIGINAL", "df-985011");
+  }
+  // Reconcile at the ORIGINAL VID.
+  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
+  ASSERT_EQ(1u, identities.size());
+  // Simulate a re-dispatch after the catalogue read: the row is now on a different tape.
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("UPDATE ARCHIVE_ACTIVE_QUEUE SET VID = 'V-NEW' WHERE JOB_ID = :J");
+    stmt.bindUint64(":J", jobId);
+    stmt.executeNonQuery();
+  }
+  // Rescue still believes the job is confirmed-catalogued; revalidation must drop it.
+  db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, false, lc);
+
+  auto conn = db.getRelationalDB().getConn();
+  auto stmt = conn.createStmt("SELECT STATUS FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :J");
+  stmt.bindUint64(":J", jobId);
+  auto rset = stmt.executeQuery();
+  ASSERT_TRUE(rset.next());
+  // Left untouched (NOT flipped to a report status) - the live attempt is not settled by the stale result.
+  ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
 }
 
 // The retrieve side of the dead-mount GC: no catalogue is involved (a re-read is always safe), so
