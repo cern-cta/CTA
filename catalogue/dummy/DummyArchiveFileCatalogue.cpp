@@ -58,6 +58,11 @@ common::dataStructures::ArchiveFile DummyArchiveFileCatalogue::getArchiveFileByI
   throw exception::NotImplementedException();
 }
 
+std::list<common::dataStructures::ArchiveFile>
+DummyArchiveFileCatalogue::getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const {
+  throw exception::NotImplementedException();
+}
+
 void DummyArchiveFileCatalogue::modifyArchiveFileStorageClassId(const std::list<uint64_t>& archiveFileIds,
                                                                 const std::string& newStorageClassName) const {
   throw exception::NotImplementedException();

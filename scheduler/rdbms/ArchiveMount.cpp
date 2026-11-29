@@ -79,6 +79,14 @@ ArchiveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested, 
           tapeFile.fSeq = ++nbFilesCurrentlyOnTape;
           tapeFile.blockId = maxBlockId;
         }
+        // Create/refresh the dead-mount heartbeat in the SAME transaction as the dispatch. A crash
+        // between the move and a separate heartbeat write would otherwise leave active rows whose
+        // mount has no discovery record, so dead-mount cleanup could never find them.
+        postgres::updateMountQueueLastFetch(txn,
+                                            mountInfo.mountId,
+                                            true /* isActive */,
+                                            m_isRepack,
+                                            true /* isArchive */);
         // TESTING getNbRowsRetrieved()
         //txn.setRowCountForTelemetry(queuedJobs.getNbRowsRetrieved());
         txn.setRowCountForTelemetry(retVector.size());

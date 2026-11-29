@@ -100,6 +100,14 @@ common::dataStructures::ArchiveFile ArchiveFileCatalogueRetryWrapper::getArchive
     m_maxTriesToConnect);
 }
 
+std::list<common::dataStructures::ArchiveFile>
+ArchiveFileCatalogueRetryWrapper::getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const {
+  return retryOnLostConnection(
+    m_log,
+    [this, &archiveFileIds] { return m_catalogue.ArchiveFile()->getArchiveFilesByArchiveFileIds(archiveFileIds); },
+    m_maxTriesToConnect);
+}
+
 void ArchiveFileCatalogueRetryWrapper::modifyArchiveFileStorageClassId(const std::list<uint64_t>& archiveFileIds,
                                                                        const std::string& newStorageClassName) const {
   return retryOnLostConnection(

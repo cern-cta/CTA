@@ -34,7 +34,11 @@
 #include "rdbms/AutoRollback.hpp"
 #include "rdbms/ConnPool.hpp"
 
+#include <list>
+#include <memory>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace cta::catalogue {
 
@@ -509,6 +513,103 @@ RdbmsArchiveFileCatalogue::getArchiveFileById(rdbms::Conn& conn, const uint64_t 
   }
 
   return archiveFile;
+}
+
+std::list<common::dataStructures::ArchiveFile>
+RdbmsArchiveFileCatalogue::getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const {
+  std::list<common::dataStructures::ArchiveFile> result;
+  if (archiveFileIds.empty()) {
+    return result;
+  }
+  auto conn = m_connPool->getConn();
+  // Chunk the ids to stay within every backend's bind/IN-list limit (Oracle 1000, older SQLite 999).
+  // Each archive file id is unique, so an archive file appears in exactly one chunk; rows are grouped
+  // per id within a chunk by the ORDER BY.
+  constexpr size_t c_maxIdsPerQuery = 500;
+  const std::vector<uint64_t> ids(archiveFileIds.begin(), archiveFileIds.end());
+  for (size_t offset = 0; offset < ids.size(); offset += c_maxIdsPerQuery) {
+    const size_t chunkEnd = (offset + c_maxIdsPerQuery < ids.size()) ? offset + c_maxIdsPerQuery : ids.size();
+    std::string inList;
+    for (size_t i = offset; i < chunkEnd; ++i) {
+      if (!inList.empty()) {
+        inList += ",";
+      }
+      inList += ":AFID" + std::to_string(i - offset);
+    }
+    const std::string sql = std::string(R"SQL(
+      SELECT
+        ARCHIVE_FILE.ARCHIVE_FILE_ID AS ARCHIVE_FILE_ID,
+        ARCHIVE_FILE.DISK_INSTANCE_NAME AS DISK_INSTANCE_NAME,
+        ARCHIVE_FILE.DISK_FILE_ID AS DISK_FILE_ID,
+        ARCHIVE_FILE.DISK_FILE_UID AS DISK_FILE_UID,
+        ARCHIVE_FILE.DISK_FILE_GID AS DISK_FILE_GID,
+        ARCHIVE_FILE.SIZE_IN_BYTES AS SIZE_IN_BYTES,
+        ARCHIVE_FILE.CHECKSUM_BLOB AS CHECKSUM_BLOB,
+        ARCHIVE_FILE.CHECKSUM_ADLER32 AS CHECKSUM_ADLER32,
+        STORAGE_CLASS.STORAGE_CLASS_NAME AS STORAGE_CLASS_NAME,
+        ARCHIVE_FILE.CREATION_TIME AS ARCHIVE_FILE_CREATION_TIME,
+        ARCHIVE_FILE.RECONCILIATION_TIME AS RECONCILIATION_TIME,
+        TAPE_FILE.VID AS VID,
+        TAPE_FILE.FSEQ AS FSEQ,
+        TAPE_FILE.BLOCK_ID AS BLOCK_ID,
+        TAPE_FILE.LOGICAL_SIZE_IN_BYTES AS LOGICAL_SIZE_IN_BYTES,
+        TAPE_FILE.COPY_NB AS COPY_NB,
+        TAPE_FILE.CREATION_TIME AS TAPE_FILE_CREATION_TIME
+      FROM
+        ARCHIVE_FILE
+      INNER JOIN STORAGE_CLASS ON
+        ARCHIVE_FILE.STORAGE_CLASS_ID = STORAGE_CLASS.STORAGE_CLASS_ID
+      INNER JOIN TAPE_FILE ON
+        ARCHIVE_FILE.ARCHIVE_FILE_ID = TAPE_FILE.ARCHIVE_FILE_ID
+      WHERE
+        ARCHIVE_FILE.ARCHIVE_FILE_ID IN ()SQL")
+                            + inList + R"SQL()
+      ORDER BY
+        ARCHIVE_FILE.ARCHIVE_FILE_ID, TAPE_FILE.CREATION_TIME ASC
+    )SQL";
+    auto stmt = conn.createStmt(sql);
+    for (size_t i = offset; i < chunkEnd; ++i) {
+      stmt.bindUint64(":AFID" + std::to_string(i - offset), ids[i]);
+    }
+    auto rset = stmt.executeQuery();
+    // Rows of one archive file are consecutive (ORDER BY): accumulate them into one ArchiveFile.
+    std::unique_ptr<common::dataStructures::ArchiveFile> current;
+    while (rset.next()) {
+      const uint64_t archiveFileId = rset.columnUint64("ARCHIVE_FILE_ID");
+      if (nullptr == current.get() || current->archiveFileID != archiveFileId) {
+        if (nullptr != current.get()) {
+          result.push_back(std::move(*current));
+        }
+        current = std::make_unique<common::dataStructures::ArchiveFile>();
+        current->archiveFileID = archiveFileId;
+        current->diskInstance = rset.columnString("DISK_INSTANCE_NAME");
+        current->diskFileId = rset.columnString("DISK_FILE_ID");
+        current->diskFileInfo.owner_uid = static_cast<uint32_t>(rset.columnUint64("DISK_FILE_UID"));
+        current->diskFileInfo.gid = static_cast<uint32_t>(rset.columnUint64("DISK_FILE_GID"));
+        current->fileSize = rset.columnUint64("SIZE_IN_BYTES");
+        current->checksumBlob.deserializeOrSetAdler32(rset.columnBlob("CHECKSUM_BLOB"),
+                                                      static_cast<uint32_t>(rset.columnUint64("CHECKSUM_ADLER32")));
+        current->storageClass = rset.columnString("STORAGE_CLASS_NAME");
+        current->creationTime = rset.columnUint64("ARCHIVE_FILE_CREATION_TIME");
+        current->reconciliationTime = rset.columnUint64("RECONCILIATION_TIME");
+      }
+      if (!rset.columnIsNull("VID")) {
+        common::dataStructures::TapeFile tapeFile;
+        tapeFile.vid = rset.columnString("VID");
+        tapeFile.fSeq = rset.columnUint64("FSEQ");
+        tapeFile.blockId = rset.columnUint64("BLOCK_ID");
+        tapeFile.fileSize = rset.columnUint64("LOGICAL_SIZE_IN_BYTES");
+        tapeFile.copyNb = static_cast<uint8_t>(rset.columnUint64("COPY_NB"));
+        tapeFile.creationTime = rset.columnUint64("TAPE_FILE_CREATION_TIME");
+        tapeFile.checksumBlob = current->checksumBlob;  // Duplicated for convenience
+        current->tapeFiles.push_back(tapeFile);
+      }
+    }
+    if (nullptr != current.get()) {
+      result.push_back(std::move(*current));
+    }
+  }
+  return result;
 }
 
 common::dataStructures::TapeCopyToPoolMap

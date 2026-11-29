@@ -266,10 +266,10 @@ def test_dead_mount_archive_job_with_changed_disk_file_id_is_completed_not_reque
 
     CTA can change a file's disk file id independently of its tape copies, so the id saved on an
     orphaned scheduler row can disagree with the catalogue even though the copy is safely archived
-    (ARCHIVE_FILE_ID and COPY_NB unchanged). The batched disk-file-id lookup then misses the copy;
-    reconciliation must verify that miss by the immutable ARCHIVE_FILE_ID and replay the completion,
-    never requeue it for a duplicate tape write the catalogue would reject. Seeding a stale disk file
-    id on the orphan reproduces exactly the scheduler-row-vs-catalogue disagreement.
+    (ARCHIVE_FILE_ID and COPY_NB unchanged). Reconciliation keys the catalogue lookup on the
+    IMMUTABLE ARCHIVE_FILE_ID, not the disk file id, so the copy is found and its completion replayed,
+    never requeued for a duplicate tape write the catalogue would reject. Seeding a stale disk file id
+    on the orphan proves the disk file id is irrelevant to the lookup.
     """
     mount_id = 987650013
     job_id = _seed_archive_active_row(
