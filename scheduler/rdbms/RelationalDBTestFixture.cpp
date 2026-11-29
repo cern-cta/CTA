@@ -39,6 +39,17 @@ uint64_t getRepackRequestId(cta::RelationalDB& relationalDb, const std::string& 
   return rset.columnUint64("REPACK_REQUEST_ID");
 }
 
+uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
+                             cta::log::LogContext& lc,
+                             const std::string& vid,
+                             cta::common::dataStructures::RepackInfo::Type type,
+                             const cta::common::dataStructures::MountPolicy& mountPolicy) {
+  cta::SchedulerDatabase::QueueRepackRequest repackRequest(vid, "/repack/buffer", type, mountPolicy, false, 10);
+  repackRequest.m_creationLog = {"user", "host", 1000};
+  db.queueRepack(repackRequest, lc);
+  return getRepackRequestId(db.getRelationalDB(), vid);
+}
+
 void queueArchiveJob(cta::SchedulerDatabase& db,
                      cta::log::LogContext& lc,
                      uint64_t fileId,

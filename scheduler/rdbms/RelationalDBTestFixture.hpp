@@ -41,6 +41,15 @@ std::unique_ptr<cta::log::Logger> makeLogger();
 // Looks up the REPACK_REQUEST_TRACKING id of the (single) repack request queued for the given VID.
 uint64_t getRepackRequestId(cta::RelationalDB& relationalDb, const std::string& vid);
 
+// Queues a repack request of the given type and returns its REPACK_REQUEST_ID. The repack queue
+// tables carry a foreign key on REPACK_REQUEST_ID, so the request must exist before any repack job
+// row can be inserted.
+uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
+                             cta::log::LogContext& lc,
+                             const std::string& vid,
+                             cta::common::dataStructures::RepackInfo::Type type,
+                             const cta::common::dataStructures::MountPolicy& mountPolicy);
+
 void queueArchiveJob(cta::SchedulerDatabase& db,
                      cta::log::LogContext& lc,
                      uint64_t fileId,
