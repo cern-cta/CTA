@@ -6,10 +6,12 @@
 #include "scheduler/rdbms/RelationalDBTestFixture.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <list>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 
 // The repack job lifecycle against the scheduler DB: the retrieve->archive transform and its
@@ -890,6 +892,252 @@ TEST_P(RelationalDBTest, repackArchiveTransferFailureExceedsRetriesMovesToFailed
   const auto repackInfo = db.getRepackInfo(vid);
   ASSERT_EQ(1u, repackInfo.failedFilesToArchive);
   ASSERT_EQ(sizeInBytes, repackInfo.failedBytesToArchive);
+}
+
+// A terminal repack failure can arrive STALE: the reporting session can outlive its mount's
+// discovery record (drive put down, heartbeat aged out), and by the time its failure batch lands,
+// dead-mount recovery may have replayed the copy's completion or requeued and re-dispatched the job
+// to another mount. The failure update requires the row to still be at its transfer status AND
+// owned by the reporting mount, so both stale shapes are no-ops: a recovered success is never
+// flipped back to a failure state (misclassifying a durable copy), and another mount's live attempt
+// is never touched.
+TEST_P(RelationalDBTest, repackStaleTerminalFailureDoesNotOverwriteRecoveredSuccess) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-REPACK-STALE";
+  const std::string tapePool = "repackTapePoolStale";
+  auto mountPolicy = makeMountPolicy(1000);
+  SchedulerDatabase::QueueRepackRequest repackRequest(vid,
+                                                      "/repack/buffer",
+                                                      common::dataStructures::RepackInfo::Type::MoveOnly,
+                                                      mountPolicy,
+                                                      false,
+                                                      10);
+  repackRequest.m_creationLog = {"user", "host", 1000};
+  db.queueRepack(repackRequest, lc);
+  const uint64_t repackRequestId = getRepackRequestId(db.getRelationalDB(), vid);
+
+  constexpr uint64_t recoveredFileId = 990301;  // recovery already replayed this copy's completion
+  constexpr uint64_t movedFileId = 990302;      // requeued and re-dispatched to another mount
+  {
+    auto conn = db.getRelationalDB().getConn();
+    for (uint64_t afid : {recoveredFileId, movedFileId}) {
+      // Already on the last retry: the (stale) failure below would be terminal if it matched.
+      insertRepackArchivePendingJob(conn,
+                                    repackRequestId,
+                                    afid,
+                                    tapePool,
+                                    5000,
+                                    /*totalRetries=*/1,
+                                    /*maxTotalRetries=*/2,
+                                    /*totalReportRetries=*/0,
+                                    /*maxReportRetries=*/2);
+    }
+  }
+
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-STALE-DST");
+  auto jobs = mount->getNextJobBatch(2, 1'000'000, lc);
+  ASSERT_EQ(2u, jobs.size());
+
+  // What the dead-mount GC did while this session was presumed dead.
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE SET STATUS = :STATUS "
+                                "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ReadyForDeletion));
+    stmt.bindUint64(":ARCHIVE_FILE_ID", recoveredFileId);
+    stmt.executeNonQuery();
+  }
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE SET MOUNT_ID = 424242 "
+                                "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
+    stmt.bindUint64(":ARCHIVE_FILE_ID", movedFileId);
+    stmt.executeNonQuery();
+  }
+
+  // The outlived session now flushes its failure batch - entirely stale.
+  for (auto& job : jobs) {
+    job->prepareFailTransfer("stale terminal transfer failure from an outlived session");
+  }
+  {
+    std::vector<cta::SchedulerDatabase::ArchiveJob*> failBatch;
+    for (auto& job : jobs) {
+      failBatch.push_back(job.get());
+    }
+    mount->failTransferBatch(failBatch, lc);
+  }
+
+  // Neither row was touched: the recovered success keeps its settled status, the re-dispatched
+  // job keeps its new owner and transfer status, and no retry metadata was overwritten.
+  auto conn = db.getRelationalDB().getConn();
+  {
+    auto stmt = conn.createStmt("SELECT STATUS, TOTAL_RETRIES FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
+    stmt.bindUint64(":ARCHIVE_FILE_ID", recoveredFileId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ReadyForDeletion), rset.columnString("STATUS"));
+    ASSERT_EQ(1u, rset.columnUint64("TOTAL_RETRIES"));
+  }
+  {
+    auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID, TOTAL_RETRIES FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
+    stmt.bindUint64(":ARCHIVE_FILE_ID", movedFileId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack), rset.columnString("STATUS"));
+    ASSERT_EQ(424242u, rset.columnUint64("MOUNT_ID"));
+    ASSERT_EQ(1u, rset.columnUint64("TOTAL_RETRIES"));
+  }
+}
+
+// The terminal repack failure UPDATE must take its row locks in the canonical
+// (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order every other blocking locker of the table uses
+// (settlement group locks, cancellation's pre-lock) - a batch locked in VALUES order could hold a
+// later-sorting row while waiting for an earlier one such a locker already holds (40P01).
+// Connection 1 holds the canonical-FIRST row and the batch is passed canonical-LAST-first: the
+// failure batch must block on the first row while holding NOTHING, so a NOWAIT probe of the
+// later-sorting row still succeeds. Under VALUES-order locking the batch would already hold it.
+TEST_P(RelationalDBTest, repackTerminalFailureBatchLocksRowsInCanonicalOrder) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-REPACK-FAILORD";
+  const std::string tapePool = "repackTapePoolFailOrd";
+  auto mountPolicy = makeMountPolicy(1000);
+  SchedulerDatabase::QueueRepackRequest repackRequest(vid,
+                                                      "/repack/buffer",
+                                                      common::dataStructures::RepackInfo::Type::MoveOnly,
+                                                      mountPolicy,
+                                                      false,
+                                                      10);
+  repackRequest.m_creationLog = {"user", "host", 1000};
+  db.queueRepack(repackRequest, lc);
+  const uint64_t repackRequestId = getRepackRequestId(db.getRelationalDB(), vid);
+
+  constexpr uint64_t firstFileId = 990401;   // canonical-first (lower ARCHIVE_FILE_ID)
+  constexpr uint64_t secondFileId = 990402;  // canonical-second
+  {
+    auto conn = db.getRelationalDB().getConn();
+    for (uint64_t afid : {firstFileId, secondFileId}) {
+      insertRepackArchivePendingJob(conn,
+                                    repackRequestId,
+                                    afid,
+                                    tapePool,
+                                    5000,
+                                    /*totalRetries=*/1,
+                                    /*maxTotalRetries=*/2,
+                                    /*totalReportRetries=*/0,
+                                    /*maxReportRetries=*/2);
+    }
+  }
+
+  auto mount = createRepackArchiveMount(db, lc, tapePool, "V-REPACK-FAILORD-DST");
+  auto jobs = mount->getNextJobBatch(2, 1'000'000, lc);
+  ASSERT_EQ(2u, jobs.size());
+  for (auto& job : jobs) {
+    job->prepareFailTransfer("terminal transfer failure, lock-order test");
+  }
+  // Batch order: canonical-SECOND first, so VALUES-order locking would grab it before waiting.
+  std::vector<cta::SchedulerDatabase::ArchiveJob*> failBatch;
+  for (auto& job : jobs) {
+    if (job->archiveFile.archiveFileID == secondFileId) {
+      failBatch.push_back(job.get());
+    }
+  }
+  for (auto& job : jobs) {
+    if (job->archiveFile.archiveFileID == firstFileId) {
+      failBatch.push_back(job.get());
+    }
+  }
+  ASSERT_EQ(2u, failBatch.size());
+
+  // Connection 1 holds the canonical-first row, exactly where an ordered competitor holds it.
+  auto conn1 = db.getRelationalDB().getConn();
+  conn1.executeNonQuery("BEGIN");
+  uint64_t conn1Pid = 0;
+  {
+    auto stmt = conn1.createStmt("SELECT PG_BACKEND_PID() AS PID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    conn1Pid = rset.columnUint64("PID");
+  }
+  {
+    auto stmt = conn1.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                 "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID FOR UPDATE");
+    stmt.bindUint64(":ARCHIVE_FILE_ID", firstFileId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+  }
+
+  std::thread failer([&mount, &failBatch] {
+    try {
+      auto failLogger = makeLogger();
+      cta::log::LogContext failLc(*failLogger);
+      mount->failTransferBatch(failBatch, failLc);
+    } catch (...) {}
+  });
+
+  // Wait until the failure batch is blocked by conn1 (see the lock-order tests in
+  // RelationalDBRepackLockOrderTest.cpp for the polling rationale).
+  bool sawLockWait = false;
+  {
+    auto pollConn = db.getRelationalDB().getConn();
+    for (int i = 0; i < 100 && !sawLockWait; i++) {
+      auto stmt = pollConn.createStmt("SELECT COUNT(*) AS C FROM PG_STAT_ACTIVITY "
+                                      "WHERE WAIT_EVENT_TYPE = 'Lock' "
+                                      "AND CAST(:BLOCKER_PID AS INTEGER) = ANY(PG_BLOCKING_PIDS(PID))");
+      stmt.bindUint64(":BLOCKER_PID", conn1Pid);
+      auto rset = stmt.executeQuery();
+      rset.next();
+      sawLockWait = rset.columnUint64("C") > 0;
+      if (!sawLockWait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+  }
+
+  // While it waits on the canonical-first row it must hold NOTHING: the canonical-second row is
+  // still free. Under VALUES-order locking the batch would already hold it and this probe throws.
+  bool secondRowStillFree = false;
+  if (sawLockWait) {
+    try {
+      auto stmt = conn1.createStmt("SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                   "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID FOR UPDATE NOWAIT");
+      stmt.bindUint64(":ARCHIVE_FILE_ID", secondFileId);
+      auto rset = stmt.executeQuery();
+      secondRowStillFree = rset.next();
+    } catch (...) {
+      secondRowStillFree = false;  // lock_not_available: the batch locked in VALUES order
+    }
+  }
+
+  conn1.rollback();
+  failer.join();
+
+  ASSERT_TRUE(sawLockWait);
+  EXPECT_TRUE(secondRowStillFree) << "the terminal failure batch held a later-sorting row while waiting for an "
+                                     "earlier one - VALUES-order locking, the AB-BA half against ordered lockers";
+
+  // With the lock released the batch completed: both rows reached the terminal failure status.
+  auto conn = db.getRelationalDB().getConn();
+  for (uint64_t afid : {firstFileId, secondFileId}) {
+    auto stmt = conn.createStmt("SELECT STATUS FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                                "WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
+    stmt.bindUint64(":ARCHIVE_FILE_ID", afid);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForFailure),
+              rset.columnString("STATUS"));
+  }
 }
 
 //------------------------------------------------------------------------------
