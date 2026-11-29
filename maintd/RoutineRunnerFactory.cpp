@@ -123,13 +123,11 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
   if (routinesConfig.routineEnabled(Routine::UserActiveQueueCleanup)) {
     const auto& config = routinesConfig.user_active_queue_cleanup;
     routines.push_back(std::make_unique<ArchiveInactiveMountActiveQueueRoutine>(m_lc,
-                                                                                m_resources.getCatalogue(),
                                                                                 m_resources.getSchedDb(),
                                                                                 deadMountCache,
                                                                                 config->batch_size,
                                                                                 config->age_for_collection_secs));
     routines.push_back(std::make_unique<RetrieveInactiveMountActiveQueueRoutine>(m_lc,
-                                                                                 m_resources.getCatalogue(),
                                                                                  m_resources.getSchedDb(),
                                                                                  deadMountCache,
                                                                                  config->batch_size,
@@ -143,14 +141,12 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
   if (routinesConfig.routineEnabled(Routine::RepackActiveQueueCleanup)) {
     const auto& config = routinesConfig.repack_active_queue_cleanup;
     routines.push_back(std::make_unique<RepackArchiveInactiveMountActiveQueueRoutine>(m_lc,
-                                                                                      m_resources.getCatalogue(),
                                                                                       m_resources.getSchedDb(),
                                                                                       deadMountCache,
                                                                                       config->batch_size,
                                                                                       config->age_for_collection_secs));
     routines.push_back(
       std::make_unique<RepackRetrieveInactiveMountActiveQueueRoutine>(m_lc,
-                                                                      m_resources.getCatalogue(),
                                                                       m_resources.getSchedDb(),
                                                                       deadMountCache,
                                                                       config->batch_size,
@@ -160,13 +156,11 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
   if (routinesConfig.routineEnabled(Routine::UserPendingQueueCleanup)) {
     const auto& config = routinesConfig.user_pending_queue_cleanup;
     routines.push_back(std::make_unique<ArchiveInactiveMountPendingQueueRoutine>(m_lc,
-                                                                                 m_resources.getCatalogue(),
                                                                                  m_resources.getSchedDb(),
                                                                                  deadMountCache,
                                                                                  config->batch_size,
                                                                                  config->age_for_collection_secs));
     routines.push_back(std::make_unique<RetrieveInactiveMountPendingQueueRoutine>(m_lc,
-                                                                                  m_resources.getCatalogue(),
                                                                                   m_resources.getSchedDb(),
                                                                                   deadMountCache,
                                                                                   config->batch_size,
@@ -177,14 +171,12 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     const auto& config = routinesConfig.repack_pending_queue_cleanup;
     routines.push_back(
       std::make_unique<RepackArchiveInactiveMountPendingQueueRoutine>(m_lc,
-                                                                      m_resources.getCatalogue(),
                                                                       m_resources.getSchedDb(),
                                                                       deadMountCache,
                                                                       config->batch_size,
                                                                       config->age_for_collection_secs));
     routines.push_back(
       std::make_unique<RepackRetrieveInactiveMountPendingQueueRoutine>(m_lc,
-                                                                       m_resources.getCatalogue(),
                                                                        m_resources.getSchedDb(),
                                                                        deadMountCache,
                                                                        config->batch_size,
