@@ -1223,20 +1223,6 @@ void insertRepackRetrieveJobReadyForTransform(cta::rdbms::Conn& conn,
   stmt.executeNonQuery();
 }
 
-// Queues a repack request of the given type and returns its REPACK_REQUEST_ID. The repack queue
-// tables carry a foreign key on REPACK_REQUEST_ID, so the request must exist before any repack job
-// row can be inserted.
-uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
-                             cta::log::LogContext& lc,
-                             const std::string& vid,
-                             cta::common::dataStructures::RepackInfo::Type type,
-                             const cta::common::dataStructures::MountPolicy& mountPolicy) {
-  cta::SchedulerDatabase::QueueRepackRequest repackRequest(vid, "/repack/buffer", type, mountPolicy, false, 10);
-  repackRequest.m_creationLog = {"user", "host", 1000};
-  db.queueRepack(repackRequest, lc);
-  return getRepackRequestId(db.getRelationalDB(), vid);
-}
-
 // The transform's central contract: it inserts exactly one archive job per entry in
 // REPACK_REARCHIVE_COPY_NBS, so rows inserted == CARDINALITY(REPACK_REARCHIVE_COPY_NBS) ==
 // REQUEST_JOB_COUNT. MoveOnly lists only the moved copy, which IS the retrieved copy, so
