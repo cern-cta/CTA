@@ -134,7 +134,7 @@ stateDiagram-v2
 
 `RelationalDB::getDeadMounts` combines two sources:
 
-1. **Heartbeats in the scheduler DB.** `MOUNT_QUEUE_LAST_FETCH` holds one row per (`MOUNT_ID`, `QUEUE_TYPE`). It is updated whenever a mount fetches jobs or reports a transferred batch, and when a job is requeued to the same mount. Rows older than the routine's inactive limit (`age_for_collection_secs` of its configuration group, 900 s by default) are dead-mount candidates (`fetchDeadMountCandidates`).
+1. **Heartbeats in the scheduler DB.** `MOUNT_QUEUE_LAST_FETCH` holds one row per (`MOUNT_ID`, `QUEUE_TYPE`). It is updated whenever a mount fetches jobs or reports a transferred batch, and when a job is requeued to the same mount. Rows older than the routine's inactive limit (`age_for_collection_secs` of its configuration group, 60 minutes for active queues and 15 minutes for pending queues by default) are dead-mount candidates (`fetchDeadMountCandidates`).
 2. **Active sessions in the catalogue.** `getTapeDriveMountIDs` reads `SESSION_ID` from every row of the catalogue's `DRIVE_STATE` table. The session ID is cleared when the session finishes, crashes or the drive is put down. Any candidate whose mount ID is still a live session is dropped, so a slow but alive mount is never cleaned up, even with a too-short limit.
 
 The remaining candidates are dead: no process can still be changing their rows. Once a routine has cleaned up a (`MOUNT_ID`, `QUEUE_TYPE`) pair, it deletes the matching `MOUNT_QUEUE_LAST_FETCH` row **only if the mount owns no more rows that routine would handle** (see "Retiring a heartbeat" below), so the pair is not processed again.
@@ -154,7 +154,7 @@ A mount can spend longer than the inactive limit writing and reporting a batch i
 ## Reporting and housekeeping
 
 - **Stuck reporting.** If the process reporting a job dies, the job stays in the active table with `IS_REPORTING` true. `ResubmitInactiveReportingRoutine` resets the flag on jobs whose **own `LAST_UPDATE_TIME` is older than the inactive limit** — purely an age check, independent of the heartbeat — so they are picked up for reporting again.
-- **Old failed jobs.** `DeleteOldFailedQueuesRoutine` deletes jobs that have stayed in the failed tables longer than `age_for_deletion_secs` (14 days by default).
+- **Old failed jobs.** `DeleteOldFailedQueuesRoutine` deletes jobs that have stayed in the failed tables longer than `age_for_deletion_secs` (7 days by default).
 - **Old heartbeats.** `CleanMountLastFetchTimeRoutine` deletes `MOUNT_QUEUE_LAST_FETCH` rows older than the same `age_for_deletion_secs` — but, like the per-mount retirement, only for mounts that own no remaining jobs (the same emptiness guard), so an ancient heartbeat protecting jobs stalled behind a long catalogue outage is never deleted out from under them.
 
 ### Retiring a heartbeat
