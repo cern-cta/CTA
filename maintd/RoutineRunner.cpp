@@ -157,12 +157,19 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
   // Budget for STARTING batches, under isLive()'s ceiling (max_cycle_duration_secs, after which
   // the health endpoint reports the process unhealthy). The rest of the ceiling reserves time for
   // the batch still running when the budget expires; the inter-cycle sleep has its own liveness
-  // window. Half, so the reserve is never smaller than the draining half that has to fit inside
-  // it: a single slow batch then cannot push a cycle over the ceiling on its own. A percentage
-  // rather than fixed seconds, so a small configured ceiling cannot leave a negative reserve and
-  // silently disable draining. See garbage-collection.md for why a blocked batch is bounded by
-  // neither.
-  constexpr int64_t drainBudgetPercentOfCeiling = 50;
+  // window, so it needs no reserve here.
+  //
+  // Sized against a real batch, not against the draining window: a bounded cleanup batch is one
+  // transaction over at most batch_size rows, so seconds at worst, and the 180s left by 80% of the
+  // 900s default covers that by two orders of magnitude. Reserving more would only cut recovery
+  // throughput, and would not help in the one case that could actually overrun, a batch blocked on
+  // a lock, which no percentage bounds (see garbage-collection.md). A percentage rather than fixed
+  // seconds so a small configured ceiling cannot leave a negative reserve and silently disable
+  // draining.
+  //
+  // Objectstore never reads this: its routines keep the default runBatch(), so nothing is ever
+  // eligible for a second round and budgetSpent() is not called.
+  constexpr int64_t drainBudgetPercentOfCeiling = 80;
   const int64_t drainBudgetSecs =
     (static_cast<int64_t>(m_config.max_cycle_duration_secs) * drainBudgetPercentOfCeiling) / 100;
   // Monotonic across the whole run, so a per-round cache is never reused across rounds. 0 is
