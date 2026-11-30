@@ -28,6 +28,7 @@
 #include "scheduler/rdbms/postgres/RepackRequestTracker.hpp"
 #include "scheduler/rdbms/postgres/RetrieveJobSummary.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
+#include "telemetry/metrics/SchedulerMetrics.hpp"
 
 #include <charconv>
 #include <chrono>
@@ -1369,6 +1370,7 @@ RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(log::LogContext& lc) {
     auto count_rset =
       schedulerdb::postgres::RetrieveJobQueueRow::transformJobBatchToArchive(txn, c_repackRetrieveReportBatchSize);
     auto count = 0;
+    uint64_t retrievedTotal = 0;
     while (count_rset.next()) {
       schedulerdb::postgres::RepackRequestProgress update;
       update.reqId = count_rset.columnUint64("REPACK_REQUEST_ID");
@@ -1389,6 +1391,7 @@ RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(log::LogContext& lc) {
       auto baseInsertedFiles = count_rset.columnUint64("BASE_INSERTED_COUNT");
       auto baseInsertedBytes = count_rset.columnUint64("BASE_INSERTED_BYTES");
       count += update.retrievedFiles + baseInsertedFiles + update.rearchiveCopyNbs;
+      retrievedTotal += update.retrievedFiles;
       log::ScopedParamContainer params(lc);
       params.add("repackRequestId", update.reqId);
       params.add("retrievedFiles", update.retrievedFiles);
@@ -1428,6 +1431,13 @@ RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(log::LogContext& lc) {
 
     txn.setRowCountForTelemetry(count + vidrset.getNbRowsRetrieved());
     txn.commit();
+    if (retrievedTotal > 0 && cta::telemetry::metrics::ctaSchedulerRepackReportCount) {
+      cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+        retrievedTotal,
+        {
+          {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kRetrieveSuccess}
+      });
+    }
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
@@ -1621,6 +1631,13 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
     }
     txn.setRowCountForTelemetry(nrows);
     txn.commit();
+    if (!jobIDs.empty() && cta::telemetry::metrics::ctaSchedulerRepackReportCount) {
+      cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+        jobIDs.size(),
+        {
+          {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess}
+      });
+    }
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
@@ -1717,6 +1734,7 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
       // nrows affected = cummulative sum of count column values
       nrows += flcnts.back();
     }
+    const uint64_t failedRetrieveFiles = static_cast<uint64_t>(nrows);
 
     if (!rrIDs.empty()) {
       // Retrieve has no archived counts to credit: a retrieve failure means the file never
@@ -1737,6 +1755,13 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
     }
     txn.setRowCountForTelemetry(nrows);
     txn.commit();
+    if (failedRetrieveFiles > 0 && cta::telemetry::metrics::ctaSchedulerRepackReportCount) {
+      cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+        failedRetrieveFiles,
+        {
+          {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kRetrieveFailed}
+      });
+    }
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
@@ -1862,6 +1887,29 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     log::ScopedParamContainer(lc)
       .add("nrows", counterRows)
       .log(log::INFO, "In RelationalDB::getNextFailedArchiveRepackReportBatch(): updated repack request statistics.");
+    if (cta::telemetry::metrics::ctaSchedulerRepackReportCount) {
+      uint64_t failedTotal = 0;
+      uint64_t archivedTotal = 0;
+      for (size_t i = 0; i < rrIDs.size(); ++i) {
+        failedTotal += flcnts[i];
+        archivedTotal += arcnts[i];
+      }
+      if (failedTotal > 0) {
+        cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+          failedTotal,
+          {
+            {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveFailed}
+        });
+      }
+      if (archivedTotal > 0) {
+        cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+          archivedTotal,
+          {
+            {cta::semconv::attr::kCtaRepackReportType,
+             cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess}
+        });
+      }
+    }
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())

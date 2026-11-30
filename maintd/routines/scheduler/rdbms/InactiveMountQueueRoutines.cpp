@@ -61,6 +61,7 @@ InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArch
   }
   RoutineOutcome outcome;
   outcome.madeProgress = result.committed > 0;
+  outcome.deferred = result.deferred;
   // A full batch with committed progress is worth another round; a short, empty, deferred or
   // fully-locked batch ends the drain for this routine until the next regular cycle.
   outcome.backlogLikely = !result.deferred && result.selected == m_batchSize;
@@ -80,6 +81,7 @@ RoutineOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRou
   }
   RoutineOutcome outcome;
   outcome.madeProgress = result.committed > 0;
+  outcome.deferred = result.deferred;
   outcome.backlogLikely = !result.deferred && result.selected == m_batchSize;
   return outcome;
 }
