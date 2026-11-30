@@ -19,6 +19,7 @@
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/rdbms/ArchiveRdbJob.hpp"
 #include "scheduler/rdbms/ArchiveRequest.hpp"
+#include "scheduler/rdbms/DeadMountArchiveRescue.hpp"
 #include "scheduler/rdbms/Helpers.hpp"
 #include "scheduler/rdbms/RepackRequest.hpp"
 #include "scheduler/rdbms/RetrieveRdbJob.hpp"
@@ -2993,236 +2994,17 @@ RunOutcome RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& 
                                                    const std::map<uint64_t, std::string>& vidCorrections,
                                                    bool isRepack,
                                                    log::LogContext& lc) {
-  RunOutcome outcome;
-  if (deadMountIds.empty() || candidates.empty()) {
-    return outcome;
-  }
-  // A non-empty page was attempted: selected is never 0 here, so the caller cannot retire the
-  // mount's heartbeat while jobs may remain. committed stays 0 unless the transaction commits.
-  outcome.selected = candidates.size();
-  const std::string queueTypePrefix = getQueueTypePrefix(true, isRepack);
-  const auto transferStatus = isRepack ? schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack :
-                                         schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser;
-  // Partition in memory FIRST, over exactly the candidates the catalogue was asked about - a
-  // fresh LIMIT scan here could pull in jobs outside that page and requeue an unchecked,
-  // possibly already-catalogued copy. Every candidate is either confirmed (replay completion) or,
-  // by default, requeued: reconciliation never leaves a job for an operator, so there is no
-  // deferred bucket and nothing can stay in ACTIVE indefinitely.
-  std::string requeueCandidateIdList;
-  // Confirmed candidates with the ORIGINAL VID they were reconciled at. The catalogue is read before
-  // this transaction's lock (so it never holds scheduler row locks), so the "confirmed" verdict can
-  // be stale by the time we lock: if an operator removed the catalogued copy and a later pass
-  // requeued the job, a live mount could re-dispatch it onto a new attempt. The single-copy replay
-  // already guards MOUNT_ID, but the group replays settle by request/repack id and the VID fix guards
-  // only status - so the buckets below are built only from candidates that REVALIDATE under the lock
-  // (same dead mount, VID, transfer status, not reporting), never acting on a live new attempt.
-  std::vector<std::pair<uint64_t, std::string>> confirmedJobVids;
-  auto appendId = [](std::string& list, uint64_t jobId) {
-    if (!list.empty()) {
-      list += ",";
-    }
-    list += std::to_string(jobId);
-  };
-  for (const auto& candidate : candidates) {
-    if (confirmedJobIds.count(candidate.jobId) != 0) {
-      confirmedJobVids.emplace_back(candidate.jobId, candidate.vid);
-    } else {
-      appendId(requeueCandidateIdList, candidate.jobId);
-    }
-  }
-  // Multi-copy candidates whose group this transaction will touch in EITHER bucket (a requeued
-  // sibling AND a replayed sibling of one group is the problematic mix). Single-copy user and
-  // single-copy repack jobs have no group lock anywhere, so they need no pre-lock.
-  std::vector<std::string> groupLockJobIds;
-  for (const auto& candidate : candidates) {
-    if (candidate.requestJobCount > 1) {
-      groupLockJobIds.emplace_back(std::to_string(candidate.jobId));
-    }
-  }
-  schedulerdb::Transaction txn(m_connPool, lc);
-  txn.takeNamedLock(queueTypePrefix + "handleInactiveMountActiveQueues");
-  try {
-    // Pre-lock every affected group's rows in the canonical order BEFORE touching either bucket.
-    // Otherwise the requeue bucket could lock a higher-id sibling first, then the replay's group
-    // lock would ask for a lower-id sibling - the reverse of the order a concurrent live settlement
-    // uses, deadlocking (AB-BA). Taken in the established order, the later per-row requeue and the
-    // replay's own group locks are re-entrant, and no settler can interleave in reverse.
-    if (!groupLockJobIds.empty()) {
-      if (isRepack) {
-        schedulerdb::postgres::ArchiveJobQueueRow::lockOrphanRepackGroupsForRescue(txn, groupLockJobIds);
-      } else {
-        schedulerdb::postgres::ArchiveJobQueueRow::lockOrphanArchiveGroupsForRescue(txn, groupLockJobIds);
-      }
-    }
-    // Revalidate the confirmed jobs UNDER the lock before any correction or replay (see the note
-    // above the confirmedJobVids build): only rows still owned by a dead mount, still at the transfer
-    // status, still not reporting, and still on their original VID are the SAME attempt we
-    // reconciled; anything else is a live new attempt and is left for a later pass. SKIP LOCKED drops
-    // a row held elsewhere.
-    std::set<uint64_t> revalidatedConfirmed;
-    if (!confirmedJobVids.empty()) {
-      std::string sql = "SELECT a.JOB_ID FROM " + queueTypePrefix + "ACTIVE_QUEUE a JOIN (VALUES ";
-      for (size_t i = 0; i < confirmedJobVids.size(); ++i) {
-        if (i > 0) {
-          sql += ",";
-        }
-        const std::string s = std::to_string(i);
-        sql += "(:J" + s + "::BIGINT, :V" + s + "::VARCHAR)";
-      }
-      sql += ") v(job_id, vid) ON a.JOB_ID = v.job_id AND a.VID = v.vid WHERE a.MOUNT_ID = ANY(ARRAY[";
-      sql += joinMountIds(deadMountIds)
-             + "]::BIGINT[]) AND a.STATUS = :STATUS AND a.IS_REPORTING IS FALSE "
-               "ORDER BY a.JOB_ID FOR UPDATE OF a SKIP LOCKED";
-      auto stmt = txn.getConn().createStmt(sql);
-      for (size_t i = 0; i < confirmedJobVids.size(); ++i) {
-        const std::string s = std::to_string(i);
-        stmt.bindUint64(":J" + s, confirmedJobVids[i].first);
-        stmt.bindString(":V" + s, confirmedJobVids[i].second);
-      }
-      stmt.bindString(":STATUS", to_string(transferStatus));
-      auto rset = stmt.executeQuery();
-      while (rset.next()) {
-        revalidatedConfirmed.insert(rset.columnUint64NoOpt("JOB_ID"));
-      }
-    }
-    // Confirmed buckets built from the REVALIDATED jobs only.
-    std::string confirmedSingleCopyIdList;
-    std::vector<std::string> confirmedMultiCopy;
-    std::vector<std::string> confirmedRepack;
-    for (const auto& candidate : candidates) {
-      if (revalidatedConfirmed.count(candidate.jobId) == 0) {
-        continue;
-      }
-      if (isRepack) {
-        confirmedRepack.emplace_back(std::to_string(candidate.jobId));
-      } else if (candidate.requestJobCount > 1) {
-        confirmedMultiCopy.emplace_back(std::to_string(candidate.jobId));
-      } else {
-        appendId(confirmedSingleCopyIdList, candidate.jobId);
-      }
-    }
-    // Correct the VID of any revalidated copy found catalogued on a tape OTHER than the one it
-    // targeted, BEFORE the completion replay settles it: the success sweep groups archived counts and
-    // bytes by the row's VID, so without this it would credit a tape that never received the copy.
-    std::vector<std::pair<uint64_t, std::string>> vidFixes;
-    for (const auto& [jobId, vid] : vidCorrections) {
-      if (revalidatedConfirmed.count(jobId) != 0) {
-        vidFixes.emplace_back(jobId, vid);
-      }
-    }
-    if (!vidFixes.empty()) {
-      std::string sql = R"SQL(UPDATE )SQL";
-      sql += queueTypePrefix + R"SQL(ACTIVE_QUEUE a SET VID = v.vid
-        FROM (VALUES )SQL";
-      for (size_t i = 0; i < vidFixes.size(); ++i) {
-        if (i > 0) {
-          sql += ",";
-        }
-        const std::string s = std::to_string(i);
-        sql += "(:J" + s + "::BIGINT, :V" + s + "::VARCHAR)";
-      }
-      sql += R"SQL() AS v(job_id, vid)
-        WHERE a.JOB_ID = v.job_id AND a.STATUS = :STATUS)SQL";
-      auto stmt = txn.getConn().createStmt(sql);
-      for (size_t i = 0; i < vidFixes.size(); ++i) {
-        const std::string s = std::to_string(i);
-        stmt.bindUint64(":J" + s, vidFixes[i].first);
-        stmt.bindString(":V" + s, vidFixes[i].second);
-      }
-      stmt.bindString(":STATUS", to_string(transferStatus));
-      stmt.executeNonQuery();
-    }
-    // Requeue bucket: re-select BY ID, revalidating mount, status and IS_REPORTING under
-    // FOR UPDATE SKIP LOCKED - a row that moved on or is held elsewhere simply drops out and is
-    // examined again on a later pass, never requeued unchecked.
-    uint64_t nrequeued = 0;
-    if (!requeueCandidateIdList.empty()) {
-      std::string sql = R"SQL(
-        WITH TMP_INACTIVE_MOUNT_IDS(MOUNT_ID) AS (
-          SELECT unnest(ARRAY[
-      )SQL";
-      sql += joinMountIds(deadMountIds) + R"SQL( ]::BIGINT[]) AS MOUNT_ID
-        ) SELECT a.JOB_ID
-            FROM
-      )SQL";
-      sql += queueTypePrefix + R"SQL(ACTIVE_QUEUE a
-          JOIN TMP_INACTIVE_MOUNT_IDS t
-            ON a.mount_id = t.mount_id
-          WHERE a.JOB_ID IN ()SQL";
-      sql += requeueCandidateIdList + R"SQL()
-            AND a.IS_REPORTING IS FALSE
-            AND a.STATUS = :STATUS
-          ORDER BY a.JOB_ID
-          FOR UPDATE SKIP LOCKED
-      )SQL";
-      auto stmt = txn.getConn().createStmt(sql);
-      stmt.bindString(":STATUS", to_string(transferStatus));
-      auto rset = stmt.executeQuery();
-      std::list<std::string> revalidatedRequeueIds;
-      while (rset.next()) {
-        revalidatedRequeueIds.emplace_back(std::to_string(rset.columnUint64NoOpt("JOB_ID")));
-      }
-      txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbSelectInactiveMountInActiveQueue);
-      if (!revalidatedRequeueIds.empty()) {
-        nrequeued = schedulerdb::postgres::ArchiveJobQueueRow::requeueJobBatch(txn,
-                                                                               transferStatus,
-                                                                               revalidatedRequeueIds,
-                                                                               isRepack);
-      }
-    }
-    // Completion replays. Single-copy is a guarded in-place flip (mount + status revalidated in
-    // the statement itself); multi-copy and repack go through the settlement functions, whose group
-    // locks were already taken above in the canonical order (re-entrant here) - their monotonic
-    // guards make a replay of an already-settled group a no-op, and a row that moved on no longer
-    // matches.
-    uint64_t ncompleted = 0;
-    if (!confirmedSingleCopyIdList.empty()) {
-      std::string sql = R"SQL(
-        WITH TMP_INACTIVE_MOUNT_IDS(MOUNT_ID) AS (
-          SELECT unnest(ARRAY[
-      )SQL";
-      sql += joinMountIds(deadMountIds) + R"SQL( ]::BIGINT[]) AS MOUNT_ID
-        )
-        UPDATE ARCHIVE_ACTIVE_QUEUE a
-        SET STATUS = :NEW_STATUS,
-            LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
-        FROM TMP_INACTIVE_MOUNT_IDS t
-        WHERE a.MOUNT_ID = t.MOUNT_ID
-          AND a.JOB_ID IN ()SQL";
-      sql += confirmedSingleCopyIdList + R"SQL()
-          AND a.STATUS = :OLD_STATUS
-      )SQL";
-      auto updStmt = txn.getConn().createStmt(sql);
-      updStmt.bindString(":NEW_STATUS", to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForSuccess));
-      updStmt.bindString(":OLD_STATUS", to_string(transferStatus));
-      updStmt.executeNonQuery();
-      ncompleted += updStmt.getNbAffectedRows();
-    }
-    if (!confirmedMultiCopy.empty()) {
-      ncompleted += schedulerdb::postgres::ArchiveJobQueueRow::updateMultiCopyJobSuccess(txn, confirmedMultiCopy);
-    }
-    if (!confirmedRepack.empty()) {
-      ncompleted += schedulerdb::postgres::ArchiveJobQueueRow::updateRepackJobSuccess(txn, confirmedRepack);
-    }
-    txn.setRowCountForTelemetry(candidates.size());
-    txn.commit();
-    outcome.committed = nrequeued + ncompleted;
-    cta::log::ScopedParamContainer(lc)
-      .add("ncandidates", candidates.size())
-      .add("nrows_requeued", nrequeued)
-      .add("nrows_completed", ncompleted)
-      .add("queueTypePrefix", queueTypePrefix)
-      .log(cta::log::INFO,
-           "In RelationalDB::rescueOrphanedArchiveJobs(): requeued and/or completed orphaned archive jobs.");
-  } catch (exception::Exception& ex) {
-    log::ScopedParamContainer(lc)
-      .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In RelationalDB::rescueOrphanedArchiveJobs(): failed to rescue orphaned archive jobs.");
-    txn.abort();
-    // Nothing committed on rollback: deferred keeps the heartbeat and leaves the page for next cycle.
-    outcome.deferred = true;
-  }
-  return outcome;
+  // Thin entry point: the rescue itself is schedulerdb::DeadMountArchiveRescue, one method per
+  // phase. Kept on RelationalDB so its callers and tests have a single, stable call site.
+  schedulerdb::DeadMountArchiveRescue rescue(m_connPool,
+                                             deadMountIds,
+                                             joinMountIds(deadMountIds),
+                                             candidates,
+                                             confirmedJobIds,
+                                             vidCorrections,
+                                             isRepack,
+                                             getQueueTypePrefix(true, isRepack));
+  return rescue.run(lc);
 }
 
 std::vector<RelationalDB::FailedQueueTable> RelationalDB::allFailedQueueTables() {
