@@ -3289,7 +3289,7 @@ BatchOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
     // committed coincide and a full batch means more may be left to delete.
     outcome.selected = nrows;
     outcome.committed = nrows;
-    outcome.fullBatch = static_cast<uint64_t>(nrows) == batchSize;
+    outcome.fullBatch = nrows == batchSize;
     cta::log::ScopedParamContainer(lc)
       .add("deletedRowsFromTable", tbl)
       .add("deletedRows", nrows)
@@ -3441,7 +3441,7 @@ BatchOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uin
     // committed coincide and a full batch means more may be eligible.
     outcome.selected = nrows;
     outcome.committed = nrows;
-    outcome.fullBatch = static_cast<uint64_t>(nrows) == batchSize;
+    outcome.fullBatch = nrows == batchSize;
     cta::log::ScopedParamContainer(lc)
       .add("deletedRows", nrows)
       .add("olderThanTimestamp", olderThanTimestamp)
