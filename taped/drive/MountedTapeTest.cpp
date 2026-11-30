@@ -92,6 +92,7 @@ TEST_F(MountedTapeTest, CleanupUsesUnloadTimeoutForReadiness) {
 
   for (const std::string reason : {"Media is absent", "Drive readiness timed out"}) {
     SCOPED_TRACE(reason);
+    logger.messages.clear();
     testing::StrictMock<System::mockWrapper> wrapper;
     EXPECT_CALL(wrapper, open(_, _)).WillOnce(testing::Return(7));
     EXPECT_CALL(wrapper, close(7)).WillOnce(testing::Return(0));
@@ -112,6 +113,7 @@ TEST_F(MountedTapeTest, CleanupUsesUnloadTimeoutForReadiness) {
     });
     EXPECT_TRUE(tape.cleanup().driveReusable());
     EXPECT_THAT(logger.messages, testing::HasSubstr(reason));
+    EXPECT_THAT(logger.messages, testing::HasSubstr("Dummy dismount"));
     EXPECT_EQ(0, tracker.stats().cleanup.labelReadTime);
   }
 }
@@ -170,13 +172,13 @@ TEST_F(MountedTapeTest, FailedCleanupIsLoggedAndNeverRetried) {
   EXPECT_NE(std::string::npos, logger.messages.find("Mounted tape cleanup failed"));
 }
 
-TEST_F(MountedTapeTest, MountFailureWithEmptyDriveCleansOnceAndRetainsMountOnlyTiming) {
+TEST_F(MountedTapeTest, MountFailureWithCachedEmptyDriveRejectsReuseWhenDismountFails) {
   drive.info.rawLibrarySlot = "smc0";
   EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 30, outcome, lc, tracker}), cta::exception::Exception);
   EXPECT_EQ(1, logger.cleanups);
   ASSERT_TRUE(outcome);
-  EXPECT_TRUE(outcome->driveReusable());
-  EXPECT_FALSE(outcome->ejectFailed);
+  EXPECT_FALSE(outcome->driveReusable());
+  EXPECT_TRUE(outcome->ejectFailed);
   ASSERT_TRUE(logger.mountTimeBeforeCleanup);
   EXPECT_GT(*logger.mountTimeBeforeCleanup, 0);
   EXPECT_EQ(*logger.mountTimeBeforeCleanup, tracker.stats().setup.initialMountTime);
