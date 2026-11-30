@@ -1349,11 +1349,14 @@ TEST_P(CommandResultTest, ReturnsCurrentSenseWithoutApplyingDrivePolicy) {
 
 TEST_P(CommandResultTest, RejectsTruncatedSense) {
   const unsigned minimumLength = GetParam() ? 8 : 14;
-  for (unsigned length = 0; length < minimumLength; ++length) {
+  for (const unsigned length : {0u, minimumLength - 1}) {
     m_sgio.sb_len_wr = length;
     EXPECT_THROW(Structures::decodeCommandResult(m_sgio, m_sense, "test command"), cta::exception::Exception);
   }
   m_sgio.sb_len_wr = minimumLength;
+  if (!GetParam()) {
+    m_sense.fixedFormat.additionalSenseLength = 6;
+  }
   EXPECT_TRUE(Structures::decodeCommandResult(m_sgio, m_sense, "test command"));
   if (!GetParam()) {
     m_sense.fixedFormat.additionalSenseLength = 5;

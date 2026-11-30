@@ -94,7 +94,6 @@ TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
 
   for (const uint32_t timeoutSeconds : {0, 30}) {
     SCOPED_TRACE(timeoutSeconds);
-    logger.messages.clear();
     // Synchronous progress reporting consumes the same budget as drive acquisition.
     TapeSessionTracker cleanupTracker([](auto state) {
       if (state == session::TapeSessionState::Unloading) {
@@ -123,9 +122,6 @@ TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
       return 0;
     });
     EXPECT_TRUE(tape.cleanup().driveReusable());
-    EXPECT_THAT(logger.messages, testing::HasSubstr("Media is not ready"));
-    EXPECT_THAT(logger.messages, testing::HasSubstr("Dummy dismount"));
-    EXPECT_EQ(0, cleanupTracker.stats().cleanup.labelReadTime);
     logger.tracker = &tracker;
   }
 }

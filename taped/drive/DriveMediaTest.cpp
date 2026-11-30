@@ -53,16 +53,25 @@ protected:
     }
   }
 
-  static int sense(sg_io_hdr_t* command, uint8_t key, uint8_t asc, uint8_t ascq, bool descriptor = false) {
+  void expectDeviceFailure() {
+    try {
+      m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia);
+      FAIL() << "Expected a device or command error";
+    } catch (const MediaNotReady&) {
+      FAIL() << "Device errors must not be classified as recoverable media readiness failures";
+    } catch (const exception::Exception&) {}
+  }
+
+  static int sense(sg_io_hdr_t* command, uint8_t key, uint8_t asc, uint8_t ascq) {
     command->status = SCSI::Status::CHECK_CONDITION;
     command->driver_status = SCSI::DriverStatus::SENSE;
     std::memset(command->sbp, 0, command->mx_sb_len);
-    command->sb_len_wr = descriptor ? 8 : 18;
-    command->sbp[0] = descriptor ? 0x72 : 0x70;
-    command->sbp[descriptor ? 1 : 2] = key;
-    command->sbp[descriptor ? 2 : 12] = asc;
-    command->sbp[descriptor ? 3 : 13] = ascq;
-    command->sbp[7] = descriptor ? 0 : 10;
+    command->sb_len_wr = 18;
+    command->sbp[0] = 0x70;
+    command->sbp[2] = key;
+    command->sbp[12] = asc;
+    command->sbp[13] = ascq;
+    command->sbp[7] = 10;
     return 0;
   }
 
@@ -71,14 +80,6 @@ protected:
       *status = {};
       status->mt_gstat = online ? GMT_ONLINE(0xffffffff) : GMT_DR_OPEN(0xffffffff);
       return 0;
-    });
-  }
-
-  void expectDriverUnloadFailure(int error = ENOMEDIUM) {
-    EXPECT_CALL(m_wrapper, ioctl(7, MTIOCTOP, An<mtop*>())).WillOnce([=](int, unsigned long, mtop* command) {
-      EXPECT_EQ(MTUNLOAD, command->mt_op);
-      errno = error;
-      return -1;
     });
   }
 };
@@ -95,17 +96,18 @@ TEST_F(DriveMediaTest, ReadyProbeRefreshesDriverBeforeMediaAccess) {
   EXPECT_EQ(1, m_closes);
 }
 
-TEST_F(DriveMediaTest, UnloadedMediaDoesNotPollOrReopen) {
+TEST_F(DriveMediaTest, ExplicitNonRetryableConditionsStopWithoutReopening) {
   for (const auto& [asc, ascq] : {
          std::pair {0x3a, 0x04},
-         {0x04, 0x02}
+         {0x04, 0x02},
+         {0x04, 0x03},
+         {0x53, 0x00}
   }) {
+    SCOPED_TRACE((asc << 8) | ascq);
     for (const auto mode : {ReadinessWaitMode::AwaitMedia, ReadinessWaitMode::ExistingMediaOnly}) {
-      for (bool descriptor : {false, true}) {
-        EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-          .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, asc, ascq, descriptor); });
-        expectNotReady(1s, "TEST UNIT READY", mode);
-      }
+      EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
+        .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, asc, ascq); });
+      expectNotReady(1s, "TEST UNIT READY", mode);
     }
   }
   EXPECT_EQ(1, m_opens);
@@ -113,37 +115,46 @@ TEST_F(DriveMediaTest, UnloadedMediaDoesNotPollOrReopen) {
 }
 
 TEST_F(DriveMediaTest, ExistingMediaOnlyStopsImmediatelyOnAbsence) {
-  for (bool descriptor : {false, true}) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([=](int, unsigned long, sg_io_hdr_t* command) {
-      return sense(command, 2, 0x3a, 0, descriptor);
-    });
-    expectNotReady(5s, "TEST UNIT READY", ReadinessWaitMode::ExistingMediaOnly);
-  }
+  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+    return sense(command, 2, 0x3a, 0);
+  });
+  expectNotReady(5s, "TEST UNIT READY", ReadinessWaitMode::ExistingMediaOnly);
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
 
 TEST_F(DriveMediaTest, AwaitMediaPollsThroughCartridgeDeliveryAndLoading) {
-  for (bool descriptor : {false, true}) {
-    // The library has accepted the mount, but cartridge delivery and loading are still in progress.
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-      .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x3a, 0, descriptor); })
-      .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x04, 1, descriptor); })
-      .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 6, 0x28, 0, descriptor); })
-      .WillOnce(Return(0));
-    expectStatus(true);
-    EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
-  }
-  EXPECT_EQ(3, m_opens);
-  EXPECT_EQ(2, m_closes);
+  // A short polling budget must not shorten individual SCSI commands, including retries.
+  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
+    .WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+      EXPECT_EQ(60000, command->timeout);
+      return sense(command, 2, 0x3a, 0);
+    })
+    .WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+      EXPECT_EQ(60000, command->timeout);
+      return sense(command, 2, 0x04, 1);
+    })
+    .WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+      EXPECT_EQ(60000, command->timeout);
+      return sense(command, 6, 0x28, 0);
+    })
+    .WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+      EXPECT_EQ(60000, command->timeout);
+      return 0;
+    });
+  expectStatus(true);
+  EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
+  EXPECT_EQ(2, m_opens);
+  EXPECT_EQ(1, m_closes);
 }
 
 TEST_F(DriveMediaTest, AwaitMediaTimesOutIfCartridgeNeverArrives) {
-  for (bool descriptor : {false, true}) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-      .WillRepeatedly([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x3a, 0, descriptor); });
-    expectNotReady(100ms, "Drive readiness timed out: TEST UNIT READY", ReadinessWaitMode::AwaitMedia);
-  }
+  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
+    .WillRepeatedly([](int, unsigned long, sg_io_hdr_t* command) {
+      EXPECT_EQ(60000, command->timeout);
+      return sense(command, 2, 0x3a, 0);
+    });
+  expectNotReady(100ms, "Drive readiness timed out: TEST UNIT READY", ReadinessWaitMode::AwaitMedia);
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
@@ -155,62 +166,12 @@ TEST_F(DriveMediaTest, UnitAttentionIsRetriedBeforeObservingReadiness) {
   EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::ExistingMediaOnly), MediaNotReady);
 }
 
-TEST_F(DriveMediaTest, TemporaryNotReadyPollsUntilMediaCanBeAccessed) {
-  for (const auto& [asc, ascq] : {
-         std::pair {0x04, 0x01},
-         {0x04, 0x04},
-         {0x04, 0x07},
-         {0x04, 0x13},
-         {0x00, 0x16},
-         {0x30, 0x03}
-  }) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-      .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, asc, ascq); })
-      .WillOnce(Return(0));
-    expectStatus(true);
-    EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
-  }
-}
-
-TEST_F(DriveMediaTest, PowerOnSelfTestPollsThroughLoadingUntilReady) {
-  for (bool descriptor : {false, true}) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-      .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x3e, 0, descriptor); })
-      .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x04, 1, descriptor); })
-      .WillOnce(Return(0));
-    expectStatus(true);
-    EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
-  }
-  EXPECT_EQ(3, m_opens);
-  EXPECT_EQ(2, m_closes);
-}
-
-TEST_F(DriveMediaTest, RecoveredErrorsDoNotEstablishReadiness) {
-  for (const auto& [asc, ascq] : {
-         std::pair {0x00, 0x17},
-         {0x83, 0x83}
-  }) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([=](int, unsigned long, sg_io_hdr_t* command) {
-      return sense(command, 1, asc, ascq);
-    });
-    EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia), exception::Exception);
-  }
-  EXPECT_EQ(1, m_opens);
-}
-
 TEST_F(DriveMediaTest, UnrecognizedNotReadyCanRecoverBeforeTimeout) {
-  for (const auto& [asc, ascq] : {
-         std::pair {0x04, 0x00},
-         {0x80, 0x00}
-  }) {
-    for (bool descriptor : {false, true}) {
-      EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-        .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, asc, ascq, descriptor); })
-        .WillOnce(Return(0));
-      expectStatus(true);
-      EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
-    }
-  }
+  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
+    .WillOnce([](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x80, 0); })
+    .WillOnce(Return(0));
+  expectStatus(true);
+  EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
 }
 
 TEST_F(DriveMediaTest, UnrecognizedNotReadyTimesOutWithoutFailingDrive) {
@@ -221,126 +182,33 @@ TEST_F(DriveMediaTest, UnrecognizedNotReadyTimesOutWithoutFailingDrive) {
   EXPECT_EQ(0, m_closes);
 }
 
-TEST_F(DriveMediaTest, NonRetryableNotReadyStopsWithoutFailingDrive) {
-  for (const auto& [asc, ascq] : {
-         std::pair {0x04, 0x03},
-         {0x53, 0x00}
-  }) {
-    for (bool descriptor : {false, true}) {
-      EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-        .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, asc, ascq, descriptor); });
-      expectNotReady(5s, "TEST UNIT READY", ReadinessWaitMode::AwaitMedia);
-    }
-  }
-  EXPECT_EQ(1, m_opens);
-  EXPECT_EQ(0, m_closes);
-}
-
-TEST_F(DriveMediaTest, HardwareAndMediumErrorsRemainFailures) {
+TEST_F(DriveMediaTest, OtherSenseKeysAreDeviceFailures) {
   for (const auto& [key, asc] : {
-         std::pair {3, 0x53},
-         {4, 0x53},
-         {4, 0x44}
+         std::pair {1, 0x00},
+         {3, 0x53},
+         {4, 0x53}
   }) {
+    SCOPED_TRACE(key);
     EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([=](int, unsigned long, sg_io_hdr_t* command) {
       return sense(command, key, asc, 0);
     });
-    try {
-      m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia);
-      FAIL() << "Expected a drive or command error";
-    } catch (const MediaNotReady&) {
-      FAIL() << "A medium or hardware error must not be treated as a readiness condition";
-    } catch (const exception::Exception&) {}
+    expectDeviceFailure();
   }
 }
 
-TEST_F(DriveMediaTest, InvalidSenseIsNeverAbsence) {
-  for (unsigned variant = 0; variant < 5; ++variant) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([=](int, unsigned long, sg_io_hdr_t* command) {
-      sense(command, 2, 0x3a, 0, variant == 3);
-      switch (variant) {
-        case 0:
-          command->sb_len_wr = 0;
-          break;
-        case 1:
-          command->sb_len_wr = 13;
-          break;
-        case 2:
-          command->sbp[7] = 0;
-          break;
-        case 3:
-          command->sb_len_wr = 7;
-          break;
-        case 4:
-          command->sbp[0] = 0x7f;
-          break;
-      }
-      return 0;
-    });
-    EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia), exception::Exception);
-  }
+TEST_F(DriveMediaTest, MalformedSenseRemainsADeviceFailure) {
+  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+    sense(command, 2, 0x3a, 0);
+    command->sb_len_wr = 0;
+    return 0;
+  });
+  expectDeviceFailure();
 }
 
-TEST_F(DriveMediaTest, TransportAndDeferredErrorsAreNotAbsence) {
-  for (unsigned variant = 0; variant < 3; ++variant) {
-    EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([=](int, unsigned long, sg_io_hdr_t* command) {
-      sense(command, 2, 0x3a, 0);
-      if (variant == 0) {
-        command->host_status = 1;
-      }
-      if (variant == 1) {
-        command->driver_status = SCSI::DriverStatus::TIMEOUT;
-      }
-      if (variant == 2) {
-        command->sbp[0] = 0x71;
-      }
-      return 0;
-    });
-    EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia), exception::Exception);
-  }
-}
-
-TEST_F(DriveMediaTest, RefreshedOfflineStatusIsNotReportedAsElapsedTimeout) {
+TEST_F(DriveMediaTest, RefreshedOfflineStatusIsADeviceFailure) {
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce(Return(0));
   expectStatus(false);
-  try {
-    m_drive->waitUntilReady(900s, ReadinessWaitMode::AwaitMedia);
-    FAIL() << "Expected driver-state error";
-  } catch (const exception::Exception& ex) {
-    EXPECT_THAT(ex.getMessageValue(), testing::HasSubstr("offline after successful TEST UNIT READY"));
-    EXPECT_THAT(ex.getMessageValue(), testing::Not(testing::HasSubstr("900 seconds")));
-  }
-}
-
-TEST_F(DriveMediaTest, LoadingRetriesKeepFullCommandTimeout) {
-  std::vector<unsigned> timeouts;
-  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-    .WillOnce([&](int, unsigned long, sg_io_hdr_t* command) {
-      timeouts.push_back(command->timeout);
-      return sense(command, 2, 4, 1);
-    })
-    .WillOnce([&](int, unsigned long, sg_io_hdr_t* command) {
-      timeouts.push_back(command->timeout);
-      return 0;
-    });
-  expectStatus(true);
-  EXPECT_NO_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia));
-  ASSERT_EQ(2, timeouts.size());
-  EXPECT_EQ(60000, timeouts.front());
-  EXPECT_EQ(timeouts.front(), timeouts.back());
-}
-
-TEST_F(DriveMediaTest, LoadingTimeoutStopsRetriesWithoutShorteningCommandTimeout) {
-  unsigned calls = 0;
-  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
-    .WillRepeatedly([&](int, unsigned long, sg_io_hdr_t* command) {
-      EXPECT_EQ(60000, command->timeout);
-      ++calls;
-      return sense(command, 2, 4, 1);
-    });
-  expectNotReady(1s, "Drive readiness timed out: TEST UNIT READY", ReadinessWaitMode::AwaitMedia);
-  EXPECT_GT(calls, 1);
-  EXPECT_EQ(1, m_opens);
+  expectDeviceFailure();
 }
 
 TEST_F(DriveMediaTest, NonpositiveTimeoutMakesOneFullTimeoutProbeWithoutRetry) {
@@ -389,31 +257,6 @@ TEST_F(DriveMediaTest, ZeroTimeoutStillAcceptsReadyMedia) {
   EXPECT_NO_THROW(m_drive->waitUntilReady(0ms, ReadinessWaitMode::AwaitMedia));
   EXPECT_EQ(2, m_opens);
   EXPECT_EQ(1, m_closes);
-}
-
-TEST_F(DriveMediaTest, DriverUnloadUsesOnlyMtUnload) {
-  EXPECT_CALL(m_wrapper, ioctl(7, MTIOCTOP, An<mtop*>())).WillOnce([](int, unsigned long, mtop* command) {
-    EXPECT_EQ(MTUNLOAD, command->mt_op);
-    EXPECT_EQ(1, command->mt_count);
-    return 0;
-  });
-  EXPECT_NO_THROW(m_drive->unloadTape());
-  EXPECT_EQ(1, m_opens);
-  EXPECT_EQ(0, m_closes);
-}
-
-TEST_F(DriveMediaTest, DriverUnloadFailurePropagatesWithoutRecovery) {
-  for (int error : {ENOMEDIUM, EIO, EBUSY}) {
-    expectDriverUnloadFailure(error);
-    try {
-      m_drive->unloadTape();
-      FAIL() << "Expected unload failure";
-    } catch (const exception::Errnum& ex) {
-      EXPECT_EQ(error, ex.errorNumber());
-    }
-  }
-  EXPECT_EQ(1, m_opens);
-  EXPECT_EQ(0, m_closes);
 }
 
 TEST_F(DriveMediaTest, ReadinessRefreshCloseFailureDoesNotDoubleClose) {

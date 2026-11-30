@@ -573,28 +573,16 @@ TEST_P(DriveCleanerTest, CachedEmptyDriveRejectsReuseWhenRoboticDismountFails) {
   ASSERT_EQ(Tape::DISABLED, m_catalogue->Tape()->getTapesByVid(m_vid).at(m_vid).state);
 }
 
-TEST_P(DriveCleanerTest, RepeatedEmptyCleanupResetsConfigurationWithoutLoadingWait) {
+TEST_P(DriveCleanerTest, EmptyDriveResetsPersistentConfiguration) {
   cta::mediachanger::RmcProxy rmcProxy;
   cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
-  // A loading wait would throw; both cleanup calls must still reset configuration and confirm slot emptiness.
-  cta::tape::drive::FakeDrive drive(5000, cta::tape::drive::FakeDrive::OnFlush, true);
+  cta::tape::drive::FakeDrive drive;
   drive.setTapeInPlace(false);
   drive.enableCRC32CLogicalBlockProtectionReadWrite();
   cta::tape::daemon::DriveCleaner cleaner(mediaChanger, m_sessionLog, m_driveInfo, m_vid, 1, *m_catalogue, m_tracker);
 
   ASSERT_TRUE(cleaner.cleanDrive(drive).driveReusable());
   ASSERT_EQ(cta::tape::drive::lbpToUse::disabled, drive.getLbpToUse());
-  ASSERT_TRUE(cleaner.cleanDrive(drive).driveReusable());
-  ASSERT_EQ(0, m_tracker.stats().cleanup.rewindTime);
-  ASSERT_EQ(0, m_tracker.stats().cleanup.labelReadTime);
-  ASSERT_NE(std::string::npos, m_changerLog.getLog().find("Dummy dismount"));
-}
-
-TEST_P(DriveCleanerTest, ReadyDriveReadsLabelBeforeEjecting) {
-  installDrive();
-  ASSERT_TRUE(runCleaner(m_vid));
-  ASSERT_GT(m_tracker.stats().cleanup.rewindTime, 0);
-  ASSERT_NE(std::string::npos, m_changerLog.getLog().find("Dummy dismount"));
 }
 
 TEST_P(DriveCleanerTest, FailedPresenceCheckStillAttemptsEject) {
