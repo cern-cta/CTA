@@ -40,12 +40,22 @@ void RoutineRunner::stop() {
 RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName());
+  // The instruments are only instantiated once telemetry is configured; skip them otherwise.
+  auto recordBatch = [&routine](const char* outcomeValue) {
+    if (cta::telemetry::metrics::ctaMaintdRoutineBatchCount) {
+      cta::telemetry::metrics::ctaMaintdRoutineBatchCount->Add(
+        1,
+        {
+          {cta::semconv::attr::kCtaRoutineName,  routine.getName()},
+          {cta::semconv::attr::kCtaBatchOutcome, outcomeValue     }
+      });
+    }
+  };
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
     RoutineOutcome outcome = routine.runBatch(roundSeq);
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
-    // The histogram is only instantiated once telemetry is configured; skip it otherwise.
     if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
       cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
         t.msecs(),
@@ -54,6 +64,9 @@ RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSe
       },
         opentelemetry::context::RuntimeContext::GetCurrent());
     }
+    recordBatch(outcome.madeProgress ? cta::semconv::attr::CtaBatchOutcomeValues::kProgress :
+                outcome.deferred     ? cta::semconv::attr::CtaBatchOutcomeValues::kDeferred :
+                                       cta::semconv::attr::CtaBatchOutcomeValues::kIdle);
     return outcome;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
@@ -65,6 +78,7 @@ RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSe
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
+  recordBatch(cta::semconv::attr::CtaBatchOutcomeValues::kException);
   // An exception already means no committed progress and no reason to drain again this cycle.
   return {};
 }
@@ -123,6 +137,9 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
       }
       if ((nowSecs() - m_executionStartTime) >= drainBudgetSecs) {
         lc.log(log::INFO, "In RoutineRunner::run(): drain budget reached; deferring remaining backlog to next cycle.");
+        if (cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount) {
+          cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount->Add(1);
+        }
         break;
       }
     }

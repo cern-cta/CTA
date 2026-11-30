@@ -16,13 +16,17 @@ namespace cta::maintd {
  * give the routine another turn this cycle.
  *  - madeProgress: the batch committed durable work.
  *  - backlogLikely: the batch filled (it processed a full batch_size), so more work may remain.
- * The runner runs the routine again this cycle only when BOTH are true: a full batch with
- * committed progress. A failed, empty, short or fully-locked batch ends the drain for that routine
- * until the next regular cycle, so a failing batch is never hammered in a tight loop.
+ *  - deferred: a failure or rollback left work behind for a later cycle (telemetry only - the
+ *    drain decision already follows from the two flags above; routines that cannot tell leave it
+ *    false and such a batch is reported as idle).
+ * The runner runs the routine again this cycle only when BOTH of the first two are true: a full
+ * batch with committed progress. A failed, empty, short or fully-locked batch ends the drain for
+ * that routine until the next regular cycle, so a failing batch is never hammered in a tight loop.
  */
 struct RoutineOutcome {
   bool madeProgress = false;
   bool backlogLikely = false;
+  bool deferred = false;
 };
 
 class IRoutine {

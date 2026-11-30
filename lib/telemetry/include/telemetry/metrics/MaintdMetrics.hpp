@@ -14,4 +14,15 @@ namespace cta::telemetry::metrics {
  */
 extern std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaMaintdRoutineDuration;
 
+/**
+ * Number of routine batches executed by the drain loop, by routine and outcome
+ * (progress | idle | deferred | exception).
+ */
+extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdRoutineBatchCount;
+
+/**
+ * Number of maintenance cycles whose drain stopped at the time budget with backlog remaining.
+ */
+extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdDrainBudgetReachedCount;
+
 }  // namespace cta::telemetry::metrics
