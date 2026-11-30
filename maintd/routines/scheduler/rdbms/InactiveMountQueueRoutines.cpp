@@ -47,7 +47,7 @@ InactiveMountQueueRoutineBase::getDeadMountVector(cta::common::dataStructures::D
   }
 }
 
-BatchOutcome
+RunOutcome
 InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq) {
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_deadMountCache->getDeadMounts(m_inactiveTimeLimit, roundSeq, m_lc);
@@ -64,9 +64,9 @@ InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArch
   return outcome;
 }
 
-BatchOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive,
-                                                                                   bool isRepack,
-                                                                                   uint64_t roundSeq) {
+RunOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive,
+                                                                                 bool isRepack,
+                                                                                 uint64_t roundSeq) {
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_deadMountCache->getDeadMounts(m_inactiveTimeLimit, roundSeq, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
@@ -90,7 +90,7 @@ ArchiveInactiveMountActiveQueueRoutine::ArchiveInactiveMountActiveQueueRoutine(
                                     "ArchiveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome ArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome ArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(true /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -107,7 +107,7 @@ RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine
                                     "RetrieveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome RetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome RetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(false /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -124,7 +124,7 @@ RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActive
                                     "RepackRetrieveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome RepackRetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome RepackRetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(false /* isArchive */, true /* isRepack */, roundSeq);
 }
 
@@ -141,7 +141,7 @@ RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQu
                                     "RepackArchiveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome RepackArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome RepackArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(true /* isArchive */, true /* isRepack */, roundSeq);
 }
 
@@ -158,7 +158,7 @@ ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine
                                     "ArchiveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome ArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome ArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -175,7 +175,7 @@ RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRouti
                                     "RetrieveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome RetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome RetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -192,7 +192,7 @@ RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendi
                                     "RepackRetrieveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome RepackRetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome RepackRetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */, roundSeq);
 }
 
@@ -209,7 +209,7 @@ RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPending
                                     "RepackArchiveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-BatchOutcome RepackArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+RunOutcome RepackArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */, roundSeq);
 }
 

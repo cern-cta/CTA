@@ -49,7 +49,7 @@ static constexpr const char* kTapeDriveName = "tape.drive.name";
 static constexpr const char* kTapeLibraryLogicalName = "tape.library.logical.name";
 static constexpr const char* kCtaRoutineName = "cta.routine.name";
 static constexpr const char* kCtaRepackReportType = "cta.repack.report.type";
-static constexpr const char* kCtaBatchOutcome = "cta.batch.outcome";
+static constexpr const char* kCtaRunOutcome = "cta.run.outcome";
 
 // -------------------- Attribute Values --------------------
 
@@ -95,13 +95,13 @@ static constexpr const char* kRetrieveSuccess = "RetrieveSuccess";
 static constexpr const char* kRetrieveFailed = "RetrieveFailed";
 }  // namespace CtaRepackReportTypeValues
 
-// Outcome of one maintenance-routine batch, as the runner's drain loop sees it.
-namespace CtaBatchOutcomeValues {
+// Outcome of one maintenance-routine run, as the runner's drain loop sees it.
+namespace CtaRunOutcomeValues {
 static constexpr const char* kProgress = "progress";    // committed durable work
 static constexpr const char* kIdle = "idle";            // clean pass, nothing (left) to do
 static constexpr const char* kDeferred = "deferred";    // failure/rollback left work for a later cycle
-static constexpr const char* kException = "exception";  // the batch threw
-}  // namespace CtaBatchOutcomeValues
+static constexpr const char* kException = "exception";  // the run threw
+}  // namespace CtaRunOutcomeValues
 
 namespace ErrorTypeValues {
 static constexpr const char* kUserError = "user_error";

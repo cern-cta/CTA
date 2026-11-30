@@ -84,24 +84,23 @@ void RoutineRunner::sleepBetweenCycles() {
   });
 }
 
-BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const {
+RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName()).add("round", roundSeq);
   // The instruments are only instantiated once telemetry is configured; skip them otherwise.
   auto recordBatch = [&routine](const char* outcomeValue) {
-    if (cta::telemetry::metrics::ctaMaintdRoutineBatchCount) {
-      cta::telemetry::metrics::ctaMaintdRoutineBatchCount->Add(
-        1,
-        {
-          {cta::semconv::attr::kCtaRoutineName,  routine.getName()},
-          {cta::semconv::attr::kCtaBatchOutcome, outcomeValue     }
+    if (cta::telemetry::metrics::ctaMaintdRoutineRunCount) {
+      cta::telemetry::metrics::ctaMaintdRoutineRunCount->Add(1,
+                                                             {
+                                                               {cta::semconv::attr::kCtaRoutineName, routine.getName()},
+                                                               {cta::semconv::attr::kCtaRunOutcome,  outcomeValue     }
       });
     }
   };
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
-    BatchOutcome outcome = routine.runBatch(roundSeq);
+    RunOutcome outcome = routine.runBatch(roundSeq);
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
     if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
       cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
@@ -115,9 +114,9 @@ BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq,
     // deferral is never hidden behind one. A batch is one transaction over one unit of work, so in
     // practice a deferral comes with nothing committed; the ordering is what keeps that true if a
     // future batch ever reports both.
-    recordBatch(outcome.deferred       ? cta::semconv::attr::CtaBatchOutcomeValues::kDeferred :
-                outcome.madeProgress() ? cta::semconv::attr::CtaBatchOutcomeValues::kProgress :
-                                         cta::semconv::attr::CtaBatchOutcomeValues::kIdle);
+    recordBatch(outcome.deferred       ? cta::semconv::attr::CtaRunOutcomeValues::kDeferred :
+                outcome.madeProgress() ? cta::semconv::attr::CtaRunOutcomeValues::kProgress :
+                                         cta::semconv::attr::CtaRunOutcomeValues::kIdle);
     return outcome;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
@@ -129,7 +128,7 @@ BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq,
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
-  recordBatch(cta::semconv::attr::CtaBatchOutcomeValues::kException);
+  recordBatch(cta::semconv::attr::CtaRunOutcomeValues::kException);
   // An exception already means no committed progress and no reason to drain again this cycle.
   return {};
 }
@@ -203,7 +202,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
           budgetReached = true;
           break;
         }
-        const BatchOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, lc);
+        const RunOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, lc);
         ++batchesRun;
         lastRoundWithWork = roundSeq;
         ++drain[i].batches;
