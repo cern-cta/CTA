@@ -1292,24 +1292,22 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     }
     const std::string s = std::to_string(i);
     values_rows += "(:JID" + s + "::BIGINT, :TR" + s + "::SMALLINT, :RWM" + s + "::SMALLINT, :LMF" + s + "::BIGINT, :FL"
-                   + s + "::TEXT" + ", :REQID" + s + "::BIGINT, :RJC" + s + "::SMALLINT, :MID" + s + "::BIGINT)";
+                   + s + "::TEXT" + ", :REQID" + s + "::BIGINT, :RJC" + s + "::SMALLINT)";
   }
 
   std::string sql = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount, failure_log,
-               archive_request_id, req_job_count, mount_id) AS (
+               archive_request_id, req_job_count) AS (
     VALUES )SQL";
   sql += values_rows;
   sql += R"SQL(
   ))SQL";
   if (isRepack) {
-    // The STATUS and MOUNT_ID quals make a STALE failure a no-op: the reporting session can outlive
-    // its mount's discovery record (drive put down, heartbeat aged out), and by the time its failure
-    // batch lands, dead-mount recovery may have replayed the copy's completion (the catalogue holds
-    // it - flipping it back to a failure state would misclassify a durable copy and break the
-    // group's settle-and-delete gating) or requeued and re-dispatched the job to another mount
-    // (whose live attempt this stale failure must not touch). Only a row still at its transfer
-    // status and still owned by the reporting mount is failed.
+    // JOB_ID alone is sufficient here: no ownership or status qual is needed. This runs inside the
+    // live mount session that owns these rows, and recovery can only touch them once the mount is
+    // classified dead, which requires both a stale heartbeat and no catalogue DRIVE_STATE session.
+    // The session id is cleared only after the report packer is joined and the mount destroyed, so
+    // a mount that recovery could act on has already committed its last write.
     sql += R"SQL(
   UPDATE )SQL";
     sql += repack_prefix + R"SQL(ARCHIVE_ACTIVE_QUEUE a
@@ -1322,8 +1320,6 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
   FROM per_job d
   WHERE a.JOB_ID = d.job_id
-    AND a.MOUNT_ID = d.mount_id
-    AND a.STATUS = :EXPECTED_STATUS::ARCHIVE_JOB_STATUS
   )SQL";
   } else {
     sql += R"SQL(
@@ -1363,7 +1359,6 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
   auto stmt = txn.getConn().createStmt(sql);
   if (isRepack) {
     stmt.bindString(":STATUS", to_string(newStatus));
-    stmt.bindString(":EXPECTED_STATUS", to_string(ArchiveJobStatus::AJS_ToTransferForRepack));
   } else {
     stmt.bindString(":STATUS_TERMINAL_FAILURE", to_string(newStatus));
     stmt.bindString(":STATUS_TERMINAL_FAILURE2", to_string(newStatus));
@@ -1380,8 +1375,6 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     stmt.bindString(":FL" + s, row->failureLogs.value_or(""));
     stmt.bindUint64(":REQID" + s, row->reqId);
     stmt.bindUint32(":RJC" + s, row->reqJobCount);
-    // 0 matches no real mount: a row with no mount of record can only be failed by nobody.
-    stmt.bindUint64(":MID" + s, row->mountId.value_or(0));
   }
 
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateArchive);
