@@ -132,10 +132,15 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                                                  deadMountCache,
                                                                                  config->batch_size,
                                                                                  config->age_for_collection_secs));
-    routines.push_back(std::make_unique<ResubmitInactiveReportingRoutine>(m_lc,
-                                                                          m_resources.getSchedDb(),
-                                                                          config->batch_size,
-                                                                          config->age_for_collection_secs));
+    // One routine per active queue table: each gets its own drain, so a failure on one table
+    // cannot throttle the other back to a single batch per cycle.
+    for (const auto table : RelationalDB::allReportingQueueTables()) {
+      routines.push_back(std::make_unique<ResubmitInactiveReportingRoutine>(m_lc,
+                                                                            m_resources.getSchedDb(),
+                                                                            config->batch_size,
+                                                                            config->age_for_collection_secs,
+                                                                            table));
+    }
   }
   // Add Repack Archive and Repack Retrieve Active Queue Cleanup
   if (routinesConfig.routineEnabled(Routine::RepackActiveQueueCleanup)) {
@@ -185,10 +190,14 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
   // Add Scheduler Maintenance Cleanup
   if (routinesConfig.routineEnabled(Routine::SchedulerMaintenanceCleanup)) {
     const auto& config = routinesConfig.scheduler_maintenance_cleanup;
-    routines.push_back(std::make_unique<DeleteOldFailedQueuesRoutine>(m_lc,
-                                                                      m_resources.getSchedDb(),
-                                                                      config->batch_size,
-                                                                      config->age_for_deletion_secs));
+    // One routine per failed queue table, for the same reason as the reporting resubmission above.
+    for (const auto table : RelationalDB::allFailedQueueTables()) {
+      routines.push_back(std::make_unique<DeleteOldFailedQueuesRoutine>(m_lc,
+                                                                        m_resources.getSchedDb(),
+                                                                        config->batch_size,
+                                                                        config->age_for_deletion_secs,
+                                                                        table));
+    }
     routines.push_back(std::make_unique<CleanMountLastFetchTimeRoutine>(m_lc,
                                                                         m_resources.getSchedDb(),
                                                                         config->batch_size,

@@ -434,7 +434,30 @@ public:
    * revalidation simply skips them (committed 0 then ends the drain and the heartbeat stays).
    *
    * fullBatch is set by the method itself, since the method is the one that knows the batch size.
+   *
+   * Independent work is never aggregated into one outcome. The retention and reporting-resubmission
+   * methods each act on ONE table per call, named by the enums below, and the maintenance daemon
+   * registers one routine per table: a table whose transaction fails then defers only its own
+   * drain, instead of throttling the healthy tables to one batch per cycle. Passing the table as
+   * an enum also keeps every table name inside this class, out of any caller and out of the SQL
+   * that is built from it.
    */
+
+  /// The failed job queue tables deleteOldFailedQueues() applies the retention to.
+  enum class FailedQueueTable { Archive, RepackArchive, RepackRetrieve, Retrieve };
+
+  /// The active queue tables resubmitInactiveReporting() resets abandoned reports in.
+  enum class ReportingQueueTable { Archive, Retrieve };
+
+  /// Every value of the enums above, so the daemon can register one routine per table without
+  /// duplicating the list.
+  static std::vector<FailedQueueTable> allFailedQueueTables();
+  static std::vector<ReportingQueueTable> allReportingQueueTables();
+
+  /// The SQL table name behind an enum value, used for the statements and for naming the routine
+  /// that owns it in logs and telemetry.
+  static const char* tableName(FailedQueueTable table);
+  static const char* tableName(ReportingQueueTable table);
   /**
    * @brief Cleans up pending queues for inactive mounts.
    *
@@ -581,12 +604,16 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    *
-   * @return BatchOutcome aggregated over the four failed tables: committed == total rows deleted;
-   *         selected == the largest of the four tables' batches, so a full batch in any one of
-   *         them is reported as fullBatch; deferred if any table's delete rolled back. Retention
-   *         has to keep up with the failure rate, so the caller drains on this.
+   * @param table        Which failed queue table this batch works on. One table per call, and one
+   *                      routine per table, so a table whose delete fails defers only its own
+   *                      drain and never throttles the others.
+   *
+   * @return BatchOutcome: committed == selected == rows deleted (the DELETE removes exactly the
+   *         rows its LIMIT'd selection returned); deferred on rollback. Retention has to keep up
+   *         with the failure rate, so the caller drains on this.
    */
-  BatchOutcome deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  BatchOutcome
+  deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, FailedQueueTable table, log::LogContext& lc);
 
   /**
    * @brief Reactivates rows for reporting
@@ -597,11 +624,14 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    *
-   * @return BatchOutcome aggregated over the archive and retrieve active tables: committed ==
-   *         total rows reset; selected == the larger of the two tables' batches (so selected ==
-   *         batchSize signals a full batch in either); deferred if either table's update rolled back.
+   * @param table        Which active queue table this batch works on, archive or retrieve. One
+   *                      per call and one routine per table, for the same reason as
+   *                      deleteOldFailedQueues().
+   *
+   * @return BatchOutcome: committed == selected == rows reset; deferred on rollback.
    */
-  BatchOutcome resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  BatchOutcome
+  resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, ReportingQueueTable table, log::LogContext& lc);
 
   /**
    * @brief Removes stale mount last-fetch records.
