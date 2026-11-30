@@ -306,8 +306,8 @@ void cta::tape::drive::FakeDrive::readFileMark(const std::string& context) {
   m_currentPosition++;
 }
 
-void cta::tape::drive::FakeDrive::waitUntilReady(std::chrono::milliseconds, ReadinessWaitMode) {
-  throwIfFailurePoint(FailurePoint::WaitUntilReady);
+void cta::tape::drive::FakeDrive::waitUntilTapeLoaded(std::chrono::milliseconds, bool) {
+  throwIfFailurePoint(FailurePoint::WaitUntilTapeLoaded);
   if (m_failToMount) {
     throw MediaNotReady("Fake drive failed to load media");
   }

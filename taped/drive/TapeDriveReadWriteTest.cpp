@@ -62,7 +62,7 @@ int main() {
         }
 
         try {
-          drive->waitUntilReady(std::chrono::seconds(5), cta::tape::drive::ReadinessWaitMode::AwaitMedia);
+          drive->waitUntilTapeLoaded(std::chrono::seconds(5), /*retryWhenAbsent=*/true);
         } catch (cta::exception::Exception& ne) {
           std::string temp = ne.getMessage().str();
           fail = 1;

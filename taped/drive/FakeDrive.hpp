@@ -46,7 +46,7 @@ public:
     DisableLogicalBlockProtection,
     UnloadTape,
     HasTapeInPlace,
-    WaitUntilReady,
+    WaitUntilTapeLoaded,
     TapeAlertCodes,
     TapeAlerts
   };
@@ -208,7 +208,7 @@ public:
   void readFileMark(const std::string& context) final;
 
   /// Report simulated readiness immediately; asynchronous media arrival is not simulated.
-  void waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) final;
+  void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) final;
 
   /// Always return false; write protection is not simulated.
   bool isWriteProtected() final;

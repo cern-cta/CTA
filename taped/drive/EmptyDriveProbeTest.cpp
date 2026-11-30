@@ -29,7 +29,7 @@ public:
                                  FailurePoint::DisableLogicalBlockProtection,
                                  FailurePoint::Rewind,
                                  FailurePoint::UnloadTape,
-                                 FailurePoint::WaitUntilReady,
+                                 FailurePoint::WaitUntilTapeLoaded,
                                  FailurePoint::TapeAlertCodes,
                                  FailurePoint::TapeAlerts}) {
       setFailurePoint(operation);

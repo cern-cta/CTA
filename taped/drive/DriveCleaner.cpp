@@ -192,8 +192,7 @@ bool DriveCleaner::checkReadiness(drive::DriveInterface& drive,
     m_lc.log(log::DEBUG, "Cleaner checking media readiness within the remaining budget");
     const auto remaining =
       std::chrono::duration_cast<std::chrono::milliseconds>(readinessDeadline - std::chrono::steady_clock::now());
-    drive.waitUntilReady(std::max(remaining, std::chrono::milliseconds::zero()),
-                         drive::ReadinessWaitMode::ExistingMediaOnly);
+    drive.waitUntilTapeLoaded(std::max(remaining, std::chrono::milliseconds::zero()), /*retryWhenAbsent=*/false);
     return true;
   } catch (const drive::MediaNotReady& ex) {
     log::ScopedParamContainer params(m_lc);

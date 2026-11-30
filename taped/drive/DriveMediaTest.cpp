@@ -44,9 +44,9 @@ protected:
     m_drive = std::make_unique<DriveLTO>(device, m_wrapper);
   }
 
-  void expectNotReady(std::chrono::milliseconds timeout, const std::string& reason, ReadinessWaitMode mode) {
+  void expectNotReady(std::chrono::milliseconds timeout, const std::string& reason, bool retryWhenAbsent) {
     try {
-      m_drive->waitUntilReady(timeout, mode);
+      m_drive->waitUntilTapeLoaded(timeout, retryWhenAbsent);
       FAIL() << "Expected MediaNotReady";
     } catch (const MediaNotReady& ex) {
       EXPECT_THAT(ex.getMessageValue(), testing::HasSubstr(reason));
@@ -55,7 +55,7 @@ protected:
 
   void expectDeviceFailure() {
     try {
-      m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia);
+      m_drive->waitUntilTapeLoaded(1s, /*retryWhenAbsent=*/true);
       FAIL() << "Expected a device or command error";
     } catch (const MediaNotReady&) {
       FAIL() << "Device errors must not be classified as recoverable media readiness failures";
@@ -91,7 +91,7 @@ TEST_F(DriveMediaTest, ReadyProbeRefreshesDriverBeforeMediaAccess) {
     return 0;
   });
   expectStatus(true);
-  EXPECT_NO_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia));
+  EXPECT_NO_THROW(m_drive->waitUntilTapeLoaded(1s, /*retryWhenAbsent=*/true));
   EXPECT_EQ(2, m_opens);
   EXPECT_EQ(1, m_closes);
 }
@@ -104,26 +104,26 @@ TEST_F(DriveMediaTest, ExplicitNonRetryableConditionsStopWithoutReopening) {
          {0x53, 0x00}
   }) {
     SCOPED_TRACE((asc << 8) | ascq);
-    for (const auto mode : {ReadinessWaitMode::AwaitMedia, ReadinessWaitMode::ExistingMediaOnly}) {
+    for (const bool retryWhenAbsent : {true, false}) {
       EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
         .WillOnce([=](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, asc, ascq); });
-      expectNotReady(1s, "TEST UNIT READY", mode);
+      expectNotReady(1s, "TEST UNIT READY", retryWhenAbsent);
     }
   }
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
 
-TEST_F(DriveMediaTest, ExistingMediaOnlyStopsImmediatelyOnAbsence) {
+TEST_F(DriveMediaTest, AbsenceFailsWithoutRetryWhenDisabled) {
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
     return sense(command, 2, 0x3a, 0);
   });
-  expectNotReady(5s, "TEST UNIT READY", ReadinessWaitMode::ExistingMediaOnly);
+  expectNotReady(5s, "TEST UNIT READY", /*retryWhenAbsent=*/false);
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
 
-TEST_F(DriveMediaTest, AwaitMediaPollsThroughCartridgeDeliveryAndLoading) {
+TEST_F(DriveMediaTest, PollsThroughCartridgeDeliveryAndLoading) {
   // A short polling budget must not shorten individual SCSI commands, including retries.
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
     .WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
@@ -143,18 +143,18 @@ TEST_F(DriveMediaTest, AwaitMediaPollsThroughCartridgeDeliveryAndLoading) {
       return 0;
     });
   expectStatus(true);
-  EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
+  EXPECT_NO_THROW(m_drive->waitUntilTapeLoaded(5s, /*retryWhenAbsent=*/true));
   EXPECT_EQ(2, m_opens);
   EXPECT_EQ(1, m_closes);
 }
 
-TEST_F(DriveMediaTest, AwaitMediaTimesOutIfCartridgeNeverArrives) {
+TEST_F(DriveMediaTest, TimesOutIfCartridgeNeverArrives) {
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
     .WillRepeatedly([](int, unsigned long, sg_io_hdr_t* command) {
       EXPECT_EQ(60000, command->timeout);
       return sense(command, 2, 0x3a, 0);
     });
-  expectNotReady(100ms, "Drive readiness timed out: TEST UNIT READY", ReadinessWaitMode::AwaitMedia);
+  expectNotReady(100ms, "Drive readiness timed out: TEST UNIT READY", /*retryWhenAbsent=*/true);
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
@@ -163,7 +163,7 @@ TEST_F(DriveMediaTest, UnitAttentionIsRetriedBeforeObservingReadiness) {
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
     .WillOnce([](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 6, 0x28, 0); })
     .WillOnce([](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x3a, 0); });
-  EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::ExistingMediaOnly), MediaNotReady);
+  EXPECT_THROW(m_drive->waitUntilTapeLoaded(1s, /*retryWhenAbsent=*/false), MediaNotReady);
 }
 
 TEST_F(DriveMediaTest, UnrecognizedNotReadyCanRecoverBeforeTimeout) {
@@ -171,13 +171,13 @@ TEST_F(DriveMediaTest, UnrecognizedNotReadyCanRecoverBeforeTimeout) {
     .WillOnce([](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x80, 0); })
     .WillOnce(Return(0));
   expectStatus(true);
-  EXPECT_NO_THROW(m_drive->waitUntilReady(5s, ReadinessWaitMode::AwaitMedia));
+  EXPECT_NO_THROW(m_drive->waitUntilTapeLoaded(5s, /*retryWhenAbsent=*/false));
 }
 
 TEST_F(DriveMediaTest, UnrecognizedNotReadyTimesOutWithoutFailingDrive) {
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>()))
     .WillRepeatedly([](int, unsigned long, sg_io_hdr_t* command) { return sense(command, 2, 0x04, 0); });
-  expectNotReady(100ms, "Drive readiness timed out: TEST UNIT READY", ReadinessWaitMode::AwaitMedia);
+  expectNotReady(100ms, "Drive readiness timed out: TEST UNIT READY", /*retryWhenAbsent=*/true);
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
@@ -217,7 +217,7 @@ TEST_F(DriveMediaTest, NonpositiveTimeoutMakesOneFullTimeoutProbeWithoutRetry) {
       EXPECT_EQ(60000, command->timeout);
       return sense(command, 6, 0x29, 0);
     });
-    expectNotReady(timeout, "Drive readiness timed out", ReadinessWaitMode::AwaitMedia);
+    expectNotReady(timeout, "Drive readiness timed out", /*retryWhenAbsent=*/true);
   }
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
@@ -231,7 +231,7 @@ TEST_F(DriveMediaTest, SuccessfulProbeAfterTimeoutRefreshesDriver) {
     return 0;
   });
   expectStatus(true);
-  EXPECT_NO_THROW(m_drive->waitUntilReady(timeout, ReadinessWaitMode::AwaitMedia));
+  EXPECT_NO_THROW(m_drive->waitUntilTapeLoaded(timeout, /*retryWhenAbsent=*/true));
   EXPECT_EQ(2, m_opens);
   EXPECT_EQ(1, m_closes);
 }
@@ -243,7 +243,7 @@ TEST_F(DriveMediaTest, UnreadyProbeAfterTimeoutDoesNotRetryOrRefreshDriver) {
     std::this_thread::sleep_for(timeout + 10ms);
     return sense(command, 2, 0x04, 1);
   });
-  expectNotReady(timeout, "Drive readiness timed out", ReadinessWaitMode::AwaitMedia);
+  expectNotReady(timeout, "Drive readiness timed out", /*retryWhenAbsent=*/true);
   EXPECT_EQ(1, m_opens);
   EXPECT_EQ(0, m_closes);
 }
@@ -254,7 +254,7 @@ TEST_F(DriveMediaTest, ZeroTimeoutStillAcceptsReadyMedia) {
     return 0;
   });
   expectStatus(true);
-  EXPECT_NO_THROW(m_drive->waitUntilReady(0ms, ReadinessWaitMode::AwaitMedia));
+  EXPECT_NO_THROW(m_drive->waitUntilTapeLoaded(0ms, /*retryWhenAbsent=*/true));
   EXPECT_EQ(2, m_opens);
   EXPECT_EQ(1, m_closes);
 }
@@ -265,7 +265,7 @@ TEST_F(DriveMediaTest, ReadinessRefreshCloseFailureDoesNotDoubleClose) {
     errno = EIO;
     return -1;
   });
-  EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia), exception::Errnum);
+  EXPECT_THROW(m_drive->waitUntilTapeLoaded(1s, /*retryWhenAbsent=*/true), exception::Errnum);
   m_drive.reset();
 }
 
@@ -275,7 +275,7 @@ TEST_F(DriveMediaTest, ReadinessRefreshOpenFailureDoesNotDoubleClose) {
     errno = EIO;
     return -1;
   });
-  EXPECT_THROW(m_drive->waitUntilReady(1s, ReadinessWaitMode::AwaitMedia), exception::Errnum);
+  EXPECT_THROW(m_drive->waitUntilTapeLoaded(1s, /*retryWhenAbsent=*/true), exception::Errnum);
   EXPECT_EQ(1, m_closes);
   m_drive.reset();
   EXPECT_EQ(1, m_closes);

@@ -27,9 +27,6 @@ namespace cta::tape::drive {
 /// Media readiness could not be established; this alone does not imply an unusable drive after cleanup.
 CTA_GENERATE_EXCEPTION_CLASS(MediaNotReady);
 
-/// Whether an absent cartridge may still arrive during the readiness wait.
-enum class ReadinessWaitMode { AwaitMedia, ExistingMediaOnly };
-
 /// Host and tape byte counters returned by DriveInterface::getCompression().
 class compressionStats {
 public:
@@ -302,15 +299,18 @@ public:
   /// @param context Diagnostic context to include in read errors.
   virtual void readFileMark(const std::string& context) = 0;
 
-  /// @brief Wait until both the media and tape driver are ready for I/O.
+  /// @brief Wait until the tape and driver are ready for I/O.
   ///
-  /// The timeout limits retries; an in-flight check and driver refresh may finish after it expires.
+  /// The timeout limits retries; operations are not interrupted and may finish after it expires.
   /// A zero or negative timeout permits one readiness check without retries.
-  /// AwaitMedia retries medium-not-present responses; ExistingMediaOnly stops immediately on absence.
-  /// NOT READY conditions are retried unless they explicitly require loading, intervention or another load/eject attempt.
-  /// @throws MediaNotReady If media is absent, polling cannot resolve its state or the readiness timeout expires.
+  ///
+  /// If retryWhenAbsent is true, wait through cartridge delivery; otherwise throw immediately if no cartridge is present.
+  /// Stop if the drive requires a load command or manual intervention, or reports a failed load/eject.
+  /// Other SCSI NOT READY and UNIT ATTENTION responses are retried until timeout.
+  ///
+  /// @throws MediaNotReady If a response cannot be retried or the readiness timeout expires.
   /// Other device and command errors propagate.
-  virtual void waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) = 0;
+  virtual void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) = 0;
 
   /// Check whether the loaded cartridge prohibits writes.
   virtual bool isWriteProtected() = 0;

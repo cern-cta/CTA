@@ -31,14 +31,14 @@ using MediaClock = std::chrono::steady_clock;
 // IBM LTO specifies 60 seconds for unlisted commands, covering TUR; 3592 recommends 30 seconds.
 constexpr auto mediaProbeTimeout = std::chrono::seconds(60);
 
-bool isNonRetryableNotReady(const SCSI::Structures::SenseInfo& sense, ReadinessWaitMode mode) {
+bool isNonRetryableNotReady(const SCSI::Structures::SenseInfo& sense, bool retryWhenAbsent) {
   if (sense.key != SCSI::senseKeys::notReady) {
     return false;
   }
   switch (sense.ascAscq()) {
     case SCSI::senseConstants::mediumNotPresent:
       // A library may acknowledge a mount before delivering the cartridge.
-      return mode == ReadinessWaitMode::ExistingMediaOnly;
+      return !retryWhenAbsent;
     // Unloaded media requires an explicit load; polling cannot initiate one.
     case SCSI::senseConstants::mediumNotPresentMamAccessible:
     case SCSI::senseConstants::initializingCommandRequired:
@@ -2797,7 +2797,7 @@ void drive::DriveGeneric::refreshReadyDevice() {
   }
 }
 
-void drive::DriveGeneric::waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) {
+void drive::DriveGeneric::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) {
   const auto deadline = MediaClock::now() + std::max(timeout, std::chrono::milliseconds::zero());
   std::string lastResponse;
   // Always observe readiness once, even when no retry time remains.
@@ -2808,7 +2808,7 @@ void drive::DriveGeneric::waitUntilReady(std::chrono::milliseconds timeout, Read
       return;
     }
     lastResponse = sense->message;
-    if (isNonRetryableNotReady(*sense, mode)) {
+    if (isNonRetryableNotReady(*sense, retryWhenAbsent)) {
       throw MediaNotReady(lastResponse);
     }
     // Unknown NOT READY conditions may be transient; keep polling within the caller's budget.

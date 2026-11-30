@@ -78,7 +78,7 @@ protected:
 class ReadinessDrive : public drive::DriveLTO {
 public:
   using DriveLTO::DriveLTO;
-  MOCK_METHOD(void, waitUntilReady, (std::chrono::milliseconds, drive::ReadinessWaitMode), (override));
+  MOCK_METHOD(void, waitUntilTapeLoaded, (std::chrono::milliseconds, bool), (override));
 
   bool clearEncryptionKey() override { return false; }
 
@@ -108,14 +108,13 @@ TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
     hardware.info = driveInfo;
     MountedTape tape(changer, volume, hardware, catalogue, timeoutSeconds, outcome, lc, cleanupTracker);
     const auto beforeCleanup = Clock::now();
-    EXPECT_CALL(hardware, waitUntilReady(_, drive::ReadinessWaitMode::ExistingMediaOnly))
-      .WillOnce([&](auto timeout, auto) {
-        const auto minimumRemaining = std::chrono::duration_cast<std::chrono::milliseconds>(
-          beforeCleanup + std::chrono::seconds(timeoutSeconds) - Clock::now());
-        EXPECT_GE(timeout, std::max(0ms, minimumRemaining));
-        EXPECT_LE(timeout, std::max(0ms, std::chrono::seconds(timeoutSeconds) - 20ms));
-        throw drive::MediaNotReady("Media is not ready");
-      });
+    EXPECT_CALL(hardware, waitUntilTapeLoaded(_, false)).WillOnce([&](auto timeout, bool) {
+      const auto minimumRemaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        beforeCleanup + std::chrono::seconds(timeoutSeconds) - Clock::now());
+      EXPECT_GE(timeout, std::max(0ms, minimumRemaining));
+      EXPECT_LE(timeout, std::max(0ms, std::chrono::seconds(timeoutSeconds) - 20ms));
+      throw drive::MediaNotReady("Media is not ready");
+    });
     EXPECT_CALL(wrapper, ioctl(7, MTIOCGET, testing::An<mtget*>())).WillOnce([](int, unsigned long, mtget* status) {
       *status = {};
       status->mt_gstat = GMT_DR_OPEN(0xffffffff);

@@ -479,7 +479,7 @@ void TapeLabelCmd::waitUntilTapeLoaded(cta::tape::drive::DriveInterface& drive, 
 
   try {
     m_log(cta::log::INFO, "Label session loading tape", params);
-    drive.waitUntilReady(std::chrono::seconds(timeoutSecond), cta::tape::drive::ReadinessWaitMode::AwaitMedia);
+    drive.waitUntilTapeLoaded(std::chrono::seconds(timeoutSecond), /*retryWhenAbsent=*/true);
     m_log(cta::log::INFO, "Label session loaded tape", params);
   } catch (cta::exception::Exception& ne) {
     cta::exception::Exception ex;

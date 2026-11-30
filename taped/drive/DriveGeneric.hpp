@@ -75,7 +75,7 @@ public:
   /// Throw cta::exception::NotImplementedException; combined status is not implemented for hardware drives.
   driveStatus getDriveStatus() override { throw cta::exception::NotImplementedException(); }
 
-  void waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) override;
+  void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
 
   bool hasTapeInPlace() override {
     struct mtget mtInfo;

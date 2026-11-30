@@ -283,7 +283,7 @@ void ReadtpCmd::waitUntilTapeLoaded(cta::tape::drive::DriveInterface& drive, con
 
   try {
     m_log(cta::log::INFO, "Loading tape", params);
-    drive.waitUntilReady(std::chrono::seconds(timeoutSecond), cta::tape::drive::ReadinessWaitMode::AwaitMedia);
+    drive.waitUntilTapeLoaded(std::chrono::seconds(timeoutSecond), /*retryWhenAbsent=*/true);
     m_log(cta::log::INFO, "Loaded tape", params);
   } catch (cta::exception::Exception& ne) {
     cta::exception::Exception ex;
