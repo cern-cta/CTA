@@ -19,7 +19,7 @@ include(catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake)
 
 # Scheduler Schema Version
 set(CTA_SCHEDULER_SCHEMA_VERSION_MAJOR 1)
-set(CTA_SCHEDULER_SCHEMA_VERSION_MINOR 0)
+set(CTA_SCHEDULER_SCHEMA_VERSION_MINOR 1)
 
 # Shared object internal version (used in SONAME)
 set(CTA_SOVERSION 0)
