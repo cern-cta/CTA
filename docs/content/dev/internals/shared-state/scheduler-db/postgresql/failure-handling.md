@@ -115,11 +115,23 @@ Point 1 has a sharp edge: its requeue bucket cannot retry the *report* (Note 1, 
 later replays the completion instead of re-writing the already-catalogued copy to tape).
 `cta::utils::retryWithBackoff()` (`common/utils/RetryWithBackoff.hpp`) softens this by retrying the
 write itself after a `cta::exception::Exception`. The report worker waits 10 seconds before the
-first retry and 300 seconds before the second, for 310 seconds of waiting if both delays are used.
-It logs each retry and rethrows the last exception if both retries fail. It wraps exactly one call site —
-`ArchiveMount::reportJobsBatchTransferred()`'s `set(Repack)JobBatchTransferred()` call — and is
+first retry and 30 seconds before the second, so 40 seconds of waiting if both delays are used.
+It logs each retry and rethrows the last exception if both retries fail. It wraps exactly one call site,
+`ArchiveMount::reportJobsBatchTransferred()`'s `set(Repack)JobBatchTransferred()` call, and is
 deliberately restricted to background/worker-thread work; it must never wrap a frontend-synchronous
 RPC path where a caller is blocked waiting.
+
+The delays are kept short on purpose, because the waiting happens on the report worker while the
+tape session is still winding down. The dismount runs in `~TapeThreadFinalizer` *before*
+`ReportEndofSession` is queued, so throughout the report drain the session's published state is
+still `Unmounting` and the applicable liveness timeout is `mounts.unmount_timeout_secs` (900 s by
+default), measured from when the dismount began. Nothing in `cta-taped` kills a session on that
+timeout, but `/health/live` starts failing, and a deployment with a liveness probe then restarts
+the whole process with every drive in it, discarding the report fifo, which is unbounded and
+applies no backpressure. At 40 s per batch many stuck batches fit inside that budget; at the
+original 310 s only two or three did. Giving up early costs bookkeeping, never the file: the
+catalogue write has already succeeded, repack's exceed-retries branch routes to
+`updateRepackJobSuccess()` (recovery, not failure), and a user archive keeps its disk copy.
 
 `RetrieveMount::setJobBatchTransferred()` looks similar but is *not* wrapped: it first calls
 `releaseDiskSpace()`, a non-idempotent `RESERVED_BYTES -= bytes` decrement, and its scheduler-DB
@@ -357,7 +369,7 @@ flowchart TB
     CAT -- "no: FailedReportCatalogueUpdate" --> FTB
     CAT -- yes --> DBW{"setJobBatchTransferred() /\nsetRepackJobBatchTransferred()\nDB write OK?"}
 
-    DBW -- "no: FailedReportMoveToQueue,\nafter retryWithBackoff() exhausted\nits in-place retries (10s, 300s)" --> FRB["ArchiveMount::failReportBatch()\nbucket: isRepack OR\nreport-retries exceeded (note 1)"]
+    DBW -- "no: FailedReportMoveToQueue,\nafter retryWithBackoff() exhausted\nits in-place retries (10s, 30s)" --> FRB["ArchiveMount::failReportBatch()\nbucket: isRepack OR\nreport-retries exceeded (note 1)"]
     FRB -- "user, report retries left" --> FRR1["failReportBatchRequeue()\nIS_REPORTING=false, STATUS still\nAJS_ToTransferForUser - invisible to\nthe EOS reporter (parks for GC)"]
     FRR1 -. "dead-mount GC reconciles vs the\ncatalogue: copy found there -> completion\nreplayed straight to ToReportToUserForSuccess;\nnot found -> requeued for a new transfer" .-> PENDING
     FRB -- "user, report retries exhausted" --> FRE1U["failReportBatchExceedRetries(false)"]
@@ -424,7 +436,7 @@ never on `reportType` — a `reportType` check would be true for every job uncon
 single transient bookkeeping failure straight to `ARCHIVE_FAILED_QUEUE` without ever spending its
 report-retry budget. A user job is handled in two layers:
 [`retryWithBackoff()`](#retrying-the-write-before-falling-back-retrywithbackoff) first retries the
-write itself in place (10s, then 300s); once that is exhausted, a job with report retries left
+write itself in place (10s, then 30s); once that is exhausted, a job with report retries left
 takes the requeue bucket — which at this entry point is a parking spot, not a report retry: with
 `STATUS` still `AJS_ToTransferForUser` the EOS reporter never sees the row, and the dead-mount GC
 later reconciles it against the catalogue — the copy IS catalogued, so the completion is replayed
