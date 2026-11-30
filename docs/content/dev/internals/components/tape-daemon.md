@@ -26,12 +26,30 @@ Tape-session cleanup establishes reuse after a normal transfer.
 Do not add physical cleanup to drive-session destruction or daemon shutdown: hardware ownership may already have ended.
 If a tape session throws without returning an outcome, recovery runs under the existing drive ownership before another mount is allowed, independently of `drive.lifecycle.eject_on_up`.
 
-`DriveCleaner` can borrow an already-open drive.
-It reports cleanup results and progress; the enclosing drive session owns the final `Down` publication.
-Cleanup polls readiness within the unloading budget before inspecting the label.
-Label inspection requires ready media.
-Robotic dismount establishes cartridge removal even when the tape driver reports no media; an unloaded cartridge may still occupy the library's drive slot.
-An empty slot alone is insufficient for reuse if configuration reset or establishing safe driver state failed.
+`DriveCleaner` runs after all other operations on the drive have stopped; the enclosing drive session reports the final `Down` status when required.
+Cleanup proceeds as follows:
+
+1. **Open the drive.** Report `Unloading` and open the drive, or use the already-open connection.
+   If opening fails, ask the robot to remove the cartridge without specifying its identifier (an empty VID); the drive cannot be reused even if removal succeeds.
+2. **Check readiness.** Poll while a tape in the drive is still loading or becoming ready, without waiting for an absent cartridge to arrive.
+   The readiness timeout includes time spent opening the drive and reporting progress.
+   Check at least once, even if the timeout has expired; it limits retries, not individual commands or the total cleanup time.
+   If readiness times out, or the drive reports no media or a condition that polling cannot resolve, skip reading the label and continue with removal.
+   Device or command errors prevent reuse, but removal is still attempted.
+3. **Clear drive settings.** Attempt to clear the encryption key and disable logical block protection, even if the drive is empty.
+   Attempt both operations; either failure prevents reuse, but cleanup continues.
+4. **Read the label and unload.** Ask the tape driver whether a tape is present; if this check fails, assume one may be present.
+   When a tape may be present and is ready, rewind and try to read its label.
+   Reading requires the label format recorded in the catalogue for the supplied VID; if that VID is unknown or reading fails, continue without a label.
+   Attempt to unload any tape that may be present, continuing even if unloading fails.
+5. **Return the cartridge to the library.** Report `Unmounting` and always ask the robot to remove the cartridge, even if the tape driver reports no media: an unloaded cartridge may still occupy the drive slot.
+   Use the VID read from the label, or the supplied VID if no label was read.
+   If removal fails, retry with an empty VID to bypass the robot's cartridge-name check; if no VID is known, make only this attempt.
+6. **Handle failed removal.** If the robot cannot remove the cartridge, prevent drive reuse and attempt to disable the supplied VID in the catalogue (`ACTIVE` → `DISABLED`, `REPACKING` → `REPACKING_DISABLED`).
+   An unknown VID or a tape in another state is left unchanged; catalogue errors are logged.
+7. **Decide whether the drive can be reused.** Cartridge removal must succeed, the drive must be usable, the encryption key must be cleared, and logical block protection must be disabled.
+   Unexpected cleanup failures also prevent reuse; a label or unload failure alone does not.
+   If the cleaner opened the drive, it also reads, logs and clears tape alerts; failure to read these alerts does not prevent reuse.
 
 `DriveReservation` currently tracks ownership within the process only.
 It does not exclude another process from the device and is not a SCSI reservation.
