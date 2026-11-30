@@ -162,10 +162,10 @@ struct RoutinesConfig final {
 
   static constexpr std::size_t memberCount() { return 8; }
 #else
-  std::optional<ActivePendingQueueCleanupRoutineConfig<3600>> user_active_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig<3600> {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig<3600>> repack_active_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig<3600> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<1800>> user_active_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<1800> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<1800>> repack_active_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<1800> {};
   std::optional<ActivePendingQueueCleanupRoutineConfig<900>> user_pending_queue_cleanup =
     ActivePendingQueueCleanupRoutineConfig<900> {};
   std::optional<ActivePendingQueueCleanupRoutineConfig<900>> repack_pending_queue_cleanup =
