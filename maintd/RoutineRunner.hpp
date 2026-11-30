@@ -34,6 +34,7 @@ public:
 
   ~RoutineRunner() = default;
 
+  /// Requests shutdown. Honoured even if it arrives before run(), which then does nothing.
   void stop();
 
   /**
@@ -55,6 +56,11 @@ private:
   const RoutinesConfig& m_config;
   const std::vector<std::unique_ptr<IRoutine>> m_routines;
 
+  /// Latched by stop() and never cleared, so a stop arriving before run() cannot be lost. This is
+  /// what the cycle loop and the inter-cycle sleep test; m_running is only the health state.
+  std::atomic<bool> m_stopRequested = false;
+
+  /// True while run() is executing, for isReady()/isLive() only.
   std::atomic<bool> m_running = false;
 
   std::atomic<int64_t> m_executionStartTime {0};
