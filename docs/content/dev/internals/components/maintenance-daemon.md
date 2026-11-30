@@ -8,7 +8,7 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: each round gives every still eligible routine one batch, in a fixed order, so a long backlog in one routine cannot starve the others.
+`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: each round gives every still eligible routine one batch, so a long backlog in one routine cannot starve the others. Each round starts with a different routine, rotating by one, so that the routines a budget cut lands on vary instead of the same tail losing out every time; round one starts at the first routine, keeping declaration order in the usual single-round cycle.
 
 ```mermaid
 graph TB
@@ -16,9 +16,9 @@ graph TB
     direction LR
     A1["RoutineA"] --> B1["RoutineB"] --> C1["RoutineC"]
   end
-  subgraph R2["Round 2: only those still eligible"]
+  subgraph R2["Round 2: only those still eligible, starting one further along"]
     direction LR
-    A2["RoutineA"] --> C2["RoutineC"]
+    C2["RoutineC"] --> A2["RoutineA"]
   end
   subgraph R3["Round 3"]
     direction LR

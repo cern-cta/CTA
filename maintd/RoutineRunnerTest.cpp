@@ -146,14 +146,15 @@ RoutinesConfig fastCycleConfig() {
 
 }  // namespace
 
-// The drain runs each eligible routine one batch per round (round-robin), repeats a routine only
-// while its last batch made committed progress on a full batch, and numbers rounds monotonically.
+// The drain runs each eligible routine one batch per round, repeats a routine only while its last
+// run committed progress with more to do, and numbers rounds monotonically. Round two starts with
+// B because each round rotates its starting routine, so A,B becomes B,A.
 TEST(RoutineRunner, DrainsRoundRobinRepeatingOnlyProgressiveBacklog) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
 
   DrainTrace trace;
-  trace.stopAfter = 5;  // expected order A,B,A,B,A
+  trace.stopAfter = 5;  // expected order A,B then B,A then A
 
   std::vector<std::unique_ptr<IRoutine>> routines;
   routines.push_back(std::make_unique<StubRoutine>("A",
@@ -168,7 +169,7 @@ TEST(RoutineRunner, DrainsRoundRobinRepeatingOnlyProgressiveBacklog) {
   trace.runner = &runner;
   runner.run(lc);
 
-  EXPECT_EQ((std::vector<std::string> {"A", "B", "A", "B", "A"}), trace.calls);
+  EXPECT_EQ((std::vector<std::string> {"A", "B", "B", "A", "A"}), trace.calls);
   EXPECT_EQ((std::vector<uint64_t> {1, 1, 2, 2, 3}), trace.rounds);
 }
 
@@ -437,6 +438,31 @@ TEST(RoutineRunner, EveryRoutineRunsEvenWhenOneRunExceedsTheCycleCeiling) {
 
   EXPECT_EQ((std::vector<std::string> {"A", "B"}), trace.calls);
   EXPECT_EQ((std::vector<uint64_t> {1, 1}), trace.rounds);
+}
+
+// Each round starts with a different routine. A fixed start would make the budget, which cuts a
+// round partway through, always cut the same tail: the routines before it would collect
+// systematically more of the extra batches while the last ones got only their guaranteed first.
+// Two full rounds with three routines must therefore read A,B,C then B,C,A.
+TEST(RoutineRunner, RoundsRotateWhichRoutineGoesFirst) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  DrainTrace trace;
+  trace.stopAfter = 6;  // two complete rounds of three
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  for (const char* name : {"A", "B", "C"}) {
+    routines.push_back(std::make_unique<StubRoutine>(name, trace, std::vector<RunOutcome> {}, kProgressiveBacklog));
+  }
+
+  RoutinesConfig config;  // the default 900s ceiling leaves ample budget for both rounds
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  runner.run(lc);
+
+  EXPECT_EQ((std::vector<std::string> {"A", "B", "C", "B", "C", "A"}), trace.calls);
+  EXPECT_EQ((std::vector<uint64_t> {1, 1, 1, 2, 2, 2}), trace.rounds);
 }
 
 }  // namespace cta::maintd

@@ -187,11 +187,17 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     uint64_t lastRoundWithWork = 0;
     bool budgetReached = false;
     const auto budgetSpent = [this, drainBudgetSecs] { return (nowSecs() - m_executionStartTime) >= drainBudgetSecs; };
-    // Drain: one batch per eligible routine per round, in a fixed order, so a long backlog in one
-    // routine cannot starve the others.
+    // Drain: one batch per eligible routine per round, so a long backlog in one routine cannot
+    // starve the others.
     while (eligibleCount > 0 && !m_stopRequested && !budgetReached) {
       ++roundSeq;
-      for (size_t i = 0; i < m_routines.size(); ++i) {
+      // Rotate which routine each round starts with. The budget cuts a round partway through, so a
+      // fixed start would always cut the same tail and hand the routines before it systematically
+      // more of the extra batches. Round one starts at 0, so the common single-round cycle still
+      // logs in declaration order.
+      const size_t startOffset = (roundSeq - firstRound) % m_routines.size();
+      for (size_t n = 0; n < m_routines.size(); ++n) {
+        const size_t i = (startOffset + n) % m_routines.size();
         if (!drain[i].eligible) {
           continue;
         }
