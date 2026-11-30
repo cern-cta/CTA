@@ -8,7 +8,7 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: it runs rounds, giving each still productive routine one batch per round, until no routine reports a full progress making batch or a time budget (a fraction of `routines.max_cycle_duration_secs`, under the liveness ceiling) is reached.
+`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: it runs rounds, giving each still productive routine one batch per round, until no routine reports a full progress making batch or a time budget (80% of `routines.max_cycle_duration_secs`, the liveness ceiling) is reached.
 
 - The cycle's first round always runs every routine, so each one keeps its batch per cycle whatever the budget says. Later rounds check the budget before every batch, which bounds an overrun to one batch rather than a whole round.
 - The budget limits only the **starting** of further batches. It cannot interrupt one already running, so a batch blocked on a lock or a slow catalogue call can still carry the cycle past the ceiling.

@@ -112,16 +112,21 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  // Keep the drain below the liveness ceiling: the health endpoint reports the process unhealthy
-  // (and the supervisor restarts it) once isLive() sees one execution run longer than
-  // max_cycle_duration_secs, so stop STARTING batches well before that. The budget cannot
-  // interrupt a batch already in flight: one that blocks on an advisory lock held by another
-  // maintenance process, on a row lock, or on a slow catalogue call can still carry the cycle past
-  // the ceiling, and bounding that would take a statement or lock timeout on the scheduler
-  // connections. A routine that does not report backlog (the default) is simply never given a
-  // second turn, so this loop degenerates to one batch per routine per cycle for every routine
-  // that has not opted into draining.
-  const int64_t drainBudgetSecs = (static_cast<int64_t>(m_config.max_cycle_duration_secs) * 4) / 5;
+  // Budget for STARTING batches, kept under isLive()'s ceiling: once an execution runs longer than
+  // max_cycle_duration_secs the health endpoint reports the process unhealthy and a configured
+  // probe may restart it. The remainder of the ceiling is the reserve for the one batch still
+  // running when the budget expires; the inter-cycle sleep has its own liveness window, so it
+  // needs no reserve here. A blocked batch cannot be bounded by any budget (see failure modes in
+  // garbage-collection.md).
+  //
+  // A percentage, not a fixed number of seconds: the real batch duration is unknown either way, but
+  // a fixed reserve exceeding a small configured ceiling would silently disable draining, whereas a
+  // percentage always leaves some budget. Truncating to zero is harmless, since the first round is
+  // exempt and a zero budget just restores one batch per routine per cycle. Make it a config knob
+  // only if some deployment actually needs its own value.
+  constexpr int64_t drainBudgetPercentOfCeiling = 80;
+  const int64_t drainBudgetSecs =
+    (static_cast<int64_t>(m_config.max_cycle_duration_secs) * drainBudgetPercentOfCeiling) / 100;
   // Round numbers are monotonic across the whole run so a cached per-round result is never reused
   // across rounds; 0 is reserved for a direct, non-drain execute() call.
   uint64_t roundSeq = 0;
