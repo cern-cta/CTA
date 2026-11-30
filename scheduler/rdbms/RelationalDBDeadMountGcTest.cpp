@@ -592,14 +592,13 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
         PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
         CREATION_TIME, SRC_URL, STORAGE_CLASS, LAST_UPDATE_TIME
       ) VALUES
-      (920101, 985101, 1, :STATUS, 'drainPool', 'mountPolicy', 1, 0, 985101, 1000, 1, 500, 500,
+      (920101, 985101, 1, 'AJS_ToReportToUserForFailure', 'drainPool', 'mountPolicy', 1, 0, 985101, 1000, 1, 500, 500,
        'root://disk/drain-1', 'storageClass', 1),
-      (920102, 985102, 1, :STATUS, 'drainPool', 'mountPolicy', 1, 0, 985102, 1000, 1, 500, 500,
+      (920102, 985102, 1, 'AJS_ToReportToUserForFailure', 'drainPool', 'mountPolicy', 1, 0, 985102, 1000, 1, 500, 500,
        'root://disk/drain-2', 'storageClass', 1),
-      (920103, 985103, 1, :STATUS, 'drainPool', 'mountPolicy', 1, 0, 985103, 1000, 1, 500, 500,
+      (920103, 985103, 1, 'AJS_ToReportToUserForFailure', 'drainPool', 'mountPolicy', 1, 0, 985103, 1000, 1, 500, 500,
        'root://disk/drain-3', 'storageClass', 1)
     )SQL");
-    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
     stmt.executeNonQuery();
     auto hb = conn.createStmt("INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE) "
                               "VALUES (779101, 1, 'ARCHIVE_ACTIVE'), (779102, 1, 'ARCHIVE_ACTIVE'), "
@@ -647,10 +646,12 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_FALSE(heartbeatThird.drainAgain());
 
   auto conn = db.getRelationalDB().getConn();
-  auto failedLeft = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_FAILED_QUEUE");
-  auto failedRset = failedLeft.executeQuery();
-  ASSERT_TRUE(failedRset.next());
-  EXPECT_EQ(0u, failedRset.columnUint64("N"));
+  {
+    auto failedLeft = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_FAILED_QUEUE");
+    auto failedRset = failedLeft.executeQuery();
+    ASSERT_TRUE(failedRset.next());
+    EXPECT_EQ(0u, failedRset.columnUint64("N"));
+  }
   auto hbLeft = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH");
   auto hbRset = hbLeft.executeQuery();
   ASSERT_TRUE(hbRset.next());
@@ -677,14 +678,13 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
         PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
         CREATION_TIME, SRC_URL, STORAGE_CLASS, LAST_UPDATE_TIME
       ) VALUES
-      (920201, 985201, 1, :STATUS, 'splitPool', 'mountPolicy', 1, 0, 985201, 1000, 1, 500, 500,
+      (920201, 985201, 1, 'AJS_ToReportToUserForFailure', 'splitPool', 'mountPolicy', 1, 0, 985201, 1000, 1, 500, 500,
        'root://disk/split-1', 'storageClass', 1),
-      (920202, 985202, 1, :STATUS, 'splitPool', 'mountPolicy', 1, 0, 985202, 1000, 1, 500, 500,
+      (920202, 985202, 1, 'AJS_ToReportToUserForFailure', 'splitPool', 'mountPolicy', 1, 0, 985202, 1000, 1, 500, 500,
        'root://disk/split-2', 'storageClass', 1),
-      (920203, 985203, 1, :STATUS, 'splitPool', 'mountPolicy', 1, 0, 985203, 1000, 1, 500, 500,
+      (920203, 985203, 1, 'AJS_ToReportToUserForFailure', 'splitPool', 'mountPolicy', 1, 0, 985203, 1000, 1, 500, 500,
        'root://disk/split-3', 'storageClass', 1)
     )SQL");
-    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
     stmt.executeNonQuery();
     conn.createStmt("ALTER TABLE RETRIEVE_FAILED_QUEUE RENAME TO RETRIEVE_FAILED_QUEUE_HIDDEN").executeNonQuery();
   }
@@ -710,10 +710,12 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   EXPECT_FALSE(healthySecond.drainAgain());
 
   auto conn = db.getRelationalDB().getConn();
-  auto left = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_FAILED_QUEUE");
-  auto rset = left.executeQuery();
-  ASSERT_TRUE(rset.next());
-  EXPECT_EQ(0u, rset.columnUint64("N"));
+  {
+    auto left = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_FAILED_QUEUE");
+    auto rset = left.executeQuery();
+    ASSERT_TRUE(rset.next());
+    EXPECT_EQ(0u, rset.columnUint64("N"));
+  }
   conn.createStmt("ALTER TABLE RETRIEVE_FAILED_QUEUE_HIDDEN RENAME TO RETRIEVE_FAILED_QUEUE").executeNonQuery();
 }
 
