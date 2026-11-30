@@ -160,14 +160,25 @@ The UPSERT runs inside the transaction that is already open, reusing its connect
 
 Every cleanup and recovery routine works in bounded batches of `batch_size` rows (`LIMIT :batch_size`). A single batch per routine per maintenance cycle would cap throughput at `batch_size / cycle_sleep_interval_secs`, far too low to recover a large backlog after an outage. Instead the runner **drains**: within one cycle it runs rounds, and in each round it gives every still-eligible routine exactly one batch before moving to the next round. It sleeps only once the backlog is drained or a time budget is reached.
 
-- **Repeat only on committed progress.** Each batch returns a `CleanupBatchOutcome { selected, committed, deferred }`. A routine gets another round only on `committed > 0` and `selected == batch_size`, a full batch that durably moved rows. Short or empty ends the drain; `deferred` (failed read, catalogue outage, rollback) ends it without retiring the heartbeat. Because the count reported is rows committed rather than rows selected, a failing batch waits for the next regular cycle instead of being hammered.
+- **Repeat only on committed progress.** Each batch returns a `cta::BatchOutcome { selected, committed, fullBatch, deferred }`, which the runner consumes unchanged. A routine gets another round only on `committed > 0` and `fullBatch`, a full batch that durably moved rows (`BatchOutcome::drainAgain()`). Short or empty ends the drain; `deferred` (failed read, catalogue outage, rollback) ends it without retiring the heartbeat. Because the count that counts is rows committed rather than rows selected, a failing batch waits for the next regular cycle instead of being hammered.
 - **A fully locked page is not deferred.** `SKIP LOCKED` makes it look empty (`selected == 0`) in the pending and retrieve paths, so retirement is requested and the `DELETE`'s own guards below are what protect the heartbeat. The archive path's lock free candidate read still counts those rows (`selected > 0`, `committed == 0`), so the drain just ends. Either way the next pass recovers them.
 - **Fairness.** One batch per routine per round, so a large backlog in one routine cannot starve the others sharing the process.
-- **Bounded by the liveness ceiling.** New rounds stop at a fraction of `max_cycle_duration_secs`, the watchdog that restarts a wedged process, leaving margin for the final round and the sleep. `SIGTERM` is observed between batches.
+- **Every routine keeps its batch per cycle.** The cycle's first round always runs all of them, whatever the budget says, so nothing a routine had before the drain existed can be taken away by a slow neighbour.
+- **Bounded by the liveness ceiling.** The budget is a fraction of `max_cycle_duration_secs`, the ceiling above which the health endpoint reports the process unhealthy. From the second round on it is checked before every batch, not only between rounds, so a cycle overruns it by at most one batch. `SIGTERM` is observed between batches.
 
 Draining changes only how often a batch runs, never what it does. Every batch is the same atomic transaction, reconciliation and under lock revalidation included, so no page is requeued without its catalogue check and no duplicate tape write can result. A crash, budget cut off or shutdown between batches leaves committed batches done and every other row in its original state, rediscovered next cycle.
 
-Disk reporting (`DiskReportArchiveRoutine`, `DiskReportRetrieveRoutine`) is deliberately not in this round robin. It already drains on its own, batching until the queue is empty or `soft_timeout_secs` elapses and paced by `iter_sleep_ms`, and it runs in its own process in the standard deployment. Folding it in would bypass that pacing and could leave a reporter that found an empty queue idle through a long recovery drain. The scheduler maintenance routines (`DeleteOldFailedQueuesRoutine`, `CleanMountLastFetchTimeRoutine`) are multi day housekeeping and likewise run one batch per cycle.
+Which routines drain, and why the rest do not:
+
+| Routine | Drains | Why |
+| --- | --- | --- |
+| Queue cleanup, active and pending, user and repack | yes | batch bounded recovery; a backlog follows an outage |
+| `ResubmitInactiveReportingRoutine` | yes | batch bounded over two active tables |
+| `DeleteOldFailedQueuesRoutine` | yes | batch bounded over four failed tables. Retention has to keep up with the failure rate: one batch per cycle on a slow cadence deletes at most `batch_size` rows per table per cycle however fast failures arrive, and the tables grow without bound |
+| `CleanMountLastFetchTimeRoutine` | yes | batch bounded, same reasoning |
+| `DeleteExpiredDiskSystemSleepEntriesRoutine` | no | one unbounded statement, it clears every expired row in one go, so there is never a second batch to run |
+| `DiskReportArchiveRoutine`, `DiskReportRetrieveRoutine` | no | they already drain on their own, batching until the queue is empty or `soft_timeout_secs` elapses, paced by `iter_sleep_ms`, in their own process. Folding them in would bypass that pacing and could leave a reporter that found an empty queue idle through a long recovery drain |
+| Objectstore routines | no | untouched by this work; they keep `IRoutine`'s default `runBatch()`, which runs `execute()` once and claims no backlog |
 
 ### Dead-mount discovery is shared per round
 

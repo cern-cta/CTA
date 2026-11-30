@@ -21,7 +21,13 @@ class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  // A direct call runs a single batch, as before the drain existed.
+  void execute() final { runBatch(0); }
+
+  // Retention is batch bounded over four tables, so it drains. Without that, a deployment on a slow
+  // cadence deletes at most batch_size rows per table per cycle however fast failures arrive, and
+  // the FAILED tables grow without bound.
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~DeleteOldFailedQueuesRoutine() = default;
 
@@ -46,7 +52,11 @@ class CleanMountLastFetchTimeRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  // A direct call runs a single batch, as before the drain existed.
+  void execute() final { runBatch(0); }
+
+  // Also batch bounded, so it drains for the same reason as the retention routine above.
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~CleanMountLastFetchTimeRoutine() = default;
 

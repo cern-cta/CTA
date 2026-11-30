@@ -250,7 +250,8 @@ test-dead-mount-gc:
     # seeds dead-mount jobs and needs all four queue-cleanup routine groups (user/repack x
     # active/pending) to pick them up within seconds. userActiveQueueCleanup also carries the
     # stuck-reporting resubmit. schedulerMaintenanceCleanup (daily cycle, 14-day retention in the
-    # dev preset) is likewise brought down to seconds so the failed-queue aging test can observe it.
+    # dev preset) is likewise brought down to seconds so the failed-queue aging test can observe it,
+    # and its batch size down to 20 so the drain test can seed five batches worth of rows cheaply.
     EXTRA_CTA_HELM_FLAGS: >-
       --set=maintd.routines.userActiveQueueCleanup.sleepIntervalSecs=5
       --set=maintd.routines.userActiveQueueCleanup.ageForCollectionSecs=5
@@ -262,6 +263,7 @@ test-dead-mount-gc:
       --set=maintd.routines.repackPendingQueueCleanup.ageForCollectionSecs=5
       --set=maintd.routines.schedulerMaintenanceCleanup.sleepIntervalSecs=5
       --set=maintd.routines.schedulerMaintenanceCleanup.ageForDeletionSecs=5
+      --set=maintd.routines.schedulerMaintenanceCleanup.batchSize=20
       --set=maintd.routines.repackReport.replicas=0
 
 # =========================================================================

@@ -27,9 +27,11 @@ import pytest
 
 from system_tests.helpers.hosts import (
     CtaCliHost,
+    CtaMaintdHost,
     EosClientHost,
     SchedulerPostgresHost,
 )
+from system_tests.helpers.test_env import TestEnv
 from system_tests.helpers.utils import (
     TempTapePool,
     TempVirtualOrganization,
@@ -902,3 +904,65 @@ def test_old_failed_job_is_deleted_and_fresh_one_kept(
         scheduler_postgres.run_sql(
             f"DELETE FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID IN ({old_job_id}, {fresh_job_id})"  # noqa: S608
         )
+
+
+def _maintd_host_for_routine(env: TestEnv, routine_name: str) -> CtaMaintdHost:
+    """Return the maintd pod running the named routine.
+
+    Each routine group is deployed as its own maintd process with a single routine enabled, so the
+    pod is identified by the routine name appearing in its log. `env.cta_maintd` holds one host per
+    routine pod and the `cta_maintd` fixture hands back an arbitrary one, hence this lookup.
+    """
+    for host in env.cta_maintd:
+        log_file = shlex.quote(str(host.log_file_path))
+        matches = host.exec_with_output(f"grep -acF {shlex.quote(routine_name)} {log_file} || true").strip()
+        if matches not in ("", "0"):
+            return host
+    pytest.fail(f"no maintd pod logged any batch of {routine_name}")
+
+
+def test_failed_queue_retention_drains_a_multi_batch_backlog_in_one_cycle(
+    env: TestEnv,
+    scheduler_postgres: SchedulerPostgresHost,
+    postgres_scheduler_enabled: bool,
+) -> None:
+    """A backlog larger than batch_size is cleared within one cycle, not one batch per cycle.
+
+    Retention is batch bounded, so without the runner's drain loop a backlog is worked off at
+    batch_size rows per cycle, which on the operator-scale daily cadence cannot keep up with the
+    failure rate. This seeds five batches worth of aged failed rows (this job overrides
+    schedulerMaintenanceCleanup.batchSize to make five batches cheap) and proves two things: the
+    whole backlog goes, and the runner really gave the routine several batches inside one cycle,
+    which it reports in its per-cycle drain summary. Reading the summary rather than timing the
+    deletions keeps the test independent of how quickly the pod happens to be scheduled.
+    """
+    if not postgres_scheduler_enabled:
+        pytest.skip("The scheduler maintenance cleanup routines under test are specific to the postgres scheduler")
+    first_job_id = 4200099100
+    last_job_id = 4200099199  # 100 rows, five batches at this job's batchSize=20
+    job_id_range = f"JOB_ID BETWEEN {first_job_id} AND {last_job_id}"
+    seed_sql = (
+        "INSERT INTO ARCHIVE_FAILED_QUEUE ("  # noqa: S608
+        "JOB_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY, PRIORITY, "
+        "MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CREATION_TIME, "
+        "SRC_URL, STORAGE_CLASS, LAST_UPDATE_TIME) "
+        "SELECT g, g, 1, 'AJS_ToReportToUserForFailure'::ARCHIVE_JOB_STATUS, 'deadmountgc_failed_pool', "
+        "'deadmountgc_mp', 1, 0, g, 1000, 1, 500, 500, 'root://deadmountgc/drain', 'deadmountgc_sc', 1 "
+        f"FROM generate_series({first_job_id}, {last_job_id}) AS g"
+    )
+    scheduler_postgres.run_sql(seed_sql)
+    try:
+        wait_for_condition(
+            lambda: _count(scheduler_postgres, "ARCHIVE_FAILED_QUEUE", job_id_range) == 0,
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+
+        maintd = _maintd_host_for_routine(env, "DeleteOldFailedQueuesRoutine")
+        log_file = shlex.quote(str(maintd.log_file_path))
+        summaries = maintd.exec_with_output(f"grep -aF 'drained backlog over several rounds' {log_file} || true")
+        records = [json.loads(line) for line in summaries.splitlines() if line.strip()]
+        assert records, "the retention routine never reported a multi-round drain, so it ran one batch per cycle"
+        assert max(int(record["rounds"]) for record in records) >= 2
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_FAILED_QUEUE WHERE {job_id_range}")  # noqa: S608

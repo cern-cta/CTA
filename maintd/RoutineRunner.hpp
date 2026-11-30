@@ -19,7 +19,8 @@ namespace cta::maintd {
  * stays eligible only while its last batch reported committed progress on a full batch; once no
  * routine has backlog left - immediately, for routines that never report one - or a time budget
  * derived from max_cycle_duration_secs is reached, the runner sleeps cycle_sleep_interval_secs and
- * starts the next cycle. A stop() is honoured between batches.
+ * starts the next cycle. The cycle's first round always runs every routine, so each one keeps the
+ * single batch per cycle it had before the drain existed. A stop() is honoured between batches.
  */
 class RoutineRunner final {
 public:
@@ -39,7 +40,8 @@ public:
   bool isReady() const;
 
 private:
-  RoutineOutcome safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const;
+  BatchOutcome
+  safeRunRoutine(IRoutine& routine, uint64_t roundSeq, bool firstRoundOfCycle, cta::log::LogContext& lc) const;
 
   const RoutinesConfig& m_config;
   const std::vector<std::unique_ptr<IRoutine>> m_routines;
