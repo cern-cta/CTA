@@ -18,6 +18,9 @@
 #include "utils.hpp"
 
 #include <cstdlib>  // for getenv
+#include <iostream>
+#include <string>
+#include <unistd.h>
 
 namespace cta::admin {
 
@@ -218,8 +221,39 @@ void CtaAdminGrpcCmd::send(const CtaAdminParsedCmd& parsedCmd, const std::string
 * @param    argv[in]    The command-line arguments
 */
 
+static bool useColor() {
+  if (std::getenv("NO_COLOR")) {
+    return false;
+  }
+  if (std::string term = std::getenv("TERM"); term.empty() || term == "dumb") {
+    return false;
+  }
+  return isatty(STDERR_FILENO);
+}
+
 int main(int argc, const char** argv) {
   using namespace cta::admin;
+
+  if (std::string hideDeprecated = cta::utils::getEnv("CTA_ADMIN_HIDE_DEPRECATED");
+      hideDeprecated.empty() || (hideDeprecated != "true" && hideDeprecated != "1")) {
+    const std::vector<std::string> lines = {
+      "╭─────────────────────────────── DEPRECATED ──────────────────────────────╮",
+      "│  cta-admin is deprecated and will be discontinued in a future release.  │",
+      "│                                                                         │",
+      "│  Please use cta-cli (`cta`) instead.                                    │",
+      "│                                                                         │",
+      "│  Visit https://cta.docs.cern.ch/latest/ops/tools/cta-admin/ for more    │",
+      "│  information.                                                           │",
+      "╰─────────────────────────────────────────────────────────────────────────╯",
+      "",
+    };
+    const bool color = useColor();
+    std::string on = color ? "\o{033}[33;100m" : "";
+    std::string off = color ? "\o{033}[0m" : "";
+    for (const auto& line : lines) {
+      std::cerr << on << line << off << '\n';
+    }
+  }
 
   try {
     // Parse the command line arguments
