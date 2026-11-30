@@ -569,7 +569,7 @@ public:
    * pull in jobs the catalogue was never asked about and requeue an already-catalogued copy. The
    * partition happens in memory first, then each bucket is handled with its own guards:
    *  - unconfirmed candidates are re-selected BY ID, their mount/status/IS_REPORTING revalidated
-   *    under FOR UPDATE SKIP LOCKED, and requeued to PENDING exactly as before;
+   *    under FOR UPDATE SKIP LOCKED, and requeued to PENDING like any other orphan;
    *  - confirmedJobIds replay the completion transition (single-copy: a guarded in-place status
    *    flip; multi-copy: updateMultiCopyJobSuccess(); repack: updateRepackJobSuccess()) - every
    *    affected multi-copy group is pre-locked in the canonical order up front (so a requeued and a

@@ -149,10 +149,9 @@ TEST_P(RelationalDBTest, repackArchiveJobStartTimeIsResetWhenRetrieveJobIsTransf
   // (ALTERNATE_INSERT).
   ASSERT_EQ((std::list<std::string> {"tapePoolA", "tapePoolB"}), tapePools);
 
-  // MoveAndAddCopies: the recalled copy (1) IS itself a rearchive target (it is being moved), so
-  // it must still be credited as retrieved - confirms RETRIEVED_FILE_STATS (added to fix
-  // AddCopiesOnly, where the recalled copy never is a target) did not change this case, which
-  // used to derive the same count from BASE_INSERTED_COUNT instead.
+  // MoveAndAddCopies: the recalled copy (1) IS itself a rearchive target, since it is being moved,
+  // so it must still be credited as retrieved. The counterpart of the AddCopiesOnly case, where the
+  // recalled copy is never a target: RETRIEVED_FILE_STATS has to credit both shapes.
   {
     auto stmt2 = conn.createStmt("SELECT RETRIEVED_FILES FROM REPACK_REQUEST_TRACKING WHERE VID = :VID");
     stmt2.bindString(":VID", vid);

@@ -1376,9 +1376,9 @@ RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(log::LogContext& lc) {
       update.reqId = count_rset.columnUint64("REPACK_REQUEST_ID");
       // RETRIEVED_FILES/BYTES come from the RETRIEVED_FILE_STATS CTE: every moved row genuinely
       // retrieved from tape (user-provided, never-mounted files excluded), independent of which
-      // archive insert the copy fed. Deriving this from BASE_INSERTED_COUNT (as before) credited
-      // zero for AddCopiesOnly - BASE_INSERT never fires there - and subtracting the
-      // user-provided count from it underflowed the unsigned value, failing the BIGINT bind in
+      // archive insert the copy fed. Do NOT derive it from BASE_INSERTED_COUNT: BASE_INSERT never
+      // fires for AddCopiesOnly, so that credits zero there, and subtracting the user-provided
+      // count from zero underflows the unsigned value and fails the BIGINT bind in
       // updateRepackRequestsProgress().
       update.retrievedFiles = count_rset.columnUint64("RETRIEVED_FILES");
       update.retrievedBytes = count_rset.columnUint64("RETRIEVED_BYTES");

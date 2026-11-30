@@ -23,7 +23,7 @@ class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  // A direct call runs a single batch, as before the drain existed.
+  // A direct call runs a single batch with no drain-round context.
   void execute() final { runBatch(0); }
 
   RunOutcome runBatch(uint64_t roundSeq) final;
@@ -57,7 +57,7 @@ class CleanMountLastFetchTimeRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  // A direct call runs a single batch, as before the drain existed.
+  // A direct call runs a single batch with no drain-round context.
   void execute() final { runBatch(0); }
 
   // Also batch bounded, so it drains for the same reason as the retention routine above. It owns a
