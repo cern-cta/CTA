@@ -10,6 +10,7 @@
 #include "common/checksum/CRC.hpp"
 #include "common/exception/MemException.hpp"
 #include "common/utils/Timer.hpp"
+#include "taped/scsi/CommandResult.hpp"
 #include "taped/scsi/Exception.hpp"
 
 #include <algorithm>
@@ -31,7 +32,7 @@ using MediaClock = std::chrono::steady_clock;
 // IBM LTO specifies 60 seconds for unlisted commands, covering TUR; 3592 recommends 30 seconds.
 constexpr auto mediaProbeTimeout = std::chrono::seconds(60);
 
-bool shouldRetryNotReady(const SCSI::Structures::SenseInfo& sense, bool retryWhenAbsent) {
+bool shouldRetryNotReady(const SCSI::SenseInfo& sense, bool retryWhenAbsent) {
   switch (sense.ascAscq()) {
     case SCSI::senseConstants::mediumNotPresent:
       // A library may acknowledge a mount before delivering the cartridge.
@@ -49,8 +50,7 @@ bool shouldRetryNotReady(const SCSI::Structures::SenseInfo& sense, bool retryWhe
 }
 
 // A missing sense result means GOOD. Invalid sense and transport failures propagate as errors.
-std::optional<SCSI::Structures::SenseInfo>
-testUnitReady(System::virtualWrapper& wrapper, int fd, const std::string& context) {
+std::optional<SCSI::SenseInfo> testUnitReady(System::virtualWrapper& wrapper, int fd, const std::string& context) {
   SCSI::Structures::testUnitReadyCDB_t command;
   SCSI::Structures::senseData_t<255> sense;
   SCSI::Structures::LinuxSGIO_t sgh;
@@ -59,7 +59,7 @@ testUnitReady(System::virtualWrapper& wrapper, int fd, const std::string& contex
   sgh.dxfer_direction = SG_DXFER_NONE;
   sgh.timeout = std::chrono::duration_cast<std::chrono::milliseconds>(mediaProbeTimeout).count();
   exception::Errnum::throwOnMinusOne(wrapper.ioctl(fd, SG_IO, &sgh), context);
-  return SCSI::Structures::decodeCommandResult(sgh, sense, context);
+  return SCSI::decodeCommandResult(sgh, sense, context);
 }
 
 }  // namespace
