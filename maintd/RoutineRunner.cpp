@@ -17,7 +17,6 @@
 #include <signal.h>
 #include <string>
 #include <sys/prctl.h>
-#include <thread>
 
 namespace cta::maintd {
 
@@ -35,6 +34,18 @@ RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<s
 //------------------------------------------------------------------------------
 void RoutineRunner::stop() {
   m_running = false;
+  // Wake an inter-cycle sleep so shutdown does not wait out the interval. The flag is set before
+  // the notify and re-read under the lock by the sleeper, so a stop racing the start of a sleep
+  // cannot be missed.
+  { std::lock_guard<std::mutex> lock(m_sleepMutex); }
+  m_sleepCondition.notify_all();
+}
+
+void RoutineRunner::sleepBetweenCycles() {
+  std::unique_lock<std::mutex> lock(m_sleepMutex);
+  m_sleepCondition.wait_for(lock, std::chrono::seconds(m_config.cycle_sleep_interval_secs), [this] {
+    return !m_running;
+  });
 }
 
 BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine,
@@ -71,10 +82,10 @@ BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine,
       },
         opentelemetry::context::RuntimeContext::GetCurrent());
     }
-    // A deferral outranks progress: a batch can commit part of its work and still roll back the
-    // rest (the reporting resubmission and the failed-queue retention each cover several tables,
-    // one transaction per table), and the deferral is the actionable half. "progress" therefore
-    // counts clean productive batches only.
+    // A deferral outranks progress, so "progress" counts clean productive batches only and a
+    // deferral is never hidden behind one. A batch is one transaction over one unit of work, so in
+    // practice a deferral comes with nothing committed; the ordering is what keeps that true if a
+    // future batch ever reports both.
     recordBatch(outcome.deferred       ? cta::semconv::attr::CtaBatchOutcomeValues::kDeferred :
                 outcome.madeProgress() ? cta::semconv::attr::CtaBatchOutcomeValues::kProgress :
                                          cta::semconv::attr::CtaBatchOutcomeValues::kIdle);
@@ -110,9 +121,13 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
   });
   // Keep the drain below the liveness ceiling: the health endpoint reports the process unhealthy
   // (and the supervisor restarts it) once isLive() sees one execution run longer than
-  // max_cycle_duration_secs, so stop starting batches well before that. A routine that does not
-  // report backlog (the default) is simply never given a second turn, so this loop degenerates to
-  // one batch per routine per cycle for every routine that has not opted into draining.
+  // max_cycle_duration_secs, so stop STARTING batches well before that. The budget cannot
+  // interrupt a batch already in flight: one that blocks on an advisory lock held by another
+  // maintenance process, on a row lock, or on a slow catalogue call can still carry the cycle past
+  // the ceiling, and bounding that would take a statement or lock timeout on the scheduler
+  // connections. A routine that does not report backlog (the default) is simply never given a
+  // second turn, so this loop degenerates to one batch per routine per cycle for every routine
+  // that has not opted into draining.
   const int64_t drainBudgetSecs = (static_cast<int64_t>(m_config.max_cycle_duration_secs) * 4) / 5;
   // Round numbers are monotonic across the whole run so a cached per-round result is never reused
   // across rounds; 0 is reserved for a direct, non-drain execute() call.
@@ -184,7 +199,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         .log(log::INFO, "In RoutineRunner::run(): drained backlog over several rounds.");
     }
     m_sleepStartTime = nowSecs();
-    std::this_thread::sleep_for(std::chrono::seconds(m_config.cycle_sleep_interval_secs));
+    sleepBetweenCycles();
   }
   lc.logger()(cta::log::INFO,
               std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,

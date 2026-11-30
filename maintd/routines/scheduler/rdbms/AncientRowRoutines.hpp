@@ -12,10 +12,12 @@
 namespace cta::maintd {
 
 /**
- * @brief Periodic routine that deletes stale jobs from failed queue tables.
+ * @brief Periodic routine that deletes stale jobs from ONE failed queue table.
  *
- * Removes jobs that have remained in archive/retrieve/repack failed queues
- * longer than the configured inactivity limit (e.g. two weeks).
+ * Removes jobs that have remained in the table longer than the configured retention. One instance
+ * per failed queue table (the daemon registers them all), so each table has its own drain: the
+ * retention is batch bounded, and a table whose delete fails must not throttle the others to one
+ * batch per cycle, which on a slow maintenance cadence would let their backlog grow without bound.
  */
 class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
@@ -24,20 +26,23 @@ public:
   // A direct call runs a single batch, as before the drain existed.
   void execute() final { runBatch(0); }
 
-  // Retention is batch bounded over four tables, so it drains. Without that, a deployment on a slow
-  // cadence deletes at most batch_size rows per table per cycle however fast failures arrive, and
-  // the FAILED tables grow without bound.
   BatchOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~DeleteOldFailedQueuesRoutine() = default;
 
-  DeleteOldFailedQueuesRoutine(log::LogContext& lc, RelationalDB& pgs, size_t batchSize, uint64_t inactiveTimeLimit);
+  DeleteOldFailedQueuesRoutine(log::LogContext& lc,
+                               RelationalDB& pgs,
+                               size_t batchSize,
+                               uint64_t inactiveTimeLimit,
+                               RelationalDB::FailedQueueTable table);
 
 private:
   cta::log::LogContext& m_lc;
   cta::RelationalDB& m_RelationalDB;
   size_t m_batchSize;
-  const std::string m_routineName = "DeleteOldFailedQueuesRoutine";
+  const RelationalDB::FailedQueueTable m_table;
+  // The table is part of the name, so logs and the batch telemetry attribute it per table.
+  const std::string m_routineName;
   uint64_t m_inactiveTimeLimit;
 };
 
@@ -55,7 +60,8 @@ public:
   // A direct call runs a single batch, as before the drain existed.
   void execute() final { runBatch(0); }
 
-  // Also batch bounded, so it drains for the same reason as the retention routine above.
+  // Also batch bounded, so it drains for the same reason as the retention routine above. It owns a
+  // single table, so no per-table split is needed here.
   BatchOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~CleanMountLastFetchTimeRoutine() = default;

@@ -13,9 +13,12 @@
 #include "common/log/StringLogger.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <gtest/gtest.h>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace cta::maintd {
@@ -30,6 +33,8 @@ struct DrainTrace {
   int total = 0;
   int stopAfter = -1;  // -1 == never stop from a batch
   RoutineRunner* runner = nullptr;
+  // Set from the runner's thread, read by a test that stops the runner from its own thread.
+  std::atomic<bool> sawBatch {false};
 };
 
 // Minimal routine whose per-batch outcome is scripted, so the runner's drain loop can be exercised
@@ -59,6 +64,7 @@ protected:
     m_trace.calls.push_back(m_name);
     m_trace.rounds.push_back(roundSeq);
     ++m_trace.total;
+    m_trace.sawBatch = true;
     if (m_trace.stopAfter >= 0 && m_trace.total >= m_trace.stopAfter && m_trace.runner != nullptr) {
       m_trace.runner->stop();
     }
@@ -300,6 +306,37 @@ TEST(RoutineRunner, DoesNotReportBudgetWhenTheDrainCompleted) {
 
   EXPECT_EQ(2u, trace.calls.size());
   EXPECT_EQ(std::string::npos, sl.getLog().find("drain budget reached"));
+}
+
+// stop() must interrupt the inter-cycle sleep, not just be noticed after it. The maintenance
+// cleanup group is deployed with a cadence of hours, so waiting the interval out would mean the
+// pod can only ever be killed rather than shut down.
+TEST(RoutineRunner, StopInterruptsTheInterCycleSleep) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  DrainTrace trace;  // no stopAfter: the runner is stopped from this thread, during the sleep
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kDrained));
+
+  RoutinesConfig config;
+  config.cycle_sleep_interval_secs = 10;
+  RoutineRunner runner(config, std::move(routines));
+
+  std::thread runnerThread([&runner, &lc] { runner.run(lc); });
+  // The single batch drains immediately, so the runner is in its sleep moments later.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (!trace.sawBatch && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  ASSERT_TRUE(trace.sawBatch);
+
+  const auto stoppedAt = std::chrono::steady_clock::now();
+  runner.stop();
+  runnerThread.join();
+  // Without the wake-up this would only return after the full interval.
+  EXPECT_LT(std::chrono::steady_clock::now() - stoppedAt, std::chrono::seconds(3));
 }
 
 }  // namespace cta::maintd

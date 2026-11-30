@@ -10,10 +10,13 @@ namespace cta::maintd {
 ResubmitInactiveReportingRoutine::ResubmitInactiveReportingRoutine(log::LogContext& lc,
                                                                    RelationalDB& pgs,
                                                                    size_t batchSize,
-                                                                   uint64_t inactiveTimeLimit)
+                                                                   uint64_t inactiveTimeLimit,
+                                                                   RelationalDB::ReportingQueueTable table)
     : m_lc(lc),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
+      m_table(table),
+      m_routineName(std::string("ResubmitInactiveReportingRoutine:") + RelationalDB::tableName(table)),
       m_inactiveTimeLimit(inactiveTimeLimit) {
   log::ScopedParamContainer params(m_lc);
   params.add("batchSize", m_batchSize);
@@ -23,8 +26,8 @@ ResubmitInactiveReportingRoutine::ResubmitInactiveReportingRoutine(log::LogConte
 
 BatchOutcome ResubmitInactiveReportingRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
   // Reset IS_REPORTING back to false so rows abandoned by a dead reporting process are picked up for
-  // reporting again. This routine has no dead-mount discovery, so it ignores roundSeq.
-  return m_RelationalDB.resubmitInactiveReporting(m_inactiveTimeLimit, m_batchSize, m_lc);
+  // reporting again, in this routine's table alone. No dead-mount discovery, so roundSeq is ignored.
+  return m_RelationalDB.resubmitInactiveReporting(m_inactiveTimeLimit, m_batchSize, m_table, m_lc);
 };
 
 }  // namespace cta::maintd

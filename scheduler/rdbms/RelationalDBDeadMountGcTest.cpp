@@ -554,7 +554,8 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
     stmt.executeNonQuery();
   }
 
-  const auto outcome = db.getRelationalDB().deleteOldFailedQueues(3600, 100, lc);
+  const auto outcome =
+    db.getRelationalDB().deleteOldFailedQueues(3600, 100, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(1u, outcome.selected);
   EXPECT_EQ(1u, outcome.committed);
   EXPECT_FALSE(outcome.fullBatch);  // a short batch: nothing left, so the drain stops here
@@ -607,20 +608,23 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   }
 
   // Failed-queue retention, batch size 2: full, then short, then empty.
-  const auto failedFirst = db.getRelationalDB().deleteOldFailedQueues(3600, 2, lc);
+  const auto failedFirst =
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(2u, failedFirst.selected);
   EXPECT_EQ(2u, failedFirst.committed);
   EXPECT_TRUE(failedFirst.fullBatch);
   EXPECT_TRUE(failedFirst.drainAgain());  // the runner gives it another batch this cycle
 
-  const auto failedSecond = db.getRelationalDB().deleteOldFailedQueues(3600, 2, lc);
+  const auto failedSecond =
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(1u, failedSecond.selected);
   EXPECT_EQ(1u, failedSecond.committed);
   EXPECT_TRUE(failedSecond.madeProgress());
   EXPECT_FALSE(failedSecond.fullBatch);
   EXPECT_FALSE(failedSecond.drainAgain());  // short batch ends the drain
 
-  const auto failedThird = db.getRelationalDB().deleteOldFailedQueues(3600, 2, lc);
+  const auto failedThird =
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(0u, failedThird.committed);
   EXPECT_TRUE(failedThird.cleanAndEmpty());
   EXPECT_FALSE(failedThird.drainAgain());
@@ -651,6 +655,66 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   auto hbRset = hbLeft.executeQuery();
   ASSERT_TRUE(hbRset.next());
   EXPECT_EQ(0u, hbRset.columnUint64("N"));
+}
+
+// Retention runs one table per batch, with one routine per table, so a table whose delete fails
+// defers only its own drain. If the four tables shared one batch outcome, a single broken table
+// would set deferred and throttle every healthy table to one batch per cycle, which on the daily
+// maintenance cadence lets their backlog grow without bound. The failure is injected by renaming
+// the retrieve table out of the way, which is safe because every test gets its own schema.
+TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO ARCHIVE_FAILED_QUEUE (
+        JOB_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
+        PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
+        CREATION_TIME, SRC_URL, STORAGE_CLASS, LAST_UPDATE_TIME
+      ) VALUES
+      (920201, 985201, 1, :STATUS, 'splitPool', 'mountPolicy', 1, 0, 985201, 1000, 1, 500, 500,
+       'root://disk/split-1', 'storageClass', 1),
+      (920202, 985202, 1, :STATUS, 'splitPool', 'mountPolicy', 1, 0, 985202, 1000, 1, 500, 500,
+       'root://disk/split-2', 'storageClass', 1),
+      (920203, 985203, 1, :STATUS, 'splitPool', 'mountPolicy', 1, 0, 985203, 1000, 1, 500, 500,
+       'root://disk/split-3', 'storageClass', 1)
+    )SQL");
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
+    stmt.executeNonQuery();
+    conn.createStmt("ALTER TABLE RETRIEVE_FAILED_QUEUE RENAME TO RETRIEVE_FAILED_QUEUE_HIDDEN").executeNonQuery();
+  }
+
+  // The broken table's own batch is deferred and commits nothing, so its drain ends here.
+  const auto broken = db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Retrieve, lc);
+  EXPECT_TRUE(broken.deferred);
+  EXPECT_EQ(0u, broken.committed);
+  EXPECT_FALSE(broken.fullBatch);
+  EXPECT_FALSE(broken.drainAgain());
+
+  // The healthy table is untouched by that failure: it reports a full batch and keeps draining.
+  const auto healthyFirst =
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+  EXPECT_FALSE(healthyFirst.deferred);
+  EXPECT_EQ(2u, healthyFirst.committed);
+  EXPECT_TRUE(healthyFirst.drainAgain());
+
+  const auto healthySecond =
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+  EXPECT_FALSE(healthySecond.deferred);
+  EXPECT_EQ(1u, healthySecond.committed);
+  EXPECT_FALSE(healthySecond.drainAgain());
+
+  auto conn = db.getRelationalDB().getConn();
+  auto left = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_FAILED_QUEUE");
+  auto rset = left.executeQuery();
+  ASSERT_TRUE(rset.next());
+  EXPECT_EQ(0u, rset.columnUint64("N"));
+  conn.createStmt("ALTER TABLE RETRIEVE_FAILED_QUEUE_HIDDEN RENAME TO RETRIEVE_FAILED_QUEUE").executeNonQuery();
 }
 
 // A confirmed job that changed between the catalogue read and the lock (e.g. requeued and
