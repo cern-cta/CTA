@@ -31,7 +31,21 @@ spec:
         - name: wait-database
           image: {{ include "cta-tools.image" $ }}
           imagePullPolicy: {{ include "cta-tools.imagePullPolicy" $ }}
-          command: [cta-database-poll, --until-ready, /etc/cta/cta-{{ $database }}.conf, "120"]
+          command: [bash, -c]
+          args:
+            - |
+              # The cta-database-poll interface is horrible. However, to prevent putting 
+              # the rewrite of that tool on the critical path, we'll use the following workaround
+              # to wait for readiness
+              for ((attempt = 0; attempt < 120; attempt++)); do
+                if output=$(cta-database-poll /etc/cta/cta-{{ $database }}.conf 1 2>&1) &&
+                   [[ "$output" != *"Database error:"* ]]; then
+                  echo "Database connection ready"
+                  exit 0
+                fi
+              done
+              echo "Database did not become ready after 120 attempts" >&2
+              exit 1
           securityContext:
             allowPrivilegeEscalation: false
           volumeMounts:
