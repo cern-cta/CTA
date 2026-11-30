@@ -582,6 +582,9 @@ public:
    *
    * @param vidCorrections  confirmed JOB_ID -> actual catalogue VID (from lookupCataloguedOrphanCopies),
    *                        applied to the row before its completion is replayed.
+   * Implemented by schedulerdb::DeadMountArchiveRescue, one method per phase; this declaration
+   * carries the contract.
+   *
    * @return RunOutcome: selected == candidates.size() (never 0 for a non-empty page, so the
    *         caller never retires the heartbeat while jobs may remain); committed == rows requeued
    *         plus completions replayed; deferred when the transaction rolled back (committed then 0).
