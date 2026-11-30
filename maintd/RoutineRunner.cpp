@@ -48,16 +48,9 @@ void RoutineRunner::sleepBetweenCycles() {
   });
 }
 
-BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine,
-                                           uint64_t roundSeq,
-                                           bool firstRoundOfCycle,
-                                           cta::log::LogContext& lc) const {
+BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
-  params.add("routine", routine.getName());
-  // One pair of INFO lines per routine per cycle, as before the drain existed. Later drain rounds
-  // log at DEBUG and are accounted for by the cycle's drain summary instead, so a long drain cannot
-  // multiply the log volume by its round count.
-  const int batchLogLevel = firstRoundOfCycle ? log::INFO : log::DEBUG;
+  params.add("routine", routine.getName()).add("round", roundSeq);
   // The instruments are only instantiated once telemetry is configured; skip them otherwise.
   auto recordBatch = [&routine](const char* outcomeValue) {
     if (cta::telemetry::metrics::ctaMaintdRoutineBatchCount) {
@@ -70,10 +63,10 @@ BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine,
     }
   };
   try {
-    lc.log(batchLogLevel, "In RoutineRunner::safeRunRoutine(): Routine started");
+    lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
     BatchOutcome outcome = routine.runBatch(roundSeq);
-    lc.log(batchLogLevel, "In RoutineRunner::safeRunRoutine(): Routine finished");
+    lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
     if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
       cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
         t.msecs(),
@@ -143,6 +136,9 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     size_t eligibleCount = m_routines.size();
     const uint64_t firstRound = roundSeq + 1;
     uint64_t batchesRun = 0;
+    uint64_t committedTotal = 0;
+    std::vector<uint64_t> batchesPerRoutine(m_routines.size(), 0);
+    std::vector<uint64_t> committedPerRoutine(m_routines.size(), 0);
     bool budgetReached = false;
     const auto budgetSpent = [this, drainBudgetSecs]() {
       return (nowSecs() - m_executionStartTime) >= drainBudgetSecs;
@@ -162,8 +158,11 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
           budgetReached = true;
           break;
         }
-        BatchOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, roundSeq == firstRound, lc);
+        BatchOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, lc);
         ++batchesRun;
+        ++batchesPerRoutine[i];
+        committedPerRoutine[i] += outcome.committed;
+        committedTotal += outcome.committed;
         if (!m_running) {
           lc.logger()(cta::log::INFO,
                       std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
@@ -190,11 +189,25 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount->Add(1);
       }
     }
-    // The per-batch INFO lines stop after the first round, so account for the rest of the drain.
+    // One summary of the whole drain, so a multi-round cycle can be read at a glance instead of by
+    // aggregating the per-batch lines above. drainedRoutines lists only the routines that actually
+    // took more than one batch, as name=batches/committedRows.
     if (roundSeq > firstRound) {
+      std::string drainedRoutines;
+      for (size_t i = 0; i < m_routines.size(); ++i) {
+        if (batchesPerRoutine[i] > 1) {
+          if (!drainedRoutines.empty()) {
+            drainedRoutines += " ";
+          }
+          drainedRoutines += m_routines[i]->getName() + "=" + std::to_string(batchesPerRoutine[i]) + "/"
+                             + std::to_string(committedPerRoutine[i]);
+        }
+      }
       log::ScopedParamContainer(lc)
         .add("rounds", roundSeq - firstRound + 1)
         .add("batches", batchesRun)
+        .add("committedRows", committedTotal)
+        .add("drainedRoutines", drainedRoutines)
         .add("budgetReached", budgetReached)
         .log(log::INFO, "In RoutineRunner::run(): drained backlog over several rounds.");
     }

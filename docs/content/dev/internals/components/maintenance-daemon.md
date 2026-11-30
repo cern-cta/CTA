@@ -13,7 +13,7 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 - The cycle's first round always runs every routine, so each one keeps its batch per cycle whatever the budget says. Later rounds check the budget before every batch, which bounds an overrun to one batch rather than a whole round.
 - The budget limits only the **starting** of further batches. It cannot interrupt one already running, so a batch blocked on a lock or a slow catalogue call can still carry the cycle past the ceiling.
 - A routine that reports no backlog runs once per cycle. That is the default, and it covers every objectstore routine.
-- Per batch start and finish lines are logged at INFO for the first round and at DEBUG afterwards, with one INFO summary per cycle naming the rounds and batches run.
+- Every batch logs its start and finish at INFO, in every round, carrying the routine name and the round number. A multi-round cycle adds one INFO summary of the whole drain: rounds, batches, rows committed, which routines took more than one batch (as `name=batches/committedRows`), and whether the budget cut it short.
 - A `SIGTERM` is observed between batches and interrupts the inter-cycle sleep.
 
 For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md) and [Draining backlog within a cycle](../shared-state/scheduler-db/postgresql/garbage-collection.md#draining-backlog-within-a-cycle).
