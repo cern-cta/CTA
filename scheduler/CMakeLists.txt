@@ -38,6 +38,7 @@ set (CTA_SCHEDULER_PG_SRC_FILES ${CTA_SCHEDULER_SRC_FILES}
   batching/OpportunisticArchiveBatchQueueing.cpp
   batching/OpportunisticRetrieveBatchQueueing.cpp
   rdbms/RelationalDB.cpp
+  rdbms/DeadMountArchiveRescue.cpp
   rdbms/ArchiveMount.cpp
   rdbms/ArchiveRdbJob.cpp
   rdbms/ArchiveJobQueueItor.cpp
