@@ -1274,9 +1274,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                    + s + "::TEXT)";
   }
 
-  // STATUS qual: a stale terminal failure (from a session that outlived its mount's discovery
-  // record) must not overwrite a row some recovery or settlement has already advanced - the same
-  // defensive guard failTransferBatchRequeue() carries.
+  // JOB_ID alone is sufficient: this runs inside the live mount session owning these rows, and
+  // recovery only acts on a mount already classified dead, which means its session ended and its
+  // last write is committed (see RelationalDB::getDeadMounts()).
   std::string sql = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure, failure_log) AS (
     VALUES )SQL";
@@ -1294,12 +1294,10 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
   FROM per_job d
   WHERE a.JOB_ID = d.job_id
-    AND a.STATUS = :EXPECTED_STATUS::RETRIEVE_JOB_STATUS
   )SQL";
 
   auto stmt1 = txn.getConn().createStmt(sql);
   stmt1.bindString(":STATUS", to_string(newStatus));
-  stmt1.bindString(":EXPECTED_STATUS", to_string(RetrieveJobStatus::RJS_ToTransfer));
   for (size_t i = 0; i < jobs.size(); ++i) {
     const auto* row = jobs[i];
     const std::string s = std::to_string(i);
@@ -1352,13 +1350,12 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   ),
   MOVED_ROWS AS (
     DELETE FROM )SQL";
-  // Guarded on STATUS still being the active-transfer status this row was fetched in - see the
-  // matching comment on ArchiveJobQueueRow::failTransferBatchRequeue(). Retrieve's own
-  // failTransferBatchExceedRetries() currently only ever matches by JOB_ID (no sibling-wide key),
-  // so this guard is defensive rather than closing an exploitable path today, but it keeps the two
-  // functions' safety properties symmetric.
+  // No status qual, unlike the archive equivalent: that one needs it because archive terminal
+  // failures match whole multi-copy requests by ARCHIVE_REQUEST_ID, so a sibling in the same batch
+  // can move a row this DELETE would otherwise requeue. Retrieve's terminal path matches JOB_ID
+  // only, so the two buckets of one batch never overlap.
   sql2 += repack_prefix + R"SQL(RETRIEVE_ACTIVE_QUEUE a
-    WHERE a.JOB_ID IN (SELECT d.job_id FROM per_job d) AND a.STATUS = :ACTIVE_STATUS::RETRIEVE_JOB_STATUS
+    WHERE a.JOB_ID IN (SELECT d.job_id FROM per_job d)
     RETURNING a.*
   ),
   updated_last_fetch AS (
@@ -1419,7 +1416,6 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   // Same value as :STATUS (the active-transfer status is unchanged by this requeue, only the
   // table moves) - bound separately per this file's convention of one placeholder name per
   // textual occurrence rather than reusing a name across multiple spots in one statement.
-  stmt2.bindString(":ACTIVE_STATUS", to_string(RetrieveJobStatus::RJS_ToTransfer));
   stmt2.bindString(":QUEUE_TYPE", queue_type);
   for (size_t i = 0; i < jobs.size(); ++i) {
     const auto* row = jobs[i];
