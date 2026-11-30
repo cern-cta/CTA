@@ -2797,9 +2797,10 @@ void drive::DriveGeneric::refreshReadyDevice() {
   }
 }
 
-void drive::DriveGeneric::waitUntilReady(MediaClock::time_point deadline, ReadinessWaitMode mode) {
+void drive::DriveGeneric::waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) {
+  const auto deadline = MediaClock::now() + std::max(timeout, std::chrono::milliseconds::zero());
   std::string lastResponse;
-  // An expired budget still permits a fresh observation, but never another loading wait.
+  // Always observe readiness once, even when no retry time remains.
   do {
     const auto sense = testUnitReady(m_sysWrapper, m_tapeFD, "TEST UNIT READY for media access: " + m_SCSIInfo.nst_dev);
     if (!sense) {

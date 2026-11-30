@@ -11,9 +11,11 @@
 #include "mediachanger/RmcProxy.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
+#include <algorithm>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <stdexcept>
+#include <thread>
 #include <type_traits>
 
 namespace cta::tape::daemon {
@@ -72,11 +74,11 @@ protected:
   }
 };
 
-// Observe the deadline at the drive boundary without sleeping or emulating kernel behavior.
+// Observe the readiness timeout at the drive boundary without emulating kernel behavior.
 class ReadinessDrive : public drive::DriveLTO {
 public:
   using DriveLTO::DriveLTO;
-  MOCK_METHOD(void, waitUntilReady, (std::chrono::steady_clock::time_point, drive::ReadinessWaitMode), (override));
+  MOCK_METHOD(void, waitUntilReady, (std::chrono::milliseconds, drive::ReadinessWaitMode), (override));
 
   bool clearEncryptionKey() override { return false; }
 
@@ -85,26 +87,35 @@ public:
   void unloadTape() override {}
 };
 
-TEST_F(MountedTapeTest, CleanupUsesUnloadTimeoutForReadiness) {
+TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
   using Clock = std::chrono::steady_clock;
   using namespace std::chrono_literals;
   using testing::_;
 
-  for (const std::string reason : {"Media is absent", "Drive readiness timed out"}) {
-    SCOPED_TRACE(reason);
+  for (const uint32_t timeoutSeconds : {0, 30}) {
+    SCOPED_TRACE(timeoutSeconds);
     logger.messages.clear();
+    // Synchronous progress reporting consumes the same budget as drive acquisition.
+    TapeSessionTracker cleanupTracker([](auto state) {
+      if (state == session::TapeSessionState::Unloading) {
+        std::this_thread::sleep_for(20ms);
+      }
+    });
+    logger.tracker = &cleanupTracker;
     testing::StrictMock<System::mockWrapper> wrapper;
     EXPECT_CALL(wrapper, open(_, _)).WillOnce(testing::Return(7));
     EXPECT_CALL(wrapper, close(7)).WillOnce(testing::Return(0));
     testing::StrictMock<ReadinessDrive> hardware(SCSI::DeviceInfo {}, wrapper);
     hardware.info = driveInfo;
-    MountedTape tape(changer, volume, hardware, catalogue, 30, outcome, lc, tracker);
+    MountedTape tape(changer, volume, hardware, catalogue, timeoutSeconds, outcome, lc, cleanupTracker);
     const auto beforeCleanup = Clock::now();
     EXPECT_CALL(hardware, waitUntilReady(_, drive::ReadinessWaitMode::ExistingMediaOnly))
-      .WillOnce([&](auto deadline, auto) {
-        EXPECT_GE(deadline, beforeCleanup + 30s);
-        EXPECT_LE(deadline, Clock::now() + 30s);
-        throw drive::MediaNotReady(reason);
+      .WillOnce([&](auto timeout, auto) {
+        const auto minimumRemaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+          beforeCleanup + std::chrono::seconds(timeoutSeconds) - Clock::now());
+        EXPECT_GE(timeout, std::max(0ms, minimumRemaining));
+        EXPECT_LE(timeout, std::max(0ms, std::chrono::seconds(timeoutSeconds) - 20ms));
+        throw drive::MediaNotReady("Media is not ready");
       });
     EXPECT_CALL(wrapper, ioctl(7, MTIOCGET, testing::An<mtget*>())).WillOnce([](int, unsigned long, mtget* status) {
       *status = {};
@@ -112,9 +123,10 @@ TEST_F(MountedTapeTest, CleanupUsesUnloadTimeoutForReadiness) {
       return 0;
     });
     EXPECT_TRUE(tape.cleanup().driveReusable());
-    EXPECT_THAT(logger.messages, testing::HasSubstr(reason));
+    EXPECT_THAT(logger.messages, testing::HasSubstr("Media is not ready"));
     EXPECT_THAT(logger.messages, testing::HasSubstr("Dummy dismount"));
-    EXPECT_EQ(0, tracker.stats().cleanup.labelReadTime);
+    EXPECT_EQ(0, cleanupTracker.stats().cleanup.labelReadTime);
+    logger.tracker = &tracker;
   }
 }
 

@@ -208,7 +208,7 @@ public:
   void readFileMark(const std::string& context) final;
 
   /// Report simulated readiness immediately; asynchronous media arrival is not simulated.
-  void waitUntilReady(std::chrono::steady_clock::time_point deadline, ReadinessWaitMode mode) final;
+  void waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) final;
 
   /// Always return false; write protection is not simulated.
   bool isWriteProtected() final;

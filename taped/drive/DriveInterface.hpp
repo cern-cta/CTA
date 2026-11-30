@@ -304,13 +304,13 @@ public:
 
   /// @brief Wait until both the media and tape driver are ready for I/O.
   ///
-  /// The deadline limits retries; an in-flight check and driver refresh may finish after it.
-  /// An expired deadline permits one readiness check without retries.
+  /// The timeout limits retries; an in-flight check and driver refresh may finish after it expires.
+  /// A zero or negative timeout permits one readiness check without retries.
   /// AwaitMedia retries medium-not-present responses; ExistingMediaOnly stops immediately on absence.
   /// NOT READY conditions are retried unless they explicitly require loading, intervention or another load/eject attempt.
-  /// @throws MediaNotReady If media is absent, polling cannot resolve its state or the readiness deadline expires.
+  /// @throws MediaNotReady If media is absent, polling cannot resolve its state or the readiness timeout expires.
   /// Other device and command errors propagate.
-  virtual void waitUntilReady(std::chrono::steady_clock::time_point deadline, ReadinessWaitMode mode) = 0;
+  virtual void waitUntilReady(std::chrono::milliseconds timeout, ReadinessWaitMode mode) = 0;
 
   /// Check whether the loaded cartridge prohibits writes.
   virtual bool isWriteProtected() = 0;

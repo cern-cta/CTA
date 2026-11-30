@@ -93,8 +93,7 @@ protected:
     cta::utils::Timer tapeLoadTime;
     try {
       // A successful mount request may precede cartridge delivery and drive readiness.
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(m_tapeLoadTimeout);
-      m_drive.waitUntilReady(deadline, drive::ReadinessWaitMode::AwaitMedia);
+      m_drive.waitUntilReady(std::chrono::seconds(m_tapeLoadTimeout), drive::ReadinessWaitMode::AwaitMedia);
     } catch (const cta::exception::Exception& e) {
       cta::log::ScopedParamContainer spc(m_logContext);
       spc.add(cta::semconv::log::exceptionMessage, e.getMessageValue())

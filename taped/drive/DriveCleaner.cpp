@@ -15,6 +15,7 @@
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
+#include <algorithm>
 #include <ctime>
 #include <exception>
 #include <optional>
@@ -190,7 +191,10 @@ bool DriveCleaner::checkReadiness(drive::DriveInterface& drive,
   try {
     CleanupTiming timing(m_tracker, &TapeCleanupStats::readinessWaitTime);
     m_lc.log(log::DEBUG, "Cleaner checking media readiness within the remaining budget");
-    drive.waitUntilReady(readinessDeadline, drive::ReadinessWaitMode::ExistingMediaOnly);
+    const auto remaining =
+      std::chrono::duration_cast<std::chrono::milliseconds>(readinessDeadline - std::chrono::steady_clock::now());
+    drive.waitUntilReady(std::max(remaining, std::chrono::milliseconds::zero()),
+                         drive::ReadinessWaitMode::ExistingMediaOnly);
     return true;
   } catch (const drive::MediaNotReady& ex) {
     log::ScopedParamContainer params(m_lc);
