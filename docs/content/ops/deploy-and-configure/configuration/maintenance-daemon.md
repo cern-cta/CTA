@@ -39,10 +39,10 @@ A group that covers several tables runs one routine per table, each draining on 
 
 The time budget only stops maintd from **starting** further batches; it cannot interrupt one already running. A batch that blocks, on a lock held by another maintenance process or on a slow catalogue call, can carry the cycle past `max_cycle_duration_secs`, at which point the daemon's liveness endpoint reports it unhealthy and a configured probe may restart it. The cycle itself is not interrupted by that timeout. If this shows up, look for the blocking query rather than raising the ceiling: running the same routine group in two replicas makes them contend on the same per-table lock.
 
-The active-queue threshold allows for gaps in mount activity during large transfers. For example, a deployment configured to fetch 500 GB per batch needs about 21 minutes of continuous streaming at 400 MB/s, or about 42 minutes at an effective 200 MB/s, before allowing for seeks, disk backpressure, or reporting delays.
-Fetches and transfer reports refresh the mount heartbeat, and cleanup also excludes mounts still registered as active in the catalogue.
-When tuning the threshold, use the observed gaps between heartbeat updates under load.
-Pending cleanup can use a shorter threshold because it releases mount assignments on jobs waiting to be dispatched.
+Dead-mount candidacy requires two conditions: a heartbeat older than the threshold AND no live session for that mount in the catalogue's `DRIVE_STATE`. The catalogue check is the authoritative liveness gate; a slow but alive mount keeps its session and is never collected, however stale its heartbeat.
+The age threshold therefore plays two roles. It sets how soon after a real death collection begins (crash recovery latency), and it is the only guard left in the operator-level cases that remove the catalogue row from under a live session (`cta-admin drive rm --force`, or two `cta-taped` instances sharing one drive name).
+Size it above the longest observed gap between heartbeat updates under load, so that in those degraded cases a stale heartbeat still means dead rather than merely slow. Fetches and transfer reports refresh the heartbeat; between them a mount is legitimately silent for as long as it streams, e.g. a 500 GB fetch runs about 21 minutes at 400 MB/s, 42 at 200 MB/s, and proportionally longer on slower drives.
+Pending cleanup can use a shorter threshold because clearing an undispatched job's mount assignment cannot duplicate work; dispatch takes row locks, so at worst the job is claimed by another mount.
 
 Stuck user disk reports share the user active-queue limit. Their age is measured from the report claim, independently of the mount heartbeat.
 Lowering the shared limit makes abandoned reports eligible for retry sooner and also shortens the grace period for user active mounts.
