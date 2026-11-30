@@ -2587,13 +2587,12 @@ std::string RelationalDB::getQueueTypePrefix(bool isArchive, bool isRepack) {
   return prefix;
 }
 
-RelationalDB::CleanupBatchOutcome
-RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                               size_t batchSize,
-                                               bool isArchive,
-                                               bool isRepack,
-                                               log::LogContext& lc) {
-  CleanupBatchOutcome outcome;
+BatchOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                                            size_t batchSize,
+                                                            bool isArchive,
+                                                            bool isRepack,
+                                                            log::LogContext& lc) {
+  BatchOutcome outcome;
   if (deadMountIds.empty()) {
     return outcome;
   }
@@ -2645,6 +2644,7 @@ RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& dead
     // also updated: committed == selected == njobs, and njobs == batchSize signals a full batch.
     outcome.selected = njobs;
     outcome.committed = njobs;
+    outcome.fullBatch = njobs == batchSize;
 
     cta::log::ScopedParamContainer(lc)
       .add("nrows", njobs)
@@ -2675,13 +2675,12 @@ std::string joinMountIds(const std::vector<uint64_t>& deadMountIds) {
 }
 }  // namespace
 
-RelationalDB::CleanupBatchOutcome
-RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                              size_t batchSize,
-                                              bool isArchive,
-                                              bool isRepack,
-                                              log::LogContext& lc) {
-  CleanupBatchOutcome outcome;
+BatchOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                                           size_t batchSize,
+                                                           bool isArchive,
+                                                           bool isRepack,
+                                                           log::LogContext& lc) {
+  BatchOutcome outcome;
   if (deadMountIds.empty()) {
     return outcome;
   }
@@ -2730,7 +2729,11 @@ RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadM
       outcome.deferred = true;
       return outcome;
     }
-    return rescueOrphanedArchiveJobs(deadMountIds, candidates, confirmedJobIds, vidCorrections, isRepack, lc);
+    outcome = rescueOrphanedArchiveJobs(deadMountIds, candidates, confirmedJobIds, vidCorrections, isRepack, lc);
+    // The rescue acts on exactly the page fetched above, so a page that came back full is the
+    // backlog signal. Only this function knows the batch size, so the flag is set here.
+    outcome.fullBatch = outcome.selected == batchSize;
+    return outcome;
   }
   // Retrieve: no catalogue write exists, so a re-read is always safe - plain requeue.
   uint64_t njobs = 0;
@@ -2785,6 +2788,7 @@ RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadM
     }
     outcome.selected = njobs;
     outcome.committed = nrows;
+    outcome.fullBatch = njobs == batchSize;
     return outcome;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
@@ -2983,14 +2987,13 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
   return confirmedJobIds;
 }
 
-RelationalDB::CleanupBatchOutcome
-RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
-                                        const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                        const std::set<uint64_t>& confirmedJobIds,
-                                        const std::map<uint64_t, std::string>& vidCorrections,
-                                        bool isRepack,
-                                        log::LogContext& lc) {
-  CleanupBatchOutcome outcome;
+BatchOutcome RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
+                                                     const std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                                     const std::set<uint64_t>& confirmedJobIds,
+                                                     const std::map<uint64_t, std::string>& vidCorrections,
+                                                     bool isRepack,
+                                                     log::LogContext& lc) {
+  BatchOutcome outcome;
   if (deadMountIds.empty() || candidates.empty()) {
     return outcome;
   }
@@ -3222,7 +3225,8 @@ RelationalDB::rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountId
   return outcome;
 }
 
-void RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+BatchOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+  BatchOutcome outcome;
   std::vector<std::string> failedTables = {"ARCHIVE_FAILED_QUEUE",
                                            "REPACK_ARCHIVE_FAILED_QUEUE",
                                            "REPACK_RETRIEVE_FAILED_QUEUE",
@@ -3253,6 +3257,12 @@ void RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSiz
       auto nrows = stmt.getNbAffectedRows();
       txn.setRowCountForTelemetry(nrows);
       txn.commit();
+      outcome.committed += nrows;
+      // Each table is its own batch and the DELETE removes exactly the rows its LIMIT'd selection
+      // returned, so a full batch in any one of them means more may be left to delete.
+      if (static_cast<uint64_t>(nrows) > outcome.selected) {
+        outcome.selected = nrows;
+      }
       cta::log::ScopedParamContainer(lc)
         .add("deletedRowsFromTable", tbl)
         .add("deletedRows", nrows)
@@ -3265,13 +3275,15 @@ void RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSiz
         .log(log::ERR,
              "In RelationalDB::deleteOldFailedQueues(): Failed to delete old rows from failed queue tables: ");
       txn.abort();
+      outcome.deferred = true;
     }
   }
+  outcome.fullBatch = outcome.selected == batchSize;
+  return outcome;
 }
 
-RelationalDB::CleanupBatchOutcome
-RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
-  CleanupBatchOutcome outcome;
+BatchOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+  BatchOutcome outcome;
   std::vector<std::string> activeTables = {"ARCHIVE_ACTIVE_QUEUE", "RETRIEVE_ACTIVE_QUEUE"};
 
   uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
@@ -3351,10 +3363,12 @@ RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize
       outcome.deferred = true;
     }
   }
+  outcome.fullBatch = outcome.selected == batchSize;
   return outcome;
 }
 
-void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+BatchOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+  BatchOutcome outcome;
   std::string sql;
   uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
   schedulerdb::Transaction txn(m_connPool, lc);
@@ -3400,6 +3414,11 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
     auto nrows = stmt.getNbAffectedRows();
     txn.setRowCountForTelemetry(nrows);
     txn.commit();
+    // The DELETE removes exactly the heartbeats its LIMIT'd selection returned, so selected and
+    // committed coincide and a full batch means more may be eligible.
+    outcome.selected = nrows;
+    outcome.committed = nrows;
+    outcome.fullBatch = static_cast<uint64_t>(nrows) == batchSize;
     cta::log::ScopedParamContainer(lc)
       .add("deletedRows", nrows)
       .add("olderThanTimestamp", olderThanTimestamp)
@@ -3412,7 +3431,9 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
         log::ERR,
         "In RelationalDB::cleanOldMountLastFetchTimes(): Failed to delete old rows from mount last fetch time table.");
     txn.abort();
+    outcome.deferred = true;
   }
+  return outcome;
 }
 
 void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,

@@ -37,9 +37,16 @@ void RoutineRunner::stop() {
   m_running = false;
 }
 
-RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const {
+BatchOutcome RoutineRunner::safeRunRoutine(IRoutine& routine,
+                                           uint64_t roundSeq,
+                                           bool firstRoundOfCycle,
+                                           cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName());
+  // One pair of INFO lines per routine per cycle, as before the drain existed. Later drain rounds
+  // log at DEBUG and are accounted for by the cycle's drain summary instead, so a long drain cannot
+  // multiply the log volume by its round count.
+  const int batchLogLevel = firstRoundOfCycle ? log::INFO : log::DEBUG;
   // The instruments are only instantiated once telemetry is configured; skip them otherwise.
   auto recordBatch = [&routine](const char* outcomeValue) {
     if (cta::telemetry::metrics::ctaMaintdRoutineBatchCount) {
@@ -52,10 +59,10 @@ RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSe
     }
   };
   try {
-    lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
+    lc.log(batchLogLevel, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
-    RoutineOutcome outcome = routine.runBatch(roundSeq);
-    lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
+    BatchOutcome outcome = routine.runBatch(roundSeq);
+    lc.log(batchLogLevel, "In RoutineRunner::safeRunRoutine(): Routine finished");
     if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
       cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
         t.msecs(),
@@ -64,9 +71,13 @@ RoutineOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t roundSe
       },
         opentelemetry::context::RuntimeContext::GetCurrent());
     }
-    recordBatch(outcome.madeProgress ? cta::semconv::attr::CtaBatchOutcomeValues::kProgress :
-                outcome.deferred     ? cta::semconv::attr::CtaBatchOutcomeValues::kDeferred :
-                                       cta::semconv::attr::CtaBatchOutcomeValues::kIdle);
+    // A deferral outranks progress: a batch can commit part of its work and still roll back the
+    // rest (the reporting resubmission and the failed-queue retention each cover several tables,
+    // one transaction per table), and the deferral is the actionable half. "progress" therefore
+    // counts clean productive batches only.
+    recordBatch(outcome.deferred       ? cta::semconv::attr::CtaBatchOutcomeValues::kDeferred :
+                outcome.madeProgress() ? cta::semconv::attr::CtaBatchOutcomeValues::kProgress :
+                                         cta::semconv::attr::CtaBatchOutcomeValues::kIdle);
     return outcome;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
@@ -97,11 +108,11 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  // Keep the drain below the liveness ceiling: isLive() restarts the process once a single
-  // execution runs longer than max_cycle_duration_secs, so stop starting new rounds well before
-  // that and leave room for the final round to finish. A routine that does not report backlog
-  // (the default) is simply never given a second turn, so this loop degenerates to one batch per
-  // routine per cycle for every routine that has not opted into draining.
+  // Keep the drain below the liveness ceiling: the health endpoint reports the process unhealthy
+  // (and the supervisor restarts it) once isLive() sees one execution run longer than
+  // max_cycle_duration_secs, so stop starting batches well before that. A routine that does not
+  // report backlog (the default) is simply never given a second turn, so this loop degenerates to
+  // one batch per routine per cycle for every routine that has not opted into draining.
   const int64_t drainBudgetSecs = (static_cast<int64_t>(m_config.max_cycle_duration_secs) * 4) / 5;
   // Round numbers are monotonic across the whole run so a cached per-round result is never reused
   // across rounds; 0 is reserved for a direct, non-drain execute() call.
@@ -115,13 +126,29 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     // reached, and only then do we sleep.
     std::vector<bool> drainEligible(m_routines.size(), true);
     size_t eligibleCount = m_routines.size();
-    while (eligibleCount > 0 && m_running) {
+    const uint64_t firstRound = roundSeq + 1;
+    uint64_t batchesRun = 0;
+    bool budgetReached = false;
+    const auto budgetSpent = [this, drainBudgetSecs]() {
+      return (nowSecs() - m_executionStartTime) >= drainBudgetSecs;
+    };
+    while (eligibleCount > 0 && m_running && !budgetReached) {
       ++roundSeq;
       for (size_t i = 0; i < m_routines.size(); ++i) {
         if (!drainEligible[i]) {
           continue;
         }
-        RoutineOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, lc);
+        // The cycle's first round always runs every routine: each one keeps the single batch per
+        // cycle it had before the drain existed, however long the routines before it took. From the
+        // second round on, the budget is checked before every batch rather than only between
+        // rounds, so a cycle overruns its budget by at most one batch instead of one whole round
+        // and the drain stays clear of the liveness ceiling even when single batches are slow.
+        if (roundSeq != firstRound && budgetSpent()) {
+          budgetReached = true;
+          break;
+        }
+        BatchOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, roundSeq == firstRound, lc);
+        ++batchesRun;
         if (!m_running) {
           lc.logger()(cta::log::INFO,
                       std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
@@ -130,18 +157,31 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
           });
           return;
         }
-        if (!(outcome.madeProgress && outcome.backlogLikely)) {
+        if (!outcome.drainAgain()) {
           drainEligible[i] = false;
           --eligibleCount;
         }
       }
-      if ((nowSecs() - m_executionStartTime) >= drainBudgetSecs) {
-        lc.log(log::INFO, "In RoutineRunner::run(): drain budget reached; deferring remaining backlog to next cycle.");
-        if (cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount) {
-          cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount->Add(1);
-        }
-        break;
+      // Only a drain that still has backlog is budget-limited. One whose last round drained the
+      // last routine just as the budget ran out has nothing left to defer and must not be reported
+      // as deferring any.
+      if (eligibleCount > 0 && budgetSpent()) {
+        budgetReached = true;
       }
+    }
+    if (budgetReached) {
+      lc.log(log::INFO, "In RoutineRunner::run(): drain budget reached; deferring remaining backlog to next cycle.");
+      if (cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount) {
+        cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount->Add(1);
+      }
+    }
+    // The per-batch INFO lines stop after the first round, so account for the rest of the drain.
+    if (roundSeq > firstRound) {
+      log::ScopedParamContainer(lc)
+        .add("rounds", roundSeq - firstRound + 1)
+        .add("batches", batchesRun)
+        .add("budgetReached", budgetReached)
+        .log(log::INFO, "In RoutineRunner::run(): drained backlog over several rounds.");
     }
     m_sleepStartTime = nowSecs();
     std::this_thread::sleep_for(std::chrono::seconds(m_config.cycle_sleep_interval_secs));

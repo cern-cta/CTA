@@ -425,8 +425,15 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   ASSERT_EQ(0u, heartbeatCount(mountEmpty));
 
   // Age-based retirement (deletionAge 0 = everything is "old") honours the same guard: still kept.
-  db.getRelationalDB().cleanOldMountLastFetchTimes(0, 100, lc);
+  // It reports nothing selected and nothing committed, so the drain stops rather than spinning on a
+  // heartbeat it is never allowed to delete.
+  const auto ageBased = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 100, lc);
   ASSERT_EQ(1u, heartbeatCount(mountWithJob));
+  EXPECT_EQ(0u, ageBased.selected);
+  EXPECT_EQ(0u, ageBased.committed);
+  EXPECT_FALSE(ageBased.fullBatch);
+  EXPECT_FALSE(ageBased.deferred);
+  EXPECT_FALSE(ageBased.drainAgain());
 }
 
 // A pending-cleanup pass whose every row is locked elsewhere returns selected == 0 (NOT deferred:
@@ -547,7 +554,12 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
     stmt.executeNonQuery();
   }
 
-  db.getRelationalDB().deleteOldFailedQueues(3600, 100, lc);
+  const auto outcome = db.getRelationalDB().deleteOldFailedQueues(3600, 100, lc);
+  EXPECT_EQ(1u, outcome.selected);
+  EXPECT_EQ(1u, outcome.committed);
+  EXPECT_FALSE(outcome.fullBatch);  // a short batch: nothing left, so the drain stops here
+  EXPECT_FALSE(outcome.deferred);
+  EXPECT_FALSE(outcome.drainAgain());
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT JOB_ID FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID IN (:J1, :J2) ORDER BY JOB_ID");
@@ -557,6 +569,88 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
   ASSERT_TRUE(rset.next());
   ASSERT_EQ(freshJobId, rset.columnUint64("JOB_ID"));  // the old row is gone, the fresh one kept
   ASSERT_FALSE(rset.next());
+}
+
+// Both retention routines are batch bounded, so they must report a FULL batch while rows remain:
+// that is the only signal that makes the maintenance daemon's drain loop give them another batch in
+// the same cycle instead of deleting at most batch_size rows per cycle. Walks a backlog down to
+// empty one batch at a time and checks the reported outcome at each step.
+TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  // Three old failed jobs, and three old heartbeats owning no jobs at all.
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO ARCHIVE_FAILED_QUEUE (
+        JOB_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
+        PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
+        CREATION_TIME, SRC_URL, STORAGE_CLASS, LAST_UPDATE_TIME
+      ) VALUES
+      (920101, 985101, 1, :STATUS, 'drainPool', 'mountPolicy', 1, 0, 985101, 1000, 1, 500, 500,
+       'root://disk/drain-1', 'storageClass', 1),
+      (920102, 985102, 1, :STATUS, 'drainPool', 'mountPolicy', 1, 0, 985102, 1000, 1, 500, 500,
+       'root://disk/drain-2', 'storageClass', 1),
+      (920103, 985103, 1, :STATUS, 'drainPool', 'mountPolicy', 1, 0, 985103, 1000, 1, 500, 500,
+       'root://disk/drain-3', 'storageClass', 1)
+    )SQL");
+    stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
+    stmt.executeNonQuery();
+    auto hb = conn.createStmt("INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE) "
+                              "VALUES (779101, 1, 'ARCHIVE_ACTIVE'), (779102, 1, 'ARCHIVE_ACTIVE'), "
+                              "(779103, 1, 'ARCHIVE_ACTIVE')");
+    hb.executeNonQuery();
+  }
+
+  // Failed-queue retention, batch size 2: full, then short, then empty.
+  const auto failedFirst = db.getRelationalDB().deleteOldFailedQueues(3600, 2, lc);
+  EXPECT_EQ(2u, failedFirst.selected);
+  EXPECT_EQ(2u, failedFirst.committed);
+  EXPECT_TRUE(failedFirst.fullBatch);
+  EXPECT_TRUE(failedFirst.drainAgain());  // the runner gives it another batch this cycle
+
+  const auto failedSecond = db.getRelationalDB().deleteOldFailedQueues(3600, 2, lc);
+  EXPECT_EQ(1u, failedSecond.selected);
+  EXPECT_EQ(1u, failedSecond.committed);
+  EXPECT_TRUE(failedSecond.madeProgress());
+  EXPECT_FALSE(failedSecond.fullBatch);
+  EXPECT_FALSE(failedSecond.drainAgain());  // short batch ends the drain
+
+  const auto failedThird = db.getRelationalDB().deleteOldFailedQueues(3600, 2, lc);
+  EXPECT_EQ(0u, failedThird.committed);
+  EXPECT_TRUE(failedThird.cleanAndEmpty());
+  EXPECT_FALSE(failedThird.drainAgain());
+
+  // Heartbeat retention over the same backlog shape, with deletionAge 0 so all three are eligible.
+  const auto heartbeatFirst = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
+  EXPECT_EQ(2u, heartbeatFirst.selected);
+  EXPECT_EQ(2u, heartbeatFirst.committed);
+  EXPECT_TRUE(heartbeatFirst.fullBatch);
+  EXPECT_TRUE(heartbeatFirst.drainAgain());
+
+  const auto heartbeatSecond = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
+  EXPECT_EQ(1u, heartbeatSecond.selected);
+  EXPECT_EQ(1u, heartbeatSecond.committed);
+  EXPECT_FALSE(heartbeatSecond.fullBatch);
+  EXPECT_FALSE(heartbeatSecond.drainAgain());
+
+  const auto heartbeatThird = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
+  EXPECT_TRUE(heartbeatThird.cleanAndEmpty());
+  EXPECT_FALSE(heartbeatThird.drainAgain());
+
+  auto conn = db.getRelationalDB().getConn();
+  auto failedLeft = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_FAILED_QUEUE");
+  auto failedRset = failedLeft.executeQuery();
+  ASSERT_TRUE(failedRset.next());
+  EXPECT_EQ(0u, failedRset.columnUint64("N"));
+  auto hbLeft = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH");
+  auto hbRset = hbLeft.executeQuery();
+  ASSERT_TRUE(hbRset.next());
+  EXPECT_EQ(0u, hbRset.columnUint64("N"));
 }
 
 // A confirmed job that changed between the catalogue read and the lock (e.g. requeued and

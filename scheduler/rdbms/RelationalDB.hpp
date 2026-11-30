@@ -6,6 +6,7 @@
 #pragma once
 
 #include "catalogue/TapeDrivesCatalogueState.hpp"
+#include "common/BatchOutcome.hpp"
 #include "common/dataStructures/ArchiveFileQueueCriteriaAndFileId.hpp"
 #include "common/dataStructures/ArchiveJob.hpp"
 #include "common/dataStructures/ArchiveRequest.hpp"
@@ -420,31 +421,20 @@ public:
    */
   std::string getQueueTypePrefix(bool isArchive, bool isRepack);
 
-  /**
-   * Outcome of one cleanup/recovery batch, so a caller can tell committed progress apart from work
-   * merely selected or deferred - and drive a drain loop safely from it:
-   *  - selected:  rows the batch's bounded SELECT returned. selected == batchSize signals a likely
-   *               backlog (another batch is worth running).
-   *  - committed: rows durably requeued/completed/updated and committed by this batch.
-   *  - deferred:  a failed read, a catalogue outage or a rolled-back transaction left work behind.
-   *               The caller must NOT retire the mount's heartbeat and must NOT drain again this
-   *               cycle (so a failing batch is retried on the next regular cycle, never hammered).
-   * A page whose rows are all LOCKED elsewhere is NOT deferred: the pending and retrieve paths
-   * select with SKIP LOCKED, so the page looks empty (selected == 0) and the caller then requests
-   * heartbeat retirement - the retirement DELETE's own guards (the NOT EXISTS that sees locked rows,
-   * and the staleness qual) are what keep the heartbeat; the next pass recovers the rows. The
-   * archive path's candidate read takes no locks, so locked rows still count into selected and the
-   * under-lock revalidation simply skips them (committed 0 ends the drain, the heartbeat stays).
-   * The mount heartbeat is retired only on a clean, empty check (!deferred && selected == 0); the
-   * drain runs another batch only on committed progress over a full batch
-   * (!deferred && committed > 0 && selected == batchSize).
+  /*
+   * The cleanup and recovery methods below each run ONE bounded batch and report it as a
+   * cta::BatchOutcome (see common/BatchOutcome.hpp for the field contract), which is what the
+   * maintenance daemon's drain loop consumes directly. Two scheduler-specific notes:
+   *
+   * A page whose rows are all LOCKED elsewhere is NOT deferred. The pending and retrieve paths
+   * select with SKIP LOCKED, so such a page looks empty (selected == 0) and the caller then
+   * requests heartbeat retirement; the retirement DELETE's own NOT EXISTS guard, which sees locked
+   * rows too, is what keeps the heartbeat, and the next pass recovers the rows. The archive path's
+   * candidate read takes no locks, so locked rows do count into selected and the under-lock
+   * revalidation simply skips them (committed 0 then ends the drain and the heartbeat stays).
+   *
+   * fullBatch is set by the method itself, since the method is the one that knows the batch size.
    */
-  struct CleanupBatchOutcome {
-    uint64_t selected = 0;
-    uint64_t committed = 0;
-    bool deferred = false;
-  };
-
   /**
    * @brief Cleans up pending queues for inactive mounts.
    *
@@ -458,14 +448,14 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return CleanupBatchOutcome: committed == selected == rows whose MOUNT_ID was cleared and
+   * @return BatchOutcome: committed == selected == rows whose MOUNT_ID was cleared and
    *         committed; deferred on rollback.
    */
-  CleanupBatchOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                                       size_t batchSize,
-                                                       bool isArchive,
-                                                       bool isRepack,
-                                                       log::LogContext& lc);
+  BatchOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                                size_t batchSize,
+                                                bool isArchive,
+                                                bool isRepack,
+                                                log::LogContext& lc);
 
   /**
    * @brief Requeues jobs from active queues associated with inactive mounts.
@@ -481,15 +471,15 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return CleanupBatchOutcome: selected == rows the batch picked up, committed == rows durably
+   * @return BatchOutcome: selected == rows the batch picked up, committed == rows durably
    *         requeued/completed, deferred when a read, catalogue lookup or transaction failed (so
    *         the caller keeps the heartbeat and retries next cycle instead of looping on it).
    */
-  CleanupBatchOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                                      size_t batchSize,
-                                                      bool isArchive,
-                                                      bool isRepack,
-                                                      log::LogContext& lc);
+  BatchOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                               size_t batchSize,
+                                               bool isArchive,
+                                               bool isRepack,
+                                               log::LogContext& lc);
 
   /**
    * Identity of an orphaned archive job (dead mount, still at its transfer status) - everything
@@ -569,16 +559,16 @@ public:
    *
    * @param vidCorrections  confirmed JOB_ID -> actual catalogue VID (from lookupCataloguedOrphanCopies),
    *                        applied to the row before its completion is replayed.
-   * @return CleanupBatchOutcome: selected == candidates.size() (never 0 for a non-empty page, so the
+   * @return BatchOutcome: selected == candidates.size() (never 0 for a non-empty page, so the
    *         caller never retires the heartbeat while jobs may remain); committed == rows requeued
    *         plus completions replayed; deferred when the transaction rolled back (committed then 0).
    */
-  CleanupBatchOutcome rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
-                                                const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                                const std::set<uint64_t>& confirmedJobIds,
-                                                const std::map<uint64_t, std::string>& vidCorrections,
-                                                bool isRepack,
-                                                log::LogContext& lc);
+  BatchOutcome rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
+                                         const std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                         const std::set<uint64_t>& confirmedJobIds,
+                                         const std::map<uint64_t, std::string>& vidCorrections,
+                                         bool isRepack,
+                                         log::LogContext& lc);
 
   /**
    * @brief Deletes old entries from failed job queue tables.
@@ -590,8 +580,13 @@ public:
    * @param deletionAge  Age threshold in seconds.
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
+   *
+   * @return BatchOutcome aggregated over the four failed tables: committed == total rows deleted;
+   *         selected == the largest of the four tables' batches, so a full batch in any one of
+   *         them is reported as fullBatch; deferred if any table's delete rolled back. Retention
+   *         has to keep up with the failure rate, so the caller drains on this.
    */
-  void deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  BatchOutcome deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
    * @brief Reactivates rows for reporting
@@ -602,11 +597,11 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    *
-   * @return CleanupBatchOutcome aggregated over the archive and retrieve active tables: committed ==
+   * @return BatchOutcome aggregated over the archive and retrieve active tables: committed ==
    *         total rows reset; selected == the larger of the two tables' batches (so selected ==
    *         batchSize signals a full batch in either); deferred if either table's update rolled back.
    */
-  CleanupBatchOutcome resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  BatchOutcome resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
    * @brief Removes stale mount last-fetch records.
@@ -618,8 +613,11 @@ public:
    * @param deletionAge  Age threshold in seconds.
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
+   *
+   * @return BatchOutcome: committed == selected == heartbeats deleted (the DELETE removes exactly
+   *         what its LIMIT'd selection returned); deferred on rollback.
    */
-  void cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  BatchOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
    * @brief Deletes mount last-fetch records for specific dead mounts and queue types.

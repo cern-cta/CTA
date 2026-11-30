@@ -24,7 +24,7 @@ public:
   void execute() final { runBatch(0); }
 
   // Reactivate one batch of stale reporting rows and report backlog for the runner's drain loop.
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~ResubmitInactiveReportingRoutine() = default;
 

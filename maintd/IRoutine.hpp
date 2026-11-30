@@ -5,29 +5,12 @@
 
 #pragma once
 
+#include "common/BatchOutcome.hpp"
 #include "common/log/LogContext.hpp"
 
 #include <cstdint>
 
 namespace cta::maintd {
-
-/**
- * Result of running one batch of a routine, so the runner's drain loop can decide whether to
- * give the routine another turn this cycle.
- *  - madeProgress: the batch committed durable work.
- *  - backlogLikely: the batch filled (it processed a full batch_size), so more work may remain.
- *  - deferred: a failure or rollback left work behind for a later cycle (telemetry only - the
- *    drain decision already follows from the two flags above; routines that cannot tell leave it
- *    false and such a batch is reported as idle).
- * The runner runs the routine again this cycle only when BOTH of the first two are true: a full
- * batch with committed progress. A failed, empty, short or fully-locked batch ends the drain for
- * that routine until the next regular cycle, so a failing batch is never hammered in a tight loop.
- */
-struct RoutineOutcome {
-  bool madeProgress = false;
-  bool backlogLikely = false;
-  bool deferred = false;
-};
 
 class IRoutine {
 public:
@@ -50,15 +33,16 @@ public:
   virtual void execute() = 0;
 
   /**
-   * Run a single batch of the routine's work and report whether the runner's drain loop should
-   * run it again this cycle (see RoutineOutcome). The default runs execute() once and reports no
-   * backlog, so a routine that does not opt in keeps running exactly once per cycle.
+   * Run a single batch of the routine's work and report what it did, so the runner's drain loop can
+   * decide whether to run the routine again this cycle (see BatchOutcome). The default runs
+   * execute() once and claims no backlog, so a routine that does not opt in keeps running exactly
+   * once per cycle.
    *
    * @param roundSeq  Monotonic drain-round number for the current pass (never 0 while draining).
    *                  Routines that share per-round state (e.g. dead-mount discovery) key it on
    *                  this; others ignore it.
    */
-  virtual RoutineOutcome runBatch([[maybe_unused]] uint64_t roundSeq) {
+  virtual BatchOutcome runBatch([[maybe_unused]] uint64_t roundSeq) {
     execute();
     return {};
   }
