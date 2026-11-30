@@ -167,6 +167,9 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     const uint64_t firstRound = roundSeq + 1;
     uint64_t batchesRun = 0;
     uint64_t committedTotal = 0;
+    // Highest round that actually ran a batch. Not roundSeq, which also counts a round the budget
+    // abandoned before its first batch, and which the drain summary would then overstate.
+    uint64_t lastRoundWithWork = 0;
     bool budgetReached = false;
     const auto budgetSpent = [this, drainBudgetSecs] { return (nowSecs() - m_executionStartTime) >= drainBudgetSecs; };
     // Drain: one batch per eligible routine per round, in a fixed order, so a long backlog in one
@@ -186,6 +189,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         }
         const BatchOutcome outcome = safeRunRoutine(*m_routines[i], roundSeq, lc);
         ++batchesRun;
+        lastRoundWithWork = roundSeq;
         ++drain[i].batches;
         drain[i].committed += outcome.committed;
         committedTotal += outcome.committed;
@@ -210,9 +214,9 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount->Add(1);
       }
     }
-    if (roundSeq > firstRound) {
+    if (lastRoundWithWork > firstRound) {
       log::ScopedParamContainer(lc)
-        .add("rounds", roundSeq - firstRound + 1)
+        .add("rounds", lastRoundWithWork - firstRound + 1)
         .add("batches", batchesRun)
         .add("committedRows", committedTotal)
         .add("drainedRoutines", describeDrainedRoutines(m_routines, drain))
