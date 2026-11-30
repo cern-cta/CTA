@@ -330,13 +330,19 @@ TEST(RoutineRunner, StopInterruptsTheInterCycleSleep) {
   while (!trace.sawBatch && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  ASSERT_TRUE(trace.sawBatch);
+  const bool sawBatch = trace.sawBatch;
 
+  // Stop and join unconditionally, before asserting: an ASSERT here would return from the test body
+  // with runnerThread still joinable, and ~thread() on a joinable thread terminates the whole test
+  // binary instead of reporting a failure.
   const auto stoppedAt = std::chrono::steady_clock::now();
   runner.stop();
   runnerThread.join();
+  const auto stopTook = std::chrono::steady_clock::now() - stoppedAt;
+
+  EXPECT_TRUE(sawBatch);
   // Without the wake-up this would only return after the full interval.
-  EXPECT_LT(std::chrono::steady_clock::now() - stoppedAt, std::chrono::seconds(3));
+  EXPECT_LT(stopTook, std::chrono::seconds(3));
 }
 
 }  // namespace cta::maintd
