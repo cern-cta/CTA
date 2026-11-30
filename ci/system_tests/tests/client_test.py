@@ -1769,3 +1769,27 @@ def test_allow_expected_errors(error_expectations: ErrorExpectations) -> None:
     error_expectations.allow_message(
         "In Agent::deleteAndUnregisterSelf: agent still owns objects. Here is a part of the list."
     )
+    # Transient, not a CTA fault: EOS occasionally reports size 0 for a freshly written file, so
+    # DiskReadTask's check against the size the client gave rejects it. The job is retried and
+    # succeeds (test_archive still passes), but the ERROR line stays in the log. client_gfal_test.py
+    # already carries this same pair; test_archive writes enough files to hit it too.
+    error_expectations.expect(
+        {
+            "program": "cta-taped",
+            "message": "Exception while reading a file",
+            "exception_message": "Mismatch between size given by the client and the real one",
+        },
+        count=None,
+    )
+    # The consequence of the above: one recovered transfer leaves the otherwise completed archive
+    # session reporting status=error, because that site logs at ERR whenever the session saw any
+    # failure, retried or not.
+    error_expectations.expect(
+        {
+            "program": "cta-taped",
+            "message": "Reported end of archive session to client",
+            "status": "error",
+            "terminationReason": "completed",
+        },
+        count=None,
+    )
