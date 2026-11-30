@@ -35,6 +35,8 @@ spec:
           # Schema operations run explicitly via exec, never during container startup.
           command: [bash, -c, "trap 'exit 0' TERM INT; sleep infinity & wait"]
           env:
+            - name: SCHEMA_VERSION
+              value: {{ .Values.reset.catalogueSchemaVersion | quote }}
             - name: SCHEDULER_BACKEND
               value: {{ $scheduler.backend | quote }}
           resources:

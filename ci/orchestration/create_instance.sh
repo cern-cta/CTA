@@ -128,11 +128,9 @@ EOF
 
 create_instance() {
   # Argument defaults
-  # Copy available registry credentials into the deployment namespace.
-  local secrets=(reg-eoscta-operations reg-ctageneric)
-  local copy_secrets=()
+  # Registry credentials are optional unless explicitly requested.
+  local -A required_secrets=([reg-eoscta-operations]=false [reg-ctageneric]=false)
   local catalogue_secret="" scheduler_secret=""
-  local -A required_secrets=()
   # Chart defaults select the PostgreSQL catalogue and VFS scheduler connections.
   cta_config=(--values presets/cta/base.yaml --values presets/cta/auth/frontend-wfe-jwt.yaml
               --values presets/cta/auth/frontend-admin-jwt.yaml)
@@ -211,7 +209,7 @@ create_instance() {
         [[ -n ${2:-} && ${#2} -le 253 && $2 =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] ||
           die "$1 requires a Kubernetes Secret name"
         case "$1" in
-          --copy-secret) copy_secrets+=("$2") ;;
+          --copy-secret) required_secrets["$2"]=true ;;
           --catalogue-secret) catalogue_secret="$2" ;;
           --scheduler-secret) scheduler_secret="$2" ;;
         esac
@@ -245,13 +243,13 @@ create_instance() {
 
   # Explicit connection flags win over values overlays, regardless of argument order.
   if [[ -n $catalogue_secret ]]; then
-    copy_secrets+=("$catalogue_secret")
+    required_secrets["$catalogue_secret"]=true
     cta_overrides+=(--set-string "global.catalogue.existingSecret=$catalogue_secret")
   elif [[ $infra_config_explicit == false ]]; then
     infra_config+=(--values presets/infra/catalogue-postgres.yaml)
   fi
   if [[ -n $scheduler_secret ]]; then
-    copy_secrets+=("$scheduler_secret")
+    required_secrets["$scheduler_secret"]=true
     cta_overrides+=(--set-string "global.scheduler.existingSecret=$scheduler_secret")
   elif [[ $infra_config_explicit == false ]]; then
     infra_config+=(--values presets/infra/scheduler-vfs.yaml)
@@ -259,11 +257,11 @@ create_instance() {
 
   # Check requested Secrets before creating deployment resources.
   local secret_name
-  for secret_name in "${copy_secrets[@]}"; do
+  for secret_name in "${!required_secrets[@]}"; do
+    [[ ${required_secrets[$secret_name]} == true ]] || continue
     [[ $namespace != default ]] || die "Cannot copy Secrets from default into a deployment replacing default"
     kubectl --namespace default get secret "$secret_name" -o name >/dev/null ||
       die "Cannot read requested Secret '$secret_name' in namespace 'default'; create it before deploying"
-    required_secrets[$secret_name]=true
   done
 
   # Only explicit CLI requests enable reset Jobs, including when values overlays request them.
@@ -309,9 +307,9 @@ create_instance() {
   kubectl create namespace "${namespace}"
   kubectl label namespace "$namespace" "app.kubernetes.io/managed-by=cta-create-instance"
   log_task "Copying secrets into namespace ${namespace}..."
-  for secret_name in "${copy_secrets[@]}" "${secrets[@]}"; do
+  for secret_name in "${!required_secrets[@]}"; do
     # Explicit requests must still exist; only the built-in runner Secrets are optional.
-    if [[ ${required_secrets[$secret_name]:-false} == true ]] ||
+    if [[ ${required_secrets[$secret_name]} == true ]] ||
        kubectl --namespace default get secret "${secret_name}" &> /dev/null; then
       kubectl --namespace default get secret "${secret_name}" -o json |
         jq --arg namespace "$namespace" \

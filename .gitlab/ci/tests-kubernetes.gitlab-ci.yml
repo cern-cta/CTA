@@ -36,7 +36,7 @@ spec:
 
 .setup-k8s-test-variables: &setup-k8s-test-variables
   - | # Construct the deployment profiles used by Kubernetes tests
-    INFRA_ARGS=(--infra-values presets/infra/external.yaml)
+    INFRA_ARGS=()
     CTA_ARGS=(--cta-values presets/cta/auth/frontend-wfe-$[[ inputs.workflow-api-authentication ]].yaml
               --cta-values presets/cta/auth/frontend-admin-$[[ inputs.admin-api-authentication ]].yaml)
   - | # Which scheduler config to use
@@ -365,7 +365,7 @@ stress-test:
       STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml)
       if [[ "$SCHEDULER_TYPE" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
-        INFRA_ARGS=(--infra-values presets/infra/external.yaml)
+        INFRA_ARGS=()
         if ! $ENABLE_ORACLE_SUPPORT; then
           INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
         fi
