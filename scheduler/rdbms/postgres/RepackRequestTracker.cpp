@@ -14,105 +14,27 @@
 namespace cta::schedulerdb::postgres {
 
 uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::string& vid) {
-  // Cancels a repack request in ANY state (including a running one): the tracking row is deleted and
-  // the ON DELETE CASCADE foreign keys remove every row in the REPACK_* queue tables. An in-flight
-  // session's later reports against the deleted jobs fail and are tolerated (see the caller's note).
-  // Marking active jobs as 'Cancelled' and deleting buffer files are upgrades left for a later MR.
-  const std::string statusFilter =
-    "STATUS = ANY(ARRAY['RRS_Pending','RRS_ToExpand','RRS_Starting','RRS_Running','RRS_Complete','RRS_Failed']"
-    "::REPACK_REQ_STATUS[])";
-  // Read the matching request ids without locking; everything below re-matches by id.
-  std::string requestIds;
-  {
-    auto stmt = txn.getConn().createStmt("SELECT REPACK_REQUEST_ID FROM REPACK_REQUEST_TRACKING WHERE VID = :VID AND "
-                                         + statusFilter);
-    stmt.bindString(":VID", vid);
-    auto rset = stmt.executeQuery();
-    while (rset.next()) {
-      if (!requestIds.empty()) {
-        requestIds += ",";
-      }
-      requestIds += std::to_string(rset.columnUint64NoOpt("REPACK_REQUEST_ID"));
-    }
-  }
-  if (requestIds.empty()) {
-    return 0;
-  }
-  // LOCK ORDER: the report sweeps lock {repack queue rows} FIRST and the tracking row SECOND
-  // (FOR NO KEY UPDATE), then touch REPACK_REQUEST_DESTINATION_STATISTICS. The parent DELETE's
-  // cascade acquires the child queue rows AFTER the tracking row - the reverse - so a cancel racing
-  // a sweep settling the same request could AB-BA deadlock. Pre-lock the request's queue rows here,
-  // in the sweeps' object order, BEFORE deleting the parent: both paths then acquire
-  // {queue rows -> tracking -> destination statistics} and can only wait on each other, never cycle.
-  // WITHIN each table the rows are locked by (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) - the
-  // SAME canonical order the settlement and rescue group locks use (lockRepackGroupRows,
-  // lockOrphanRepackGroupsForRescue): two files of one request whose JOB_IDs sort opposite to their
-  // ARCHIVE_FILE_IDs would otherwise be taken in reverse and AB-BA inside the table itself.
-  // DESTINATION_STATISTICS is deliberately NOT pre-locked: the sweeps reach it after the tracking
-  // row, and so does the cascade, so it is already in order.
+  // Cancels a repack request in ANY state, a running one included: deleting the tracking row lets
+  // the ON DELETE CASCADE foreign keys remove every row in the REPACK_* queue tables. A live
+  // session's later statements against the deleted jobs match nothing and are tolerated (see the
+  // caller). Buffer files are deliberately not removed; see the buffer lifecycle documentation.
   //
-  // The pre-lock REPEATS until the row count across all tables is stable: a job can move BETWEEN
-  // tables mid-scan (dispatch pending->active, the retrieve->archive transform) and land in a table
-  // already scanned, leaving it unlocked when the cascade reaches it - the parent/child inversion
-  // again. A fresh READ COMMITTED snapshot per pass sees the landed rows.
-  //
-  // The passes must never WAIT while holding: a row that lands in a table we already locked can sort
-  // BEFORE rows we hold (lower ARCHIVE_FILE_ID), and an ordered competitor (a settlement group lock)
-  // may hold that earlier row while waiting for our later one - blocking on it would be the AB-BA we
-  // are preventing, just one level up. So only the FIRST pass of an attempt, which holds no queue
-  // rows yet, locks blocking (ordered waits from an empty lock set are deadlock-free against the
-  // canonical-order lockers); every verification pass locks NOWAIT, and on any conflict - or when
-  // the count will not settle - ALL queue-row locks are released (ROLLBACK TO SAVEPOINT) and the
-  // attempt restarts from nothing. Bounded attempts throw, and the caller's transaction aborts
-  // cleanly for the admin to retry; normally the first verification pass already confirms stability.
-  auto lockPass = [&txn, &requestIds](bool nowait) -> uint64_t {
-    uint64_t lockedRows = 0;
-    for (const char* queueTable : {"REPACK_ARCHIVE_ACTIVE_QUEUE",
-                                   "REPACK_ARCHIVE_PENDING_QUEUE",
-                                   "REPACK_ARCHIVE_FAILED_QUEUE",
-                                   "REPACK_RETRIEVE_ACTIVE_QUEUE",
-                                   "REPACK_RETRIEVE_PENDING_QUEUE",
-                                   "REPACK_RETRIEVE_FAILED_QUEUE"}) {
-      std::string lockSql = "SELECT COUNT(*) AS LOCKED_ROWS FROM (SELECT JOB_ID FROM ";
-      lockSql += queueTable;
-      lockSql += " WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
-                 + "]::BIGINT[]) ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
-      lockSql += nowait ? " NOWAIT) AS L" : ") AS L";
-      auto lockStmt = txn.getConn().createStmt(lockSql);
-      auto lockRset = lockStmt.executeQuery();
-      lockRset.next();
-      lockedRows += lockRset.columnUint64NoOpt("LOCKED_ROWS");
-    }
-    return lockedRows;
-  };
-  bool stable = false;
-  txn.getConn().executeNonQuery("SAVEPOINT CANCEL_PRELOCK");
-  for (int attempt = 0; attempt < 5 && !stable; ++attempt) {
-    try {
-      uint64_t previousLockedRows = lockPass(false /* blocking: nothing held yet */);
-      for (int verifyPass = 0; verifyPass < 3 && !stable; ++verifyPass) {
-        const uint64_t lockedRows = lockPass(true /* NOWAIT: we hold rows now */);
-        stable = lockedRows == previousLockedRows;
-        previousLockedRows = lockedRows;
-      }
-    } catch (exception::Exception&) {
-      // A landed row is locked elsewhere; waiting for it while holding later-sorting rows could
-      // deadlock an ordered competitor. Fall through to the release below and start over.
-    }
-    if (!stable) {
-      // Releases every queue-row lock taken since the savepoint (also clears the aborted state a
-      // failed NOWAIT left), so the next attempt's blocking pass again starts from an empty set.
-      txn.getConn().executeNonQuery("ROLLBACK TO SAVEPOINT CANCEL_PRELOCK");
-    }
-  }
-  if (!stable) {
-    throw exception::Exception("In RepackRequestTrackingRow::cancelRepack(): the repack request's queue rows kept "
-                               "changing under the cancellation pre-lock; aborting for a clean retry.");
-  }
-  txn.getConn().executeNonQuery("RELEASE SAVEPOINT CANCEL_PRELOCK");
-  std::string sql = "DELETE FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = ANY(ARRAY[" + requestIds
-                    + "]::BIGINT[]) AND " + statusFilter;
+  // No lock pre-ordering here, by choice. The report sweeps take {queue rows, tracking row,
+  // destination statistics}, while this cascade reaches the queue rows only after the tracking row,
+  // so a cancel racing a sweep on the same request can deadlock and Postgres aborts one side. Both
+  // sides recover: this is a synchronous, single VID admin command the operator re runs, and a
+  // losing sweep batch rolls back whole and is re picked on the next maintd cycle. Pre locking the
+  // request's rows first would cost locks proportional to the request size on every cancel and
+  // still could not prevent the race, since jobs move between queue tables while such a pre lock
+  // walks them.
+  const char* const sql = R"SQL(
+    DELETE FROM REPACK_REQUEST_TRACKING
+    WHERE
+      VID = :VID
+      AND STATUS = ANY(ARRAY['RRS_Pending','RRS_ToExpand','RRS_Starting','RRS_Running','RRS_Complete','RRS_Failed']::REPACK_REQ_STATUS[])
+    )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindString(":VID", vid);
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteRepack);
   stmt.executeNonQuery();
   return stmt.getNbAffectedRows();
