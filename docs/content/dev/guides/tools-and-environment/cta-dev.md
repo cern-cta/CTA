@@ -224,11 +224,11 @@ CI requests `--reset-catalogue --reset-scheduler` to initialize both selected co
 Run the checks without deploying:
 
 ```bash
-sh ci/checks/check_charts.sh
+bash ci/checks/check_charts.sh
 ```
 
 This runs `helm lint` and `helm template`, as does the `lint-helm` CI job.
-It requires Helm 3 and access to the chart repositories.
+It requires Bash, Helm 3 and access to the chart repositories.
 Rendered manifests go to `build/helm-checks/`; an optional argument changes that directory.
 
 ### EOS

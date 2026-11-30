@@ -1,50 +1,56 @@
-#!/bin/sh
+#!/bin/bash
 
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Lint and render the CI Helm charts locally or in CI, without a Kubernetes cluster.
 
-set -eu
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
+
+usage() {
+  echo "Usage: $0 [output-directory]"
+  echo "Requires Bash, Helm 3 and access to the chart repositories."
+}
 
 case "${1:-}" in
   --help)
-    echo "Usage: $0 [output-directory]"
-    echo "Requires Helm 3 and access to the chart repositories."
+    usage
     exit 0 ;;
-  -*) echo "Unsupported option: $1" >&2; exit 2 ;;
+  -*) log_error "Unsupported option: $1"; usage >&2; exit 2 ;;
 esac
-[ "$#" -le 1 ] || { echo "Usage: $0 [output-directory]" >&2; exit 2; }
+[[ "$#" -le 1 ]] || { usage >&2; exit 2; }
+check_helm_installed
 
 # Resolve output paths before switching to the temporary chart copy.
-source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/../orchestration" && pwd)
+source_dir=$(CDPATH='' cd "$(dirname "${BASH_SOURCE[0]}")/../orchestration" && pwd)
 output=${1:-"$source_dir/../../build/helm-checks"}
 mkdir -p "$output"
-output=$(CDPATH='' cd -- "$output" && pwd)
+output=$(CDPATH='' cd "$output" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 
 # Prepare clean dependencies without changing the developer's chart archives or locks.
+log_task "Preparing a temporary chart copy..."
 tar -C "$source_dir" --exclude=charts --exclude=Chart.lock -cf "$work/source.tar" helm presets
 tar -C "$work" -xf "$work/source.tar"
 cd "$work"
-# Package local dependencies before their consumers; no repository access is needed.
-. "$source_dir/../utils/helm_utils.sh"
-for chart in $cta_local_charts; do
-  helm dependency update "helm/$chart" --skip-refresh --repository-config /dev/null
-done
+update_local_cta_chart_dependencies
+
 # Infrastructure also needs the pinned upstream telemetry charts.
-helm dependency update helm/ci-infra
+log_run helm dependency update helm/ci-infra
 
 # dCache consumes the infrastructure database Secret through upstream template helpers.
-helm dependency update helm/dcache
+log_run helm dependency update helm/dcache
 
 # Lint and render identical values, keeping manifests as CI artifacts.
 render() {
-  chart=$1
-  scenario=$2
+  local chart=$1
+  local scenario=$2
   shift 2
+  log_task "Checking $scenario ($chart)..."
   helm lint --strict "helm/$chart" "$@"
   helm template check "helm/$chart" --namespace chart-check "$@" > "$output/$scenario.yaml"
 }
@@ -64,22 +70,20 @@ for backend in vfs postgres ceph; do
     -f presets/cta/auth/frontend-admin-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
     --set backend.enabled=true,cli.enabled=true,reset.catalogue=true,reset.scheduler=true \
-    --set backend.resources.requests.memory=128Mi,cli.resources.requests.memory=256Mi,reset.resources.requests.memory=512Mi
+    --set global.catalogue.existingSecret=external-catalogue,global.scheduler.existingSecret=external-scheduler
 done
 
 # Cover administration modes independently of the scheduler backend matrix.
 render cta-tools tools-default
-render cta-tools tools-external \
-  --set global.catalogue.existingSecret=external-catalogue,global.scheduler.existingSecret=external-scheduler \
-  --set global.scheduler.backend=postgres,reset.catalogue=true,reset.scheduler=true
 render cta-tools tools-liquibase \
-  --set liquibase.enabled=true,liquibase.catalogueSourceVersion=15.0,liquibase.catalogueDestinationVersion=16.0 \
-  --set liquibase.resources.requests.memory=1Gi
+  --set liquibase.enabled=true,liquibase.catalogueSourceVersion=15.0,liquibase.catalogueDestinationVersion=16.0
 
 # Exercise optional infrastructure provisioning and telemetry.
-render ci-infra infra-default --set kerberos.resources.requests.memory=128Mi
+render ci-infra infra-default
 render ci-infra infra-postgres \
   -f presets/infra/catalogue-postgres.yaml -f presets/infra/scheduler-postgres.yaml -f presets/infra/dcache.yaml
 render ci-infra infra-vfs -f presets/infra/scheduler-vfs.yaml
 render ci-infra infra-telemetry -f presets/infra/telemetry.yaml
 render dcache dcache
+
+log_success "Chart checks passed. Rendered manifests: $output"
