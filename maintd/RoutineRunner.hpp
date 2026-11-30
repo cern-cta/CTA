@@ -48,7 +48,7 @@ public:
   bool isReady() const;
 
 private:
-  BatchOutcome safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const;
+  RunOutcome safeRunRoutine(IRoutine& routine, uint64_t roundSeq, cta::log::LogContext& lc) const;
 
   /// Sleep between cycles, returning early if stop() is called. Without this a shutdown waits out
   /// the whole interval, which for the daily maintenance cadence means never shutting down cleanly.

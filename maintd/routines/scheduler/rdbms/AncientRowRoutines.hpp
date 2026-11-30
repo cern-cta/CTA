@@ -26,7 +26,7 @@ public:
   // A direct call runs a single batch, as before the drain existed.
   void execute() final { runBatch(0); }
 
-  BatchOutcome runBatch(uint64_t roundSeq) final;
+  RunOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~DeleteOldFailedQueuesRoutine() = default;
 
@@ -62,7 +62,7 @@ public:
 
   // Also batch bounded, so it drains for the same reason as the retention routine above. It owns a
   // single table, so no per-table split is needed here.
-  BatchOutcome runBatch(uint64_t roundSeq) final;
+  RunOutcome runBatch(uint64_t roundSeq) final;
 
   virtual ~CleanMountLastFetchTimeRoutine() = default;
 

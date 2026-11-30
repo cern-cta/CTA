@@ -42,7 +42,7 @@ struct DrainTrace {
 // script, then from afterScript once the script is exhausted.
 class StubRoutine : public IRoutine {
 public:
-  StubRoutine(std::string name, DrainTrace& trace, std::vector<BatchOutcome> script, BatchOutcome afterScript)
+  StubRoutine(std::string name, DrainTrace& trace, std::vector<RunOutcome> script, RunOutcome afterScript)
       : m_name(std::move(name)),
         m_trace(trace),
         m_script(std::move(script)),
@@ -52,9 +52,9 @@ public:
 
   void execute() override { runBatch(0); }
 
-  BatchOutcome runBatch(uint64_t roundSeq) override {
+  RunOutcome runBatch(uint64_t roundSeq) override {
     recordCall(roundSeq);
-    const BatchOutcome outcome = m_callIndex < m_script.size() ? m_script[m_callIndex] : m_afterScript;
+    const RunOutcome outcome = m_callIndex < m_script.size() ? m_script[m_callIndex] : m_afterScript;
     ++m_callIndex;
     return outcome;
   }
@@ -74,8 +74,8 @@ protected:
   DrainTrace& m_trace;
 
 private:
-  std::vector<BatchOutcome> m_script;
-  BatchOutcome m_afterScript;
+  std::vector<RunOutcome> m_script;
+  RunOutcome m_afterScript;
   size_t m_callIndex = 0;
 };
 
@@ -107,15 +107,32 @@ class ThrowingRoutine : public StubRoutine {
 public:
   ThrowingRoutine(std::string name, DrainTrace& trace) : StubRoutine(std::move(name), trace, {}, {}) {}
 
-  BatchOutcome runBatch(uint64_t roundSeq) override {
+  RunOutcome runBatch(uint64_t roundSeq) override {
     recordCall(roundSeq);
     throw cta::exception::Exception("batch failed on purpose");
   }
 };
 
+// A routine whose single run takes longer than the entire cycle ceiling, to prove the budget
+// cannot cost a routine its run.
+class SlowRoutine : public StubRoutine {
+public:
+  SlowRoutine(std::string name, DrainTrace& trace, std::chrono::milliseconds duration)
+      : StubRoutine(std::move(name), trace, {}, {}),
+        m_duration(duration) {}
+
+  RunOutcome runBatch(uint64_t roundSeq) override {
+    std::this_thread::sleep_for(m_duration);
+    return StubRoutine::runBatch(roundSeq);
+  }
+
+private:
+  std::chrono::milliseconds m_duration;
+};
+
 // Committed progress on a full batch: the only outcome that earns another round.
-constexpr BatchOutcome kProgressiveBacklog {1, 1, true, false};
-constexpr BatchOutcome kDrained {};
+constexpr RunOutcome kProgressiveBacklog {1, 1, true, false};
+constexpr RunOutcome kDrained {};
 
 RoutinesConfig fastCycleConfig() {
   RoutinesConfig config;
@@ -141,10 +158,10 @@ TEST(RoutineRunner, DrainsRoundRobinRepeatingOnlyProgressiveBacklog) {
   std::vector<std::unique_ptr<IRoutine>> routines;
   routines.push_back(std::make_unique<StubRoutine>("A",
                                                    trace,
-                                                   std::vector<BatchOutcome> {kProgressiveBacklog, kProgressiveBacklog},
+                                                   std::vector<RunOutcome> {kProgressiveBacklog, kProgressiveBacklog},
                                                    kDrained));
   routines.push_back(
-    std::make_unique<StubRoutine>("B", trace, std::vector<BatchOutcome> {kProgressiveBacklog}, kDrained));
+    std::make_unique<StubRoutine>("B", trace, std::vector<RunOutcome> {kProgressiveBacklog}, kDrained));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -163,21 +180,20 @@ TEST(RoutineRunner, DoesNotRepeatABatchWithoutProgressiveBacklog) {
 
   // Full batch but no committed progress, committed progress but a short batch, and a batch that
   // committed over a full batch yet deferred part of its work: none of the three repeats.
-  for (const BatchOutcome single : {
-         BatchOutcome {1, 0, true,  false},
-         BatchOutcome {1, 1, false, false},
-         BatchOutcome {1, 1, true,  true }
+  for (const RunOutcome single : {
+         RunOutcome {1, 0, true,  false},
+         RunOutcome {1, 1, false, false},
+         RunOutcome {1, 1, true,  true }
   }) {
     DrainTrace trace;
     trace.stopAfter = 4;  // X once, then S three times keeps the drain alive across three rounds
 
     std::vector<std::unique_ptr<IRoutine>> routines;
-    routines.push_back(std::make_unique<StubRoutine>("X", trace, std::vector<BatchOutcome> {}, single));
-    routines.push_back(
-      std::make_unique<StubRoutine>("S",
-                                    trace,
-                                    std::vector<BatchOutcome> {kProgressiveBacklog, kProgressiveBacklog},
-                                    kDrained));
+    routines.push_back(std::make_unique<StubRoutine>("X", trace, std::vector<RunOutcome> {}, single));
+    routines.push_back(std::make_unique<StubRoutine>("S",
+                                                     trace,
+                                                     std::vector<RunOutcome> {kProgressiveBacklog, kProgressiveBacklog},
+                                                     kDrained));
 
     RoutinesConfig config;
     RoutineRunner runner(config, std::move(routines));
@@ -199,7 +215,7 @@ TEST(RoutineRunner, StopsPromptlyBetweenBatches) {
   trace.stopAfter = 1;
 
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<RunOutcome> {}, kProgressiveBacklog));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -224,7 +240,7 @@ TEST(RoutineRunner, DefaultRunBatchRunsExecuteOncePerCycle) {
 
   std::vector<std::unique_ptr<IRoutine>> routines;
   routines.push_back(std::move(executeOnly));
-  routines.push_back(std::make_unique<StubRoutine>("S", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+  routines.push_back(std::make_unique<StubRoutine>("S", trace, std::vector<RunOutcome> {}, kProgressiveBacklog));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -247,7 +263,7 @@ TEST(RoutineRunner, AThrowingBatchEndsThatRoutinesDrainOnly) {
 
   std::vector<std::unique_ptr<IRoutine>> routines;
   routines.push_back(std::make_unique<ThrowingRoutine>("T", trace));
-  routines.push_back(std::make_unique<StubRoutine>("S", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+  routines.push_back(std::make_unique<StubRoutine>("S", trace, std::vector<RunOutcome> {}, kProgressiveBacklog));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -270,7 +286,7 @@ TEST(RoutineRunner, DrainBudgetBoundsTheCycleAndRoundsStayMonotonic) {
   trace.stopAfter = 2;  // one batch in each of two cycles
 
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<RunOutcome> {}, kProgressiveBacklog));
 
   RoutinesConfig config = fastCycleConfig();
   RoutineRunner runner(config, std::move(routines));
@@ -296,7 +312,7 @@ TEST(RoutineRunner, DoesNotReportBudgetWhenTheDrainCompleted) {
   trace.stopAfter = 2;
 
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kDrained));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<RunOutcome> {}, kDrained));
 
   // Budget zero: the cycle is over budget the moment its first round ends, yet nothing is left.
   RoutinesConfig config = fastCycleConfig();
@@ -318,7 +334,7 @@ TEST(RoutineRunner, StopInterruptsTheInterCycleSleep) {
   DrainTrace trace;  // no stopAfter: the runner is stopped from this thread, during the sleep
 
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kDrained));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<RunOutcome> {}, kDrained));
 
   RoutinesConfig config;
   config.cycle_sleep_interval_secs = 10;
@@ -385,7 +401,7 @@ TEST(RoutineRunner, EveryRoutineRunsOnceEvenWithTheBudgetExhausted) {
 
   std::vector<std::unique_ptr<IRoutine>> routines;
   for (const char* name : {"A", "B", "C"}) {
-    routines.push_back(std::make_unique<StubRoutine>(name, trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+    routines.push_back(std::make_unique<StubRoutine>(name, trace, std::vector<RunOutcome> {}, kProgressiveBacklog));
   }
 
   RoutinesConfig config = fastCycleConfig();  // max_cycle_duration_secs 1, so the budget is 0
@@ -396,6 +412,31 @@ TEST(RoutineRunner, EveryRoutineRunsOnceEvenWithTheBudgetExhausted) {
   // All three ran, in order, and all within round one: the zero budget denied only further rounds.
   EXPECT_EQ((std::vector<std::string> {"A", "B", "C"}), trace.calls);
   EXPECT_EQ((std::vector<uint64_t> {1, 1, 1}), trace.rounds);
+}
+
+// Even when ONE routine's single run outlasts max_cycle_duration_secs, every routine still runs.
+// Each run here sleeps 1.1s against a 1s ceiling, so the first run alone blows the ceiling and the
+// budget (zero, being 80% of 1s truncated) is spent before the cycle even starts. Round one is
+// exempt from the budget precisely so that this cannot cost the second routine its run: without
+// that exemption B would be skipped and its queue would never be collected.
+TEST(RoutineRunner, EveryRoutineRunsEvenWhenOneRunExceedsTheCycleCeiling) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  DrainTrace trace;
+  trace.stopAfter = 2;  // the second run ends round one and stops the runner
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<SlowRoutine>("A", trace, std::chrono::milliseconds(1100)));
+  routines.push_back(std::make_unique<SlowRoutine>("B", trace, std::chrono::milliseconds(1100)));
+
+  RoutinesConfig config = fastCycleConfig();  // max_cycle_duration_secs 1, so the budget is 0
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  runner.run(lc);
+
+  EXPECT_EQ((std::vector<std::string> {"A", "B"}), trace.calls);
+  EXPECT_EQ((std::vector<uint64_t> {1, 1}), trace.rounds);
 }
 
 }  // namespace cta::maintd

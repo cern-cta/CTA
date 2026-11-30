@@ -431,7 +431,7 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   ASSERT_EQ(1u, heartbeatCount(mountWithJob));
   EXPECT_EQ(0u, ageBased.selected);
   EXPECT_EQ(0u, ageBased.committed);
-  EXPECT_FALSE(ageBased.fullBatch);
+  EXPECT_FALSE(ageBased.moreToDo);
   EXPECT_FALSE(ageBased.deferred);
   EXPECT_FALSE(ageBased.drainAgain());
 }
@@ -558,7 +558,7 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
     db.getRelationalDB().deleteOldFailedQueues(3600, 100, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(1u, outcome.selected);
   EXPECT_EQ(1u, outcome.committed);
-  EXPECT_FALSE(outcome.fullBatch);  // a short batch: nothing left, so the drain stops here
+  EXPECT_FALSE(outcome.moreToDo);  // a short batch: nothing left, so the drain stops here
   EXPECT_FALSE(outcome.deferred);
   EXPECT_FALSE(outcome.drainAgain());
 
@@ -611,7 +611,7 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(2u, failedFirst.selected);
   EXPECT_EQ(2u, failedFirst.committed);
-  EXPECT_TRUE(failedFirst.fullBatch);
+  EXPECT_TRUE(failedFirst.moreToDo);
   EXPECT_TRUE(failedFirst.drainAgain());  // the runner gives it another batch this cycle
 
   const auto failedSecond =
@@ -619,7 +619,7 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_EQ(1u, failedSecond.selected);
   EXPECT_EQ(1u, failedSecond.committed);
   EXPECT_TRUE(failedSecond.madeProgress());
-  EXPECT_FALSE(failedSecond.fullBatch);
+  EXPECT_FALSE(failedSecond.moreToDo);
   EXPECT_FALSE(failedSecond.drainAgain());  // short batch ends the drain
 
   const auto failedThird =
@@ -632,13 +632,13 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   const auto heartbeatFirst = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
   EXPECT_EQ(2u, heartbeatFirst.selected);
   EXPECT_EQ(2u, heartbeatFirst.committed);
-  EXPECT_TRUE(heartbeatFirst.fullBatch);
+  EXPECT_TRUE(heartbeatFirst.moreToDo);
   EXPECT_TRUE(heartbeatFirst.drainAgain());
 
   const auto heartbeatSecond = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
   EXPECT_EQ(1u, heartbeatSecond.selected);
   EXPECT_EQ(1u, heartbeatSecond.committed);
-  EXPECT_FALSE(heartbeatSecond.fullBatch);
+  EXPECT_FALSE(heartbeatSecond.moreToDo);
   EXPECT_FALSE(heartbeatSecond.drainAgain());
 
   const auto heartbeatThird = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
@@ -693,7 +693,7 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   const auto broken = db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Retrieve, lc);
   EXPECT_TRUE(broken.deferred);
   EXPECT_EQ(0u, broken.committed);
-  EXPECT_FALSE(broken.fullBatch);
+  EXPECT_FALSE(broken.moreToDo);
   EXPECT_FALSE(broken.drainAgain());
 
   // The healthy table is untouched by that failure: it reports a full batch and keeps draining.

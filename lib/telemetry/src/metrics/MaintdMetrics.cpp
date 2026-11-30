@@ -14,7 +14,7 @@
 
 namespace cta::telemetry::metrics {
 std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaMaintdRoutineDuration;
-std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdRoutineBatchCount;
+std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdRoutineRunCount;
 std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdDrainBudgetReachedCount;
 }  // namespace cta::telemetry::metrics
 
@@ -27,10 +27,10 @@ void initInstruments() {
                                  cta::semconv::metrics::descrCtaMaintdRoutineDuration,
                                  cta::semconv::metrics::unitCtaMaintdRoutineDuration);
 
-  cta::telemetry::metrics::ctaMaintdRoutineBatchCount =
-    meter->CreateUInt64Counter(cta::semconv::metrics::kMetricCtaMaintdRoutineBatchCount,
-                               cta::semconv::metrics::descrCtaMaintdRoutineBatchCount,
-                               cta::semconv::metrics::unitCtaMaintdRoutineBatchCount);
+  cta::telemetry::metrics::ctaMaintdRoutineRunCount =
+    meter->CreateUInt64Counter(cta::semconv::metrics::kMetricCtaMaintdRoutineRunCount,
+                               cta::semconv::metrics::descrCtaMaintdRoutineRunCount,
+                               cta::semconv::metrics::unitCtaMaintdRoutineRunCount);
 
   cta::telemetry::metrics::ctaMaintdDrainBudgetReachedCount =
     meter->CreateUInt64Counter(cta::semconv::metrics::kMetricCtaMaintdDrainBudgetReachedCount,
