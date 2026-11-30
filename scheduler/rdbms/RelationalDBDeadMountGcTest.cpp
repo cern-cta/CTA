@@ -420,97 +420,13 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   };
 
   // Per-mount retirement: the empty mount's heartbeat goes, the one that still owns a job stays.
-  db.getRelationalDB().cleanMountLastFetchTimes({mountWithJob, mountEmpty}, true, false, false, 0, lc);
+  db.getRelationalDB().cleanMountLastFetchTimes({mountWithJob, mountEmpty}, true, false, false, lc);
   ASSERT_EQ(1u, heartbeatCount(mountWithJob));
   ASSERT_EQ(0u, heartbeatCount(mountEmpty));
 
   // Age-based retirement (deletionAge 0 = everything is "old") honours the same guard: still kept.
   db.getRelationalDB().cleanOldMountLastFetchTimes(0, 100, lc);
   ASSERT_EQ(1u, heartbeatCount(mountWithJob));
-}
-
-// Two-connection, controlled-commit regression test for the retirement-vs-dispatch race: a dispatch
-// revives a "dead" mount in one transaction (new ACTIVE jobs + heartbeat refresh, both uncommitted)
-// while retirement runs. Retirement's emptiness snapshot cannot see the uncommitted jobs and its
-// DELETE blocks on the refreshed heartbeat row; once the dispatch commits, only the quals on the
-// heartbeat row itself are re-checked - so without the LAST_UPDATE_TIME qual the FRESH heartbeat
-// would be deleted and a later crash of that mount would strand its jobs with no discovery record.
-TEST_P(RelationalDBTest, heartbeatRefreshedByConcurrentDispatchSurvivesRetirement) {
-  using namespace cta;
-
-  auto logger = makeLogger();
-  cta::log::LogContext lc(*logger);
-  auto& db = getDb();
-
-  constexpr uint64_t mountId = 778003;
-  constexpr uint64_t jobId = 920005;
-  {
-    auto conn = db.getRelationalDB().getConn();
-    auto hb = conn.createStmt("INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE) "
-                              "VALUES (:M, 1, 'ARCHIVE_ACTIVE')");
-    hb.bindUint64(":M", mountId);
-    hb.executeNonQuery();
-  }
-
-  // Connection 1 is the dispatch: it claims a job into ACTIVE and refreshes the heartbeat in one
-  // transaction, holding the heartbeat row lock until commit.
-  auto conn1 = db.getRelationalDB().getConn();
-  conn1.executeNonQuery("BEGIN");
-  uint64_t conn1Pid = 0;
-  {
-    auto stmt = conn1.createStmt("SELECT PG_BACKEND_PID() AS PID");
-    auto rset = stmt.executeQuery();
-    ASSERT_TRUE(rset.next());
-    conn1Pid = rset.columnUint64("PID");
-  }
-  insertUserArchiveActiveJob(conn1, jobId, mountId, 985005, "V-HB-RACE", "df-985005");
-  {
-    auto stmt = conn1.createStmt("UPDATE MOUNT_QUEUE_LAST_FETCH "
-                                 "SET LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT "
-                                 "WHERE MOUNT_ID = :M AND QUEUE_TYPE = 'ARCHIVE_ACTIVE'");
-    stmt.bindUint64(":M", mountId);
-    stmt.executeNonQuery();
-  }
-
-  // Retirement runs with the routine's real inactivity limit: the stale stamp (1) qualifies, so the
-  // DELETE proceeds and blocks on conn1's heartbeat row lock. catch (...) so an unexpected
-  // exception fails via the assertions below instead of std::terminate()ing the test binary.
-  std::thread retirer([&db] {
-    try {
-      auto retireLogger = makeLogger();
-      cta::log::LogContext retireLc(*retireLogger);
-      db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, false, 3600, retireLc);
-    } catch (...) {}
-  });
-
-  // Wait until the retirer is blocked by conn1, then commit the dispatch (controlled commit order).
-  bool sawLockWait = false;
-  {
-    auto pollConn = db.getRelationalDB().getConn();
-    for (int i = 0; i < 100 && !sawLockWait; i++) {
-      auto stmt = pollConn.createStmt("SELECT COUNT(*) AS C FROM PG_STAT_ACTIVITY "
-                                      "WHERE WAIT_EVENT_TYPE = 'Lock' "
-                                      "AND CAST(:BLOCKER_PID AS INTEGER) = ANY(PG_BLOCKING_PIDS(PID))");
-      stmt.bindUint64(":BLOCKER_PID", conn1Pid);
-      auto rset = stmt.executeQuery();
-      rset.next();
-      sawLockWait = rset.columnUint64("C") > 0;
-      if (!sawLockWait) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-      }
-    }
-  }
-  conn1.commit();
-  retirer.join();
-  ASSERT_TRUE(sawLockWait);
-
-  // The refreshed heartbeat survived: the revived mount's job keeps its discovery record.
-  auto conn = db.getRelationalDB().getConn();
-  auto stmt = conn.createStmt("SELECT LAST_UPDATE_TIME FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = :M");
-  stmt.bindUint64(":M", mountId);
-  auto rset = stmt.executeQuery();
-  ASSERT_TRUE(rset.next());
-  ASSERT_GT(rset.columnUint64("LAST_UPDATE_TIME"), 1u);
 }
 
 // A pending-cleanup pass whose every row is locked elsewhere returns selected == 0 (NOT deferred:
@@ -565,7 +481,7 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   EXPECT_EQ(0u, blocked.committed);
   EXPECT_FALSE(blocked.deferred);
   // ...but the NOT EXISTS guard sees the locked row and keeps the heartbeat.
-  db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, true, 0, lc);
+  db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, true, lc);
   {
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = :M");
@@ -582,7 +498,7 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   EXPECT_EQ(1u, recovered.selected);
   EXPECT_EQ(1u, recovered.committed);
   EXPECT_FALSE(recovered.deferred);
-  db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, true, 0, lc);
+  db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, true, lc);
   auto conn = db.getRelationalDB().getConn();
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = :M");

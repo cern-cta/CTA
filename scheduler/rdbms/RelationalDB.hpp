@@ -626,25 +626,19 @@ public:
    *
    * Removes entries from the MOUNT_QUEUE_LAST_FETCH table corresponding to
    * the provided mount IDs and the specified queue type (archive/retrieve/repack,
-   * pending/active). Guarded twice: the row must still carry a heartbeat older than
-   * inactiveTimeLimit (so a concurrent dispatch's refresh - committed while this delete waited on
-   * the row - is never deleted and the revived mount's jobs keep their discovery record), and the
-   * mount must own no remaining rows in the matching queue (NOT EXISTS over all rows, locked ones
-   * included).
+   * pending/active). The DELETE is guarded by a NOT EXISTS over the matching queue (all rows,
+   * locked ones included), so a mount that still owns work keeps its discovery record.
    *
-   * @param deadMountIds       List of inactive mount IDs.
-   * @param isArchive          True for archive queues, false for retrieve queues.
-   * @param isRepack           True for repack queues.
-   * @param isPending          True for pending queues, false for active queues.
-   * @param inactiveTimeLimit  The inactivity threshold (seconds) the dead-mount discovery used;
-   *                           only heartbeats still older than it are retired.
-   * @param lc                 Logging context.
+   * @param deadMountIds  List of inactive mount IDs.
+   * @param isArchive    True for archive queues, false for retrieve queues.
+   * @param isRepack     True for repack queues.
+   * @param isPending    True for pending queues, false for active queues.
+   * @param lc           Logging context.
    */
   void cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                 bool isArchive,
                                 bool isRepack,
                                 bool isPending,
-                                uint64_t inactiveTimeLimit,
                                 log::LogContext& lc);
 
 private:

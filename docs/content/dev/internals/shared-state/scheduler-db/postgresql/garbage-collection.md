@@ -135,7 +135,18 @@ stateDiagram-v2
 
 Both conditions must hold before a mount's jobs are touched. Once a routine has cleaned a (`MOUNT_ID`, `QUEUE_TYPE`) pair it retires the heartbeat row, but only if the mount owns no more rows that routine handles (see "Retiring a heartbeat").
 
-**The key invariant: a dead mount cannot write.** The catalogue session id is cleared only after the tape session has joined its report packer (`TapeSession.cpp`, the packer join is the last worker join) and destroyed its mount object. A mount that the catalogue no longer reports as a session has therefore already committed its last scheduler write. So GC requeueing a job, another mount claiming it, and the original mount reporting on it cannot overlap: whichever action the old mount still had pending was flushed before it could be classified dead. Any failure to prove its workers stopped exits the process without reporting, leaving the session id asserted, which makes GC skip the mount rather than race it.
+### A dead mount cannot write
+
+This is the invariant the cleanup paths rest on, which is why they need no per row ownership or status guards of their own. Four code paths establish it:
+
+1. **Both conditions are required.** `getDeadMounts` keeps a candidate only if its heartbeat is stale **and** its mount id is absent from the catalogue's `DRIVE_STATE` session ids (`removeActiveIds` over all eight queue buckets). A slow but alive mount keeps its session and is never a candidate.
+2. **The session id outlives the writes.** `TapeSession` joins the report packer as its **last** worker join, `DriveSession` then destroys the mount object, and only then publishes `Up`/`Down`, which is what NULLs `SESSION_ID`. So a mount the catalogue no longer reports has already committed its final scheduler write. `Finalizing` and `Finished` do not touch the row at all.
+3. **Reporting keeps the heartbeat alive.** Dispatch, transfer reports and failure reports all refresh `MOUNT_QUEUE_LAST_FETCH` inside their own transaction, so a mount that is only reporting still fails the age test.
+4. **Failures fail safe.** If worker termination cannot be proven the process exits without reporting, leaving the session id asserted, so GC skips the mount rather than racing it.
+
+Together these mean GC requeueing a job, another mount claiming it, and the original mount reporting on it cannot overlap. The only deliverers of a transfer failure are the live sessions' report packers, so there is no actor left that could write to a job after recovery has touched it.
+
+Two residual gaps are outside the scheduler's control and are operator level: `cta-admin drive rm --force` deletes the `DRIVE_STATE` row mid session, and two concurrent `cta-taped` instances for one drive name recreate it with a NULL session id. Both additionally require the live session to fall silent past the full inactivity window before any overlap could occur.
 
 Do not confuse this with the **reporting resubmit** (`ResubmitInactiveReportingRoutine`), which reads neither the heartbeat nor `DRIVE_STATE`, only the row's own `LAST_UPDATE_TIME` age. It keeps working after a heartbeat is retired.
 
@@ -171,8 +182,9 @@ Disk reporting (`DiskReportArchiveRoutine`, `DiskReportRetrieveRoutine`) is deli
 
 ### Retiring a heartbeat
 
-A heartbeat is the only record by which a dead mount's jobs are rediscovered, so retiring one while rows remain would strand them. Three independent checks prevent it:
+A heartbeat is the only record by which a dead mount's jobs are rediscovered, so retiring one while rows remain would strand them. Two independent checks prevent it:
 
 1. **The routine asks only after a clean, empty pass**, never on a `deferred` batch, so it cannot mistake "could not look" for "nothing there". A page that merely looked empty under `SKIP LOCKED` does ask, and the next check refuses it.
 2. **The `DELETE` re checks the queue** with a `NOT EXISTS` that sees all rows, locked ones included, so a mistimed request cannot remove a heartbeat whose mount still owns a row. The probe is index only (active queues by `MOUNT_ID` plus `IS_REPORTING IS FALSE`, pending by `MOUNT_ID`) and in the age based routine is applied before the `LIMIT`, so protected heartbeats cannot starve eligible ones.
-3. **The `DELETE` refuses a refreshed heartbeat**, requiring `LAST_UPDATE_TIME` still older than the discovery's threshold. If the delete waits on the row and a dispatch commits meanwhile, only quals on the target row are re evaluated, not the emptiness subquery, so this is what rejects the now recent timestamp.
+
+A dispatch cannot race this: a dispatch for mount X requires session X to be live, which asserts X in `DRIVE_STATE` and excludes X from the candidate list in the first place.
