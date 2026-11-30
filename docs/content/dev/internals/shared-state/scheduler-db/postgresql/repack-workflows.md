@@ -61,7 +61,7 @@ The destination pool of every rearchive copy is **captured once, at expansion ti
 
 ## Terminal failures are canonically ordered
 
-The repack branches of the terminal failure batches (`failTransferBatchExceedRetries` and the report recovery branch of `failReportBatchExceedRetries`) pre lock their rows in the canonical `(REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID)` order used by the settlement group locks, the rescue pre locks and cancellation. A multi row batch can then never hold a later sorting row while waiting for an earlier one an ordered locker holds. The `UPDATE` itself matches on `JOB_ID` alone, with no ownership or status qual: it runs inside the live session that owns the rows, and recovery can only act on a mount whose session has already ended and flushed (see [a dead mount cannot write](garbage-collection.md#a-dead-mount-cannot-write)).
+The repack branches of the terminal failure batches (`failTransferBatchExceedRetries` and the report recovery branch of `failReportBatchExceedRetries`) pre lock their rows in the canonical `(REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID)` order used by the settlement group locks and the rescue pre locks. (Cancellation takes no such pre lock, see below.) A multi row batch can then never hold a later sorting row while waiting for an earlier one an ordered locker holds. The `UPDATE` itself matches on `JOB_ID` alone, with no ownership or status qual: it runs inside the live session that owns the rows, and recovery can only act on a mount whose session has already ended and flushed (see [a dead mount cannot write](garbage-collection.md#a-dead-mount-cannot-write)).
 
 ## Buffer lifecycle and reuse
 
