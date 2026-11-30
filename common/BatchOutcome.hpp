@@ -10,36 +10,30 @@
 namespace cta {
 
 /**
- * Result of one bounded batch of maintenance work: produced by the scheduler methods that run such
- * a batch, consumed by the maintenance daemon's drain loop that decides whether to run another one.
+ * Result of one bounded batch of maintenance work: produced by the scheduler method that ran the
+ * batch, consumed unchanged by the maintenance daemon's drain loop. One batch is ONE unit of work
+ * in ONE transaction, so all four fields describe the same thing; independent work (several
+ * tables, say) gets a routine each rather than being aggregated here, or one failing unit's
+ * `deferred` would throttle the healthy ones. See maintenance-daemon.md and garbage-collection.md.
  *
- *  - selected:  rows the batch's bounded SELECT returned.
- *  - committed: rows durably written and committed by this batch.
- *  - fullBatch: the bounded SELECT came back full, so more work probably remains. Set by the
- *               method that ran the batch, which is the one that knows the batch size.
- *  - deferred:  a failed read, an outage or a rolled-back transaction left work behind for a later
- *               cycle. Suppresses both another drain round and any heartbeat retirement, so a
- *               failing batch is retried on the next regular cycle instead of being hammered.
+ * `selected` and `committed` are separate because a page can be fully selected and commit nothing
+ * (the archive rescue reads candidates without locks, then skips rows another transaction holds),
+ * so draining on `selected` would re-read the same page every round. `deferred` is not derivable
+ * from the counts either: a clean empty check and a failed read both report zero, yet only the
+ * first may retire a mount's heartbeat.
  *
- * One batch means ONE unit of work in ONE transaction, so these four fields always describe the
- * same thing. Work that is independent (several tables, say) is driven by a separate routine per
- * unit rather than aggregated here: aggregating would make one failing unit's `deferred` throttle
- * the drain of the healthy ones, which on a slow maintenance cadence lets their backlog grow.
- *
- * selected and committed are deliberately separate. A page can be fully selected and commit
- * nothing (the archive rescue reads its candidates without locks, then skips any row another
- * transaction holds), so draining on selected alone would re-read the same page every round.
- * deferred is likewise not derivable from the counts: a clean empty check and a failed read both
- * report zero, yet only the first may retire a mount's heartbeat.
- *
- * The defaults describe a batch that did nothing and claims no backlog, which is what a routine
- * that does not report batch results returns: it then runs exactly once per cycle, as it did
- * before the drain existed.
+ * The defaults say "did nothing, no backlog", which is what a routine that does not report batch
+ * results returns, giving it one batch per cycle.
  */
 struct BatchOutcome {
+  /// Rows the batch's bounded SELECT returned.
   uint64_t selected = 0;
+  /// Rows durably written and committed by this batch.
   uint64_t committed = 0;
+  /// The bounded SELECT came back full, so more work probably remains. Set by the method that ran
+  /// the batch, the only one that knows the batch size.
   bool fullBatch = false;
+  /// A failed read, an outage or a rollback left work behind for a later cycle.
   bool deferred = false;
 
   /// This batch committed durable work.
