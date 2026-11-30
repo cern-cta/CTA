@@ -412,7 +412,13 @@ mod json {
             .collect();
         let (client, calls) = serve(Reply::Stream(frames, None)).await;
 
-        let output = collect_json(&client, tape_pool::Ls::builder().vo("ATLAS").build()).await;
+        let output = collect_json(
+            &client,
+            tape_pool::Ls::builder()
+                .virtual_organisation_name("ATLAS")
+                .build(),
+        )
+        .await;
 
         assert_eq!(output, parse::<serde_json::Value>(jsonl));
         let call = single_call(&calls);
