@@ -214,7 +214,7 @@ sequenceDiagram
     participant P as ARCHIVE_PENDING_QUEUE
     participant B as Copy B (not yet dispatched)
 
-    Note over Q,P: REQUEST_JOB_COUNT = 2. A has a row in Q; B is still in P, undispatched.
+    Note over Q,P: REQUEST_JOB_COUNT = 2. A has a row in Q. B is still in P, undispatched.
     A->>Q: exceeds retries - failTransferBatchExceedRetries()
     Q->>Q: present copies in Q for this ARCHIVE_REQUEST_ID = 1, < REQUEST_JOB_COUNT (2)
     Q->>Q: A parked at AJS_WaitReplicasBeforeReportingFailureToDisk (not reportable yet)
@@ -232,7 +232,7 @@ sequenceDiagram
     participant P as ARCHIVE_PENDING_QUEUE
     participant B as Copy B (not yet dispatched)
 
-    Note over Q,P: Same start: A failed and parked; B still undispatched.
+    Note over Q,P: Same start. A failed and parked. B still undispatched.
     A->>Q: exceeds retries - failTransferBatchExceedRetries()
     Q->>Q: A parked at AJS_WaitReplicasBeforeReportingFailureToDisk
     Note over B: B is later dispatched and this time its transfer SUCCEEDS

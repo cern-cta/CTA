@@ -68,6 +68,7 @@ RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<s
 // RoutineRunner::stop
 //------------------------------------------------------------------------------
 void RoutineRunner::stop() {
+  m_stopRequested = true;
   m_running = false;
   // Wake an inter-cycle sleep so shutdown does not wait out the interval. The flag is set before
   // the notify and re-read under the lock by the sleeper, so a stop racing the start of a sleep
@@ -79,7 +80,7 @@ void RoutineRunner::stop() {
 void RoutineRunner::sleepBetweenCycles() {
   std::unique_lock<std::mutex> lock(m_sleepMutex);
   m_sleepCondition.wait_for(lock, std::chrono::seconds(m_config.cycle_sleep_interval_secs), [this] {
-    return !m_running;
+    return m_stopRequested.load();
   });
 }
 
@@ -141,6 +142,12 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
   if (m_routines.empty()) {
     throw exception::UserError("No routines enabled.");
   }
+  // A stop() between construction and here must not be overwritten by m_running = true, or a whole
+  // cycle runs after shutdown was already asked for.
+  if (m_stopRequested) {
+    logProgramStopping(lc);
+    return;
+  }
   m_running = true;
   lc.logger()(cta::log::INFO,
               std::string("Started ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
@@ -148,18 +155,20 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
   // Budget for STARTING batches, under isLive()'s ceiling (max_cycle_duration_secs, after which
-  // the health endpoint reports the process unhealthy). The remaining fifth reserves time for the
-  // batch still running when the budget expires; the inter-cycle sleep has its own liveness
-  // window. A percentage rather than fixed seconds so a small configured ceiling cannot leave a
-  // negative reserve and silently disable draining. See garbage-collection.md for why a blocked
-  // batch is bounded by neither.
-  constexpr int64_t drainBudgetPercentOfCeiling = 80;
+  // the health endpoint reports the process unhealthy). The rest of the ceiling reserves time for
+  // the batch still running when the budget expires; the inter-cycle sleep has its own liveness
+  // window. Half, so the reserve is never smaller than the draining half that has to fit inside
+  // it: a single slow batch then cannot push a cycle over the ceiling on its own. A percentage
+  // rather than fixed seconds, so a small configured ceiling cannot leave a negative reserve and
+  // silently disable draining. See garbage-collection.md for why a blocked batch is bounded by
+  // neither.
+  constexpr int64_t drainBudgetPercentOfCeiling = 50;
   const int64_t drainBudgetSecs =
     (static_cast<int64_t>(m_config.max_cycle_duration_secs) * drainBudgetPercentOfCeiling) / 100;
   // Monotonic across the whole run, so a per-round cache is never reused across rounds. 0 is
   // reserved for a direct, non-drain execute() call.
   uint64_t roundSeq = 0;
-  while (m_running) {
+  while (!m_stopRequested) {
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
     std::vector<RoutineDrain> drain(m_routines.size());
@@ -174,7 +183,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     const auto budgetSpent = [this, drainBudgetSecs] { return (nowSecs() - m_executionStartTime) >= drainBudgetSecs; };
     // Drain: one batch per eligible routine per round, in a fixed order, so a long backlog in one
     // routine cannot starve the others.
-    while (eligibleCount > 0 && m_running && !budgetReached) {
+    while (eligibleCount > 0 && !m_stopRequested && !budgetReached) {
       ++roundSeq;
       for (size_t i = 0; i < m_routines.size(); ++i) {
         if (!drain[i].eligible) {
@@ -193,7 +202,8 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         ++drain[i].batches;
         drain[i].committed += outcome.committed;
         committedTotal += outcome.committed;
-        if (!m_running) {
+        if (m_stopRequested) {
+          m_running = false;
           logProgramStopping(lc);
           return;
         }
@@ -226,6 +236,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     m_sleepStartTime = nowSecs();
     sleepBetweenCycles();
   }
+  m_running = false;
   logProgramStopping(lc);
 }
 

@@ -345,4 +345,31 @@ TEST(RoutineRunner, StopInterruptsTheInterCycleSleep) {
   EXPECT_LT(stopTook, std::chrono::seconds(3));
 }
 
+// A stop() arriving before run() must be honoured, not overwritten by run()'s own
+// m_running = true. Before this was latched, a SIGTERM in that window was lost and a whole cycle
+// ran after shutdown had been asked for, which on the maintenance cadence is a long time.
+TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  DrainTrace trace;  // no stopAfter: nothing should ever run to trigger it
+
+  auto routine = std::make_unique<ExecuteOnlyRoutine>("A", trace);
+  const ExecuteOnlyRoutine* routinePtr = routine.get();
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::move(routine));
+
+  RoutinesConfig config;
+  RoutineRunner runner(config, std::move(routines));
+  runner.stop();
+  runner.run(lc);  // must return at once, having run no batch
+
+  EXPECT_EQ(0u, routinePtr->executeCalls());
+  EXPECT_TRUE(trace.calls.empty());
+  EXPECT_FALSE(runner.isReady());
+  // Never having started, the runner must not report itself unhealthy either.
+  EXPECT_TRUE(runner.isLive());
+}
+
 }  // namespace cta::maintd
