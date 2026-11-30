@@ -24,8 +24,8 @@ Explicit values in an existing deployment continue to override the compiled defa
 
 | Routine section under `routines` | Setting | Default | What it controls |
 | --- | --- | --- | --- |
-| `user_active_queue_cleanup` | `age_for_collection_secs` | `3600` (60 min) | Stale user archive and retrieve mount heartbeats, and stale claims on user disk reports. |
-| `repack_active_queue_cleanup` | `age_for_collection_secs` | `3600` (60 min) | Stale repack archive and retrieve mount heartbeats. |
+| `user_active_queue_cleanup` | `age_for_collection_secs` | `1800` (30 min) | Stale user archive and retrieve mount heartbeats, and stale claims on user disk reports. |
+| `repack_active_queue_cleanup` | `age_for_collection_secs` | `1800` (30 min) | Stale repack archive and retrieve mount heartbeats. |
 | `user_pending_queue_cleanup`, `repack_pending_queue_cleanup` | `age_for_collection_secs` | `900` (15 min) | Pending jobs still assigned to an inactive mount. |
 | `scheduler_maintenance_cleanup` | `age_for_deletion_secs` | `604800` (7 days) | Retention for failed scheduler jobs and old mount heartbeats with no remaining jobs. |
 

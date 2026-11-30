@@ -91,16 +91,16 @@ enabled_experimental_features = ["telemetry"]
     batch_size = 2000
 
     # Minimum queue-entry age in seconds before collection.
-    # Type: integer; default: 3600.
-    age_for_collection_secs = 3600
+    # Type: integer; default: 1800.
+    age_for_collection_secs = 1800
   [routines.repack_active_queue_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
     batch_size = 2000
 
     # Minimum queue-entry age in seconds before collection.
-    # Type: integer; default: 3600.
-    age_for_collection_secs = 3600
+    # Type: integer; default: 1800.
+    age_for_collection_secs = 1800
   [routines.user_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
