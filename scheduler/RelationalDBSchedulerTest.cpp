@@ -2430,7 +2430,7 @@ TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
         ASSERT_NE(0, retrieveJobList.size());
         // Validate we got the right file
         ASSERT_EQ(archiveFileId, retrieveJobList.front()->archiveFile.archiveFileID);
-// Simulate the transfer failing exactly as RecallReportPacker does: accumulate via
+        // Simulate the transfer failing exactly as RecallReportPacker does: accumulate via
         // prepareFailTransfer() (in-memory only), then flush through RetrieveMount::failTransferBatch().
         // The reason embeds a URL with a capability, which the failure report must redact.
         retrieveJobList.front()->prepareFailTransfer("Retrieve failed (mount " + std::to_string(mountPass)
@@ -2456,7 +2456,7 @@ TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
     // The failed queue should be empty
     auto retrieveJobFailedList = scheduler.getNextRetrieveJobsFailedBatch(10, lc);
     ASSERT_EQ(0, retrieveJobFailedList.size());
-// The failure should be on the jobs to report queue. Fetched at the SchedulerDatabase level
+    // The failure should be on the jobs to report queue. Fetched at the SchedulerDatabase level
     // (rather than via scheduler.getNextRetrieveJobsToReportBatch(), which wraps each job in a
     // cta::RetrieveJob whose underlying SchedulerDatabase::RetrieveJob is private) so the raw
     // pointer can be fed into failRetrieveJobBatchReport() below.
