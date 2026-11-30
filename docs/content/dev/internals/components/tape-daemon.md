@@ -46,7 +46,7 @@ Cleanup proceeds as follows:
 5. **Return the cartridge to the library.** If the presence check did not report an empty drive, report `Unmounting` and ask the robot to remove the cartridge, even if unloading failed.
    Use the VID read from the label, or the supplied VID if no label was read.
    If removal fails, retry with an empty VID to bypass the robot's cartridge-name check; if no VID is known, make only this attempt.
-6. **Handle failed removal.** If the robot cannot remove the cartridge, prevent drive reuse and attempt to disable the supplied VID in the catalogue (`ACTIVE` → `DISABLED`, `REPACKING` → `REPACKING_DISABLED`).
+6. **Handle failed removal.** If the robot cannot remove the cartridge, prevent drive reuse and attempt to disable the supplied VID in the catalogue.
    An unknown VID or a tape in another state is left unchanged; catalogue errors are logged.
 7. **Decide whether the drive can be reused.** The driver must have reported no tape or robotic dismount must have succeeded.
    The drive must also be usable, the encryption key cleared, and logical block protection disabled.

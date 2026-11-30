@@ -9,6 +9,17 @@
 
 namespace cta::tape::SCSI {
 
+namespace {
+
+// Fixed-format and descriptor-format sense data store the additional-length field at byte 7.
+// The field counts the bytes that follow it.
+constexpr unsigned senseHeaderSize = 8;
+
+// Fixed-format ASC and ASCQ occupy bytes 12 and 13.
+constexpr unsigned fixedSenseRequiredSize = 14;
+
+}  // namespace
+
 std::optional<SenseInfo> decodeCommandResult(const Structures::LinuxSGIO_t& sgio,
                                              Structures::senseData_t<255>& sense,
                                              const std::string& context) {
@@ -22,11 +33,26 @@ std::optional<SenseInfo> decodeCommandResult(const Structures::LinuxSGIO_t& sgio
   }
   if (sgio.status == Status::CHECK_CONDITION) {
     const bool fixed = sense.isFixedFormat();
-    const bool descriptor = sense.isDescriptorFormat();
-    if ((!fixed && !descriptor) || sgio.sb_len_wr > sgio.mx_sb_len || sgio.sb_len_wr < 8
-        || (fixed && (sgio.sb_len_wr < 14 || sense.fixedFormat.additionalSenseLength < 6))) {
-      throw cta::exception::Exception(context + ": malformed or truncated SCSI sense data");
+    if (!fixed && !sense.isDescriptorFormat()) {
+      throw cta::exception::Exception(context + ": unrecognized SCSI sense data format");
     }
+
+    if (sgio.sb_len_wr > sgio.mx_sb_len) {
+      throw cta::exception::Exception(context + ": reported SCSI sense length exceeds the supplied buffer");
+    }
+    if (sgio.sb_len_wr < senseHeaderSize) {
+      throw cta::exception::Exception(context + ": SCSI sense data is too short to contain the header");
+    }
+
+    if (fixed) {
+      if (sgio.sb_len_wr < fixedSenseRequiredSize) {
+        throw cta::exception::Exception(context + ": fixed-format SCSI sense data is too short to contain ASC/ASCQ");
+      }
+      if (sense.fixedFormat.additionalSenseLength < fixedSenseRequiredSize - senseHeaderSize) {
+        throw cta::exception::Exception(context + ": fixed-format additional sense length does not include ASC/ASCQ");
+      }
+    }
+
     // Deferred errors concern an earlier command and cannot establish this command's outcome.
     if (sense.isCurrent()) {
       return SenseInfo {sense.getSenseKey(),
