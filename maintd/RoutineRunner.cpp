@@ -214,6 +214,10 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
           logProgramStopping(lc);
           return;
         }
+        // Always true for a routine that did not opt into draining, whose default outcome has
+        // committed == 0 (see IRoutine::runBatch). With every routine struck off in round one,
+        // eligibleCount reaches 0, so the round loop ends and neither the budget nor the drain
+        // summary is ever evaluated: an objectstore cycle is one round, as before.
         if (!outcome.drainAgain()) {
           drain[i].eligible = false;
           --eligibleCount;
