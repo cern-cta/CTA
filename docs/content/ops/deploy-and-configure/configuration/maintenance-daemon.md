@@ -32,8 +32,12 @@ Explicit values in an existing deployment continue to override the compiled defa
 Each group defaults to a `batch_size` of 2,000 rows per cleanup operation.
 The age settings determine when work becomes eligible.
 Within a cycle each routine drains in batches of `batch_size`, round robin with the other routines in the process, until its backlog is cleared or a time budget (a fraction of `max_cycle_duration_secs`) is reached.
-maintd then waits `cycle_sleep_interval_secs` (10 by default) before the next cycle.
+maintd then waits `cycle_sleep_interval_secs` (10 by default) before the next cycle; a `SIGTERM` during that wait is acted on at once rather than at the end of the interval.
 So `batch_size` bounds one transaction, not the work per cycle: raising it trades larger transactions for fewer rounds when recovering a backlog.
+
+A group that covers several tables runs one routine per table, each draining on its own, so one table failing cannot throttle the others. `batch_size` therefore applies per table, and the table appears in the routine name, in the logs and in the `cta.routine.name` attribute of the maintenance metrics.
+
+The time budget only stops maintd from **starting** further batches; it cannot interrupt one already running. A batch that blocks, on a lock held by another maintenance process or on a slow catalogue call, can carry the cycle past `max_cycle_duration_secs`, at which point the daemon's liveness endpoint reports it unhealthy and a configured probe may restart it. The cycle itself is not interrupted by that timeout. If this shows up, look for the blocking query rather than raising the ceiling: running the same routine group in two replicas makes them contend on the same per-table lock.
 
 The active-queue threshold allows for gaps in mount activity during large transfers. For example, a deployment configured to fetch 500 GB per batch needs about 21 minutes of continuous streaming at 400 MB/s, or about 42 minutes at an effective 200 MB/s, before allowing for seeks, disk backpressure, or reporting delays.
 Fetches and transfer reports refresh the mount heartbeat, and cleanup also excludes mounts still registered as active in the catalogue.

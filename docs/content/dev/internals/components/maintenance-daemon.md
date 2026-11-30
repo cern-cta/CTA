@@ -8,9 +8,24 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: it runs rounds, giving each still productive routine one batch per round, until no routine reports a full progress making batch or a time budget (a fraction of `routines.max_cycle_duration_secs`, under the liveness ceiling) is reached. The cycle's first round always runs every routine, so each one keeps its batch per cycle whatever the budget says; later rounds check the budget before every batch. A routine that reports no backlog runs once per cycle, which is the default and covers every objectstore routine, whose behaviour is unchanged. The budget only limits the starting of further batches; it cannot interrupt one that is blocked. Per batch start and finish lines are logged at INFO for the first round and at DEBUG afterwards, with one INFO summary per cycle naming the rounds and batches run. A `SIGTERM` is observed between batches and interrupts the inter-cycle sleep. For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md) and [Draining backlog within a cycle](../shared-state/scheduler-db/postgresql/garbage-collection.md#draining-backlog-within-a-cycle).
+`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: it runs rounds, giving each still productive routine one batch per round, until no routine reports a full progress making batch or a time budget (a fraction of `routines.max_cycle_duration_secs`, under the liveness ceiling) is reached.
 
-`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::runBatch()`, returning a `cta::BatchOutcome`. The default runs one `execute()` and claims no backlog, so the routine runs once per cycle. The PostgreSQL cleanup, recovery and retention routines override it to process one batch and return the scheduler method's outcome unchanged; the one that clears every expired disk system sleep row in a single unbounded statement keeps the default, since it has no second batch to run. Where a routine group covers several independent tables, the factory registers one routine per table so each drains on its own and a failure on one does not throttle the others; the routine name carries the table, which is what the batch telemetry is attributed to. Disk reporting keeps its own internal soft timeout drain and runs once per cycle. The runner logs exceptions from a routine and continues with the remaining routines.
+- The cycle's first round always runs every routine, so each one keeps its batch per cycle whatever the budget says. Later rounds check the budget before every batch, which bounds an overrun to one batch rather than a whole round.
+- The budget limits only the **starting** of further batches. It cannot interrupt one already running, so a batch blocked on a lock or a slow catalogue call can still carry the cycle past the ceiling.
+- A routine that reports no backlog runs once per cycle. That is the default, and it covers every objectstore routine.
+- Per batch start and finish lines are logged at INFO for the first round and at DEBUG afterwards, with one INFO summary per cycle naming the rounds and batches run.
+- A `SIGTERM` is observed between batches and interrupts the inter-cycle sleep.
+
+For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md) and [Draining backlog within a cycle](../shared-state/scheduler-db/postgresql/garbage-collection.md#draining-backlog-within-a-cycle).
+
+`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::runBatch()`, returning a `cta::BatchOutcome`; the default runs one `execute()` and claims no backlog, so the routine runs once per cycle.
+
+- The PostgreSQL cleanup, recovery and retention routines override it to run one batch and return the scheduler method's outcome unchanged.
+- A routine group that covers several independent tables is registered as one routine per table, so each drains on its own and a failure on one cannot throttle the others. The table is part of the routine name, which is what the logs and the batch telemetry are attributed to.
+- The routine that clears every expired disk system sleep row in one unbounded statement keeps the default: it has no second batch to run.
+- Disk reporting keeps its own internal soft timeout drain and runs once per cycle.
+
+The runner logs exceptions from a routine and continues with the remaining routines.
 
 
 ```mermaid
@@ -101,8 +116,8 @@ See [PostgreSQL Garbage Collection](../shared-state/scheduler-db/postgresql/garb
 
 | Routine | Purpose |
 | --- | --- |
-| `ResubmitInactiveReportingRoutine` | Resets stale `IS_REPORTING` flags so jobs can be picked up for reporting after a reporting process dies. Enabled with the user active-queue cleanup group. |
-| `DeleteOldFailedQueuesRoutine` | Deletes jobs from failed queues after the configured retention period. |
+| `ResubmitInactiveReportingRoutine:<table>` | Resets stale `IS_REPORTING` flags so jobs can be picked up for reporting after a reporting process dies. One instance per active queue table, archive and retrieve. Enabled with the user active-queue cleanup group. |
+| `DeleteOldFailedQueuesRoutine:<table>` | Deletes jobs from one failed queue table after the configured retention period. One instance per failed queue table, so a table whose delete fails does not throttle the others. |
 | `CleanMountLastFetchTimeRoutine` | Deletes old `MOUNT_QUEUE_LAST_FETCH` entries for inactive mounts. |
 | `DeleteExpiredDiskSystemSleepEntriesRoutine` | Deletes expired disk-system sleep entries. Mount decisions already ignore expired entries; this routine removes the leftover rows. |
 
