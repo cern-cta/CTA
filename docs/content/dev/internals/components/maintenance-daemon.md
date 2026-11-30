@@ -30,13 +30,13 @@ graph TB
   SLEEP --> R1
 ```
 
-Eligibility for the next round is decided per batch, from the `cta::BatchOutcome` the routine returns:
+Eligibility for the next round is decided per run, from the `cta::RunOutcome` the routine returns. The type is named for a run, not a batch, because only the PostgreSQL cleanup paths work in bounded batches; an objectstore routine's run is one unbounded pass:
 
 ```mermaid
 graph LR
-  BATCH["runBatch(roundSeq)"] --> GATE{"drainAgain()"}
-  GATE -- "committed > 0 and fullBatch" --> AGAIN["eligible next round"]
-  GATE -- "short, empty, deferred, or threw" --> STOP["done until the next cycle"]
+  RUN["one run of the routine"] --> GATE{"drainAgain()"}
+  GATE -- "committed > 0 and moreToDo" --> AGAIN["eligible next round"]
+  GATE -- "nothing committed, no more to do, deferred, or threw" --> STOP["done until the next cycle"]
 ```
 
 | | |

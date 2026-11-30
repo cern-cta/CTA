@@ -38,13 +38,13 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
   m_lc.log(cta::log::INFO, "Created " + std::string(m_routineName));
 };
 
-BatchOutcome DeleteOldFailedQueuesRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
+RunOutcome DeleteOldFailedQueuesRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
   // Only rows older than the configured retention are deleted, from this routine's table alone. No
   // dead-mount discovery here, so roundSeq is ignored.
   return m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_table, m_lc);
 };
 
-BatchOutcome CleanMountLastFetchTimeRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
+RunOutcome CleanMountLastFetchTimeRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
   // Cleaning MOUNT_QUEUE_LAST_FETCH of mount IDs inactive for more than m_inactiveTimeLimit that own
   // no jobs any more.
   return m_RelationalDB.cleanOldMountLastFetchTimes(m_inactiveTimeLimit, m_batchSize, m_lc);

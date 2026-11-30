@@ -24,7 +24,7 @@ ResubmitInactiveReportingRoutine::ResubmitInactiveReportingRoutine(log::LogConte
   m_lc.log(cta::log::INFO, "Created " + std::string(m_routineName));
 };
 
-BatchOutcome ResubmitInactiveReportingRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
+RunOutcome ResubmitInactiveReportingRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
   // Reset IS_REPORTING back to false so rows abandoned by a dead reporting process are picked up for
   // reporting again, in this routine's table alone. No dead-mount discovery, so roundSeq is ignored.
   return m_RelationalDB.resubmitInactiveReporting(m_inactiveTimeLimit, m_batchSize, m_table, m_lc);

@@ -6,7 +6,7 @@
 #pragma once
 
 #include "catalogue/TapeDrivesCatalogueState.hpp"
-#include "common/BatchOutcome.hpp"
+#include "common/RunOutcome.hpp"
 #include "common/dataStructures/ArchiveFileQueueCriteriaAndFileId.hpp"
 #include "common/dataStructures/ArchiveJob.hpp"
 #include "common/dataStructures/ArchiveRequest.hpp"
@@ -423,7 +423,7 @@ public:
 
   /*
    * The cleanup and recovery methods below each run ONE bounded batch and report it as a
-   * cta::BatchOutcome (see common/BatchOutcome.hpp for the field contract), which is what the
+   * cta::RunOutcome (see common/RunOutcome.hpp for the field contract), which is what the
    * maintenance daemon's drain loop consumes directly. Two scheduler-specific notes:
    *
    * A page whose rows are all LOCKED elsewhere is NOT deferred. The pending and retrieve paths
@@ -433,7 +433,7 @@ public:
    * candidate read takes no locks, so locked rows do count into selected and the under-lock
    * revalidation simply skips them (committed 0 then ends the drain and the heartbeat stays).
    *
-   * fullBatch is set by the method itself, since the method is the one that knows the batch size.
+   * moreToDo is set by the method itself, since the method is the one that knows the batch size.
    *
    * Independent work is never aggregated into one outcome. The retention and reporting-resubmission
    * methods each act on ONE table per call, named by the enums below, and the maintenance daemon
@@ -471,14 +471,14 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return BatchOutcome: committed == selected == rows whose MOUNT_ID was cleared and
+   * @return RunOutcome: committed == selected == rows whose MOUNT_ID was cleared and
    *         committed; deferred on rollback.
    */
-  BatchOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                                size_t batchSize,
-                                                bool isArchive,
-                                                bool isRepack,
-                                                log::LogContext& lc);
+  RunOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                              size_t batchSize,
+                                              bool isArchive,
+                                              bool isRepack,
+                                              log::LogContext& lc);
 
   /**
    * @brief Requeues jobs from active queues associated with inactive mounts.
@@ -494,15 +494,15 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return BatchOutcome: selected == rows the batch picked up, committed == rows durably
+   * @return RunOutcome: selected == rows the batch picked up, committed == rows durably
    *         requeued/completed, deferred when a read, catalogue lookup or transaction failed (so
    *         the caller keeps the heartbeat and retries next cycle instead of looping on it).
    */
-  BatchOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                               size_t batchSize,
-                                               bool isArchive,
-                                               bool isRepack,
-                                               log::LogContext& lc);
+  RunOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                             size_t batchSize,
+                                             bool isArchive,
+                                             bool isRepack,
+                                             log::LogContext& lc);
 
   /**
    * Identity of an orphaned archive job (dead mount, still at its transfer status) - everything
@@ -582,16 +582,16 @@ public:
    *
    * @param vidCorrections  confirmed JOB_ID -> actual catalogue VID (from lookupCataloguedOrphanCopies),
    *                        applied to the row before its completion is replayed.
-   * @return BatchOutcome: selected == candidates.size() (never 0 for a non-empty page, so the
+   * @return RunOutcome: selected == candidates.size() (never 0 for a non-empty page, so the
    *         caller never retires the heartbeat while jobs may remain); committed == rows requeued
    *         plus completions replayed; deferred when the transaction rolled back (committed then 0).
    */
-  BatchOutcome rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
-                                         const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                         const std::set<uint64_t>& confirmedJobIds,
-                                         const std::map<uint64_t, std::string>& vidCorrections,
-                                         bool isRepack,
-                                         log::LogContext& lc);
+  RunOutcome rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
+                                       const std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                       const std::set<uint64_t>& confirmedJobIds,
+                                       const std::map<uint64_t, std::string>& vidCorrections,
+                                       bool isRepack,
+                                       log::LogContext& lc);
 
   /**
    * @brief Deletes old entries from failed job queue tables.
@@ -608,11 +608,11 @@ public:
    *                      routine per table, so a table whose delete fails defers only its own
    *                      drain and never throttles the others.
    *
-   * @return BatchOutcome: committed == selected == rows deleted (the DELETE removes exactly the
+   * @return RunOutcome: committed == selected == rows deleted (the DELETE removes exactly the
    *         rows its LIMIT'd selection returned); deferred on rollback. Retention has to keep up
    *         with the failure rate, so the caller drains on this.
    */
-  BatchOutcome
+  RunOutcome
   deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, FailedQueueTable table, log::LogContext& lc);
 
   /**
@@ -628,9 +628,9 @@ public:
    *                      per call and one routine per table, for the same reason as
    *                      deleteOldFailedQueues().
    *
-   * @return BatchOutcome: committed == selected == rows reset; deferred on rollback.
+   * @return RunOutcome: committed == selected == rows reset; deferred on rollback.
    */
-  BatchOutcome
+  RunOutcome
   resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, ReportingQueueTable table, log::LogContext& lc);
 
   /**
@@ -644,10 +644,10 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    *
-   * @return BatchOutcome: committed == selected == heartbeats deleted (the DELETE removes exactly
+   * @return RunOutcome: committed == selected == heartbeats deleted (the DELETE removes exactly
    *         what its LIMIT'd selection returned); deferred on rollback.
    */
-  BatchOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
    * @brief Deletes mount last-fetch records for specific dead mounts and queue types.
