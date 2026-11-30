@@ -21,3 +21,9 @@ add_library(ctaschedulerschema
   SchedulerSchema.cpp
 )
 target_link_libraries(ctaschedulerschema ctacatalogue)
+
+# The pgsched schema has no migration tooling, so this hand-applied upgrade script must at least be
+# shipped rather than living only in git. See the file's own header for when and how to run it.
+install (FILES manual_migration_add_wait_replicas_failure_to_disk_status.sql
+  DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cta-lib-scheduler/migrations
+  PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
