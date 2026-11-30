@@ -31,23 +31,20 @@ using MediaClock = std::chrono::steady_clock;
 // IBM LTO specifies 60 seconds for unlisted commands, covering TUR; 3592 recommends 30 seconds.
 constexpr auto mediaProbeTimeout = std::chrono::seconds(60);
 
-bool isNonRetryableNotReady(const SCSI::Structures::SenseInfo& sense, bool retryWhenAbsent) {
-  if (sense.key != SCSI::senseKeys::notReady) {
-    return false;
-  }
+bool shouldRetryNotReady(const SCSI::Structures::SenseInfo& sense, bool retryWhenAbsent) {
   switch (sense.ascAscq()) {
     case SCSI::senseConstants::mediumNotPresent:
       // A library may acknowledge a mount before delivering the cartridge.
-      return !retryWhenAbsent;
+      return retryWhenAbsent;
     // Unloaded media requires an explicit load; polling cannot initiate one.
     case SCSI::senseConstants::mediumNotPresentMamAccessible:
     case SCSI::senseConstants::initializingCommandRequired:
     // These require intervention or another load/eject attempt, rather than more readiness polling.
     case SCSI::senseConstants::manualInterventionRequired:
     case SCSI::senseConstants::mediaLoadOrEjectFailed:
-      return true;
-    default:
       return false;
+    default:
+      return true;
   }
 }
 
@@ -2808,7 +2805,7 @@ void drive::DriveGeneric::waitUntilTapeLoaded(std::chrono::milliseconds timeout,
       return;
     }
     lastResponse = sense->message;
-    if (isNonRetryableNotReady(*sense, retryWhenAbsent)) {
+    if (sense->key == SCSI::senseKeys::notReady && !shouldRetryNotReady(*sense, retryWhenAbsent)) {
       throw MediaNotReady(lastResponse);
     }
     // Unknown NOT READY conditions may be transient; keep polling within the caller's budget.
