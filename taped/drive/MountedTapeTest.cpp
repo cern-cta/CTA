@@ -180,13 +180,13 @@ TEST_F(MountedTapeTest, FailedCleanupIsLoggedAndNeverRetried) {
   EXPECT_NE(std::string::npos, logger.messages.find("Mounted tape cleanup failed"));
 }
 
-TEST_F(MountedTapeTest, MountFailureWithCachedEmptyDriveRejectsReuseWhenDismountFails) {
+TEST_F(MountedTapeTest, MountFailureWithEmptyDriveCleansOnceAndRetainsMountOnlyTiming) {
   drive.info.rawLibrarySlot = "smc0";
   EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 30, outcome, lc, tracker}), cta::exception::Exception);
   EXPECT_EQ(1, logger.cleanups);
   ASSERT_TRUE(outcome);
-  EXPECT_FALSE(outcome->driveReusable());
-  EXPECT_TRUE(outcome->ejectFailed);
+  EXPECT_TRUE(outcome->driveReusable());
+  EXPECT_FALSE(outcome->ejectFailed);
   ASSERT_TRUE(logger.mountTimeBeforeCleanup);
   EXPECT_GT(*logger.mountTimeBeforeCleanup, 0);
   EXPECT_EQ(*logger.mountTimeBeforeCleanup, tracker.stats().setup.initialMountTime);

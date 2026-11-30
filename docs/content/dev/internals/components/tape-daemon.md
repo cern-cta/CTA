@@ -34,20 +34,22 @@ Cleanup proceeds as follows:
 2. **Check readiness.** Poll while a tape in the drive is still loading or becoming ready, without waiting for an absent cartridge to arrive.
    The readiness timeout includes time spent opening the drive and reporting progress.
    Check at least once, even if the timeout has expired; it limits retries, not individual commands or the total cleanup time.
-   If readiness times out, or the drive reports no media or a condition that polling cannot resolve, skip reading the label and continue with removal.
-   Device or command errors prevent reuse, but removal is still attempted.
+   If readiness times out, or the drive reports no media or a condition that polling cannot resolve, skip reading the label and continue cleanup.
+   Device or command errors prevent reuse, but cleanup continues.
 3. **Clear drive settings.** Attempt to clear the encryption key and disable logical block protection, even if the drive is empty.
    Attempt both operations; either failure prevents reuse, but cleanup continues.
 4. **Read the label and unload.** Ask the tape driver whether a tape is present; if this check fails, assume one may be present.
+   If the driver reports no tape, finish cleanup without unloading or contacting the robot; any earlier failures still prevent reuse.
    When a tape may be present and is ready, rewind and try to read its label.
    Reading requires the label format recorded in the catalogue for the supplied VID; if that VID is unknown or reading fails, continue without a label.
    Attempt to unload any tape that may be present, continuing even if unloading fails.
-5. **Return the cartridge to the library.** Report `Unmounting` and always ask the robot to remove the cartridge, even if the tape driver reports no media: an unloaded cartridge may still occupy the drive slot.
+5. **Return the cartridge to the library.** If the presence check did not report an empty drive, report `Unmounting` and ask the robot to remove the cartridge, even if unloading failed.
    Use the VID read from the label, or the supplied VID if no label was read.
    If removal fails, retry with an empty VID to bypass the robot's cartridge-name check; if no VID is known, make only this attempt.
 6. **Handle failed removal.** If the robot cannot remove the cartridge, prevent drive reuse and attempt to disable the supplied VID in the catalogue (`ACTIVE` → `DISABLED`, `REPACKING` → `REPACKING_DISABLED`).
    An unknown VID or a tape in another state is left unchanged; catalogue errors are logged.
-7. **Decide whether the drive can be reused.** Cartridge removal must succeed, the drive must be usable, the encryption key must be cleared, and logical block protection must be disabled.
+7. **Decide whether the drive can be reused.** The driver must have reported no tape or robotic dismount must have succeeded.
+   The drive must also be usable, the encryption key cleared, and logical block protection disabled.
    Unexpected cleanup failures also prevent reuse; a label or unload failure alone does not.
    If the cleaner opened the drive, it also reads, logs and clears tape alerts; failure to read these alerts does not prevent reuse.
 

@@ -44,7 +44,7 @@ public:
 
   /// @brief Record cleanup failures that prevent drive reuse.
   ///
-  /// Robotic dismount must establish slot emptiness; configuration-reset failures still prevent reuse.
+  /// Driver-reported absence skips tape movement; device errors and configuration-reset failures still prevent reuse.
   struct CleanupResult {
     bool driveOpenFailed = false;
     bool driveStateFailed = false;  ///< Checking readiness left the drive state unknown or unusable.

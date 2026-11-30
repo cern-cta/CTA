@@ -163,21 +163,20 @@ auto DriveCleaner::cleanDrive(drive::DriveInterface& drive, std::chrono::steady_
   const bool ready = checkReadiness(drive, readinessDeadline, result);
   resetConfiguration(drive, result);
 
-  bool tapeInPlace = true;
   try {
-    tapeInPlace = drive.hasTapeInPlace();
+    // Driver-reported absence is sufficient to skip tape movement.
+    if (!drive.hasTapeInPlace()) {
+      m_lc.log(log::INFO, "Cleaner found no tape in the drive; nothing to eject");
+      return result;
+    }
   } catch (...) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
     m_lc.log(log::WARNING, "Cleaner could not determine whether the drive contains a tape; attempting tape eject");
   }
 
-  const auto volumeLabel = ready && tapeInPlace ? readVolumeLabel(drive) : std::nullopt;
-  if (tapeInPlace) {
-    unloadTape(drive);
-  }
-  // Driver status may be stale or describe unloaded media still occupying the library slot.
-  // Robotic dismount confirms slot emptiness even when the driver reports no tape.
+  const auto volumeLabel = ready ? readVolumeLabel(drive) : std::nullopt;
+  unloadTape(drive);
   dismountCartridge(volumeLabel, result);
   if (result.ejectFailed) {
     disableTapeAfterFailedEject(result.errorMessage);
