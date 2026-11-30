@@ -57,6 +57,8 @@ Resource attributes describe the entity that produced the telemetry (service/pro
 | `cta.taped.mount.type`                  | UpDownCounter | 1    | Number of drive sessions with the given mount type.                                         | `cta.taped.mount.type`                                              |
 | `cta.taped.drive.status`                | UpDownCounter | 1    | Number of drives in a given state.                                                          | `cta.taped.drive.state`                                             |
 | `cta.maintd.routine.duration`           | Histogram     | ms   | Duration to execute a routine of the given type.                                            | `cta.routine.name`                                                  |
+| `cta.maintd.routine.batch.count`        | Counter       | 1    | Number of routine batches executed by the drain loop, by routine and outcome.               | `cta.routine.name` <br> `cta.batch.outcome`                         |
+| `cta.maintd.drain.budget_reached.count` | Counter       | 1    | Number of maintenance cycles whose drain stopped at the time budget with backlog remaining. |                                                                     |
 | `cta.rmcd.request.duration` | Histogram | s | Duration of an RMC request handler, including internal retries. | `rpc.method` <br> (`error.type`) |
 | `cta.rmcd.scsi.command.duration` | Histogram | s | Duration of one SCSI command attempt, including device setup, recorded for each successful or failed attempt. | `cta.rmcd.scsi.command.name` <br> (`error.type`) |
 

@@ -27,6 +27,7 @@ RoutineOutcome ResubmitInactiveReportingRoutine::runBatch([[maybe_unused]] uint6
   auto result = m_RelationalDB.resubmitInactiveReporting(m_inactiveTimeLimit, m_batchSize, m_lc);
   RoutineOutcome outcome;
   outcome.madeProgress = result.committed > 0;
+  outcome.deferred = result.deferred;
   outcome.backlogLikely = !result.deferred && result.selected == m_batchSize;
   return outcome;
 };
