@@ -47,40 +47,33 @@ InactiveMountQueueRoutineBase::getDeadMountVector(cta::common::dataStructures::D
   }
 }
 
-RoutineOutcome
+BatchOutcome
 InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq) {
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_deadMountCache->getDeadMounts(m_inactiveTimeLimit, roundSeq, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, false /* isPending */);
-  auto result = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
+  auto outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
   // Retire the heartbeat only on a clean, genuinely empty check - never on a deferred/failed batch,
   // where selected==0 would otherwise look like "nothing left".
-  if (!result.deferred && result.selected == 0 && !deadMountIds.empty()) {
+  if (outcome.cleanAndEmpty() && !deadMountIds.empty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_lc);
   }
-  RoutineOutcome outcome;
-  outcome.madeProgress = result.committed > 0;
-  outcome.deferred = result.deferred;
-  // A full batch with committed progress is worth another round; a short, empty, deferred or
-  // fully-locked batch ends the drain for this routine until the next regular cycle.
-  outcome.backlogLikely = !result.deferred && result.selected == m_batchSize;
+  // The outcome goes to the runner's drain loop unchanged: another round only on committed progress
+  // over a full batch, so a short, empty, deferred or fully-locked batch ends this routine's drain
+  // until the next regular cycle.
   return outcome;
 }
 
-RoutineOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive,
-                                                                                     bool isRepack,
-                                                                                     uint64_t roundSeq) {
+BatchOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive,
+                                                                                   bool isRepack,
+                                                                                   uint64_t roundSeq) {
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_deadMountCache->getDeadMounts(m_inactiveTimeLimit, roundSeq, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
-  auto result = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
-  if (!result.deferred && result.selected == 0 && !deadMountIds.empty()) {
+  auto outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
+  if (outcome.cleanAndEmpty() && !deadMountIds.empty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
   }
-  RoutineOutcome outcome;
-  outcome.madeProgress = result.committed > 0;
-  outcome.deferred = result.deferred;
-  outcome.backlogLikely = !result.deferred && result.selected == m_batchSize;
   return outcome;
 }
 
@@ -97,7 +90,7 @@ ArchiveInactiveMountActiveQueueRoutine::ArchiveInactiveMountActiveQueueRoutine(
                                     "ArchiveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome ArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome ArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(true /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -114,7 +107,7 @@ RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine
                                     "RetrieveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome RetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome RetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(false /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -131,7 +124,7 @@ RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActive
                                     "RepackRetrieveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome RepackRetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome RepackRetrieveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(false /* isArchive */, true /* isRepack */, roundSeq);
 }
 
@@ -148,7 +141,7 @@ RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQu
                                     "RepackArchiveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome RepackArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome RepackArchiveInactiveMountActiveQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountActiveQueueRoutine(true /* isArchive */, true /* isRepack */, roundSeq);
 }
 
@@ -165,7 +158,7 @@ ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine
                                     "ArchiveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome ArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome ArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -182,7 +175,7 @@ RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRouti
                                     "RetrieveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome RetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome RetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */, roundSeq);
 }
 
@@ -199,7 +192,7 @@ RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendi
                                     "RepackRetrieveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome RepackRetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome RepackRetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */, roundSeq);
 }
 
@@ -216,7 +209,7 @@ RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPending
                                     "RepackArchiveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-RoutineOutcome RepackArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+BatchOutcome RepackArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
   return handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */, roundSeq);
 }
 

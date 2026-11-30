@@ -7,8 +7,10 @@
 
 #include "IRoutine.hpp"
 #include "MaintdConfig.hpp"
+#include "common/exception/Exception.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "common/log/LogContext.hpp"
+#include "common/log/StringLogger.hpp"
 
 #include <algorithm>
 #include <gtest/gtest.h>
@@ -35,7 +37,7 @@ struct DrainTrace {
 // script, then from afterScript once the script is exhausted.
 class StubRoutine : public IRoutine {
 public:
-  StubRoutine(std::string name, DrainTrace& trace, std::vector<RoutineOutcome> script, RoutineOutcome afterScript)
+  StubRoutine(std::string name, DrainTrace& trace, std::vector<BatchOutcome> script, BatchOutcome afterScript)
       : m_name(std::move(name)),
         m_trace(trace),
         m_script(std::move(script)),
@@ -45,28 +47,79 @@ public:
 
   void execute() override { runBatch(0); }
 
-  RoutineOutcome runBatch(uint64_t roundSeq) override {
+  BatchOutcome runBatch(uint64_t roundSeq) override {
+    recordCall(roundSeq);
+    const BatchOutcome outcome = m_callIndex < m_script.size() ? m_script[m_callIndex] : m_afterScript;
+    ++m_callIndex;
+    return outcome;
+  }
+
+protected:
+  void recordCall(uint64_t roundSeq) {
     m_trace.calls.push_back(m_name);
     m_trace.rounds.push_back(roundSeq);
-    const RoutineOutcome outcome = m_callIndex < m_script.size() ? m_script[m_callIndex] : m_afterScript;
-    ++m_callIndex;
     ++m_trace.total;
     if (m_trace.stopAfter >= 0 && m_trace.total >= m_trace.stopAfter && m_trace.runner != nullptr) {
       m_trace.runner->stop();
     }
-    return outcome;
   }
+
+  std::string m_name;
+  DrainTrace& m_trace;
+
+private:
+  std::vector<BatchOutcome> m_script;
+  BatchOutcome m_afterScript;
+  size_t m_callIndex = 0;
+};
+
+// A routine that only implements execute(), i.e. keeps IRoutine's default runBatch(). This is what
+// every objectstore routine is, so it pins the "one batch per cycle, nothing drains" guarantee.
+class ExecuteOnlyRoutine : public IRoutine {
+public:
+  ExecuteOnlyRoutine(std::string name, DrainTrace& trace) : m_name(std::move(name)), m_trace(trace) {}
+
+  std::string getName() const override { return m_name; }
+
+  void execute() override {
+    m_trace.calls.push_back(m_name);
+    ++m_trace.total;
+    ++m_executeCalls;
+  }
+
+  uint64_t executeCalls() const { return m_executeCalls; }
 
 private:
   std::string m_name;
   DrainTrace& m_trace;
-  std::vector<RoutineOutcome> m_script;
-  RoutineOutcome m_afterScript;
-  size_t m_callIndex = 0;
+  uint64_t m_executeCalls = 0;
 };
 
-constexpr RoutineOutcome kProgressiveBacklog {true, true};
-constexpr RoutineOutcome kDrained {false, false};
+// A routine whose batch always throws, to pin that safeRunRoutine() contains the failure and ends
+// that routine's drain rather than retrying it in a tight loop.
+class ThrowingRoutine : public StubRoutine {
+public:
+  ThrowingRoutine(std::string name, DrainTrace& trace) : StubRoutine(std::move(name), trace, {}, {}) {}
+
+  BatchOutcome runBatch(uint64_t roundSeq) override {
+    recordCall(roundSeq);
+    throw cta::exception::Exception("batch failed on purpose");
+  }
+};
+
+// Committed progress on a full batch: the only outcome that earns another round.
+constexpr BatchOutcome kProgressiveBacklog {1, 1, true, false};
+constexpr BatchOutcome kDrained {};
+
+RoutinesConfig fastCycleConfig() {
+  RoutinesConfig config;
+  // A one second ceiling makes the drain budget (four fifths of it, truncated) zero, so the drain
+  // stops after the first round, which is exempt from the budget. One second of sleep keeps the
+  // two-cycle tests quick.
+  config.max_cycle_duration_secs = 1;
+  config.cycle_sleep_interval_secs = 1;
+  return config;
+}
 
 }  // namespace
 
@@ -80,13 +133,12 @@ TEST(RoutineRunner, DrainsRoundRobinRepeatingOnlyProgressiveBacklog) {
   trace.stopAfter = 5;  // expected order A,B,A,B,A
 
   std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<StubRoutine>("A",
+                                                   trace,
+                                                   std::vector<BatchOutcome> {kProgressiveBacklog, kProgressiveBacklog},
+                                                   kDrained));
   routines.push_back(
-    std::make_unique<StubRoutine>("A",
-                                  trace,
-                                  std::vector<RoutineOutcome> {kProgressiveBacklog, kProgressiveBacklog},
-                                  kDrained));
-  routines.push_back(
-    std::make_unique<StubRoutine>("B", trace, std::vector<RoutineOutcome> {kProgressiveBacklog}, kDrained));
+    std::make_unique<StubRoutine>("B", trace, std::vector<BatchOutcome> {kProgressiveBacklog}, kDrained));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -103,20 +155,22 @@ TEST(RoutineRunner, DoesNotRepeatABatchWithoutProgressiveBacklog) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
 
-  // Full batch but no committed progress, and committed progress but a short batch: neither repeats.
-  for (const RoutineOutcome single : {
-         RoutineOutcome {false, true },
-         RoutineOutcome {true,  false}
+  // Full batch but no committed progress, committed progress but a short batch, and a batch that
+  // committed over a full batch yet deferred part of its work: none of the three repeats.
+  for (const BatchOutcome single : {
+         BatchOutcome {1, 0, true,  false},
+         BatchOutcome {1, 1, false, false},
+         BatchOutcome {1, 1, true,  true }
   }) {
     DrainTrace trace;
     trace.stopAfter = 4;  // X once, then S three times keeps the drain alive across three rounds
 
     std::vector<std::unique_ptr<IRoutine>> routines;
-    routines.push_back(std::make_unique<StubRoutine>("X", trace, std::vector<RoutineOutcome> {}, single));
+    routines.push_back(std::make_unique<StubRoutine>("X", trace, std::vector<BatchOutcome> {}, single));
     routines.push_back(
       std::make_unique<StubRoutine>("S",
                                     trace,
-                                    std::vector<RoutineOutcome> {kProgressiveBacklog, kProgressiveBacklog},
+                                    std::vector<BatchOutcome> {kProgressiveBacklog, kProgressiveBacklog},
                                     kDrained));
 
     RoutinesConfig config;
@@ -139,7 +193,7 @@ TEST(RoutineRunner, StopsPromptlyBetweenBatches) {
   trace.stopAfter = 1;
 
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<RoutineOutcome> {}, kProgressiveBacklog));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -147,6 +201,105 @@ TEST(RoutineRunner, StopsPromptlyBetweenBatches) {
   runner.run(lc);
 
   EXPECT_EQ(1u, trace.calls.size());
+}
+
+// A routine that keeps IRoutine's default runBatch() runs execute() exactly once per cycle and is
+// never given a second batch, however long a sibling routine keeps the drain going. This is the
+// guarantee the objectstore routines rely on.
+TEST(RoutineRunner, DefaultRunBatchRunsExecuteOncePerCycle) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  DrainTrace trace;
+  trace.stopAfter = 4;  // E once, then S for the remaining three batches
+
+  auto executeOnly = std::make_unique<ExecuteOnlyRoutine>("E", trace);
+  const ExecuteOnlyRoutine* executeOnlyPtr = executeOnly.get();
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::move(executeOnly));
+  routines.push_back(std::make_unique<StubRoutine>("S", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+
+  RoutinesConfig config;
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  runner.run(lc);
+
+  EXPECT_EQ(1u, executeOnlyPtr->executeCalls());
+  EXPECT_EQ(1, std::count(trace.calls.begin(), trace.calls.end(), std::string("E")));
+  EXPECT_EQ(3, std::count(trace.calls.begin(), trace.calls.end(), std::string("S")));
+}
+
+// A throwing batch is contained by safeRunRoutine(), ends that routine's drain for the cycle, and
+// does not disturb the other routines' rounds.
+TEST(RoutineRunner, AThrowingBatchEndsThatRoutinesDrainOnly) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  DrainTrace trace;
+  trace.stopAfter = 4;  // T once, then S for the remaining three batches
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<ThrowingRoutine>("T", trace));
+  routines.push_back(std::make_unique<StubRoutine>("S", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+
+  RoutinesConfig config;
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  // The exception must not escape run().
+  ASSERT_NO_THROW(runner.run(lc));
+
+  EXPECT_EQ(1, std::count(trace.calls.begin(), trace.calls.end(), std::string("T")));
+  EXPECT_EQ(3, std::count(trace.calls.begin(), trace.calls.end(), std::string("S")));
+}
+
+// The drain budget bounds a cycle: a routine reporting an endless backlog still gets exactly one
+// batch per cycle once the budget is spent, and the next cycle starts a fresh drain. The round
+// numbers stay monotonic across cycles, which is what keeps a per-round cache from being reused.
+TEST(RoutineRunner, DrainBudgetBoundsTheCycleAndRoundsStayMonotonic) {
+  cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
+  cta::log::LogContext lc(sl);
+
+  DrainTrace trace;
+  trace.stopAfter = 2;  // one batch in each of two cycles
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+
+  RoutinesConfig config = fastCycleConfig();
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  runner.run(lc);
+
+  EXPECT_EQ((std::vector<std::string> {"A", "A"}), trace.calls);
+  EXPECT_EQ((std::vector<uint64_t> {1, 2}), trace.rounds);
+  // Backlog really was left behind, so the budget report belongs in the log.
+  EXPECT_NE(std::string::npos, sl.getLog().find("drain budget reached"));
+}
+
+// A cycle whose last round drains the last routine must not report a budget-limited drain, even
+// when it crosses the budget while doing so: there is no remaining backlog to defer.
+TEST(RoutineRunner, DoesNotReportBudgetWhenTheDrainCompleted) {
+  cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
+  cta::log::LogContext lc(sl);
+
+  DrainTrace trace;
+  // The routine drains on its first batch, so cycle one ends with nothing eligible while already
+  // over budget: that is the case that must stay silent. Cycle two's batch stops the runner, which
+  // is also what lets run() return.
+  trace.stopAfter = 2;
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<BatchOutcome> {}, kDrained));
+
+  // Budget zero: the cycle is over budget the moment its first round ends, yet nothing is left.
+  RoutinesConfig config = fastCycleConfig();
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  runner.run(lc);
+
+  EXPECT_EQ(2u, trace.calls.size());
+  EXPECT_EQ(std::string::npos, sl.getLog().find("drain budget reached"));
 }
 
 }  // namespace cta::maintd

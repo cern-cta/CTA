@@ -63,9 +63,9 @@ public:
    * @param isArchive  True for archive queues, false for retrieve queues.
    * @param isRepack   True for repack queues.
    * @param roundSeq   Drain-round number, keyed by the shared dead-mount cache.
-   * @return RoutineOutcome for the runner's drain loop (progress and whether a full batch remains).
+   * @return BatchOutcome for the runner's drain loop (progress and whether a full batch remains).
    */
-  RoutineOutcome handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq);
+  BatchOutcome handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq);
 
   /**
    * @brief Handles cleanup of PENDING queues for inactive mounts.
@@ -76,15 +76,15 @@ public:
    * @param isArchive  True for archive queues, false for retrieve queues.
    * @param isRepack   True for repack queues.
    * @param roundSeq   Drain-round number, keyed by the shared dead-mount cache.
-   * @return RoutineOutcome for the runner's drain loop (progress and whether a full batch remains).
+   * @return BatchOutcome for the runner's drain loop (progress and whether a full batch remains).
    */
-  RoutineOutcome handleInactiveMountPendingQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq);
+  BatchOutcome handleInactiveMountPendingQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq);
 
   // A direct call runs a single batch with no drain-round context (round 0, uncached discovery).
   void execute() final { runBatch(0); }
 
   // Each concrete queue flavour runs exactly one batch and reports backlog for the drain loop.
-  RoutineOutcome runBatch(uint64_t roundSeq) override = 0;
+  BatchOutcome runBatch(uint64_t roundSeq) override = 0;
 
   virtual ~InactiveMountQueueRoutineBase() = default;
 
@@ -123,7 +123,7 @@ public:
                                          size_t batchSize,
                                          uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class RetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -134,7 +134,7 @@ public:
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class RepackRetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -145,7 +145,7 @@ public:
                                                 size_t batchSize,
                                                 uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class RepackArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -156,7 +156,7 @@ public:
                                                size_t batchSize,
                                                uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class ArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -167,7 +167,7 @@ public:
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class RetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -178,7 +178,7 @@ public:
                                            size_t batchSize,
                                            uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class RepackRetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -189,7 +189,7 @@ public:
                                                  size_t batchSize,
                                                  uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 class RepackArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -200,7 +200,7 @@ public:
                                                 size_t batchSize,
                                                 uint64_t inactiveTimeLimit);
 
-  RoutineOutcome runBatch(uint64_t roundSeq) final;
+  BatchOutcome runBatch(uint64_t roundSeq) final;
 };
 
 }  // namespace cta::maintd
