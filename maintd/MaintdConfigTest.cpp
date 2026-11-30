@@ -176,9 +176,9 @@ TEST(MaintdConfig, AllSupportedRoutinesAreEnabledByDefault) {
   ASSERT_TRUE(config.repack_pending_queue_cleanup);
   ASSERT_TRUE(config.scheduler_maintenance_cleanup);
   EXPECT_EQ(config.user_active_queue_cleanup->batch_size, 2000u);
-  EXPECT_EQ(config.user_active_queue_cleanup->age_for_collection_secs, 3600u);
+  EXPECT_EQ(config.user_active_queue_cleanup->age_for_collection_secs, 1800u);
   EXPECT_EQ(config.repack_active_queue_cleanup->batch_size, 2000u);
-  EXPECT_EQ(config.repack_active_queue_cleanup->age_for_collection_secs, 3600u);
+  EXPECT_EQ(config.repack_active_queue_cleanup->age_for_collection_secs, 1800u);
   EXPECT_EQ(config.user_pending_queue_cleanup->batch_size, 2000u);
   EXPECT_EQ(config.user_pending_queue_cleanup->age_for_collection_secs, 900u);
   EXPECT_EQ(config.repack_pending_queue_cleanup->batch_size, 2000u);
