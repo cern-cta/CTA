@@ -39,7 +39,7 @@ public:
    * The default below is what leaves the objectstore path unchanged, structurally rather than by a
    * backend check. Neither objectstore routine overrides it, and a default RunOutcome has
    * committed == 0, so RunOutcome::drainAgain() is false and the runner strikes the routine off
-   * after its first batch: one execute() per cycle, in the same order, as before draining existed.
+   * after its first batch: one execute() per cycle, in declaration order.
    * Opting in therefore takes an override that returns committed > 0 with moreToDo; a routine that
    * does neither has no code path to a second batch. RoutineRunnerTest's
    * DefaultRunBatchRunsExecuteOncePerCycle pins this, and compiles in both backend builds.
