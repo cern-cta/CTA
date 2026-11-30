@@ -21,8 +21,8 @@ namespace cta::maintd {
  * routine one runBatch(), synchronously, until nothing is eligible or the
  * drain budget is spent; then it sleeps cycle_sleep_interval_secs. A routine stays eligible only
  * while its batches report committed progress on a full batch, so one that never reports backlog
- * (every objectstore routine: see IRoutine::runBatch) runs exactly once per cycle, which is the
- * pre-drain behaviour. The first round is exempt from the budget.
+ * (every objectstore routine: see IRoutine::runBatch) runs exactly once per cycle. The first round
+ * is exempt from the budget.
  *
  * The budget limits only the STARTING of batches, never one in flight. stop() is honoured between
  * batches and interrupts the inter-cycle sleep.

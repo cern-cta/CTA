@@ -529,10 +529,10 @@ rdbms::Rset RetrieveJobQueueRow::transformJobBatchToArchive(Transaction& txn, co
               0) AS REQUEST_JOB_NEW_COUNT
   ),
   -- Every moved row genuinely retrieved from tape (user-provided/no-recall rows, which never
-  -- mounted, are excluded), independent of which archive insert the copy feeds. BASE_INSERT never
-  -- fires for AddCopiesOnly, so deriving retrieve progress from BASE_INSERTED_COUNT (as before)
-  -- credited zero there - and subtracting the user-provided count from it underflowed the
-  -- unsigned value on the C++ side, failing the progress update's BIGINT bind.
+  -- mounted, are excluded), independent of which archive insert the copy feeds. Retrieve progress
+  -- must NOT be derived from BASE_INSERTED_COUNT: BASE_INSERT never fires for AddCopiesOnly, so
+  -- that credits zero there, and subtracting the user-provided count from zero underflows the
+  -- unsigned value on the C++ side and fails the progress update's BIGINT bind.
   RETRIEVED_FILE_STATS AS (
     SELECT
       REPACK_REQUEST_ID,

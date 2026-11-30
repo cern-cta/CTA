@@ -128,8 +128,8 @@ still `Unmounting` and the applicable liveness timeout is `mounts.unmount_timeou
 default), measured from when the dismount began. Nothing in `cta-taped` kills a session on that
 timeout, but `/health/live` starts failing, and a deployment with a liveness probe then restarts
 the whole process with every drive in it, discarding the report fifo, which is unbounded and
-applies no backpressure. At 40 s per batch many stuck batches fit inside that budget; at the
-original 310 s only two or three did. Giving up early costs bookkeeping, never the file: the
+applies no backpressure. At 40 s per batch, many consecutive stuck batches still fit inside that
+budget, which is why the delays are kept short. Giving up early costs bookkeeping, never the file: the
 catalogue write has already succeeded, repack's exceed-retries branch routes to
 `updateRepackJobSuccess()` (recovery, not failure), and a user archive keeps its disk copy.
 

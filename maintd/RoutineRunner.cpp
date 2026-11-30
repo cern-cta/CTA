@@ -201,9 +201,9 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         if (!drain[i].eligible) {
           continue;
         }
-        // The first round is exempt, so every routine keeps the one batch per cycle it had before
-        // the drain existed. Later rounds check before each batch, not just between rounds, which
-        // bounds an overrun to one batch instead of a whole round.
+        // The first round is exempt, so every routine is guaranteed one batch per cycle however
+        // little budget is left. Later rounds check before each batch, not just between rounds,
+        // which bounds an overrun to one batch instead of a whole round.
         if (roundSeq != firstRound && budgetSpent()) {
           budgetReached = true;
           break;
@@ -222,7 +222,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         // Always true for a routine that did not opt into draining, whose default outcome has
         // committed == 0 (see IRoutine::runBatch). With every routine struck off in round one,
         // eligibleCount reaches 0, so the round loop ends and neither the budget nor the drain
-        // summary is ever evaluated: an objectstore cycle is one round, as before.
+        // summary is ever evaluated: an objectstore cycle is a single round.
         if (!outcome.drainAgain()) {
           drain[i].eligible = false;
           --eligibleCount;

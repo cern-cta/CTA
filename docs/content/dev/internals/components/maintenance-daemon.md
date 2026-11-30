@@ -42,7 +42,7 @@ graph LR
 | | |
 | --- | --- |
 | Budget | 80% of `routines.max_cycle_duration_secs`, the liveness ceiling. Never consulted when no routine reports backlog, so an objectstore deployment never evaluates it. Limits only the **starting** of batches: one already running, blocked on a lock or a slow catalogue call, can still carry the cycle past the ceiling. |
-| First round | Exempt from the budget, so every routine keeps the single batch per cycle it had before draining existed. Later rounds check before each batch. |
+| First round | Exempt from the budget, so every routine is guaranteed one batch per cycle however little budget is left. Later rounds check before each batch. |
 | No backlog reported | One batch per cycle. This is `IRoutine::runBatch()`'s default and covers every objectstore routine. |
 | Logging | Every batch logs start and finish at INFO with routine name and round. A multi-round cycle adds one summary: rounds, batches, `committedRows`, `drainedRoutines` (`name=batches/committedRows` for those that took more than one), `budgetReached`. |
 | `SIGTERM` | Observed between batches, and interrupts the inter-cycle sleep. |

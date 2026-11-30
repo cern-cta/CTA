@@ -179,7 +179,7 @@ Which routines drain:
 | `CleanMountLastFetchTimeRoutine` | yes | Batch bounded, single table. |
 | `DeleteExpiredDiskSystemSleepEntriesRoutine` | no | One unbounded statement clears every expired row, so there is never a second batch. |
 | `DiskReportArchiveRoutine`, `DiskReportRetrieveRoutine` | no | They already drain internally until the queue is empty or `soft_timeout_secs` elapses, paced by `iter_sleep_ms`, in their own process. Folding them in would bypass that pacing. |
-| Objectstore routines | no | They keep the default `runBatch()`: one `execute()` per cycle, as before draining existed. |
+| Objectstore routines | no | They keep the default `runBatch()`, so one `execute()` per cycle. |
 
 ### Dead-mount discovery is shared per round
 
