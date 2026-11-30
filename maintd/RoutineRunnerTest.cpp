@@ -372,4 +372,30 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
   EXPECT_TRUE(runner.isLive());
 }
 
+// The guarantee the drain must never break: every routine gets its one batch per cycle, however
+// little budget is left. Round one is exempt from the budget precisely so that an exhausted budget
+// can only deny EXTRA batches, never a routine's first. Run with a zero budget and routines that
+// all report endless backlog, so the budget is already spent when round one starts.
+TEST(RoutineRunner, EveryRoutineRunsOnceEvenWithTheBudgetExhausted) {
+  cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
+  cta::log::LogContext lc(sl);
+
+  DrainTrace trace;
+  trace.stopAfter = 3;  // the third batch ends round one and stops the runner
+
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  for (const char* name : {"A", "B", "C"}) {
+    routines.push_back(std::make_unique<StubRoutine>(name, trace, std::vector<BatchOutcome> {}, kProgressiveBacklog));
+  }
+
+  RoutinesConfig config = fastCycleConfig();  // max_cycle_duration_secs 1, so the budget is 0
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  runner.run(lc);
+
+  // All three ran, in order, and all within round one: the zero budget denied only further rounds.
+  EXPECT_EQ((std::vector<std::string> {"A", "B", "C"}), trace.calls);
+  EXPECT_EQ((std::vector<uint64_t> {1, 1, 1}), trace.rounds);
+}
+
 }  // namespace cta::maintd
