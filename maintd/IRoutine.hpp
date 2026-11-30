@@ -33,14 +33,12 @@ public:
   virtual void execute() = 0;
 
   /**
-   * Run a single batch of the routine's work and report what it did, so the runner's drain loop can
-   * decide whether to run the routine again this cycle (see BatchOutcome). The default runs
-   * execute() once and claims no backlog, so a routine that does not opt in keeps running exactly
-   * once per cycle.
+   * Run one batch and report what it did, so the runner's drain loop can decide whether to run this
+   * routine again in the same cycle. The default runs execute() once and claims no backlog, giving
+   * the routine one batch per cycle.
    *
-   * @param roundSeq  Monotonic drain-round number for the current pass (never 0 while draining).
-   *                  Routines that share per-round state (e.g. dead-mount discovery) key it on
-   *                  this; others ignore it.
+   * @param roundSeq  Monotonic drain-round number, never 0 while draining. Routines sharing
+   *                  per-round state (dead-mount discovery) key on it; others ignore it.
    */
   virtual BatchOutcome runBatch([[maybe_unused]] uint64_t roundSeq) {
     execute();

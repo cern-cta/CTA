@@ -17,20 +17,16 @@
 namespace cta::maintd {
 
 /**
- * Responsible for running routines. Each cycle it drains: it runs rounds, and in every round each
- * still-eligible routine gets exactly one runBatch() (synchronously, in a fixed order). A routine
- * stays eligible only while its last batch reported committed progress on a full batch; once no
- * routine has backlog left - immediately, for routines that never report one - or a time budget
- * derived from max_cycle_duration_secs is reached, the runner sleeps cycle_sleep_interval_secs and
- * starts the next cycle. The cycle's first round always runs every routine, so each one keeps the
- * single batch per cycle it had before the drain existed.
+ * Runs the enabled routines in cycles. Each cycle drains: every round gives each still eligible
+ * routine one runBatch(), synchronously and in a fixed order, until nothing is eligible or the
+ * drain budget is spent; then it sleeps cycle_sleep_interval_secs. A routine stays eligible only
+ * while its batches report committed progress on a full batch, so one that never reports backlog
+ * runs exactly once per cycle. The first round is exempt from the budget.
  *
- * The budget limits only the STARTING of further batches. It cannot interrupt one in flight, so a
- * batch that blocks (an advisory lock held by another maintenance process, a row lock, a slow
- * catalogue call) can still carry a cycle past the liveness ceiling; bounding that would take a
- * statement or lock timeout on the scheduler connections, which is not set here.
+ * The budget limits only the STARTING of batches, never one in flight. stop() is honoured between
+ * batches and interrupts the inter-cycle sleep.
  *
- * A stop() is honoured between batches and interrupts the inter-cycle sleep.
+ * See docs maintenance-daemon.md for the round and eligibility diagrams.
  */
 class RoutineRunner final {
 public:
