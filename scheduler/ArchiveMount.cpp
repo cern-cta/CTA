@@ -362,14 +362,20 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     uint64_t njobs = validatedSuccessfulDBArchiveJobs.size();
 #ifdef CTA_PGSCHED
     // The catalogue write above succeeded, so these files are on tape and catalogued; only this
-    // scheduler-DB bookkeeping write can still fail. Retrying it in place (10s, then 300s - the
-    // report worker blocks for the waits) rides out a transient DB blip without escalating to
-    // FailedReportMoveToQueue, whose fallback (ArchiveMount::failReportBatch()) leaves the job to
-    // the GC sweep - see failure-handling.md. pgsched only: objectstore's own
-    // setJobBatchTransferred() has not been reviewed for safe retry.
+    // scheduler-DB bookkeeping write can still fail. Retrying it in place rides out a transient DB
+    // blip without escalating to FailedReportMoveToQueue, whose fallback
+    // (ArchiveMount::failReportBatch()) leaves the job to the GC sweep.
+    //
+    // Keep the delays short: this sleeps the report worker, and the session is still published as
+    // Unmounting for the whole report drain, so the budget before /health/live fails is
+    // mounts.unmount_timeout_secs (900s) counted from the dismount. Overrunning it restarts the
+    // whole cta-taped process, every drive included. Giving up early costs bookkeeping only, never
+    // the file. See failure-handling.md for the full reasoning.
+    //
+    // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
     cta::utils::retryWithBackoff(
       [&] { m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext); },
-      {std::chrono::seconds(10), std::chrono::seconds(300)},
+      {std::chrono::seconds(10), std::chrono::seconds(30)},
       logContext,
       "ArchiveMount::reportJobsBatchTransferred(): setJobBatchTransferred retry");
 #else
