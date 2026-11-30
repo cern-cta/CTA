@@ -10,10 +10,13 @@ namespace cta::maintd {
 DeleteOldFailedQueuesRoutine::DeleteOldFailedQueuesRoutine(log::LogContext& lc,
                                                            RelationalDB& pgs,
                                                            size_t batchSize,
-                                                           uint64_t inactiveTimeLimit)
+                                                           uint64_t inactiveTimeLimit,
+                                                           RelationalDB::FailedQueueTable table)
     : m_lc(lc),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
+      m_table(table),
+      m_routineName(std::string("DeleteOldFailedQueuesRoutine:") + RelationalDB::tableName(table)),
       m_inactiveTimeLimit(inactiveTimeLimit) {
   log::ScopedParamContainer params(m_lc);
   params.add("batchSize", m_batchSize);
@@ -36,9 +39,9 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
 };
 
 BatchOutcome DeleteOldFailedQueuesRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {
-  // Only rows older than the configured retention are deleted from the FAILED tables. No dead-mount
-  // discovery here, so roundSeq is ignored.
-  return m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_lc);
+  // Only rows older than the configured retention are deleted, from this routine's table alone. No
+  // dead-mount discovery here, so roundSeq is ignored.
+  return m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_table, m_lc);
 };
 
 BatchOutcome CleanMountLastFetchTimeRoutine::runBatch([[maybe_unused]] uint64_t roundSeq) {

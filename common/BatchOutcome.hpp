@@ -21,6 +21,11 @@ namespace cta {
  *               cycle. Suppresses both another drain round and any heartbeat retirement, so a
  *               failing batch is retried on the next regular cycle instead of being hammered.
  *
+ * One batch means ONE unit of work in ONE transaction, so these four fields always describe the
+ * same thing. Work that is independent (several tables, say) is driven by a separate routine per
+ * unit rather than aggregated here: aggregating would make one failing unit's `deferred` throttle
+ * the drain of the healthy ones, which on a slow maintenance cadence lets their backlog grow.
+ *
  * selected and committed are deliberately separate. A page can be fully selected and commit
  * nothing (the archive rescue reads its candidates without locks, then skips any row another
  * transaction holds), so draining on selected alone would re-read the same page every round.
