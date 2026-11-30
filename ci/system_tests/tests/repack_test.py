@@ -96,7 +96,7 @@ def _submit_repack_request(
     no_recall: bool = False,
     max_files_to_select: Optional[int] = None,
     submit_only: bool = False,
-    on_submitted: Callable[[], None] | None = None,
+    on_submitted: Optional[Callable[[], None]] = None,
 ) -> None:
     """Submit a repack request and wait for it to complete.
 
