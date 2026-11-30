@@ -31,7 +31,7 @@ Explicit values in an existing deployment continue to override the compiled defa
 
 Each group defaults to a `batch_size` of 2,000 rows per cleanup operation.
 The age settings determine when work becomes eligible.
-Within a cycle each routine drains in batches of `batch_size`, round robin with the other routines in the process, until its backlog is cleared or a time budget (80% of `max_cycle_duration_secs`) is reached, the remaining fifth being headroom for the batch still running.
+Within a cycle each routine drains in batches of `batch_size`, round robin with the other routines in the process, until its backlog is cleared or a time budget (80% of `max_cycle_duration_secs`) is reached, the remaining fifth being headroom for the batch still running. Every routine is guaranteed its first batch of the cycle regardless of the budget, and each round rotates which routine goes first, so the routines a budget cut lands on vary rather than the same ones losing out every cycle.
 maintd then waits `cycle_sleep_interval_secs` (10 by default) before the next cycle; a `SIGTERM` during that wait is acted on at once rather than at the end of the interval.
 So `batch_size` bounds one transaction, not the work per cycle: raising it trades larger transactions for fewer rounds when recovering a backlog.
 
