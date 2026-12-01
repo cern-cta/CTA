@@ -15,6 +15,7 @@
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
+#include <algorithm>
 #include <ctime>
 #include <exception>
 #include <optional>
@@ -52,8 +53,7 @@ DriveCleaner::DriveCleaner(mediachanger::MediaChangerFacade& mc,
                            log::Logger& log,
                            const common::dataStructures::DriveInfo& driveInfo,
                            const std::string& vid,
-                           const bool waitMediaInDrive,
-                           const uint32_t waitMediaInDriveTimeout,
+                           const uint32_t tapeUnloadTimeout,
                            catalogue::Catalogue& catalogue,
                            TapeSessionTracker& tracker)
     : m_tracker(tracker),
@@ -61,14 +61,14 @@ DriveCleaner::DriveCleaner(mediachanger::MediaChangerFacade& mc,
       m_lc(log),
       m_driveInfo(driveInfo),
       m_vid(vid),
-      m_waitMediaInDrive(waitMediaInDrive),
-      m_tapeLoadTimeout(waitMediaInDriveTimeout),
+      m_tapeUnloadTimeout(tapeUnloadTimeout),
       m_catalogue(catalogue) {
   m_lc.push(log::Param("tapeVid", m_vid));
 }
 
 auto DriveCleaner::cleanDrive(System::virtualWrapper& sysWrapper) -> CleanupResult {
-  // Cleanup gets its own deadline before drive discovery or acquisition can block.
+  const auto readinessDeadline = std::chrono::steady_clock::now() + m_tapeUnloadTimeout;
+  // Include drive discovery and acquisition in the readiness budget.
   m_tracker.reportState(session::TapeSessionState::Unloading);
   std::unique_ptr<drive::DriveInterface> drive;
   std::optional<std::string> driveError;
@@ -83,7 +83,7 @@ auto DriveCleaner::cleanDrive(System::virtualWrapper& sysWrapper) -> CleanupResu
   }
 
   if (!driveError) {
-    auto result = cleanDrive(*drive);
+    auto result = cleanDrive(*drive, readinessDeadline);
     CleanupTiming timing(m_tracker, &TapeCleanupStats::cleanupTime);
     logAndClearTapeAlerts(*drive);
     if (result.driveReusable()) {
@@ -105,14 +105,10 @@ auto DriveCleaner::cleanDrive(System::virtualWrapper& sysWrapper) -> CleanupResu
                           + exception::currentExceptionMessage() + ")";
     result.ejectFailed = true;
   }
-  finishCleanup(result);
-  return result;
-}
-
-void DriveCleaner::finishCleanup(const CleanupResult& result) {
   if (result.ejectFailed) {
     disableTapeAfterFailedEject(result.errorMessage);
   }
+  return result;
 }
 
 void DriveCleaner::disableTapeAfterFailedEject(const std::string& errorMsg) noexcept {
@@ -156,80 +152,109 @@ void DriveCleaner::disableTapeAfterFailedEject(const std::string& errorMsg) noex
 }
 
 auto DriveCleaner::cleanDrive(drive::DriveInterface& drive) -> CleanupResult {
-  // Include readiness, configuration reset and rewind in the unloading budget.
-  m_tracker.reportState(session::TapeSessionState::Unloading);
-  CleanupTiming timing(m_tracker, &TapeCleanupStats::cleanupTime);
-  auto result = cleanDriveImpl(drive);
-  finishCleanup(result);
-  return result;
+  return cleanDrive(drive, std::chrono::steady_clock::now() + m_tapeUnloadTimeout);
 }
 
-auto DriveCleaner::cleanDriveImpl(drive::DriveInterface& drive) -> CleanupResult {
+auto DriveCleaner::cleanDrive(drive::DriveInterface& drive, std::chrono::steady_clock::time_point readinessDeadline)
+  -> CleanupResult {
+  m_tracker.reportState(session::TapeSessionState::Unloading);
+  CleanupTiming timing(m_tracker, &TapeCleanupStats::cleanupTime);
   CleanupResult result;
-  auto recordResetFailure = [&](const std::string& operation, TapeSessionFailure error) {
-    m_tracker.recordFailure(error);
-    result.configurationResetFailed = true;
-    if (!result.errorMessage.empty()) {
-      result.errorMessage += "; ";
-    }
-    result.errorMessage += operation + ": " + exception::currentExceptionMessage();
-    log::ScopedParamContainer params(m_lc);
-    params.add(semconv::log::exceptionMessage, result.errorMessage);
-    m_lc.log(log::WARNING, "Cleaner failed to reset drive configuration; continuing with tape eject");
-  };
-
-  if (m_waitMediaInDrive) {
-    // Presence may be cached as empty after a partially completed mount.
-    // Wait for readiness to refresh device status before checking for media.
-    waitForMediaToBeReady(drive);
-  }
-
-  // Reset persistent configuration even when the drive is empty.
-  utils::Timer encryptionTimer;
-  try {
-    drive.clearEncryptionKey();
-  } catch (...) {
-    recordResetFailure("Failed to clear encryption key", TapeSessionFailure::TapeEncryptionDisable);
-  }
-  m_tracker.addTapeCleanupStats({.encryptionControlTime = encryptionTimer.secs()});
-  {
-    CleanupTiming timing(m_tracker, &TapeCleanupStats::lbpResetTime);
-    try {
-      drive.disableLogicalBlockProtection();
-    } catch (...) {
-      recordResetFailure("Failed to disable logical block protection", TapeSessionFailure::TapeLbpDisable);
-    }
-  }
+  bool ready = checkReadiness(drive, readinessDeadline, result);
+  resetConfiguration(drive, result);
 
   try {
-    if (!drive.hasTapeInPlace()) {
-      m_lc.log(log::INFO, "Cleaner found no tape in the drive; nothing to do");
+    const auto mediaState = drive.refreshDevice();
+    ready = ready && mediaState == drive::MediaState::Ready;
+    // Refreshed driver-reported absence is sufficient to skip unload and robotic dismount.
+    if (mediaState == drive::MediaState::Absent) {
+      m_lc.log(log::INFO, "Cleaner found no tape in the drive; nothing to eject");
       return result;
     }
   } catch (...) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
-    m_lc.log(log::WARNING, "Cleaner could not determine whether the drive contains a tape");
+    ready = false;
+    m_lc.log(log::WARNING, "Cleaner could not determine whether the drive contains a tape; attempting tape eject");
   }
 
-  std::optional<std::string> volumeLabel;
+  const auto volumeLabel = ready ? readVolumeLabel(drive) : std::nullopt;
+  unloadTape(drive);
+  dismountCartridge(volumeLabel, result);
+  if (result.ejectFailed) {
+    disableTapeAfterFailedEject(result.errorMessage);
+  }
+  return result;
+}
+
+bool DriveCleaner::checkReadiness(drive::DriveInterface& drive,
+                                  std::chrono::steady_clock::time_point readinessDeadline,
+                                  CleanupResult& result) {
   try {
-    rewindDrive(drive);
-    volumeLabel = readVolumeLabel(drive);
-  } catch (...) {
+    CleanupTiming timing(m_tracker, &TapeCleanupStats::readinessWaitTime);
+    m_lc.log(log::DEBUG, "Cleaner checking media readiness within the remaining budget");
+    const auto remaining =
+      std::chrono::duration_cast<std::chrono::milliseconds>(readinessDeadline - std::chrono::steady_clock::now());
+    drive.waitUntilTapeLoaded(std::max(remaining, std::chrono::milliseconds::zero()), /*retryWhenAbsent=*/false);
+    return true;
+  } catch (const drive::MediaNotReady& ex) {
     log::ScopedParamContainer params(m_lc);
-    params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
-    m_lc.log(log::WARNING,
-             "Cleaner failed to prepare the drive or read the volume label; continuing with the provided VID");
+    params.add("readinessReason", ex.getMessageValue());
+    m_lc.log(log::DEBUG, "Cleaner media is not ready; skipping label inspection and continuing with tape eject");
+  } catch (...) {
+    result.driveStateFailed = true;
+    m_tracker.recordFailure(TapeSessionFailure::UnexpectedCleanup);
+    if (!result.errorMessage.empty()) {
+      result.errorMessage += "; ";
+    }
+    result.errorMessage += exception::currentExceptionMessage();
+    log::ScopedParamContainer params(m_lc);
+    params.add(semconv::log::exceptionMessage, result.errorMessage);
+    m_lc.log(log::WARNING, "Cleaner could not establish drive state; continuing with tape eject");
   }
 
-  try {
-    unloadTape(drive);
-  } catch (...) {
-    log::ScopedParamContainer params(m_lc);
-    params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
-    m_lc.log(log::WARNING, "Cleaner unload command failed; attempting robotic dismount");
+  return false;
+}
+
+void DriveCleaner::resetConfiguration(drive::DriveInterface& drive, CleanupResult& result) {
+  // Reset persistent configuration even when the drive is empty.
+  {
+    CleanupTiming timing(m_tracker, &TapeCleanupStats::encryptionControlTime);
+    try {
+      drive.clearEncryptionKey();
+    } catch (...) {
+      const auto error = exception::currentExceptionMessage();
+      m_tracker.recordFailure(TapeSessionFailure::TapeEncryptionDisable);
+      result.configurationResetFailed = true;
+      if (!result.errorMessage.empty()) {
+        result.errorMessage += "; ";
+      }
+      result.errorMessage += "Failed to clear encryption key: " + error;
+      log::ScopedParamContainer params(m_lc);
+      params.add(semconv::log::exceptionMessage, error);
+      m_lc.log(log::WARNING, "Failed to clear the tape encryption key; continuing cleanup.");
+    }
   }
+  {
+    CleanupTiming timing(m_tracker, &TapeCleanupStats::lbpResetTime);
+    try {
+      drive.disableLogicalBlockProtection();
+    } catch (...) {
+      const auto error = exception::currentExceptionMessage();
+      m_tracker.recordFailure(TapeSessionFailure::TapeLbpDisable);
+      result.configurationResetFailed = true;
+      if (!result.errorMessage.empty()) {
+        result.errorMessage += "; ";
+      }
+      result.errorMessage += "Failed to disable logical block protection: " + error;
+      log::ScopedParamContainer params(m_lc);
+      params.add(semconv::log::exceptionMessage, error);
+      m_lc.log(log::WARNING, "Failed to disable logical block protection; continuing with tape eject.");
+    }
+  }
+}
+
+void DriveCleaner::dismountCartridge(const std::optional<std::string>& volumeLabel, CleanupResult& result) {
   std::string dismountVid = m_vid;
   if (volumeLabel) {
     if (!m_vid.empty() && *volumeLabel != m_vid) {
@@ -244,7 +269,7 @@ auto DriveCleaner::cleanDriveImpl(drive::DriveInterface& drive) -> CleanupResult
     try {
       m_tracker.reportState(session::TapeSessionState::Unmounting);
       dismountTape(dismountVid);
-      return result;
+      return;
     } catch (...) {
       log::ScopedParamContainer params(m_lc);
       params.add("dismountVid", dismountVid);
@@ -266,7 +291,6 @@ auto DriveCleaner::cleanDriveImpl(drive::DriveInterface& drive) -> CleanupResult
     }
     result.errorMessage += "Failed to dismount tape: " + exception::currentExceptionMessage();
   }
-  return result;
 }
 
 void DriveCleaner::logAndClearTapeAlerts(drive::DriveInterface& drive) noexcept {
@@ -316,72 +340,58 @@ std::unique_ptr<drive::DriveInterface> DriveCleaner::createDrive(System::virtual
   return drive;
 }
 
-void DriveCleaner::waitForMediaToBeReady(drive::DriveInterface& drive) {
-  CleanupTiming timing(m_tracker, &TapeCleanupStats::readinessWaitTime);
-  log::ScopedParamContainer params(m_lc);
-  params.add("waitMediaInDriveTimeout", m_tapeLoadTimeout);
-
-  try {
-    m_lc.log(log::DEBUG, "Cleaner waiting for drive to become ready");
-    drive.waitUntilReady(m_tapeLoadTimeout);
-    m_lc.log(log::DEBUG, "Cleaner detected that the drive is ready");
-  } catch (...) {
-    params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
-    m_lc.log(log::DEBUG,
-             "Cleaner caught a non-fatal exception while waiting for"
-             " drive to become ready");
-  }
-}
-
-void DriveCleaner::rewindDrive(drive::DriveInterface& drive) {
-  CleanupTiming timing(m_tracker, &TapeCleanupStats::rewindTime);
-  m_lc.log(log::DEBUG, "Cleaner rewinding tape");
-  drive.rewind();
-  m_lc.log(log::DEBUG, "Cleaner rewound tape");
-}
-
-void DriveCleaner::checkTapeContainsData(drive::DriveInterface& drive) {
-  m_lc.log(log::DEBUG, "Cleaner checking whether the tape contains data");
-  if (drive.isTapeBlank()) {
-    exception::Exception ex;
-    ex.getMessage() << "Tape is completely blank when it should be labeled";
-    throw ex;
-  }
-  m_lc.log(log::DEBUG, "Cleaner detected that the tape contains data");
-}
-
 std::optional<std::string> DriveCleaner::readVolumeLabel(drive::DriveInterface& drive) {
-  CleanupTiming timing(m_tracker, &TapeCleanupStats::labelReadTime);
-  log::ScopedParamContainer params(m_lc);
+  try {
+    {
+      CleanupTiming timing(m_tracker, &TapeCleanupStats::rewindTime);
+      m_lc.log(log::DEBUG, "Cleaner rewinding tape");
+      drive.rewind();
+      m_lc.log(log::DEBUG, "Cleaner rewound tape");
+    }
+    CleanupTiming timing(m_tracker, &TapeCleanupStats::labelReadTime);
+    log::ScopedParamContainer params(m_lc);
 
-  checkTapeContainsData(drive);
-  if (m_vid.empty()) {
-    m_lc.log(log::DEBUG,
-             "Cleaner cannot determine the volume label format without a VID; the robotic dismount will use an empty "
-             "VID and bypass the cartridge-name consistency check");
+    m_lc.log(log::DEBUG, "Cleaner checking whether the tape contains data");
+    if (drive.isTapeBlank()) {
+      throw exception::Exception("Tape is completely blank when it should be labeled");
+    }
+    m_lc.log(log::DEBUG, "Cleaner detected that the tape contains data");
+    if (m_vid.empty()) {
+      m_lc.log(log::DEBUG,
+               "Cleaner cannot determine the volume label format without a VID; the robotic dismount will use an empty "
+               "VID and bypass the cartridge-name consistency check");
+      return std::nullopt;
+    }
+
+    using LabelFormat = common::dataStructures::Label::Format;
+    const LabelFormat labelFormat = m_catalogue.Tape()->getTapeLabelFormat(m_vid);
+    const std::string volumeLabelVSN = tapeFile::HeaderChecker::checkVolumeLabel(drive, labelFormat);
+    params.add("volumeLabelVSN", volumeLabelVSN);
+    m_lc.log(log::DEBUG, "Cleaner read the VSN from the volume label");
+    return volumeLabelVSN;
+  } catch (...) {
+    log::ScopedParamContainer params(m_lc);
+    params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
+    m_lc.log(log::WARNING,
+             "Cleaner failed to prepare the drive or read the volume label; continuing with the provided VID");
     return std::nullopt;
   }
-
-  using LabelFormat = common::dataStructures::Label::Format;
-  const LabelFormat labelFormat = m_catalogue.Tape()->getTapeLabelFormat(m_vid);
-  const std::string volumeLabelVSN = tapeFile::HeaderChecker::checkVolumeLabel(drive, labelFormat);
-  params.add("volumeLabelVSN", volumeLabelVSN);
-  m_lc.log(log::DEBUG, "Cleaner read the VSN from the volume label");
-  return volumeLabelVSN;
 }
 
 void DriveCleaner::unloadTape(drive::DriveInterface& drive) {
   m_lc.log(log::DEBUG, "Cleaner unloading tape");
-  utils::Timer timer;
   try {
-    drive.unloadTape();
+    {
+      CleanupTiming timing(m_tracker, &TapeCleanupStats::unloadTime);
+      drive.unloadTape();
+    }
+    m_lc.log(log::DEBUG, "Cleaner unloaded tape");
   } catch (...) {
-    m_tracker.addTapeCleanupStats({.unloadTime = timer.secs()});
     m_tracker.recordFailure(TapeSessionFailure::TapeUnload);
-    throw;
+    log::ScopedParamContainer params(m_lc);
+    params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
+    m_lc.log(log::WARNING, "Cleaner unload command failed; attempting robotic dismount");
   }
-  m_tracker.addTapeCleanupStats({.unloadTime = timer.secs()});
-  m_lc.log(log::DEBUG, "Cleaner unloaded tape");
 }
 
 void DriveCleaner::dismountTape(const std::string& vid) {
@@ -396,15 +406,13 @@ void DriveCleaner::dismountTape(const std::string& vid) {
   } else {
     m_lc.log(log::DEBUG, "Cleaner requesting robotic tape dismount");
   }
-  utils::Timer timer;
   try {
+    CleanupTiming timing(m_tracker, &TapeCleanupStats::unmountTime);
     m_mediachanger.dismountTape(vid, librarySlot);
   } catch (...) {
-    m_tracker.addTapeCleanupStats({.unmountTime = timer.secs()});
     m_tracker.recordFailure(TapeSessionFailure::TapeDismount);
     throw;
   }
-  m_tracker.addTapeCleanupStats({.unmountTime = timer.secs()});
   m_lc.log(log::DEBUG, "Cleaner dismounted tape");
 }
 

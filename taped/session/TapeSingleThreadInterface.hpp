@@ -24,6 +24,7 @@
 #include "taped/drive/EncryptionControl.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"
 
+#include <chrono>
 #include <opentelemetry/context/runtime_context.h>
 
 namespace cta::tape::daemon {
@@ -82,15 +83,17 @@ protected:
 
   /// Tape load timeout after which the mount is considered failed.
   uint32_t m_tapeLoadTimeout;
+  /// Timeout for media readiness polling during cleanup, in seconds.
+  uint32_t m_tapeUnloadTimeout;
 
   /// @brief Wait for drive readiness within the configured load timeout.
   ///
-  /// Log and propagate drive errors and timeouts.
+  /// Log and propagate readiness failures.
   void waitForDrive() {
     cta::utils::Timer tapeLoadTime;
     try {
-      // Mounting is synchronous; this wait covers drive readiness after loading.
-      m_drive.waitUntilReady(m_tapeLoadTimeout);
+      // A successful mount request may precede cartridge delivery and drive readiness.
+      m_drive.waitUntilTapeLoaded(std::chrono::seconds(m_tapeLoadTimeout), /*retryWhenAbsent=*/true);
     } catch (const cta::exception::Exception& e) {
       cta::log::ScopedParamContainer spc(m_logContext);
       spc.add(cta::semconv::log::exceptionMessage, e.getMessageValue())
@@ -194,7 +197,8 @@ public:
                             const cta::log::LogContext& lc,
                             const bool useEncryption,
                             const std::string& externalEncryptionKeyScript,
-                            const uint32_t tapeLoadTimeout)
+                            const uint32_t tapeLoadTimeout,
+                            const uint32_t tapeUnloadTimeout)
       : m_drive(drive),
         m_mediaChanger(mc),
         m_tracker(tracker),
@@ -202,7 +206,8 @@ public:
         m_logContext(lc),
         m_volInfo(volInfo),
         m_encryptionControl(useEncryption, externalEncryptionKeyScript),
-        m_tapeLoadTimeout(tapeLoadTimeout) {}
+        m_tapeLoadTimeout(tapeLoadTimeout),
+        m_tapeUnloadTimeout(tapeUnloadTimeout) {}
 };  // class TapeSingleThreadInterface
 
 }  // namespace cta::tape::daemon

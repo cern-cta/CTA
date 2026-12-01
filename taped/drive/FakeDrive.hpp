@@ -46,6 +46,8 @@ public:
     DisableLogicalBlockProtection,
     UnloadTape,
     HasTapeInPlace,
+    RefreshDevice,
+    WaitUntilTapeLoaded,
     TapeAlertCodes,
     TapeAlerts
   };
@@ -206,8 +208,8 @@ public:
   /// Ignore diagnostic context; a data record throws cta::exception::Exception.
   void readFileMark(const std::string& context) final;
 
-  /// Return immediately unless mount failure was configured; the timeout is ignored.
-  void waitUntilReady(const uint32_t timeoutSecond) final;
+  /// Report simulated readiness immediately; asynchronous media arrival is not simulated.
+  void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) final;
 
   /// Always return false; write protection is not simulated.
   bool isWriteProtected() final;
@@ -224,6 +226,8 @@ public:
 
   /// Return the configured cartridge-presence state after applying failure injection.
   bool hasTapeInPlace() final;
+
+  MediaState refreshDevice() final;
 
   /// Return fixed RAO limits for tests.
   cta::tape::SCSI::Structures::RAO::udsLimits getLimitUDS() override;

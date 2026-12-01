@@ -306,9 +306,13 @@ void cta::tape::drive::FakeDrive::readFileMark(const std::string& context) {
   m_currentPosition++;
 }
 
-void cta::tape::drive::FakeDrive::waitUntilReady(const uint32_t timeoutSecond) {
+void cta::tape::drive::FakeDrive::waitUntilTapeLoaded(std::chrono::milliseconds, bool) {
+  throwIfFailurePoint(FailurePoint::WaitUntilTapeLoaded);
   if (m_failToMount) {
-    throw cta::exception::Exception("In FakeDrive::waitUntilReady: Failed to mount the tape");
+    throw MediaNotReady("Fake drive failed to load media");
+  }
+  if (!m_tapeInPlace) {
+    throw MediaNotReady("Tape media is absent or unloaded");
   }
 }
 
@@ -343,6 +347,14 @@ bool cta::tape::drive::FakeDrive::clearEncryptionKey() {
 
 bool cta::tape::drive::FakeDrive::isEncryptionCapEnabled() {
   return false;
+}
+
+cta::tape::drive::MediaState cta::tape::drive::FakeDrive::refreshDevice() {
+  throwIfFailurePoint(FailurePoint::RefreshDevice);
+  if (!m_tapeInPlace) {
+    return MediaState::Absent;
+  }
+  return m_failToMount ? MediaState::NotReady : MediaState::Ready;
 }
 
 bool cta::tape::drive::FakeDrive::hasTapeInPlace() {

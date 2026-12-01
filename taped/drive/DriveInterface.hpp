@@ -15,6 +15,7 @@
 #include "taped/scsi/Structures.hpp"
 #include "taped/system/Wrapper.hpp"
 
+#include <chrono>
 #include <list>
 #include <map>
 #include <string>
@@ -22,6 +23,16 @@
 
 /// Tape-drive abstractions, status types and device factory.
 namespace cta::tape::drive {
+
+/// Media readiness could not be established; this alone does not imply an unusable drive after cleanup.
+CTA_GENERATE_EXCEPTION_CLASS(MediaNotReady);
+
+/// Media state reported by a refreshed device.
+enum class MediaState {
+  Ready,    ///< The driver reports media ready for I/O.
+  Absent,   ///< The driver reports no media present.
+  NotReady  ///< Neither readiness nor absence has been established.
+};
 
 /// Host and tape byte counters returned by DriveInterface::getCompression().
 class compressionStats {
@@ -295,9 +306,21 @@ public:
   /// @param context Diagnostic context to include in read errors.
   virtual void readFileMark(const std::string& context) = 0;
 
-  /// @brief Wait for media readiness, propagating failures and timeout errors.
-  /// @param timeoutSecond Readiness timeout in seconds.
-  virtual void waitUntilReady(const uint32_t timeoutSecond) = 0;
+  /// @brief Wait until the tape and driver are ready for I/O.
+  ///
+  /// The timeout limits retries; operations are not interrupted and may finish after it expires.
+  /// A zero or negative timeout permits one readiness check without retries.
+  ///
+  /// If retryWhenAbsent is true, wait through cartridge delivery; otherwise throw immediately if no cartridge is present.
+  /// Stop if the drive requires a load command or manual intervention, or reports a failed load/eject.
+  /// Other SCSI NOT READY and UNIT ATTENTION responses are retried until timeout.
+  ///
+  /// @throws MediaNotReady If a response cannot be retried or the readiness timeout expires.
+  /// Other device and command errors propagate.
+  virtual void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) = 0;
+
+  /// Refresh the driver's media state, reopening the device if necessary; device and status-query failures propagate.
+  virtual MediaState refreshDevice() = 0;
 
   /// Check whether the loaded cartridge prohibits writes.
   virtual bool isWriteProtected() = 0;

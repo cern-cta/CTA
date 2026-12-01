@@ -21,6 +21,7 @@
 #include "taped/session/VolumeInfo.hpp"
 #include "taped/system/Wrapper.hpp"
 
+#include <chrono>
 #include <gtest/gtest.h>
 #include <string>
 
@@ -92,7 +93,7 @@ protected:
       /**
         * Checks if the drive ready to use the tape loaded into it.
         */
-      m_drive->waitUntilReady(5);
+      m_drive->waitUntilTapeLoaded(std::chrono::seconds(5), /*retryWhenAbsent=*/true);
     } catch (cta::exception::Exception& ex) {
       FAIL() << "The drive is not ready to use. " << ex.getMessageValue();
     }
@@ -153,7 +154,7 @@ TEST_F(OsmReaderTest, CleanDrive) {
   cta::common::dataStructures::DriveInfo driveInfo(m_devName, "0.0.0.0", "TestLogicalLibrary", m_nstDev, "dummy");
 
   cta::tape::daemon::TapeSessionTracker tracker;
-  cta::tape::daemon::DriveCleaner driveCleaner(mc, strlogger, driveInfo, m_vid, false, 0, *m_catalogue, tracker);
+  cta::tape::daemon::DriveCleaner driveCleaner(mc, strlogger, driveInfo, m_vid, 5, *m_catalogue, tracker);
 
   // This standalone test does not publish drive-status updates.
   const auto cleanupResult = driveCleaner.cleanDrive(m_sWrapper);

@@ -10,13 +10,59 @@
 #include "common/checksum/CRC.hpp"
 #include "common/exception/MemException.hpp"
 #include "common/utils/Timer.hpp"
+#include "taped/scsi/CommandResult.hpp"
+#include "taped/scsi/Exception.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <errno.h>
 #include <list>
 #include <map>
+#include <optional>
 #include <string>
+#include <thread>
+#include <utility>
 
 namespace cta::tape::drive {
+
+namespace {
+
+using MediaClock = std::chrono::steady_clock;
+// Use a full command timeout even near the polling deadline; kernel timeouts can trigger SCSI error recovery.
+// IBM LTO specifies 60 seconds for unlisted commands, covering TUR; 3592 recommends 30 seconds.
+constexpr auto mediaProbeTimeout = std::chrono::seconds(60);
+
+bool shouldRetryNotReady(const SCSI::SenseInfo& sense, bool retryWhenAbsent) {
+  switch (sense.ascAscq()) {
+    case SCSI::senseConstants::mediumNotPresent:
+      // A library may acknowledge a mount before delivering the cartridge.
+      return retryWhenAbsent;
+    // Unloaded media requires an explicit load; polling cannot initiate one.
+    case SCSI::senseConstants::mediumNotPresentMamAccessible:
+    case SCSI::senseConstants::initializingCommandRequired:
+    // These require intervention or another load/eject attempt, rather than more readiness polling.
+    case SCSI::senseConstants::manualInterventionRequired:
+    case SCSI::senseConstants::mediaLoadOrEjectFailed:
+      return false;
+    default:
+      return true;
+  }
+}
+
+// A missing sense result means GOOD. Invalid sense and transport failures propagate as errors.
+std::optional<SCSI::SenseInfo> testUnitReady(System::virtualWrapper& wrapper, int fd, const std::string& context) {
+  SCSI::Structures::testUnitReadyCDB_t command;
+  SCSI::Structures::senseData_t<255> sense;
+  SCSI::Structures::LinuxSGIO_t sgh;
+  sgh.setCDB(&command);
+  sgh.setSenseBuffer(&sense);
+  sgh.dxfer_direction = SG_DXFER_NONE;
+  sgh.timeout = std::chrono::duration_cast<std::chrono::milliseconds>(mediaProbeTimeout).count();
+  exception::Errnum::throwOnMinusOne(wrapper.ioctl(fd, SG_IO, &sgh), context);
+  return SCSI::decodeCommandResult(sgh, sense, context);
+}
+
+}  // namespace
 
 std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw) {
   // For now we need this code as we can only determine that the drive
@@ -962,14 +1008,6 @@ void drive::DriveGeneric::spaceFileMarksForward(size_t count) {
                                             "Failed ST ioctl (MTFSF) in DriveGeneric::spaceFileMarksForward");
     tobeskipped -= c;
   }
-}
-
-void drive::DriveGeneric::unloadTape(void) {
-  struct mtop m_mtCmd = {};
-  m_mtCmd.mt_op = MTUNLOAD;
-  m_mtCmd.mt_count = 1;
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, MTIOCTOP, &m_mtCmd),
-                                          "Failed ST ioctl (MTUNLOAD) in DriveGeneric::unloadTape");
 }
 
 void drive::DriveGeneric::flush(void) {
@@ -2737,83 +2775,61 @@ std::map<std::string, uint32_t> cta::tape::drive::DriveMHVTL::getVolumeStats() {
   return std::map<std::string, uint32_t>();
 }
 
-void drive::DriveGeneric::testUnitReady() const {
-  SCSI::Structures::testUnitReadyCDB_t cdb;
+drive::MediaState drive::DriveGeneric::refreshDevice() {
+  // Reopen to refresh the Linux driver's cached media state.
+  // close() may release the descriptor even on failure; never close that numeric fd twice.
+  const int fd = std::exchange(m_tapeFD, -1);
+  if (fd < 0) {
+    throw exception::Exception("Cannot reopen an invalid tape descriptor: " + m_SCSIInfo.nst_dev);
+  }
+  exception::Errnum::throwOnMinusOne(m_sysWrapper.close(fd), "Could not close device: " + m_SCSIInfo.nst_dev);
+  exception::Errnum::throwOnMinusOne(m_tapeFD = m_sysWrapper.open(m_SCSIInfo.nst_dev.c_str(), O_RDWR | O_NONBLOCK),
+                                     "Could not reopen device: " + m_SCSIInfo.nst_dev);
 
-  SCSI::Structures::senseData_t<255> senseBuff;
-  SCSI::Structures::LinuxSGIO_t sgh;
-
-  sgh.setCDB(&cdb);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_NONE;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveGeneric::testUnitReady");
-
-  SCSI::ExceptionLauncher(sgh, "SCSI error in testUnitReady:");
+  struct mtget status {};
+  exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, MTIOCGET, &status),
+                                     "Could not read refreshed drive status: " + m_SCSIInfo.nst_dev);
+  if (GMT_ONLINE(status.mt_gstat)) {
+    return MediaState::Ready;
+  }
+  return GMT_DR_OPEN(status.mt_gstat) ? MediaState::Absent : MediaState::NotReady;
 }
 
-void drive::DriveGeneric::waitUntilReady(const uint32_t timeoutSecond) {
-  waitTestUnitReady(timeoutSecond);
-
-  // we need to reopen the drive to update the GMT_ONLINE cache of the st driver
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.close(m_tapeFD),
-                                          std::string("Could not close device file: ") + m_SCSIInfo.nst_dev);
-  cta::exception::Errnum::throwOnMinusOne(m_tapeFD = m_sysWrapper.open(m_SCSIInfo.nst_dev.c_str(), O_RDWR | O_NONBLOCK),
-                                          std::string("Could not open device file: ") + m_SCSIInfo.nst_dev);
-
-  struct mtget mtInfo;
-
-  /* Read drive status */
-  {
-    const int ioctl_rc = m_sysWrapper.ioctl(m_tapeFD, MTIOCGET, &mtInfo);
-    const int ioctl_errno = errno;
-    if (-1 == ioctl_rc) {
-      std::ostringstream errMsg;
-      errMsg << "Could not read drive status in waitUntilReady: " << m_SCSIInfo.nst_dev;
-      if (EBADF == ioctl_errno) {
-        errMsg << " tapeFD=" << m_tapeFD;
-      }
-      throw cta::exception::Errnum(ioctl_errno, errMsg.str());
-    }
-  }
-
-  if (GMT_ONLINE(mtInfo.mt_gstat) == 0) {
-    cta::exception::TimeOut ex;
-    ex.getMessage() << "Tape drive empty after waiting " << timeoutSecond << " seconds.";
-    throw ex;
-  }
-}
-
-void drive::DriveGeneric::waitTestUnitReady(const uint32_t timeoutSecond) const {
-  std::string lastTestUnitReadyExceptionMsg("");
-  cta::utils::Timer t;
-  // Query the tape drive at least once hence a do while loop/
+void drive::DriveGeneric::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) {
+  const auto deadline = MediaClock::now() + std::max(timeout, std::chrono::milliseconds::zero());
+  std::string lastResponse;
+  // Always observe readiness once, even when no retry time remains.
   do {
-    // testUnitReady() uses SG_IO TEST_UNIT_READY to avoid calling open on the
-    // st driver, because the open of the st driver is not as tolerant of
-    // certain types of error such as when an incompatible media type is mounted
-    // into a drive
-    try {
-      testUnitReady();
+    const auto sense = testUnitReady(m_sysWrapper, m_tapeFD, "TEST UNIT READY for media access: " + m_SCSIInfo.nst_dev);
+    if (!sense) {
+      if (refreshDevice() != MediaState::Ready) {
+        throw exception::Exception("Tape driver is offline after successful TEST UNIT READY: " + m_SCSIInfo.nst_dev);
+      }
       return;
-    } catch (cta::tape::SCSI::NotReadyException& ex) {
-      lastTestUnitReadyExceptionMsg = ex.getMessage().str();
-    } catch (cta::tape::SCSI::UnitAttentionException& ex) {
-      lastTestUnitReadyExceptionMsg = ex.getMessage().str();
-    } catch (...) {
-      throw;
     }
+    lastResponse = sense->message;
+    if (sense->key == SCSI::senseKeys::notReady && !shouldRetryNotReady(*sense, retryWhenAbsent)) {
+      throw MediaNotReady(lastResponse);
+    }
+    // Unknown NOT READY conditions may be transient; keep polling within the caller's budget.
+    if (sense->key != SCSI::senseKeys::unitAttention && sense->key != SCSI::senseKeys::notReady) {
+      throw exception::Exception(lastResponse);
+    }
+    const auto sleepTime = std::min(deadline - MediaClock::now(),
+                                    std::chrono::duration_cast<MediaClock::duration>(std::chrono::milliseconds(100)));
+    if (sleepTime > MediaClock::duration::zero()) {
+      std::this_thread::sleep_for(sleepTime);
+    }
+  } while (MediaClock::now() < deadline);
+  throw MediaNotReady("Drive readiness timed out: " + lastResponse);
+}
 
-    usleep(100 * 1000);  // 1/10 second
-  } while (t.secs() < timeoutSecond);
-
-  // Throw an exception for the last tolerated exception that exceeded the timer
-  cta::exception::TimeOut ex;
-  ex.getMessage() << "Failed to test unit ready after waiting " << timeoutSecond
-                  << " seconds: " << lastTestUnitReadyExceptionMsg;
-  throw ex;
+void drive::DriveGeneric::unloadTape(void) {
+  struct mtop command {};
+  command.mt_op = MTUNLOAD;
+  command.mt_count = 1;
+  exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, MTIOCTOP, &command),
+                                     "Failed ST ioctl (MTUNLOAD) in DriveGeneric::unloadTape");
 }
 
 }  // namespace cta::tape::drive

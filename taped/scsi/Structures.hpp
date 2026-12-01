@@ -11,12 +11,14 @@
 #include <algorithm>
 #include <arpa/inet.h>
 #include <climits>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <endian.h>
 #include <iomanip>
 #include <scsi/sg.h>
 #include <sstream>
+#include <string>
 
 namespace cta::tape::SCSI {
 const unsigned int defaultTimeout = 900000;  //millisecs

@@ -5,13 +5,17 @@
 
 #include "MountedTape.hpp"
 
+#include "DriveGeneric.hpp"
 #include "FakeDrive.hpp"
 #include "catalogue/dummy/DummyCatalogue.hpp"
 #include "mediachanger/RmcProxy.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
+#include <algorithm>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <stdexcept>
+#include <thread>
 #include <type_traits>
 
 namespace cta::tape::daemon {
@@ -40,8 +44,8 @@ protected:
     if (body.find("Dummy mount for") != std::string_view::npos) {
       ++mounts;
     }
-    // MountedTape requests one readiness wait per cleanup, including when the drive is empty.
-    if (body.find("Cleaner waiting for drive") != std::string_view::npos) {
+    // Each cleanup checks readiness, including when the drive is empty.
+    if (body.find("Cleaner checking media readiness") != std::string_view::npos) {
       ++cleanups;
       mountTimeBeforeCleanup = tracker->stats().setup.initialMountTime;
     }
@@ -70,6 +74,60 @@ protected:
   }
 };
 
+// Observe the readiness timeout at the drive boundary without emulating kernel behavior.
+class ReadinessDrive : public drive::DriveLTO {
+public:
+  using DriveLTO::DriveLTO;
+  MOCK_METHOD(void, waitUntilTapeLoaded, (std::chrono::milliseconds, bool), (override));
+
+  bool clearEncryptionKey() override { return false; }
+
+  void disableLogicalBlockProtection() override {}
+
+  void unloadTape() override {}
+};
+
+TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
+  using Clock = std::chrono::steady_clock;
+  using namespace std::chrono_literals;
+  using testing::_;
+
+  for (const uint32_t timeoutSeconds : {0, 30}) {
+    SCOPED_TRACE(timeoutSeconds);
+    // Synchronous progress reporting consumes the same budget as drive acquisition.
+    TapeSessionTracker cleanupTracker([](auto state) {
+      if (state == session::TapeSessionState::Unloading) {
+        std::this_thread::sleep_for(20ms);
+      }
+    });
+    logger.tracker = &cleanupTracker;
+    testing::StrictMock<System::mockWrapper> wrapper;
+    testing::InSequence sequence;
+    EXPECT_CALL(wrapper, open(_, _)).WillOnce(testing::Return(7));
+    testing::StrictMock<ReadinessDrive> hardware(SCSI::DeviceInfo {}, wrapper);
+    hardware.info = driveInfo;
+    MountedTape tape(changer, volume, hardware, catalogue, timeoutSeconds, outcome, lc, cleanupTracker);
+    const auto beforeCleanup = Clock::now();
+    EXPECT_CALL(hardware, waitUntilTapeLoaded(_, false)).WillOnce([&](auto timeout, bool) {
+      const auto minimumRemaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        beforeCleanup + std::chrono::seconds(timeoutSeconds) - Clock::now());
+      EXPECT_GE(timeout, std::max(0ms, minimumRemaining));
+      EXPECT_LE(timeout, std::max(0ms, std::chrono::seconds(timeoutSeconds) - 20ms));
+      throw drive::MediaNotReady("Media is not ready");
+    });
+    EXPECT_CALL(wrapper, close(7)).WillOnce(testing::Return(0));
+    EXPECT_CALL(wrapper, open(_, O_RDWR | O_NONBLOCK)).WillOnce(testing::Return(8));
+    EXPECT_CALL(wrapper, ioctl(8, MTIOCGET, testing::An<mtget*>())).WillOnce([](int, unsigned long, mtget* status) {
+      *status = {};
+      status->mt_gstat = GMT_DR_OPEN(0xffffffff);
+      return 0;
+    });
+    EXPECT_CALL(wrapper, close(8)).WillOnce(testing::Return(0));
+    EXPECT_TRUE(tape.cleanup().driveReusable());
+    logger.tracker = &tracker;
+  }
+}
+
 TEST_F(MountedTapeTest, MountsBothAccessModesAndCleansOnScopeExit) {
   for (const auto mode : {common::dataStructures::MountType::Retrieve,
                           common::dataStructures::MountType::ArchiveForUser,
@@ -80,7 +138,7 @@ TEST_F(MountedTapeTest, MountsBothAccessModesAndCleansOnScopeExit) {
     const auto mountsBefore = logger.mounts;
     const auto cleanupsBefore = logger.cleanups;
     {
-      MountedTape tape(changer, volume, drive, catalogue, 0, outcome, lc, tracker);
+      MountedTape tape(changer, volume, drive, catalogue, 30, outcome, lc, tracker);
       EXPECT_EQ(mountsBefore + 1, logger.mounts);
       EXPECT_EQ(cleanupsBefore, logger.cleanups);
       EXPECT_FALSE(outcome);
@@ -99,7 +157,7 @@ TEST_F(MountedTapeTest, MountsBothAccessModesAndCleansOnScopeExit) {
 
 TEST_F(MountedTapeTest, ExplicitCleanupIsNotRepeatedByDestructor) {
   {
-    MountedTape tape(changer, volume, drive, catalogue, 0, outcome, lc, tracker);
+    MountedTape tape(changer, volume, drive, catalogue, 30, outcome, lc, tracker);
     EXPECT_TRUE(tape.cleanup().driveReusable());
     tape.cleanup();
   }
@@ -109,7 +167,7 @@ TEST_F(MountedTapeTest, ExplicitCleanupIsNotRepeatedByDestructor) {
 TEST_F(MountedTapeTest, FailedCleanupIsLoggedAndNeverRetried) {
   drive.setFailurePoint(drive::FakeDrive::FailurePoint::DisableLogicalBlockProtection);
   {
-    MountedTape tape(changer, volume, drive, catalogue, 0, outcome, lc, tracker);
+    MountedTape tape(changer, volume, drive, catalogue, 30, outcome, lc, tracker);
     EXPECT_FALSE(tape.cleanup().driveReusable());
 
     // A retry would now succeed; cleanup must preserve the original failure.
@@ -124,12 +182,13 @@ TEST_F(MountedTapeTest, FailedCleanupIsLoggedAndNeverRetried) {
   EXPECT_NE(std::string::npos, logger.messages.find("Mounted tape cleanup failed"));
 }
 
-TEST_F(MountedTapeTest, MountFailureCleansOnceAndRetainsMountOnlyTiming) {
+TEST_F(MountedTapeTest, MountFailureWithEmptyDriveCleansOnceAndRetainsMountOnlyTiming) {
   drive.info.rawLibrarySlot = "smc0";
-  EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 0, outcome, lc, tracker}), cta::exception::Exception);
+  EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 30, outcome, lc, tracker}), cta::exception::Exception);
   EXPECT_EQ(1, logger.cleanups);
   ASSERT_TRUE(outcome);
   EXPECT_TRUE(outcome->driveReusable());
+  EXPECT_FALSE(outcome->ejectFailed);
   ASSERT_TRUE(logger.mountTimeBeforeCleanup);
   EXPECT_GT(*logger.mountTimeBeforeCleanup, 0);
   EXPECT_EQ(*logger.mountTimeBeforeCleanup, tracker.stats().setup.initialMountTime);
@@ -138,7 +197,7 @@ TEST_F(MountedTapeTest, MountFailureCleansOnceAndRetainsMountOnlyTiming) {
 TEST_F(MountedTapeTest, CleanupFailureDoesNotReplaceMountFailure) {
   drive.setFailurePoint(drive::FakeDrive::FailurePoint::DisableLogicalBlockProtection);
   drive.info.rawLibrarySlot = "smc0";
-  EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 0, outcome, lc, tracker}), cta::exception::Exception);
+  EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 30, outcome, lc, tracker}), cta::exception::Exception);
   EXPECT_EQ(1, logger.cleanups);
   EXPECT_FALSE(outcome && outcome->driveReusable());
   ASSERT_TRUE(outcome);
@@ -148,7 +207,7 @@ TEST_F(MountedTapeTest, CleanupFailureDoesNotReplaceMountFailure) {
 TEST_F(MountedTapeTest, CleanupFailureDoesNotInterruptUnwinding) {
   drive.setFailurePoint(drive::FakeDrive::FailurePoint::DisableLogicalBlockProtection);
   try {
-    MountedTape tape(changer, volume, drive, catalogue, 0, outcome, lc, tracker);
+    MountedTape tape(changer, volume, drive, catalogue, 30, outcome, lc, tracker);
     throw std::logic_error("transfer failed");
   } catch (const std::logic_error& ex) {
     EXPECT_STREQ("transfer failed", ex.what());
@@ -166,7 +225,7 @@ TEST_F(MountedTapeTest, ReporterFailureDoesNotPreventPhysicalCleanup) {
     throw std::runtime_error("report failed");
   });
   logger.tracker = &reportingTracker;
-  { MountedTape tape(changer, volume, drive, catalogue, 0, outcome, lc, reportingTracker); }
+  { MountedTape tape(changer, volume, drive, catalogue, 30, outcome, lc, reportingTracker); }
   EXPECT_GT(reports, 0);
   ASSERT_TRUE(outcome);
   EXPECT_TRUE(outcome->driveReusable());

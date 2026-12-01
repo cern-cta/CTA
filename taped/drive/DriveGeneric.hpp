@@ -75,13 +75,9 @@ public:
   /// Throw cta::exception::NotImplementedException; combined status is not implemented for hardware drives.
   driveStatus getDriveStatus() override { throw cta::exception::NotImplementedException(); }
 
-  /// Issue SCSI TEST UNIT READY, propagating system-call and SCSI sense errors.
-  virtual void testUnitReady() const;
+  void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
 
-  /// @brief Wait for SCSI readiness, then reopen the tape device and check its refreshed online status.
-  /// @param timeoutSecond Timeout in seconds for the SCSI readiness retry loop.
-  /// @throws cta::exception::TimeOut If readiness times out or the refreshed driver status is offline.
-  void waitUntilReady(const uint32_t timeoutSecond) override;
+  MediaState refreshDevice() override;
 
   bool hasTapeInPlace() override {
     struct mtget mtInfo;
@@ -226,9 +222,6 @@ protected:
 
   /// Select whether the Linux tape driver uses fast end-of-data positioning.
   virtual void setSTFastMTEOM(bool fastMTEOM);
-
-  /// Retry SCSI readiness for timeoutSecond seconds, tolerating NotReady and UnitAttention sense errors.
-  void waitTestUnitReady(const uint32_t timeoutSecond) const;
 
   void setLogicalBlockProtection(const unsigned char method,
                                  unsigned char methodLength,

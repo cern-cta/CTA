@@ -623,6 +623,15 @@ public:
 
 class senseConstants {
 public:
+  /// Combined ASC/ASCQ values used by tape readiness handling.
+  enum : uint16_t {
+    initializingCommandRequired = 0x0402,
+    manualInterventionRequired = 0x0403,
+    mediumNotPresent = 0x3a00,
+    mediumNotPresentMamAccessible = 0x3a04,
+    mediaLoadOrEjectFailed = 0x5300
+  };
+
   /* Structures from the Linux Kernel. It holds ASC/ASCQ to string
      * translations (from http://www.t10.org/lists/asc-num.txt) */
   struct error_info {
