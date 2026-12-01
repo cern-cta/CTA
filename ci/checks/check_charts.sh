@@ -70,7 +70,7 @@ for backend in vfs postgres ceph; do
     --set 'taped.drives[1].name=second-drive,taped.drives[1].device=/dev/nst1' \
     --set 'taped.drives[1].controlPath=/dev/sg1,taped.drives[1].logicalLibraryName=test-library'
   render cta-tools "tools-$backend" \
-    -f presets/cta/tools-ci.yaml \
+    -f presets/cta/ci.yaml \
     -f presets/cta/auth/admin-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
     --set backend.enabled=true,cli.enabled=true,reset.catalogue=true,reset.scheduler=true \

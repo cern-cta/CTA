@@ -150,7 +150,8 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 ### Custom Helm values
 
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
-The deployment applies CI settings from `presets/cta/ci.yaml` and `presets/cta/tools-ci.yaml`, followed by backend and authentication presets, then your overrides.
+Both CTA charts use `presets/cta/ci.yaml`, which groups shared settings, service settings and administration-tool settings.
+Both releases receive the admin authentication preset and your `--cta-values` files; workflow authentication and telemetry presets apply only to the services.
 User values are applied in command-line order; later files take precedence.
 CTA values are shared by the services and administration tools.
 See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for the available settings.
