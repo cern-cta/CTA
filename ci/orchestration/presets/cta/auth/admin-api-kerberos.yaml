@@ -10,7 +10,6 @@ adminApi:
 cli:
   conf:
     cta:
-      endpoint: cta-api-admin:10956
       grpc:
         cta_admin_auth_method: krb5
         tls:

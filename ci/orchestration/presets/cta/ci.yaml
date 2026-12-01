@@ -1,32 +1,37 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# CI/dev settings; deployment-specific presets and user overrides are applied after this file.
+# CI/dev overrides; backend, authentication and user presets are applied after this file.
+# Use the disposable VFS scheduler unless a backend preset selects PostgreSQL or Ceph.
 scheduler:
   backend: vfs
   existingClaim: scheduler-vfs-pvc
+
+# Use locally built CI images and the CI registry credentials.
+image:
+  tag: latest
+  pullSecrets:
+    - reg-ctageneric
+
+# Keep kubectl logs available while testing file logging and rotation under /var/log/cta.
+logging:
+  destination: both
+
+# Preserve core dumps for the post-test crash checks.
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
+
+# System tests use sudo inside service and CLI containers.
+securityContext:
+  allowPrivilegeEscalation: true
+
 adminApi:
-  config:
-    grpc:
-      port: 10956
-      numberOfThreads: 512
-    archive:
-      maxFileSizeGb: 1000
-    auth:
-      jwt:
-        expectedAudience: cta-admin
-        revokedTokens:
-          - jti: a7d2099c-68f8-43fa-83c5-28a810f835fa
-            reason: just a revoked token which may come handy for testing
-            revokedAt: 2026-08-25T10:00:00Z
-    catalogue:
-      missingFileCopiesMinAgeSecs: 5
-      recycleLogQuarantineSecs: 0
-    scheduler:
-      tapeCacheMaxAgeSecs: 0
-      retrieveQueueCacheMaxAgeSecs: 1
-    telemetry:
-      onInitFailure: fatal
+  # Poll startup/readiness quickly and detect stalled services sooner in CI. Applied consistently to all services.
   probes:
     startup:
       periodSeconds: 1
@@ -39,13 +44,68 @@ adminApi:
     liveness:
       periodSeconds: 5
       timeoutSeconds: 2
+
+  # Realm served by the disposable CI KDC.
   kerberos:
     defaultRealm: TEST.CTA
-workflowApi:
+
   config:
-    grpc:
-      port: 10956
-      numberOfThreads: 512
+    # Allow recycle-log deletion during tests without the production quarantine.
+    catalogue:
+      recycleLogQuarantineSecs: 0
+
+    # Short cache lifetimes across services make scheduler changes visible promptly to tests.
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+    # All services fail startup on telemetry errors so CI detects broken telemetry configuration.
+    telemetry:
+      onInitFailure: fatal
+
+    # Match the audiences of the generated CI JWTs.
+    auth:
+      jwt:
+        expectedAudience: cta-admin
+
+workflowApi:
+  probes:
+    startup:
+      periodSeconds: 1
+      timeoutSeconds: 2
+      failureThreshold: 120
+    readiness:
+      periodSeconds: 2
+      timeoutSeconds: 2
+      failureThreshold: 2
+    liveness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+
+  # Use the generated EOS client identity for the mTLS health probes.
+  tls:
+    probeClientCert:
+      secretName: ctaeos-self-signed-crt-pem
+      subPath: ctaeos-self-signed.crt.pem
+      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.crt.pem
+    probeClientKey:
+      secretName: ctaeos-self-signed-key-pem
+      subPath: ctaeos-self-signed.key.pem
+      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.key.pem
+
+  config:
+    # Mount policy used for verification requests in the CI catalogue.
+    prepare:
+      verificationMountPolicy: verification
+
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+    telemetry:
+      onInitFailure: fatal
+
+    # Match the generated JWT audience and disk-system client certificate identities.
     auth:
       jwt:
         expectedAudience: cta-wfe
@@ -56,15 +116,13 @@ workflowApi:
             - eos-mgm.biglab.ch
           dcache:
             - dcache
-    prepare:
-      verificationMountPolicy: verification
-    scheduler:
-      tapeCacheMaxAgeSecs: 0
-      retrieveQueueCacheMaxAgeSecs: 1
-    logging:
-      level: DEBUG
-    telemetry:
-      onInitFailure: fatal
+
+taped:
+  # Bound CI teardown; production allows active tape sessions much longer to finish.
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
   probes:
     startup:
       periodSeconds: 1
@@ -77,26 +135,21 @@ workflowApi:
     liveness:
       periodSeconds: 5
       timeoutSeconds: 2
-  tls:
-    probeClientCert:
-      secretName: ctaeos-self-signed-crt-pem
-      subPath: ctaeos-self-signed.crt.pem
-      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.crt.pem
-    probeClientKey:
-      secretName: ctaeos-self-signed-key-pem
-      subPath: ctaeos-self-signed.key.pem
-      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.key.pem
-taped:
+
+  # Use the SSS credentials shared with the CI EOS instance.
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+
   config:
-    transfers:
-      diskIoThreads: 4
-      retrieve:
-        externalFreeDiskSpaceScript: /usr/bin/cta-eosdf.sh
-      bufferSizeBytes: 262144
-      bufferCount: 200
+    telemetry:
+      onInitFailure: fatal
+
     scheduler:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
+
+    # Schedule small test batches promptly and shorten waits for test drives.
     mounts:
       minimumQueuedBytes: 2000000
       minimumQueuedFiles: 100
@@ -105,14 +158,17 @@ taped:
       logicalLibraryPollIntervalSecs: 1
       mountTimeoutSecs: 600
       tapeLoadTimeoutSecs: 300
-    telemetry:
-      onInitFailure: fatal
-  podSecurityContext:
-    supplementalGroups:
-      - 33
-  pod:
-    extraSpec:
-      terminationGracePeriodSeconds: 60
+
+    # Limit buffer memory to 50 MiB and disk I/O workers for small CI hosts.
+    transfers:
+      bufferSizeBytes: 262144
+      bufferCount: 200
+      diskIoThreads: 4
+      # Exercise the EOS free-space check and its failure paths in system tests.
+      retrieve:
+        externalFreeDiskSpaceScript: /usr/bin/cta-eosdf.sh
+
+maintd:
   probes:
     startup:
       periodSeconds: 1
@@ -125,35 +181,14 @@ taped:
     liveness:
       periodSeconds: 5
       timeoutSeconds: 2
+
+  # Use the SSS credentials shared with the CI EOS instance.
   keytab:
     secretName: eos-keytab
     subPath: eos.keytab
-maintd:
+
+  # Run report and scheduling work frequently; two report workers exercise concurrent processing.
   routines:
-    userActiveQueueCleanup:
-      config:
-        sleepIntervalSecs: 900
-        batchSize: 1000
-        ageForCollectionSecs: 1800
-    repackActiveQueueCleanup:
-      config:
-        sleepIntervalSecs: 900
-        batchSize: 1000
-        ageForCollectionSecs: 1800
-    userPendingQueueCleanup:
-      config:
-        sleepIntervalSecs: 60
-        batchSize: 1000
-        ageForCollectionSecs: 120
-    repackPendingQueueCleanup:
-      config:
-        sleepIntervalSecs: 60
-        batchSize: 1000
-        ageForCollectionSecs: 120
-    schedulerMaintenanceCleanup:
-      config:
-        sleepIntervalSecs: 86400
-        batchSize: 1000
     diskReportArchive:
       replicas: 2
       config:
@@ -175,12 +210,28 @@ maintd:
     queueCleanup:
       config:
         sleepIntervalSecs: 1
+    # Collect abandoned pending work sooner than the production retention window.
+    userPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+    # Use the same pending-work retention for repack requests.
+    repackPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+
   config:
+    telemetry:
+      onInitFailure: fatal
+
     scheduler:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
-    telemetry:
-      onInitFailure: fatal
+
+rmcd:
   probes:
     startup:
       periodSeconds: 1
@@ -193,44 +244,12 @@ maintd:
     liveness:
       periodSeconds: 5
       timeoutSeconds: 2
-  keytab:
-    secretName: eos-keytab
-    subPath: eos.keytab
-rmcd:
+
   config:
     telemetry:
       onInitFailure: fatal
-  podSecurityContext:
-    supplementalGroups:
-      - 33
-  probes:
-    startup:
-      periodSeconds: 1
-      timeoutSeconds: 2
-      failureThreshold: 120
-    readiness:
-      periodSeconds: 2
-      timeoutSeconds: 2
-      failureThreshold: 2
-    liveness:
-      periodSeconds: 5
-      timeoutSeconds: 2
-image:
-  tag: latest
-  pullSecrets:
-    - reg-ctageneric
-logging:
-  destination: both
-extraVolumes:
-  volumes:
-    - name: coredumps
-      emptyDir: {}
-  volumeMounts:
-    - name: coredumps
-      mountPath: /var/log/tmp
-securityContext:
-  allowPrivilegeEscalation: true
-  privileged: false
+
+# Writable credential storage and the generated CA for CI client setup.
 cli:
   extraVolumes:
     volumeMounts:
@@ -246,6 +265,3 @@ cli:
       - name: grpc-certs
         secret:
           secretName: ca-crt-pem
-  conf:
-    cta:
-      endpoint: cta-api-admin:10956

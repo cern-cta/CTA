@@ -11,7 +11,7 @@ server:
         mgmofs.archivedir /var/eos/archive
         mgmofs.prepare.dest.space default
         mgmofs.tapeenabled true
-        mgmofs.wfendpoint grpcs://cta-api-workflow:10956
+        mgmofs.wfendpoint grpcs://cta-api-workflow:50051
         mgmofs.wfjwttokenpath /etc/cta/ctaeos.jwt
         tpc.trace  all
         tpc.header2cgi  ArchiveMetadata archivemetadata
@@ -20,7 +20,7 @@ server:
         # TODO: remove this once the EOS PR gets merged
         mgmofs.protowfusegrpc true
         mgmofs.protowfusegrpctls true
-        mgmofs.protowfendpoint cta-api-workflow:10956
+        mgmofs.protowfendpoint cta-api-workflow:50051
         mgmofs.protowfresource /ctafrontend
         mgmofs.jwttokenpath /etc/cta/ctaeos.jwt
         # END
@@ -99,7 +99,7 @@ server:
       # Connect stress traffic to the CTA workflow frontend using the deployment credentials.
       extraConfig: |
         xrootd.redirect {{ include "utils.mgm_address" . }}:1094 chksum
-        fstofs.wfendpoint grpcs://cta-api-workflow:10956
+        fstofs.wfendpoint grpcs://cta-api-workflow:50051
         fstofs.filemd_handler  attr
         fstofs.wfjwttokenpath /etc/cta/ctaeos.jwt
         tpc.trace  all
@@ -107,7 +107,7 @@ server:
         # TODO: remove this once the EOS PR gets merged
         fstofs.protowfusegrpc true
         fstofs.protowfusegrpctls true
-        fstofs.protowfendpoint cta-api-workflow:10956
+        fstofs.protowfendpoint cta-api-workflow:50051
         fstofs.protowfresource /ctafrontend
         fstofs.jwttokenpath /etc/cta/ctaeos.jwt
         # END

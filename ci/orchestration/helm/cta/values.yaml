@@ -324,8 +324,8 @@ taped:
       add: [SYS_RAWIO]
 
   podSecurityContext:
-    # Match the numeric group IDs of the host tape devices.
-    supplementalGroups: []
+    # Tape device access; override if the host uses a different tape group ID.
+    supplementalGroups: [33] # tape
 
   pod:
     extraSpec:
@@ -614,8 +614,8 @@ rmcd:
       add: [SYS_RAWIO]
 
   podSecurityContext:
-    # Match the numeric group IDs of the host tape devices.
-    supplementalGroups: []
+    # Tape device access; override if the host uses a different tape group ID.
+    supplementalGroups: [33] # tape
 
   pod:
     extraSpec:

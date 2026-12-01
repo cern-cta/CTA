@@ -19,7 +19,7 @@ adminApi:
       # Reduce per-request logging overhead during sustained load.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
+      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
       tapeCacheMaxAgeSecs: 1
       retrieveQueueCacheMaxAgeSecs: 1
 
@@ -32,7 +32,7 @@ workflowApi:
       # Reduce per-request logging overhead during sustained load.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
+      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
       tapeCacheMaxAgeSecs: 1
       retrieveQueueCacheMaxAgeSecs: 1
 
@@ -42,7 +42,7 @@ taped:
       # Avoid verbose tape-operation logs dominating the small-file workload.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
+      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
       tapeCacheMaxAgeSecs: 1
       retrieveQueueCacheMaxAgeSecs: 1
 
@@ -52,6 +52,6 @@ maintd:
       # Reduce routine logging overhead while retaining warnings and errors.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
+      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
       tapeCacheMaxAgeSecs: 600
       retrieveQueueCacheMaxAgeSecs: 10
