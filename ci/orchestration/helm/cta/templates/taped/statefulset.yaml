@@ -18,7 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
 
 apiVersion: apps/v1
-kind: StatefulSet
+kind: StatefulSet # StatefulSets enforce at most x pods semantics (in our case x=1)
 metadata:
   name: {{ $name }}
   namespace: {{ $.Release.Namespace | quote }}

@@ -1,15 +1,6 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Keep crash evidence in a pod volume for stress-run investigation
-extraVolumes:
-  volumes:
-    - name: coredumps
-      emptyDir: {}
-  volumeMounts:
-    - name: coredumps
-      mountPath: /var/log/tmp
-
 adminApi:
   config:
     catalogue:
@@ -19,12 +10,14 @@ adminApi:
       # Reduce per-request logging overhead during sustained load.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
+      # Restore the tape cache disabled by the CI preset.
       tapeCacheMaxAgeSecs: 1
-      retrieveQueueCacheMaxAgeSecs: 1
 
 workflowApi:
   config:
+    grpc:
+      # Keep stress-test concurrency independent of the host CPU count.
+      numberOfThreads: 512
     catalogue:
       # Allow concurrent requests without a small catalogue connection pool limiting throughput.
       numberOfConnections: 50
@@ -32,9 +25,8 @@ workflowApi:
       # Reduce per-request logging overhead during sustained load.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
+      # Restore the tape cache disabled by the CI preset.
       tapeCacheMaxAgeSecs: 1
-      retrieveQueueCacheMaxAgeSecs: 1
 
 taped:
   config:
@@ -42,9 +34,8 @@ taped:
       # Avoid verbose tape-operation logs dominating the small-file workload.
       level: "WARNING"
     scheduler:
-      # Re-enable the scheduler caches, which the CI preset disables for faster functional tests.
+      # Restore the tape cache disabled by the CI preset.
       tapeCacheMaxAgeSecs: 1
-      retrieveQueueCacheMaxAgeSecs: 1
 
 maintd:
   config:

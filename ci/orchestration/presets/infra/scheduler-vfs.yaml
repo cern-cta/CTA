@@ -8,6 +8,4 @@ secretFiles:
 persistentVolumeClaims:
   scheduler-vfs-pvc:
     storageClass: local-path
-    accessModes:
-      - ReadWriteOnce
     size: 10Gi

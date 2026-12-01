@@ -14,5 +14,3 @@ cli:
       grpc:
         cta_admin_auth_method: jwt
         jwt_token_path: /etc/grid-security/jwt-token-grpc
-        tls:
-          chain_cert_path: /etc/grpc-certs/ca.crt.pem

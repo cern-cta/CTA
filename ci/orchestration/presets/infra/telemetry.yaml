@@ -123,12 +123,8 @@ otel:
             - batch
           exporters:
             - prometheus
-
-      extensions:
-        - health_check
   ports:
     metrics:
       enabled: true
       containerPort: 8889
       servicePort: 8889
-      protocol: TCP

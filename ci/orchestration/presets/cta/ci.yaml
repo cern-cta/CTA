@@ -55,7 +55,8 @@ adminApi:
     catalogue:
       recycleLogQuarantineSecs: 0
 
-    # Short cache lifetimes across services make scheduler changes visible promptly to tests.
+    # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
+    # recomputing queue statistics under a shared lock for every request.
     scheduler:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
@@ -193,6 +194,8 @@ maintd:
         sleepIntervalSecs: 900
         batchSize: 1000
         ageForCollectionSecs: 1800
+    # Also deletes elapsed disk system sleep entries; mount decisions already ignore expired entries,
+    # so this daily cadence only affects how long those rows linger.
     schedulerMaintenanceCleanup:
       config:
         sleepIntervalSecs: 86400

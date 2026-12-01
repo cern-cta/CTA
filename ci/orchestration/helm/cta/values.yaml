@@ -61,6 +61,8 @@ adminApi:
   image:
     repository: cta/ctageneric/cta-admin-api
 
+  # Take care with increasing this number, as CTA has not been tested with multiple frontend replicas.
+  # Increasing this will most likely not work as expected.
   replicas: 1
 
   # Kubernetes CPU/memory requests and limits; empty leaves them unspecified by the chart.
@@ -154,7 +156,10 @@ adminApi:
 
     catalogue:
       numberOfConnections: 10
+      # Minimum age of missing tape file copies before they are reported (prevents false flagging of
+      # multi-copy files still being archived).
       missingFileCopiesMinAgeSecs: 0
+      # Recycle-log quarantine period before a tape can be reclaimed.
       recycleLogQuarantineSecs: 2678400
 
     policies:
@@ -210,7 +215,8 @@ workflowApi:
   image:
     repository: cta/ctageneric/cta-workflow-api
 
-  # Keep at 1 until HA support is available.
+  # Take care with increasing this number, as CTA has not been tested with multiple frontend replicas.
+  # Increasing this will most likely not work as expected.
   replicas: 1
 
   resources: {}
@@ -306,10 +312,16 @@ workflowApi:
       numberOfThreads: 500
       tapeCacheMaxAgeSecs: 600
       retrieveQueueCacheMaxAgeSecs: 10
-      # Experimental; PostgreSQL scheduler only.
+      # Only takes effect with the postgres scheduler (pgsched); ignored by the objectstore
+      # scheduler, which always queues one request at a time regardless of these values.
       opportunisticBatching:
+        # Experimental: selects opportunistic_batching in the root enabled_experimental_features list.
         enabled: false
+        # Only meaningful when enabled is true: see cta-workflow-api.pg.example.toml.
         windowMs: 10
+        # A safety ceiling on single-round batch size, not a target: real workloads should virtually
+        # never hit it (the window ends most rounds first), so it mainly guards against a pathological
+        # burst producing one unreasonably large bulk INSERT rather than shaping normal throughput.
         maxBatchSize: 1000
 
     telemetry:
@@ -424,6 +436,7 @@ taped:
     logging:
       level: "INFO"
 
+    # Match the drive lifecycle defaults in cta-taped.example.toml.
     drive:
       lifecycle:
         ejectOnUp: false
@@ -437,6 +450,7 @@ taped:
     scheduler:
       tapeCacheMaxAgeSecs: 600
       retrieveQueueCacheMaxAgeSecs: 10
+      # Bound per-tape-daemon database concurrency; total connections scale with the drive count.
       numberOfConnections: 3
 
     mounts:
@@ -557,6 +571,7 @@ maintd:
       config:
         sleepIntervalSecs: 10
         batchSize: 500
+        # Bound a reporting pass so workers can return to other queued work.
         softTimeoutSecs: 30
         iterSleepMs: 0
     diskReportRetrieve:
@@ -564,12 +579,14 @@ maintd:
       config:
         sleepIntervalSecs: 10
         batchSize: 500
+        # Bound a reporting pass so workers can return to other queued work.
         softTimeoutSecs: 30
         iterSleepMs: 0
     repackExpand:
       replicas: 1
       config:
         sleepIntervalSecs: 10
+        # Keep repack expansion bounded rather than adding many concurrent requests.
         maxToExpand: 2
     repackReport:
       replicas: 1
@@ -700,6 +717,8 @@ rmcd:
     volumes: []
     volumeMounts: []
 
+  # One medium changer per release; multiple changers on one node need separate releases.
+  # Use rmcd.pod.extraSpec to schedule the Pod on the host with this device.
   # Host device path, used unchanged inside the /dev mount.
   libraryDevice: /dev/smc
 

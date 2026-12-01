@@ -25,7 +25,7 @@ server:
         mgmofs.jwttokenpath /etc/cta/ctaeos.jwt
         # END
 
-    # Generate the self-signed certificates for http
+    # Prepare HTTP certificates and trust material for authenticated TLS communication in the test instance.
     initContainer: &init-container
       enabled: true
       script: |
@@ -50,6 +50,7 @@ server:
           mountPath: /etc/grpc-certs-client/ctaeos-self-signed.key.pem
           subPath: ctaeos-self-signed.key.pem
 
+    # Share credentials and retain core dumps for post-run investigation.
     extraVolumes: &extra-volumes
       volumeMounts:
         # varlog-tmp is the location where core dumps will end up
