@@ -25,8 +25,13 @@ extraVolumes:
 securityContext:
   allowPrivilegeEscalation: true
 
-# Writable credential storage and the generated CA for CI client setup.
 cli:
+  # System tests still exercise cta-admin; suppress its per-invocation deprecation banner.
+  extraEnv:
+    - name: CTA_ADMIN_HIDE_DEPRECATED
+      value: "true"
+
+  # Writable credential storage and the generated CA for CI client setup.
   extraVolumes:
     volumeMounts:
       - name: grid-security
