@@ -24,9 +24,14 @@ reset:
 
 global:
   image: {}
+  # Keep CLI core dumps in a pod volume for verification and debugging.
   extraVolumes:
-    volumes: []
-    volumeMounts: []
+    volumes:
+      - name: coredumps
+        emptyDir: {}
+    volumeMounts:
+      - name: coredumps
+        mountPath: /var/log/tmp
   securityContext: {}
   kerberos:
     clientConfig:
