@@ -13,8 +13,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
 {{- $loggingDestination := .Values.logging.destination }}
 {{- $schedulerConfig := .Values.scheduler }}
-{{- $kerberos := $component.kerberos }}
-{{- $principal := include "cta.adminApiPrincipal" $context }}
 {{- $keytabPath := $config.auth.kerberos.keytab }}
 {{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}
 
@@ -27,7 +25,7 @@ metadata:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:
   replicas: {{ $component.replicas }}
-  # Avoid overlapping API revisions; Kerberos initialization also rotates the shared principal.
+  # Avoid overlapping API revisions.
   strategy:
     type: Recreate
   selector:
@@ -48,24 +46,6 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" .Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
-      {{- if has "kerberos" $config.auth.methods }}
-      initContainers:
-      - name: prepare-kerberos-keytab
-        image: {{ include "common.images.image" $image }}
-        imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
-        command: ["/bin/bash", "-c"]
-        args:
-        - |
-          sukadmin() { printf '%s\n' {{ $kerberos.adminPrinc.password | squote }} | kadmin -r {{ $kerberos.defaultRealm | upper | quote }} -p {{ printf "%s/admin" $kerberos.adminPrinc.name | quote }} "$@"; }
-          sukadmin addprinc -randkey {{ $principal | quote }};
-          sukadmin ktadd -k {{ printf "/tmp/admin_api_keytab/output/%s" (base $keytabPath) | quote }} {{ $principal | quote }};
-        volumeMounts:
-        - name: krb5-conf
-          mountPath: /etc/krb5.conf
-          subPath: krb5.conf
-        - name: kerberos-keytab
-          mountPath: /tmp/admin_api_keytab/output
-      {{- end }}
       containers:
       - name: cta-admin-api
         image: {{ include "common.images.image" $image }}
@@ -108,7 +88,8 @@ spec:
         {{- if has "kerberos" $config.auth.methods }}
         - name: kerberos-keytab
           mountPath: {{ $keytabPath }}
-          subPath: {{ base $keytabPath }}
+          subPath: {{ $component.kerberos.keytab.subPath }}
+          readOnly: true
         - name: krb5-conf
           mountPath: /etc/krb5.conf
           subPath: krb5.conf
@@ -145,7 +126,9 @@ spec:
           secretName: ca-crt-pem
       {{- if has "kerberos" $config.auth.methods }}
       - name: kerberos-keytab
-        emptyDir: {}
+        secret:
+          secretName: {{ $component.kerberos.keytab.secretName }}
+          defaultMode: 0400
       - name: krb5-conf
         configMap:
           name: {{ $component.kerberos.clientConfig.configMap }}

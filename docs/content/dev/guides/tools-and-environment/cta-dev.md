@@ -159,8 +159,9 @@ Daemon settings live under `config`; maintenance routines keep deployment `repli
 Service image fields override the shared `image` defaults.
 Service `securityContext` and `podSecurityContext` fields override their shared defaults, including explicit `false` values and empty lists.
 Extra volumes and mounts append to the shared entries; `pod.extraSpec` rejects fields already managed by the chart to avoid duplicate PodSpec keys.
-Kerberos provisioning settings belong to `adminApi.kerberos` and `cli.kerberos` and must match the infrastructure KDC.
-The admin API's runtime Kerberos settings live under `adminApi.config.auth.kerberos`.
+The admin API mounts an existing service keytab selected by `adminApi.kerberos.keytab.secretName` and `subPath`, alongside the Kerberos client ConfigMap selected by `adminApi.kerberos.clientConfig.configMap`.
+Its runtime keytab path and service principal live under `adminApi.config.auth.kerberos`; an empty principal uses the API Service name and `adminApi.kerberos.defaultRealm`.
+The CLI still provisions its own user principal using `cli.kerberos`, which must match the infrastructure KDC.
 Templated values, including `telemetryConfig` and `extraObjects`, use the containing chart's root context.
 Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
@@ -226,6 +227,12 @@ The taped rmcd port defaults to `rmcd.config.rmcServer.port`, with `taped.config
 Both APIs run as Deployments with the `Recreate` update strategy to avoid overlapping revisions during upgrades.
 API Services are named `<release>-api-admin` and `<release>-api-workflow` by default.
 When overriding those names, match the client endpoints and `ci-infra`'s `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings.
+
+The infrastructure's `admin-keytab` Job provisions the admin API's Kerberos service principal and publishes `cta-admin-api-krb5-keytab`, containing `cta-admin-api.krb5.keytab`.
+The principal defaults to `cta/<credentialGeneration.adminApiHostname>@<kerberos.defaultRealm>`; set `kerberos.adminApiPrincipal` to match an explicit CTA `adminApi.config.auth.kerberos.servicePrincipal` override.
+Provisioning waits for the KDC, creates the principal if absent, and extracts its existing keys without rotating them on retry.
+The deployment script waits for infrastructure Jobs before starting CTA; API pod restarts only remount the Secret.
+The KDC remains disposable: rebuilding its database invalidates existing tickets and requires reprovisioning its keytabs and restarting consumers with mounted keytab files.
 
 Tape pods use list indices: for release `cta`, the first two are `cta-taped-0-0` and `cta-taped-1-0`.
 The `taped.drives` list supplies `DRIVE_NAME`, `DRIVE_DEVICE`, `DRIVE_CONTROL_PATH` and `LOGICAL_LIBRARY_NAME` to each pod.

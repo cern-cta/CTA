@@ -43,6 +43,12 @@
           "type": "string",
           "minLength": 1
         },
+        "adminApiPrincipal": {
+          "type": "string",
+          "pattern": "^$|^[^\\s*?\\[\\]#]+$",
+          "description":
+            "Service principal to provision; empty derives it from credentialGeneration.adminApiHostname and kerberos.defaultRealm. ACL wildcards and whitespace are not allowed."
+        },
         "adminPrinc": {
           "type": "object",
           "properties": {

@@ -12,6 +12,9 @@ kerberos:
   image: gitlab-registry.cern.ch/linuxsupport/alma9-base:9.7
   resources: {}
   defaultRealm: TEST.CTA
+  # Empty uses cta/<credentialGeneration.adminApiHostname>@<kerberos.defaultRealm>.
+  # Match adminApi.config.auth.kerberos.servicePrincipal when overriding it in the CTA chart.
+  adminApiPrincipal: ""
   adminPrinc:
     name: root
     password: "defaultcipassword"

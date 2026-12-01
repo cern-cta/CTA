@@ -8,11 +8,14 @@ import os
 import re
 import ssl
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 
-def k8s_create_secret(namespace: str, secret_name: str, filepath: Path, host: str) -> None:
+def k8s_create_secret(
+    namespace: str, secret_name: str, filepath: Path, host: str, *, update_existing: bool = False
+) -> None:
     token_path = Path("/var/run/secrets/kubernetes.io/serviceaccount/token")
     ca_cert_path = Path("/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
 
@@ -38,9 +41,21 @@ def k8s_create_secret(namespace: str, secret_name: str, filepath: Path, host: st
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("Content-Type", "application/json")
 
-    with urllib.request.urlopen(req, context=context) as response:
+    try:
+        response = urllib.request.urlopen(req, context=context, timeout=10)
+    except urllib.error.HTTPError as error:
+        if error.code != 409 or not update_existing:
+            raise
+        error.close()
+        # Only explicitly opted-in provisioning may update an already published Secret.
+        req = urllib.request.Request(f"{url}/{secret_name}", data=json.dumps(payload).encode(), method="PATCH")
+        req.add_header("Authorization", f"Bearer {token}")
+        req.add_header("Content-Type", "application/merge-patch+json")
+        response = urllib.request.urlopen(req, context=context, timeout=10)
+
+    with response:
         if response.status in (200, 201):
-            print(f"Successfully created secret: {secret_name}")
+            print(f"Published secret: {secret_name}")
         else:
             raise RuntimeError(f"Unexpected status code {response.status} for {secret_name}")
 
@@ -53,6 +68,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Create a K8s secret for every file in the provided directory.")
     parser.add_argument("--namespace", "-n", required=True, help="Kubernetes namespace to create the secrets in")
     parser.add_argument("--dir", "-d", required=True, type=Path, help="Directory containing secret files")
+    parser.add_argument("--update-existing", action="store_true", help="Update file data when a Secret already exists")
 
     args = parser.parse_args()
 
@@ -77,7 +93,7 @@ def main() -> None:
         s_name = fpath.name.replace(".", "-").lower()
 
         if is_valid_name(s_name):
-            k8s_create_secret(args.namespace, s_name, fpath, full_host)
+            k8s_create_secret(args.namespace, s_name, fpath, full_host, update_existing=args.update_existing)
         else:
             print(f"Error: Failed to create secret for '{fpath.name}'. Invalid name: '{s_name}'")
             sys.exit(1)

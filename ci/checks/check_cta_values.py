@@ -185,6 +185,38 @@ def check_logging(chart: Path, output: Path) -> None:
     render(chart, output, "cta-invalid-logging", {"logging": {"destination": "invalid"}}, error="logging.destination")
 
 
+def check_kerberos(chart: Path, output: Path) -> None:
+    # The service consumes external credentials; changing its mount must not introduce provisioning.
+    values = {
+        "adminApi": {
+            "config": {
+                "auth": {
+                    "methods": ["jwt", "kerberos"],
+                    "kerberos": {"keytab": "/etc/cta/custom.keytab", "servicePrincipal": "cta/custom@EXAMPLE.TEST"},
+                }
+            },
+            "kerberos": {"keytab": {"secretName": "external-service-keytab", "subPath": "service.keytab"}},
+        }
+    }
+    objects = render(chart, output, "cta-kerberos-secret", values)
+    deployment = next(
+        obj for obj in objects if obj["kind"] == "Deployment" and obj["metadata"]["name"] == "check-api-admin"
+    )
+    pod = deployment["spec"]["template"]["spec"]
+    assert "initContainers" not in pod
+    volume = next(v for v in pod["volumes"] if v["name"] == "kerberos-keytab")
+    assert volume["secret"] == {"secretName": "external-service-keytab", "defaultMode": 0o400}
+    mount = next(m for m in pod["containers"][0]["volumeMounts"] if m["name"] == "kerberos-keytab")
+    assert mount == {
+        "name": "kerberos-keytab",
+        "mountPath": "/etc/cta/custom.keytab",
+        "subPath": "service.keytab",
+        "readOnly": True,
+    }
+    configmap = next(obj for obj in objects if obj["kind"] == "ConfigMap" and "cta-admin-api.toml" in obj["data"])
+    assert 'service_principal = "cta/custom@EXAMPLE.TEST"' in configmap["data"]["cta-admin-api.toml"]
+
+
 def check_lifecycle(chart: Path, output: Path) -> None:
     # Exercise both explicit CI settings and the fallback used when those settings are absent.
     for fallback in (False, True):
@@ -271,10 +303,9 @@ def main() -> None:
     check_overrides(args.chart, args.output)
     check_configuration_updates(args.chart, args.output)
     check_logging(args.chart, args.output)
+    check_kerberos(args.chart, args.output)
     check_lifecycle(args.chart, args.output)
-    print(
-        "CTA component switches, overrides, configuration updates, logging destinations and lifecycle settings passed"
-    )
+    print("CTA component switches, overrides, configuration updates, logging, Kerberos and lifecycle settings passed")
 
 
 if __name__ == "__main__":

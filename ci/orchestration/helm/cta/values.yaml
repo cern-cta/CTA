@@ -103,14 +103,14 @@ adminApi:
     volumes: []
     volumeMounts: []
 
-  # Must match the infrastructure chart
+  # Existing Kerberos client configuration and service keytab, provisioned by ci-infra in CI.
   kerberos:
     clientConfig:
       configMap: krb5-conf
     defaultRealm: TEST.CTA
-    adminPrinc:
-      name: root
-      password: "defaultcipassword"
+    keytab:
+      secretName: cta-admin-api-krb5-keytab
+      subPath: cta-admin-api.krb5.keytab
 
   config:
     grpc:
