@@ -64,14 +64,15 @@ InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArch
   return outcome;
 }
 
-RunOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isRepack, uint64_t roundSeq) {
+RunOutcome InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive,
+                                                                                 bool isRepack,
+                                                                                 uint64_t roundSeq) {
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_deadMountCache->getDeadMounts(m_inactiveTimeLimit, roundSeq, m_lc);
-  std::vector<uint64_t> deadMountIds =
-    getDeadMountVector(deadCandidates, true /* isArchive */, isRepack, true /* isPending */);
-  auto outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isRepack, m_lc);
+  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
+  auto outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
   if (outcome.cleanAndEmpty() && !deadMountIds.empty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, true /* isArchive */, isRepack, true /* isPending */, m_lc);
+    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
   }
   return outcome;
 }
@@ -158,7 +159,41 @@ ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine
                                     inactiveTimeLimit) {}
 
 RunOutcome ArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
-  return handleInactiveMountPendingQueueRoutine(false /* isRepack */, roundSeq);
+  return handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */, roundSeq);
+}
+
+RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRoutine(
+  log::LogContext& lc,
+  RelationalDB& pgs,
+  std::shared_ptr<DeadMountCache> deadMountCache,
+  size_t batchSize,
+  uint64_t inactiveTimeLimit)
+    : InactiveMountQueueRoutineBase(lc,
+                                    pgs,
+                                    std::move(deadMountCache),
+                                    batchSize,
+                                    "RetrieveInactiveMountPendingQueueRoutine",
+                                    inactiveTimeLimit) {}
+
+RunOutcome RetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+  return handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */, roundSeq);
+}
+
+RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendingQueueRoutine(
+  log::LogContext& lc,
+  RelationalDB& pgs,
+  std::shared_ptr<DeadMountCache> deadMountCache,
+  size_t batchSize,
+  uint64_t inactiveTimeLimit)
+    : InactiveMountQueueRoutineBase(lc,
+                                    pgs,
+                                    std::move(deadMountCache),
+                                    batchSize,
+                                    "RepackRetrieveInactiveMountPendingQueueRoutine",
+                                    inactiveTimeLimit) {}
+
+RunOutcome RepackRetrieveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
+  return handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */, roundSeq);
 }
 
 RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(
@@ -175,7 +210,7 @@ RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPending
                                     inactiveTimeLimit) {}
 
 RunOutcome RepackArchiveInactiveMountPendingQueueRoutine::runBatch(uint64_t roundSeq) {
-  return handleInactiveMountPendingQueueRoutine(true /* isRepack */, roundSeq);
+  return handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */, roundSeq);
 }
 
 }  // namespace cta::maintd
