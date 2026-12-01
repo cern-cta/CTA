@@ -10,7 +10,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   kadm5.acl: |
-    # Extract this service key without rotating it when provisioning is retried.
+    # Allow exporting the existing service keys with ktadd -norandkey.
     {{ .Values.kerberos.adminPrinc.name }}/admin@{{ .Values.kerberos.defaultRealm }} aie {{ include "ci-infra.kerberos.adminApiPrincipal" . }}
     */admin@{{ .Values.kerberos.defaultRealm }} *
 

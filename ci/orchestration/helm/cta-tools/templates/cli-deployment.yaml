@@ -73,7 +73,7 @@ spec:
         - name: TERM
           value: "xterm"
         {{- with $cli.extraEnv }}
-        {{- include "common.extraEnv" . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: cta-conf-volume

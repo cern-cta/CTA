@@ -10,7 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $schedulerConfig := .root.Values.scheduler }}
 {{- $routineName := .routineName }}
 {{- $routineConfig := .routineConf.config }}
-{{- $routineNameSlug := include "common.slugify" $routineName }}
+{{- $routineNameSlug := include "cta.maintd.slugify" $routineName }}
 {{- $context := dict "root" .root "component" "maintd" "values" $component "routine" $routineNameSlug }}
 
 apiVersion: v1
@@ -63,12 +63,12 @@ data:
     [routines]
       cycle_sleep_interval_secs = {{ int64 $routineConfig.sleepIntervalSecs | toString }}
       max_cycle_duration_secs = {{ int64 $config.routines.maxCycleDurationSecs }}
-      enabled_routines = [{{ include "common.toSnakeCase" $routineName | quote }}]
+      enabled_routines = [{{ include "cta.maintd.toSnakeCase" $routineName | quote }}]
 
     {{- if ne $routineName "garbageCollect" }}
-    [routines.{{ include "common.toSnakeCase" $routineName }}]
+    [routines.{{ include "cta.maintd.toSnakeCase" $routineName }}]
       {{- range $k, $v := (omit $routineConfig "sleepIntervalSecs") }}
-      {{ include "common.toSnakeCase" $k }} = {{ include "common.stringOrNumber" $v }}
+      {{ include "cta.maintd.toSnakeCase" $k }} = {{ include "cta.maintd.stringOrNumber" $v }}
       {{- end }}
     {{- end }}
 {{- end -}}

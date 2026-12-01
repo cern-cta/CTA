@@ -66,7 +66,7 @@ spec:
         - name: DRIVE_CONTROL_PATH
           value: {{ $drive.controlPath | quote }}
         {{- with $component.extraEnv }}
-        {{- include "common.extraEnv" . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: config

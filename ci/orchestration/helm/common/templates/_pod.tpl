@@ -1,5 +1,5 @@
 {{- /*
-SPDX-FileCopyrightText: 2026 CERN
+SPDX-FileCopyrightText: 2025-2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
@@ -14,3 +14,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- toYaml . -}}
 {{- end -}}
 {{- end -}}
+
+{{/* Preserve explicit component overrides, including false and empty lists. */}}
+{{- define "common.securityContext" -}}
+{{- mergeOverwrite (deepCopy (.shared | default dict)) (.local | default dict) | toYaml -}}
+{{- end -}}
+
+{{/* Append component volumes and mounts after the shared entries. */}}
+{{- define "common.extraVolumes" -}}
+{{- with .shared.volumes }}
+{{ toYaml . }}
+{{- end }}
+{{- with .local.volumes }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
+
+{{- define "common.extraVolumeMounts" -}}
+{{- with .shared.volumeMounts }}
+{{ toYaml . }}
+{{- end }}
+{{- with .local.volumeMounts }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}
