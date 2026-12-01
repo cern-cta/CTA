@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Leave a scheduler backlog when SIGTERM interrupts the finite lifecycle test workload.
+taped:
+  config:
+    drive:
+      lifecycle:
+        startup:
+          # Let the test inspect the backlog before explicitly requesting Up.
+          autoUp: false
+    transfers:
+      # Fetch limits alone do not bound work: disk readers can refill the tape worker's queue.
+      bufferCount: 8
+      bufferSizeBytes: 1048576
+      diskIoThreads: 2
+      archive:
+        fetchMaxFiles: 2
+        flushMaxFiles: 1
+      retrieve:
+        fetchMaxFiles: 2
+        rao:
+          # RAO can raise the fetch limit to the drive's supported batch size.
+          enabled: false
