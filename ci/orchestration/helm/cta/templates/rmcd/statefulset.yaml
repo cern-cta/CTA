@@ -55,12 +55,13 @@ spec:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
-        {{- if or $component.extraEnv $logClaim }}
         env:
+        # Expose the configured device to library administration tools and system tests.
+        - name: LIBRARY_DEVICE
+          value: {{ $component.libraryDevice | quote }}
         {{- include "cta.logEnv" $logClaim | nindent 8 }}
         {{- with $component.extraEnv }}
         {{- toYaml . | nindent 8 }}
-        {{- end }}
         {{- end }}
         volumeMounts:
         - name: config
