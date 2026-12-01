@@ -10,6 +10,10 @@
     "pep621"
   ],
   "automerge": false,
+  "labels": [
+    "type::maintenance",
+    "ci: general"
+  ],
   "minimumReleaseAge": "14 days",
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",

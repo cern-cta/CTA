@@ -92,6 +92,8 @@ stop-mr-review-app:
     RENOVATE_ENDPOINT: "$CI_API_V4_URL"
     RENOVATE_TOKEN: "$CI_API_TOKEN"
     GITHUB_COM_TOKEN: "$GITHUB_API_TOKEN"
+    # Scheduled runs use the schedule owner; manual runs use the triggering user.
+    RENOVATE_ASSIGNEES: "$GITLAB_USER_LOGIN"
     RENOVATE_ONBOARDING: "false"
     RENOVATE_EXIT_CODE_FOR_ERRORS: "true"
   script:
