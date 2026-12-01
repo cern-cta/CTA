@@ -88,6 +88,8 @@ adminApi:
   # APIs use TLS gRPC health checks; taped, maintd and rmcd use HTTP health endpoints.
   # Probe handlers are fixed; timings and enabled flags are configurable for each component.
   probes:
+    # Certificate DNS name used for TLS verification; empty uses the generated Service name.
+    tlsServerName: ""
     startup:
       enabled: true
       initialDelaySeconds: 0
@@ -224,6 +226,8 @@ workflowApi:
       terminationGracePeriodSeconds: 60
 
   probes:
+    # Certificate DNS name used for TLS verification; empty uses the generated Service name.
+    tlsServerName: ""
     startup:
       enabled: true
       initialDelaySeconds: 0

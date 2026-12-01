@@ -93,7 +93,7 @@ args:
       {{- if $config.tls.caCert }}
       - -tls-ca-cert={{ $config.tls.caCert }}
       {{- end }}
-      - -tls-server-name={{ include "cta.fullname" $context }}
+      - {{ printf "-tls-server-name=%s" (default (include "cta.fullname" $context) $context.values.probes.tlsServerName) | quote }}
       - -connect-timeout={{ $probe.timeoutSeconds }}s
       - -rpc-timeout={{ $probe.timeoutSeconds }}s
       {{- if and (eq $context.component "api-workflow") (eq $config.auth.method "mtls") }}
@@ -132,4 +132,16 @@ args:
     fieldRef:
       fieldPath: metadata.name
 {{- end }}
+{{- end -}}
+
+{{/* Protect chart-managed rollout checksums from user annotation collisions. */}}
+{{- define "cta.podAnnotations" -}}
+{{- range $key := list "checksum/config" "checksum/otel" -}}
+{{- if hasKey $.annotations $key -}}
+{{- fail (printf "%s.pod.annotations[%s] is reserved by the chart; use a separate annotation such as cta.cern.ch/credentials-revision" $.component $key) -}}
+{{- end -}}
+{{- end -}}
+{{- with .annotations -}}
+{{- toYaml . -}}
+{{- end -}}
 {{- end -}}

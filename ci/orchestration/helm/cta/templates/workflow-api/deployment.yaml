@@ -36,9 +36,7 @@ spec:
   template:
     metadata:
       annotations:
-        {{- with $component.pod.annotations }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "cta.podAnnotations" (dict "component" "workflowApi" "annotations" $component.pod.annotations) | nindent 8 }}
         checksum/config: {{ (include (print $.Template.BasePath "/workflow-api/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/workflow-api/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:

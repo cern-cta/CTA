@@ -35,9 +35,7 @@ spec:
   template:
     metadata:
       annotations:
-        {{- with $component.pod.annotations }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "cta.podAnnotations" (dict "component" "taped" "annotations" $component.pod.annotations) | nindent 8 }}
         checksum/config: {{ (include (print $.Template.BasePath "/taped/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/taped/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:
