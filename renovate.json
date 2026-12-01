@@ -32,12 +32,12 @@
   ],
   "dockerfile": {
     "managerFilePatterns": [
-      "/^ci/docker/.*\\.Dockerfile$/"
+      "ci/docker/**/*.Dockerfile"
     ]
   },
   "github-actions": {
     "managerFilePatterns": [
-      "/^\\.github/workflows/[^/]+\\.ya?ml$/"
+      ".github/workflows/*.{yml,yaml}"
     ]
   },
   "customManagers": [
@@ -45,10 +45,10 @@
       "customType": "regex",
       "description": "Keep direct Danger image gems pinned and updated together.",
       "managerFilePatterns": [
-        "/^ci/docker/pipeline/danger\\.Dockerfile$/"
+        "ci/docker/pipeline/danger.Dockerfile"
       ],
       "matchStrings": [
-        "(?<depName>danger|danger-gitlab|faraday-retry):(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+        "(?<depName>danger|danger-gitlab|faraday-retry):(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)"
       ],
       "datasourceTemplate": "rubygems",
       "versioningTemplate": "ruby"
@@ -58,7 +58,7 @@
       "description":
         "Resolve proxied external images upstream while preserving the CERN proxy prefix. CTA pipeline image releases are updated separately after successful builds.",
       "managerFilePatterns": [
-        "/^\\.gitlab-ci\\.yml$/"
+        ".gitlab-ci.yml"
       ],
       "matchStrings": [
         "IMAGE_(?:DOCKER_IMAGE_BUILDER|DOCKER_LINT|HELM|SBOM_HELPER|RENOVATE): \"(?:\\$\\{DOCKER_IMAGE_PROXY\\}/)?(?<depName>[^\"\\s:@]+(?:/[^\"\\s:@]+)+):(?<currentValue>[^\"\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})\"",
@@ -71,10 +71,10 @@
       "customType": "regex",
       "description": "Update the release URL and verified binary checksum together in all production Dockerfiles.",
       "managerFilePatterns": [
-        "/^ci/docker/cta/(?:el9|el10|debian13)/prod\\.Dockerfile$/"
+        "ci/docker/cta/{el9,el10,debian13}/prod.Dockerfile"
       ],
       "matchStrings": [
-        "https://github\\.com/grpc-ecosystem/grpc-health-probe/releases/download/(?<currentValue>v[0-9.]+)/grpc_health_probe-linux-amd64\\s+\\\\\\s+-o /grpc-health-probe && \\\\\\s+echo \"(?<currentDigest>[a-f0-9]{64})  /grpc-health-probe\""
+        "https://github[.]com/grpc-ecosystem/grpc-health-probe/releases/download/(?<currentValue>v[0-9.]+)/grpc_health_probe-linux-amd64\\s+\\\\\\s+-o /grpc-health-probe && \\\\\\s+echo \"(?<currentDigest>[a-f0-9]{64})  /grpc-health-probe\""
       ],
       "depNameTemplate": "grpc-ecosystem/grpc-health-probe",
       "datasourceTemplate": "github-release-attachments",
@@ -84,11 +84,11 @@
       "customType": "regex",
       "description": "Update infrastructure and dCache helper images, including existing digest pins.",
       "managerFilePatterns": [
-        "/^ci/orchestration/helm/ci-infra/values\\.yaml$/",
-        "/^ci/orchestration/helm/dcache/templates/_startup\\.tpl$/"
+        "ci/orchestration/helm/ci-infra/values.yaml",
+        "ci/orchestration/helm/dcache/templates/_startup.tpl"
       ],
       "matchStrings": [
-        "image: (?<depName>gitlab-registry\\.cern\\.ch/linuxsupport/alma10-base|docker\\.io/postgres|postgres|docker\\.io/dcache/ci-init-cert):(?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+        "image: (?<depName>gitlab-registry[.]cern[.]ch/linuxsupport/alma10-base|docker[.]io/postgres|postgres|docker[.]io/dcache/ci-init-cert):(?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
@@ -97,10 +97,10 @@
       "customType": "regex",
       "description": "Resolve the proxied telemetry collector upstream; the chart stores its tag separately.",
       "managerFilePatterns": [
-        "/^ci/orchestration/presets/infra/telemetry\\.yaml$/"
+        "ci/orchestration/presets/infra/telemetry.yaml"
       ],
       "matchStrings": [
-        "repository: registry\\.cern\\.ch/(?<depName>ghcr\\.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib)\\s+tag: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
+        "repository: registry[.]cern[.]ch/(?<depName>ghcr[.]io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib)\\s+tag: (?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
@@ -109,10 +109,10 @@
       "customType": "regex",
       "description": "Keep the isolated protobuf build constraint aligned with workspace gRPC updates.",
       "managerFilePatterns": [
-        "/^pyproject\\.toml$/"
+        "pyproject.toml"
       ],
       "matchStrings": [
-        "\"(?<depName>grpcio-tools)==(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)\""
+        "\"(?<depName>grpcio-tools)==(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)\""
       ],
       "datasourceTemplate": "pypi"
     }
@@ -175,7 +175,7 @@
       "matchPackageNames": [
         "docker.io/alpine/helm"
       ],
-      "allowedVersions": "/^3\\./"
+      "allowedVersions": "/^3[.]/"
     },
     {
       "description": "Keep the CI databases on PostgreSQL 17.",
@@ -186,7 +186,7 @@
         "docker.io/postgres",
         "postgres"
       ],
-      "allowedVersions": "/^17(?:\\.|$)/"
+      "allowedVersions": "/^17(?:[.]|$)/"
     },
     {
       "matchManagers": [
