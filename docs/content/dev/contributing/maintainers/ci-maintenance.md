@@ -9,6 +9,7 @@ Use two weekly schedules on the default branch:
 - `UPDATE_DEPENDENCIES`: Renovate proposes upstream dependency updates configured in `renovate.json`.
 - `UPDATE_PIPELINE_IMAGES`: build the complete image set from the selected revision, then run Renovate to propose that release in `PIPELINE_IMAGE_VERSION`.
 
+Generated MRs carry `type::maintenance` and `ci: general` labels and are assigned to `GITLAB_USER_LOGIN`: the schedule owner for automatic scheduled runs, or the triggering user for manual runs and manual jobs.
 Review and merge the generated MRs through the normal GitLab workflow. Definition updates merged after an image refresh are picked up by the next refresh.
 Both pipeline types can also be started manually. On feature branches, the image refresh's `update-pipeline-image-version` job is manual and targets that branch.
 
