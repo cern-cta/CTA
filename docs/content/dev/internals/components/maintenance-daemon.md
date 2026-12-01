@@ -103,7 +103,7 @@ These routines are available with both scheduler backends.
 
 #### Inactive mounts
 
-Active-queue routines move jobs belonging to dead mounts back to the corresponding pending queues, provided reporting has not started. Pending-queue routines clear stale mount assignments so another mount can pick up the jobs. Once cleanup for a `(MOUNT_ID, QUEUE_TYPE)` pair is complete, its `MOUNT_QUEUE_LAST_FETCH` tracking entry is removed.
+Active-queue routines move jobs belonging to dead mounts back to the corresponding pending queues, provided reporting has not started. Pending-queue routines clear stale mount assignments: for archive queues that is what lets another mount pick the jobs up (archive claims skip assigned rows), while retrieve claims go by VID regardless and the reset only keeps the ownership record truthful. Once cleanup for a `(MOUNT_ID, QUEUE_TYPE)` pair is complete, its `MOUNT_QUEUE_LAST_FETCH` tracking entry is removed.
 
 | Routine | Purpose |
 | --- | --- |
