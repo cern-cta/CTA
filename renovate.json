@@ -82,24 +82,25 @@
     },
     {
       "customType": "regex",
-      "description": "Keep the auth job on the same Python patch release as the workspace.",
+      "description": "Update infrastructure and dCache helper images, including existing digest pins.",
       "managerFilePatterns": [
-        "/^ci/orchestration/helm/ci-infra/values\\.yaml$/"
+        "/^ci/orchestration/helm/ci-infra/values\\.yaml$/",
+        "/^ci/orchestration/helm/dcache/templates/_startup\\.tpl$/"
       ],
       "matchStrings": [
-        "image: registry\\.cern\\.ch/docker\\.io/(?<depName>python):(?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+-slim)"
+        "image: (?<depName>gitlab-registry\\.cern\\.ch/linuxsupport/alma10-base|docker\\.io/postgres|postgres|docker\\.io/dcache/ci-init-cert):(?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
     },
     {
       "customType": "regex",
-      "description": "Update the CI PostgreSQL release and image digest together.",
+      "description": "Resolve the proxied telemetry collector upstream; the chart stores its tag separately.",
       "managerFilePatterns": [
-        "/^ci/orchestration/helm/ci-infra/values\\.yaml$/"
+        "/^ci/orchestration/presets/infra/telemetry\\.yaml$/"
       ],
       "matchStrings": [
-        "image: (?<depName>docker\\.io/postgres):(?<currentValue>[0-9]+\\.[0-9]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+        "repository: registry\\.cern\\.ch/(?<depName>ghcr\\.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib)\\s+tag: (?<currentValue>[0-9]+\\.[0-9]+\\.[0-9]+)"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
@@ -182,9 +183,10 @@
         "docker"
       ],
       "matchPackageNames": [
-        "docker.io/postgres"
+        "docker.io/postgres",
+        "postgres"
       ],
-      "allowedVersions": "/^17\\./"
+      "allowedVersions": "/^17(?:\\.|$)/"
     },
     {
       "matchManagers": [
@@ -213,17 +215,11 @@
       "groupName": "grpc-health-probe"
     },
     {
-      "description":
-        "Review Python minor upgrades explicitly; patch updates keep the workspace and auth image together.",
-      "matchDatasources": [
-        "docker"
+      "description": "Review Python minor upgrades explicitly.",
+      "matchManagers": [
+        "pyenv"
       ],
-      "matchPackageNames": [
-        "python"
-      ],
-      "groupName": "Python runtime",
-      "allowedVersions": "<3.16",
-      "pinDigests": false
+      "allowedVersions": "<3.16"
     },
     {
       "description": "Minimum Python support is a project compatibility decision.",
@@ -249,6 +245,13 @@
       ],
       "groupName": "Python gRPC",
       "rangeStrategy": "bump"
+    },
+    {
+      "description": "The telemetry chart consumes a separate tag; update versions without inserting a digest into it.",
+      "matchPackageNames": [
+        "ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib"
+      ],
+      "pinDigests": false
     }
   ],
   "lockFileMaintenance": {
