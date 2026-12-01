@@ -157,8 +157,7 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                                       config->batch_size,
                                                                       config->age_for_collection_secs));
   }
-  // Add User Archive Pending Queue Cleanup. Archive only: retrieve pending rows carry no
-  // MOUNT_ID to clean (claims are governed by the VID).
+  // Add User Archive and Repack Retrieve Pending Queue Cleanup
   if (routinesConfig.routineEnabled(Routine::UserPendingQueueCleanup)) {
     const auto& config = routinesConfig.user_pending_queue_cleanup;
     routines.push_back(std::make_unique<ArchiveInactiveMountPendingQueueRoutine>(m_lc,
@@ -166,8 +165,13 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                                                  deadMountCache,
                                                                                  config->batch_size,
                                                                                  config->age_for_collection_secs));
+    routines.push_back(std::make_unique<RetrieveInactiveMountPendingQueueRoutine>(m_lc,
+                                                                                  m_resources.getSchedDb(),
+                                                                                  deadMountCache,
+                                                                                  config->batch_size,
+                                                                                  config->age_for_collection_secs));
   }
-  // Add Repack Archive Pending Queue Cleanup
+  // Add Repack Archive and Repack Retrieve Pending Queue Cleanup
   if (routinesConfig.routineEnabled(Routine::RepackPendingQueueCleanup)) {
     const auto& config = routinesConfig.repack_pending_queue_cleanup;
     routines.push_back(
@@ -176,6 +180,12 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                                       deadMountCache,
                                                                       config->batch_size,
                                                                       config->age_for_collection_secs));
+    routines.push_back(
+      std::make_unique<RepackRetrieveInactiveMountPendingQueueRoutine>(m_lc,
+                                                                       m_resources.getSchedDb(),
+                                                                       deadMountCache,
+                                                                       config->batch_size,
+                                                                       config->age_for_collection_secs));
   }
   // Add Scheduler Maintenance Cleanup
   if (routinesConfig.routineEnabled(Routine::SchedulerMaintenanceCleanup)) {

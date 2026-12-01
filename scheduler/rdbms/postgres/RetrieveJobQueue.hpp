@@ -863,10 +863,11 @@ public:
 
   /**
    * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
-   * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state. The
-   * requeued row is never pinned to a mount: claims are governed by the VID, so the still-running
-   * mount is the only fetcher able to re-pop its own retries mid-session, and the next mount of
-   * that VID claims whatever the session left behind.
+   * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
+   * MOUNT_ID records the within-mount-retry owner (retriesWithinMount > 0; set to 0 by
+   * prepareFailTransfer for new-mount cases) as bookkeeping for operators and the dead-mount
+   * pending cleanup. Claims never filter on it: retrieve claims go by VID, so the next mount of
+   * the tape picks up whatever a finished session left behind.
    *
    * @param txn      Active transaction
    * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)

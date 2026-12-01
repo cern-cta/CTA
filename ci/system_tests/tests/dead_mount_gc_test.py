@@ -496,6 +496,44 @@ def test_dead_mount_pending_job_is_released(
         scheduler_postgres.run_sql(f"DELETE FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
 
 
+def test_dead_mount_retrieve_pending_job_is_released(
+    scheduler_postgres: SchedulerPostgresHost,
+    postgres_scheduler_enabled: bool,
+) -> None:
+    """A retrieve job pinned to its own dead mount is freed by RetrieveInactiveMountPendingQueueRoutine."""
+    if not postgres_scheduler_enabled:
+        pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
+    mount_id = 987650006
+    columns = (
+        "RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID, SIZE_IN_BYTES, CREATION_TIME, "
+        "START_TIME, STORAGE_CLASS, VID, MOUNT_POLICY, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, COPY_NB, FSEQ, "
+        "BLOCK_ID, MOUNT_ID, IS_REPORTING"
+    )
+    values = (
+        "4200099004, 1, 'RJS_ToTransfer', 4200099004, 1000, 500, "
+        "500, 'deadmountgc_sc', 'VDEADGC04', 'deadmountgc_mp', 1, 0, 1, 10, "
+        f"100, {mount_id}, FALSE"
+    )
+    job_id = scheduler_postgres.insert_row("RETRIEVE_PENDING_QUEUE", columns, values)
+    _seed_stale_heartbeat(scheduler_postgres, mount_id, "RETRIEVE_PENDING")
+    try:
+        wait_for_condition(
+            lambda: (
+                int(
+                    scheduler_postgres.run_sql(
+                        "SELECT COUNT(*) FROM RETRIEVE_PENDING_QUEUE "  # noqa: S608
+                        f"WHERE JOB_ID = {job_id} AND MOUNT_ID IS NULL"
+                    )
+                )
+                == 1
+            ),
+            timeout_secs=GC_WAIT_SECS,
+            interval_secs=GC_POLL_SECS,
+        )
+    finally:
+        scheduler_postgres.run_sql(f"DELETE FROM RETRIEVE_PENDING_QUEUE WHERE JOB_ID = {job_id}")  # noqa: S608
+
+
 def test_stuck_reporting_job_is_resubmitted(
     scheduler_postgres: SchedulerPostgresHost,
     parked_tape_pool: str,
