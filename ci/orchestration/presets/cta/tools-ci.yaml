@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# CI/dev overrides for cta-tools; shared connection and authentication presets apply afterward.
+# Match the scheduler provisioned by create_instance.sh unless a backend preset overrides it.
+scheduler:
+  backend: vfs
+  existingClaim: scheduler-vfs-pvc
+
+image:
+  tag: latest
+  pullSecrets:
+    - reg-ctageneric
+
+# Preserve CLI core dumps for post-test crash checks.
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
+
+# System tests use sudo in the CLI container.
+securityContext:
+  allowPrivilegeEscalation: true
+
+# Writable credential storage and the generated CA for CI client setup.
+cli:
+  extraVolumes:
+    volumeMounts:
+      - name: grid-security
+        mountPath: /etc/grid-security
+        readOnly: false
+      - name: grpc-certs
+        mountPath: /etc/grpc-certs
+        readOnly: true
+    volumes:
+      - name: grid-security
+        emptyDir: {}
+      - name: grpc-certs
+        secret:
+          secretName: ca-crt-pem

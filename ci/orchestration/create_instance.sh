@@ -132,8 +132,8 @@ create_instance() {
   local -A required_secrets=([reg-eoscta-operations]=false [reg-ctageneric]=false)
   local catalogue_secret="" scheduler_secret=""
   # Apply CI/dev settings before backend, authentication and user overrides.
-  cta_config=(--values presets/cta/ci.yaml --values presets/cta/auth/workflow-api-jwt.yaml
-              --values presets/cta/auth/admin-api-jwt.yaml)
+  cta_config=(--values presets/cta/ci.yaml --values presets/cta/auth/workflow-api-jwt.yaml)
+  tools_config=(--values presets/cta/tools-ci.yaml)
   cta_overrides=()
   infra_config=()
   infra_config_explicit=false
@@ -354,19 +354,20 @@ create_instance() {
   fi
 
   # Both consumer releases use the same public connection settings and overrides.
-  shared_flags=("${cta_config[@]}"
+  shared_flags=(--values presets/cta/auth/admin-api-jwt.yaml
                 --set-string "image.registry=$cta_image_registry" --set-string "image.tag=$cta_image_tag")
   if [[ "$dcache_enabled" == true ]]; then
     # The dCache CTA nearline-storage driver only supports mTLS.
-    shared_flags+=(--values presets/cta/auth/workflow-api-mtls.yaml)
+    cta_config+=(--values presets/cta/auth/workflow-api-mtls.yaml)
   fi
   if [[ $local_telemetry == true ]]; then
-    shared_flags+=(--values presets/cta/telemetry/local.yaml)
+    cta_config+=(--values presets/cta/telemetry/local.yaml)
   fi
 
   # The client waits for credentials and the KDC; it does not need running CTA services.
   log_run helm install cta-tools helm/cta-tools \
                        --namespace "${namespace}" \
+                       "${tools_config[@]}" \
                        "${shared_flags[@]}" \
                        --set backend.enabled=true --set cli.enabled=true \
                        "${reset_flags[@]}" \
@@ -385,6 +386,7 @@ create_instance() {
 
   log_run helm install cta helm/cta \
                        --namespace "${namespace}" \
+                       "${cta_config[@]}" \
                        "${shared_flags[@]}" \
                        -f "${taped_config}" \
                        -f "${rmcd_config}" \

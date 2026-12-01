@@ -248,20 +248,3 @@ rmcd:
   config:
     telemetry:
       onInitFailure: fatal
-
-# Writable credential storage and the generated CA for CI client setup.
-cli:
-  extraVolumes:
-    volumeMounts:
-      - name: grid-security
-        mountPath: /etc/grid-security
-        readOnly: false
-      - name: grpc-certs
-        mountPath: /etc/grpc-certs
-        readOnly: true
-    volumes:
-      - name: grid-security
-        emptyDir: {}
-      - name: grpc-certs
-        secret:
-          secretName: ca-crt-pem
