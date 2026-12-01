@@ -76,6 +76,7 @@ server:
 
   fst:
     replicaCount: 1
+    # Start FST replicas together to reduce setup time.
     podManagementPolicy: Parallel
 
     # CI uses ephemeral node storage, which can temporarily dip below the

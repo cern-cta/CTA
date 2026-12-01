@@ -38,9 +38,9 @@ def k8s_create_secret(namespace: str, secret_name: str, filepath: Path, host: st
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("Content-Type", "application/json")
 
-    with urllib.request.urlopen(req, context=context) as response:
+    with urllib.request.urlopen(req, context=context, timeout=10) as response:
         if response.status in (200, 201):
-            print(f"Successfully created secret: {secret_name}")
+            print(f"Published secret: {secret_name}")
         else:
             raise RuntimeError(f"Unexpected status code {response.status} for {secret_name}")
 

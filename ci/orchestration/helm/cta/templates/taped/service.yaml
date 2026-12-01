@@ -1,0 +1,28 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.taped }}
+{{- if $component.enabled }}
+{{- $context := dict "root" . "component" "taped" "values" $component }}
+{{- if $component.drives }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cta.fullname" $context }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "cta.selectorLabels" $context | nindent 4 }}
+  ports:
+    - name: health
+      port: {{ $component.config.healthServer.port }}
+      targetPort: health
+      protocol: TCP
+{{- end }}
+
+{{- end }}

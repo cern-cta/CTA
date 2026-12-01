@@ -3,89 +3,28 @@ SPDX-FileCopyrightText: 2025 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{/*
-   _images.tpl
-   This file contains helper functions to work with Docker images, including image name construction,
-   pull policy selection, and pull secrets.
-
-   The `common.images.image` function generates the full image name,
-   `common.images.pullPolicy` selects the appropriate image pull policy, and
-   `common.images.pullSecrets` handles image pull secrets.
-*/}}
-
-{{/*
-   common.images.image:
-   This function constructs the full image name by using values from either the global image settings
-   (.Values.global.image) or the chart-specific image settings (.Values.image).
-   It expects a dictionary containing "imageRoot" (for chart-specific values) and "global" (for global values).
-*/}}
+{{/* Component fields override shared defaults, including explicitly empty pull-secret lists. */}}
 {{- define "common.images.image" -}}
-  {{- $imageRoot := .imageRoot -}}
-  {{- $global := .global | default dict -}}
-
-  {{- $repository := default $imageRoot.repository $global.repository -}}
-  {{- $tag := default $imageRoot.tag $global.tag -}}
-  {{- $registry := default $imageRoot.registry $global.registry -}}
-
-  {{- if not (and $registry $repository $tag) -}}
-    {{- fail (printf "image definition incomplete: registry='%v', repository='%v', tag='%v'" $registry $repository $tag) -}}
-  {{- end -}}
-
-  {{- printf "%s/%s:%s" $registry $repository ($tag | toString) | quote -}}
-{{- end }}
-
-{{/*
-   common.images.pullPolicy:
-   This function picks the image pull policy, prioritizing the global setting (.Values.global.image.pullPolicy).
-   If no global setting is defined, it falls back to the chart-specific pull policy (.Values.image.pullPolicy),
-   and if none are provided, it defaults to "Always".
-   It expects a dictionary containing "imageRoot" and "global" values.
-*/}}
-{{- define "common.images.pullPolicy" -}}
-  {{- $imageRoot := .imageRoot -}}
-  {{- $global := .global -}}
-  {{- if $global.pullPolicy -}}
-    {{ $global.pullPolicy | quote }}
-  {{- else if $imageRoot.pullPolicy -}}
-    {{ $imageRoot.pullPolicy | quote }}
-  {{- else }}
-    "Always"
-  {{- end }}
-{{- end }}
-
-{{/*
-   common.images.pullSecrets:
-   This function generates the image pull secrets in YAML format.
-   It prioritizes global pull secrets (.Values.global.image.pullSecrets) and falls back to chart-specific
-   pull secrets (.Values.image.pullSecrets). If no secrets are provided, it skips the secret generation.
-   It expects a dictionary containing "imageRoot" and "global" values.
-*/}}
-{{- define "common.images.pullSecrets" -}}
-  {{- $imageRoot := .imageRoot -}}
-  {{- $global := .global -}}
-  {{- if $global.pullSecrets -}}
-    {{- range $global.pullSecrets }}
-- name: {{ . | quote }}
-    {{- end -}}
-  {{- else if $imageRoot.pullSecrets -}}
-    {{- range $imageRoot.pullSecrets }}
-- name: {{ . | quote }}
-    {{- end -}}
-  {{- end -}}
+{{- $image := mergeOverwrite (deepCopy (.shared | default dict)) .imageRoot -}}
+{{- $repository := required "image.repository is required" $image.repository -}}
+{{- $tag := required "image.tag is required" $image.tag -}}
+{{- if $image.registry -}}
+{{- printf "%s/%s:%s" $image.registry $repository ($tag | toString) | quote -}}
+{{- else -}}
+{{- printf "%s:%s" $repository ($tag | toString) | quote -}}
+{{- end -}}
 {{- end -}}
 
-{{/*
-   common.images.busybox:
-   Returns the predefined busybox image in the format <repository>:<tag>.
-*/}}
-{{- define "common.images.busybox" -}}
-  "busybox:1.36.1"
-{{- end }}
+{{- define "common.images.pullPolicy" -}}
+{{- $image := mergeOverwrite (deepCopy (.shared | default dict)) .imageRoot -}}
+{{- $image.pullPolicy | default "IfNotPresent" | quote -}}
+{{- end -}}
 
-{{/*
-   common.images.defaultPullPolicy:
-   Returns the default pull policy, "IfNotPresent".
-*/}}
-{{- define "common.images.defaultPullPolicy" -}}
-  "IfNotPresent"
-{{- end }}
+{{- define "common.images.pullSecrets" -}}
+{{- $image := mergeOverwrite (deepCopy (.shared | default dict)) .imageRoot -}}
+{{- $secrets := list -}}
+{{- range $image.pullSecrets -}}
+{{- $secrets = append $secrets (dict "name" .) -}}
+{{- end -}}
+{{- toYaml $secrets -}}
+{{- end -}}

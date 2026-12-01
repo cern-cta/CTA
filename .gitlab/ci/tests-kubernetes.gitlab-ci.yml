@@ -37,8 +37,8 @@ spec:
 .setup-k8s-test-variables: &setup-k8s-test-variables
   - | # Construct the deployment profiles used by Kubernetes tests
     INFRA_ARGS=()
-    CTA_ARGS=(--cta-values presets/cta/auth/frontend-wfe-$[[ inputs.workflow-api-authentication ]].yaml
-              --cta-values presets/cta/auth/frontend-admin-$[[ inputs.admin-api-authentication ]].yaml)
+    CTA_ARGS=(--cta-values presets/cta/auth/workflow-api-$[[ inputs.workflow-api-authentication ]].yaml
+              --cta-values presets/cta/auth/admin-api-$[[ inputs.admin-api-authentication ]].yaml)
   - | # Which scheduler config to use
     if [[ "$SCHEDULER_TYPE" == "objectstore" ]]; then
       SCHEDULER_CONFIG=presets/cta/scheduler/ceph.yaml
@@ -289,6 +289,7 @@ test-lifecycle:
     - !reference [.manual-rules, rules]
   variables:
     PYTESTS: "tests/lifecycle_test.py"
+    CTA_OVERRIDE_VALUES: "presets/cta/tests/lifecycle.yaml"
 
 test-external-tape-formats:
   extends:

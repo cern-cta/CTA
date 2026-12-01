@@ -55,23 +55,37 @@ render() {
   helm template check "helm/$chart" --namespace chart-check "$@" > "$output/$scenario.yaml"
 }
 
-# Render the actual umbrella with deployment presets and a representative tape drive.
+render cta cta-production --set image.tag=chart-check
+
+# Render multiple tape drives for each scheduler backend.
 for backend in vfs postgres ceph; do
   render cta "cta-$backend" \
-    -f presets/cta/base.yaml \
-    -f presets/cta/auth/frontend-admin-jwt.yaml \
-    -f presets/cta/auth/frontend-wfe-jwt.yaml \
+    -f presets/cta/ci.yaml \
+    -f presets/cta/auth/admin-api-jwt.yaml \
+    -f presets/cta/auth/workflow-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
-    --set global.image.tag=chart-check \
+    --set image.tag=chart-check \
     --set 'taped.drives[0].name=test-drive,taped.drives[0].device=/dev/nst0' \
-    --set 'taped.drives[0].controlPath=/dev/sg0,taped.drives[0].logicalLibraryName=test-library'
+    --set 'taped.drives[0].controlPath=/dev/sg0,taped.drives[0].logicalLibraryName=test-library' \
+    --set 'taped.drives[1].name=second-drive,taped.drives[1].device=/dev/nst1' \
+    --set 'taped.drives[1].controlPath=/dev/sg1,taped.drives[1].logicalLibraryName=test-library'
   render cta-tools "tools-$backend" \
-    -f presets/cta/base.yaml \
-    -f presets/cta/auth/frontend-admin-jwt.yaml \
+    -f presets/cta/ci.yaml \
+    -f presets/cta/auth/admin-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
     --set backend.enabled=true,cli.enabled=true,reset.catalogue=true,reset.scheduler=true \
-    --set global.catalogue.existingSecret=external-catalogue,global.scheduler.existingSecret=external-scheduler
+    --set catalogue.existingSecret=external-catalogue,scheduler.existingSecret=external-scheduler
 done
+
+# Authentication changes also affect principals, probes and API configuration references.
+render cta cta-kerberos-mtls \
+  -f presets/cta/ci.yaml \
+  -f presets/cta/auth/admin-api-kerberos.yaml -f presets/cta/auth/workflow-api-mtls.yaml
+
+# Disabled mTLS probes must not require a client identity.
+render cta cta-mtls-without-probes \
+  --set image.tag=chart-check,workflowApi.config.auth.method=mtls \
+  --set workflowApi.probes.startup.enabled=false,workflowApi.probes.readiness.enabled=false,workflowApi.probes.liveness.enabled=false
 
 # Cover administration modes independently of the scheduler backend matrix.
 render cta-tools tools-default

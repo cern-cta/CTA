@@ -1,0 +1,20 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.adminApi }}
+{{- if $component.enabled }}
+{{- $context := dict "root" . "component" "api-admin" "values" $component }}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-otel.yaml: |-
+{{- tpl $component.telemetryConfig . | nindent 4 }}
+{{- end }}

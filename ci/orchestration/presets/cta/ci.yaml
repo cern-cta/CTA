@@ -1,0 +1,250 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# CI/dev settings for both the cta and cta-tools charts.
+# Shared settings apply to both; each chart reads only its own service or tools sections.
+# Authentication, backend and user presets are applied after this file.
+
+# Shared settings (cta and cta-tools)
+
+# Use the disposable VFS scheduler unless a backend preset selects PostgreSQL or Ceph.
+scheduler:
+  backend: vfs
+  existingClaim: scheduler-vfs-pvc
+
+# Use locally built CI images and the CI registry credentials.
+image:
+  tag: latest
+  pullSecrets:
+    - reg-ctageneric
+
+# Preserve core dumps for the post-test crash checks.
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
+
+# System tests use sudo inside service and CLI containers.
+securityContext:
+  allowPrivilegeEscalation: true
+
+# Services (cta chart)
+
+# Tests read log files; also forward them to kubectl logs.
+# Forwarding is asynchronous, so the final records may be missing from stdout at shutdown.
+logging:
+  destination: both
+
+adminApi:
+  # Check readiness frequently; allow longer liveness failures under load.
+  probes:
+    readiness:
+      periodSeconds: 2
+    liveness:
+      periodSeconds: 60
+
+  # Realm served by the disposable CI KDC.
+  kerberos:
+    defaultRealm: TEST.CTA
+
+  config:
+    # Allow recycle-log deletion during tests without the production quarantine.
+    catalogue:
+      recycleLogQuarantineSecs: 0
+
+    # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
+    # recomputing queue statistics under a shared lock for every request.
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+    # Match the audiences of the generated CI JWTs.
+    auth:
+      jwt:
+        expectedAudience: cta-admin
+
+workflowApi:
+  probes:
+    readiness:
+      periodSeconds: 2
+    liveness:
+      periodSeconds: 60
+
+  # Use the generated EOS client identity for the mTLS health probes.
+  tls:
+    probeClientCert:
+      secretName: ctaeos-self-signed-crt-pem
+      subPath: ctaeos-self-signed.crt.pem
+      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.crt.pem
+    probeClientKey:
+      secretName: ctaeos-self-signed-key-pem
+      subPath: ctaeos-self-signed.key.pem
+      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.key.pem
+
+  config:
+    # Mount policy used for verification requests in the CI catalogue.
+    prepare:
+      verificationMountPolicy: verification
+
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+    # Match the generated JWT audience and disk-system client certificate identities.
+    auth:
+      jwt:
+        expectedAudience: cta-wfe
+      mtls:
+        aliases:
+          ctaeos:
+            - eos-mgm.biglab
+            - eos-mgm.biglab.ch
+          dcache:
+            - dcache
+
+taped:
+  # Keep CI teardown short.
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  probes:
+    readiness:
+      periodSeconds: 2
+    # Keep long or stalled tape sessions available for CI diagnosis.
+    liveness:
+      periodSeconds: 60
+      failureThreshold: 100
+
+  # Use the SSS credentials shared with the CI EOS instance.
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+
+  config:
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+    # Schedule small test batches promptly and shorten waits for test drives.
+    mounts:
+      minimumQueuedBytes: 2000000
+      minimumQueuedFiles: 100
+      idleSchedulingIntervalSecs: 1
+      driveStatePollIntervalSecs: 1
+      logicalLibraryPollIntervalSecs: 1
+      mountTimeoutSecs: 600
+      tapeLoadTimeoutSecs: 300
+
+    # Limit buffer memory to 50 MiB and disk I/O workers for small CI hosts.
+    transfers:
+      bufferSizeBytes: 262144
+      bufferCount: 200
+      diskIoThreads: 4
+      # Exercise the EOS free-space check and its failure paths in system tests.
+      retrieve:
+        externalFreeDiskSpaceScript: /usr/bin/cta-eosdf.sh
+
+maintd:
+  probes:
+    readiness:
+      periodSeconds: 2
+    liveness:
+      periodSeconds: 60
+
+  # Use the SSS credentials shared with the CI EOS instance.
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+
+  # Run report and scheduling work frequently; two report workers exercise concurrent processing.
+  routines:
+    diskReportArchive:
+      replicas: 2
+      config:
+        sleepIntervalSecs: 1
+    diskReportRetrieve:
+      replicas: 2
+      config:
+        sleepIntervalSecs: 1
+    repackExpand:
+      config:
+        sleepIntervalSecs: 1
+    repackReport:
+      config:
+        sleepIntervalSecs: 1
+        softTimeoutSecs: 30
+    garbageCollect:
+      config:
+        sleepIntervalSecs: 1
+    queueCleanup:
+      config:
+        sleepIntervalSecs: 1
+    # Run active-queue cleanup less often than reporting and pending-queue cleanup.
+    userActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    repackActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    # Also deletes elapsed disk system sleep entries; mount decisions already ignore expired entries,
+    # so this daily cadence only affects how long those rows linger.
+    schedulerMaintenanceCleanup:
+      config:
+        sleepIntervalSecs: 86400
+        batchSize: 1000
+    # Collect abandoned pending work sooner than the production retention window.
+    userPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+    repackPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+
+  config:
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+rmcd:
+  probes:
+    readiness:
+      periodSeconds: 2
+    # Allow slow changer operations on loaded CI hosts.
+    liveness:
+      periodSeconds: 60
+
+# Administration tools (cta-tools chart)
+
+cli:
+  # System tests still exercise cta-admin; suppress its per-invocation deprecation banner.
+  extraEnv:
+    - name: CTA_ADMIN_HIDE_DEPRECATED
+      value: "true"
+
+  # Writable credential storage and the generated CA for CI client setup.
+  extraVolumes:
+    volumeMounts:
+      - name: grid-security
+        mountPath: /etc/grid-security
+        readOnly: false
+      - name: grpc-certs
+        mountPath: /etc/grpc-certs
+        readOnly: true
+    volumes:
+      - name: grid-security
+        emptyDir: {}
+      - name: grpc-certs
+        secret:
+          secretName: ca-crt-pem

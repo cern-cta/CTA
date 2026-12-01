@@ -11,6 +11,9 @@ app.kubernetes.io/component: {{ .component | quote }}
 
 {{- define "cta-tools.labels" -}}
 app.kubernetes.io/name: {{ .root.Chart.Name | quote }}
-{{ include "common.labels.withoutname" (dict "Values" (dict "component" .component) "Release" .root.Release "Chart" .root.Chart) }}
+{{ include "cta-tools.selectorLabels" . }}
+app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
+app.kubernetes.io/part-of: "cta"
+app.kubernetes.io/managed-by: {{ .root.Release.Service | quote }}
+helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{- end }}
-

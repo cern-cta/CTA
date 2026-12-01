@@ -1,51 +1,745 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# These settings are available to all the subcharts
-global:
-  catalogue:
-    existingSecret: cta-catalogue-connection-string
-  scheduler:
-    backend: vfs
-    existingSecret: cta-scheduler-connection-string
-    existingClaim: scheduler-vfs-pvc
+# Defaults for CTA services; CI/dev overrides live in ci/orchestration/presets/cta/ci.yaml.
+# Provision referenced Secrets, ConfigMaps and PVCs in the release namespace, separately or through extraObjects.
+
+catalogue:
+  # Secret containing cta-catalogue.conf.
+  existingSecret: cta-catalogue-connection-string
+
+scheduler:
+  # postgres, vfs or ceph; must match the CTA image build.
+  backend: postgres
+  # Connection Secret containing cta-scheduler.conf; Ceph also needs its configuration and keyring.
+  existingSecret: cta-scheduler-connection-string
+  existingClaim: "" # Required only for the vfs scheduler.
+
+# Services can override these shared image settings.
+image:
+  registry: gitlab-registry.cern.ch
+  tag: "" # Required: select a version matching the scheduler backend and catalogue build.
+  pullPolicy: IfNotPresent
+  pullSecrets: [] # Names of registry credential Secrets.
+
+logging:
+  # stdout, file or both. Files are written to /var/log/cta/cta-<service>.log.
+  # For persistent storage, see each service's logging.existingClaim.
+  destination: stdout
+
+# Additional Kubernetes manifests, supplied as YAML objects or strings; both are evaluated as Helm templates.
+# Example:
+# extraObjects:
+#   - apiVersion: v1
+#     kind: ConfigMap
+#     metadata:
+#       name: '{{ .Release.Name }}-extra'
+#     data:
+#       setting: value
+extraObjects: []
+
+# Kubernetes volumes and volumeMounts shared by all services; component entries append to these lists.
+extraVolumes:
+  volumes: []
+  volumeMounts: []
+
+# Container security defaults; component fields override these, including explicit false values.
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+
+# Default pod identity for CTA services; component settings override these fields.
+podSecurityContext:
+  runAsUser: 1000 # cta
+  runAsGroup: 1000 # cta
+  fsGroup: 1000 # cta
+
+adminApi:
+  enabled: true
+  nameOverride: "" # Replace the component part of <release>-<component>.
+  fullnameOverride: "" # Replace the full base name; resource, drive and routine suffixes still apply.
   image:
-    registry: gitlab-registry.cern.ch
-    tag: ""
-    pullPolicy: IfNotPresent
-    pullSecrets:
-      - reg-ctageneric
+    repository: cta/ctageneric/cta-admin-api
 
-  #
-  # Define extra arbitrary Kubernetes objects (secrets, configmaps, static PVs, etc.) as items in a list.
-  #   Example:
-  #   extraObjects:
-  #     - |
-  #       apiVersion: v1
-  #       kind: ConfigMap
-  #       metadata:
-  #         name: {{ .Release.Name }}-extra
-  #       data:
-  #         speed: fast
-  extraObjects: []
+  # Take care with increasing this number, as CTA has not been tested with multiple frontend replicas.
+  # Increasing this will most likely not work as expected.
+  replicas: 1
 
-  # Must match the infrastructure chart
+  # Kubernetes CPU/memory requests and limits; empty leaves them unspecified by the chart.
+  resources: {}
+
+  securityContext: {}
+
+  podSecurityContext: {}
+
+  pod:
+    # Pod annotations; checksum/config and checksum/otel are reserved.
+    # Secret updates require a restart. Change a revision annotation and run helm upgrade to trigger one:
+    # annotations:
+    #   cta.cern.ch/credentials-revision: "2"
+    annotations: {}
+    # Additional PodSpec fields, e.g. nodeSelector, tolerations or affinity.
+    # Use the dedicated values for securityContext, imagePullSecrets and volumes.
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  # TLS gRPC health checks.
+  probes:
+    # Certificate DNS name used for TLS verification; empty uses the generated Service name.
+    tlsServerName: ""
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+
+  logging:
+    # Existing PVC for file logs; ignored when logging.destination is stdout.
+    # Leave empty to use temporary storage that is deleted with the Pod.
+    # Each Pod gets its own directory; old directories remain after Pod replacement.
+    # The claim must support the Pods' placement and access mode; arrange cleanup of old logs separately.
+    existingClaim: ""
+
+  # Kubernetes EnvVar list: entries use name/value or name/valueFrom.
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  # Existing Kerberos credentials; set the realm or an explicit service principal when enabling Kerberos.
   kerberos:
     clientConfig:
       configMap: krb5-conf
-    defaultRealm: TEST.CTA
-    adminPrinc:
-      name: root
-      password: "defaultcipassword"
+    defaultRealm: ""
+    keytab:
+      secretName: cta-admin-api-krb5-keytab
+      subPath: cta-admin-api.krb5.keytab
+
+  # TLS Secret references: subPath selects the Secret key; config.tls selects the container path.
+  tls:
+    serverKey:
+      secretName: server-admin-key-pem
+      subPath: server-admin.key.pem
+    serverCert:
+      secretName: server-admin-crt-pem
+      subPath: server-admin.crt.pem
+    caCert:
+      secretName: ca-crt-pem
+      subPath: ca.crt.pem
+
+  # JWT verification keys; used when JWT authentication is enabled.
+  jwks:
+    secretName: jwks-json
+    subPath: jwks.json
+
+  config:
+    grpc:
+      port: 50051
+      numberOfThreads: 0 # Automatic sizing.
+
+    catalogue:
+      numberOfConnections: 10
+      # Minimum age of missing tape file copies before they are reported (prevents false flagging of
+      # multi-copy files still being archived).
+      missingFileCopiesMinAgeSecs: 0
+      # Recycle-log quarantine period before a tape can be reclaimed.
+      recycleLogQuarantineSecs: 2678400
+
+    policies:
+      adminMode: all # all, repack or no_repack
+
+    repack:
+      maxFilesToSelect: 0 # Default repack selection limit; 0 means unlimited.
+
+    archive:
+      maxFileSizeGb: 0 # Default maximum file size for new VOs, in decimal GB; 0 means unlimited.
+
+    scheduler:
+      numberOfConnections: 3
+      numberOfThreads: 500
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
+
+    telemetry:
+      onInitFailure: fatal # warn continues without telemetry; fatal fails service startup.
+
+    logging:
+      level: "INFO"
+
+    tls:
+      serverKey: /etc/grpc-certs/key/server-admin.key.pem
+      serverCert: /etc/grpc-certs/cert/server-admin.crt.pem
+      caCert: /etc/grpc-certs/ca/ca.crt.pem
+
+    auth:
+      # Enabled administration authentication methods: jwt, kerberos, or both.
+      methods:
+        - jwt
+      jwt:
+        expectedIssuer: "cta"
+        expectedAudience: "cta-admin-api"
+        # Entries require jti, reason and revokedAt (an RFC 3339 timestamp).
+        revokedTokens: []
+
+      kerberos:
+        keytab: /etc/cta/cta-admin-api.krb5.keytab
+        # Empty uses cta/<admin API Service name>@<adminApi.kerberos.defaultRealm>.
+        servicePrincipal: ""
+
+  # OpenTelemetry declarative YAML, evaluated as a Helm template.
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+workflowApi:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-workflow-api
+
+  # Take care with increasing this number, as CTA has not been tested with multiple frontend replicas.
+  # Increasing this will most likely not work as expected.
+  replicas: 1
+
+  resources: {}
+
+  securityContext: {}
+
+  podSecurityContext: {}
+
+  pod:
+    annotations: {}
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  probes:
+    # Certificate DNS name used for TLS verification; empty uses the generated Service name.
+    tlsServerName: ""
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+
+  logging:
+    # See adminApi.logging.existingClaim for log storage options.
+    existingClaim: ""
+
+  extraEnv: []
 
   extraVolumes:
-    volumes:
-      - name: coredumps
-        emptyDir: {}
-    volumeMounts:
-      - name: coredumps
-        mountPath: /var/log/tmp
+    volumes: []
+    volumeMounts: []
+
+  # TLS Secret references: subPath selects the Secret key; config.tls selects the container path.
+  tls:
+    serverKey:
+      secretName: server-wfe-key-pem
+      subPath: server-wfe.key.pem
+    serverCert:
+      secretName: server-wfe-crt-pem
+      subPath: server-wfe.crt.pem
+    caCert:
+      secretName: ca-crt-pem
+      subPath: ca.crt.pem
+    # Client identity accepted by the workflow API for mTLS health probes.
+    probeClientCert:
+      secretName: "" # Required for mTLS probes.
+      subPath: tls.crt
+      mountPath: /etc/grpc-certs/client/client.crt.pem
+    probeClientKey:
+      secretName: "" # Required for mTLS probes.
+      subPath: tls.key
+      mountPath: /etc/grpc-certs/client/client.key.pem
+
+  # JWT verification keys; used when JWT authentication is enabled.
+  jwks:
+    secretName: jwks-json
+    subPath: jwks.json
+
+  config:
+    grpc:
+      port: 50051
+      numberOfThreads: 0 # Automatic sizing.
+
+    catalogue:
+      numberOfConnections: 10
+
+    prepare:
+      # Empty disables verification requests.
+      verificationMountPolicy: ""
+
+    archive:
+      zeroLengthFilesForbidden: true
+      zeroLengthVoExceptions: []
+
+    scheduler:
+      numberOfConnections: 3
+      numberOfThreads: 500
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
+      # Only takes effect with the postgres scheduler (pgsched); ignored by the objectstore
+      # scheduler, which always queues one request at a time regardless of these values.
+      opportunisticBatching:
+        # Experimental: selects opportunistic_batching in the root enabled_experimental_features list.
+        enabled: false
+        # Only meaningful when enabled is true: see cta-workflow-api.pg.example.toml.
+        windowMs: 10
+        # A safety ceiling on single-round batch size, not a target: real workloads should virtually
+        # never hit it (the window ends most rounds first), so it mainly guards against a pathological
+        # burst producing one unreasonably large bulk INSERT rather than shaping normal throughput.
+        maxBatchSize: 1000
+
+    telemetry:
+      onInitFailure: fatal
+
+    logging:
+      level: "INFO"
+
+    tls:
+      serverKey: /etc/grpc-certs/key/server-wfe.key.pem
+      serverCert: /etc/grpc-certs/cert/server-wfe.crt.pem
+      caCert: /etc/grpc-certs/ca/ca.crt.pem
+
+    auth:
+      method: jwt # jwt or mtls.
+      jwt:
+        expectedIssuer: "cta"
+        expectedAudience: "cta-workflow-api"
+        revokedTokens: []
+      mtls:
+        # Map disk-instance identities to accepted certificate SAN names.
+        aliases: {}
+
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+taped:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-taped
+
+  resources: {}
 
   securityContext:
-    allowPrivilegeEscalation: false
-    privileged: false
+    # A /dev mount alone does not grant device-cgroup access.
+    privileged: true
+    allowPrivilegeEscalation: true
+    capabilities:
+      add: [SYS_RAWIO]
+
+  podSecurityContext:
+    # Tape device access; override if the host uses a different tape group ID.
+    supplementalGroups: [33] # tape
+
+  pod:
+    annotations: {}
+    extraSpec:
+      # Allow active tape sessions to finish before Kubernetes forcibly stops the container.
+      terminationGracePeriodSeconds: 7200
+
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+
+  logging:
+    # See adminApi.logging.existingClaim for log storage options.
+    existingClaim: ""
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  # Existing SSS keytab Secret for disk-buffer authentication.
+  keytab:
+    secretName: cta-sss-keytab
+    subPath: sss.keytab
+
+  # One StatefulSet per drive, named by list index. Reordering the list changes drive assignments.
+  # Use taped.pod.extraSpec to schedule Pods on the host with these devices.
+  # Leave empty to deploy no tape daemons.
+  # drives:
+  #   - name: "VDSTK01"
+  #     device: "/dev/nst2"
+  #     logicalLibraryName: lib1
+  #     controlPath: smc0
+  #     # With hostNetwork, choose a port not used by another drive or rmcd.
+  #     healthServerPort: 8081 # Defaults to taped.config.healthServer.port.
+  drives: []
+
+  config:
+    healthServer:
+      # Must be unique among services sharing a host network.
+      port: 8080
+
+    telemetry:
+      onInitFailure: fatal
+
+    logging:
+      level: "INFO"
+
+    # Match the drive lifecycle defaults in cta-taped.example.toml.
+    drive:
+      lifecycle:
+        ejectOnUp: false
+        # First registration is separate from restarting an existing drive.
+        registration:
+          desiredUp: false
+        startup:
+          preserveDesiredUp: false
+          autoUp: false
+
+    scheduler:
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
+      # Bound per-tape-daemon database concurrency; total connections scale with the drive count.
+      numberOfConnections: 3
+
+    mounts:
+      minimumQueuedBytes: 500000000000
+      minimumQueuedFiles: 10000
+      getNextMountTimeoutSecs: 900
+      idleSchedulingIntervalSecs: 10
+      driveStatePollIntervalSecs: 5
+      logicalLibraryPollIntervalSecs: 5
+      mountTimeoutSecs: 900
+      tapeLoadTimeoutSecs: 900
+      tapeUnloadTimeoutSecs: 900 # Liveness timeout only; does not interrupt unloading
+      unmountTimeoutSecs: 900
+      # Liveness timeouts for session preparation and finalization.
+      preparingTimeoutSecs: 900
+      finalizingTimeoutSecs: 900
+
+    rmcd:
+      host: "" # Empty uses the rmcd Service name; set localhost when using host networking.
+      port: null # Unset uses rmcd.config.rmcServer.port; override for an external rmcd.
+      requestTimeoutSecs: 600
+      requestAttempts: 10
+
+    transfers:
+      # Buffer pool alone uses bufferSizeBytes * bufferCount bytes (25 GB at these defaults).
+      bufferSizeBytes: 5000000
+      bufferCount: 5000
+      diskIoThreads: 10
+      statsReportIntervalSecs: 15
+      noBlockMoveTimeoutSecs: 1800
+      archive:
+        fetchMaxBytes: 100000000000
+        fetchMaxFiles: 5000
+        flushMaxBytes: 32000000000
+        flushMaxFiles: 200
+        underfill:
+          watchPeriodSecs: 300
+          minimumSamples: 3
+          startThresholdPercent: 40
+          recoveryThresholdPercent: 60
+      retrieve:
+        fetchMaxBytes: 100000000000
+        fetchMaxFiles: 5000
+        drainToDiskTimeoutSecs: 1800
+        externalFreeDiskSpaceScript: "" # Empty disables the external disk-space check.
+        rao:
+          enabled: true
+          ltoAlgorithm: "sltf"
+      encryption:
+        enabled: false
+        externalKeyScript: "/usr/local/bin/cta-get-encryption-key.sh"
+
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+maintd:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-maintd
+
+  resources: {}
+
+  securityContext: {}
+
+  podSecurityContext: {}
+
+  pod:
+    annotations: {}
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+
+  logging:
+    # See adminApi.logging.existingClaim for log storage options.
+    existingClaim: ""
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  # Existing SSS keytab Secret for disk-buffer authentication.
+  keytab:
+    secretName: cta-sss-keytab
+    subPath: sss.keytab
+
+  # Only routines matching scheduler.backend are deployed; replicas: 0 disables an individual routine.
+  # Routine config keys map to snake_case TOML fields.
+  routines:
+    diskReportArchive:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        # Bound a reporting pass so workers can return to other queued work.
+        softTimeoutSecs: 30
+        iterSleepMs: 0
+    diskReportRetrieve:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        # Bound a reporting pass so workers can return to other queued work.
+        softTimeoutSecs: 30
+        iterSleepMs: 0
+    repackExpand:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        # Keep repack expansion bounded rather than adding many concurrent requests.
+        maxToExpand: 2
+    repackReport:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        softTimeoutSecs: 900
+    # Objectstore scheduler (vfs and ceph) only.
+    garbageCollect:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+    queueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+    # PostgreSQL scheduler only.
+    userActiveQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
+    repackActiveQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
+    userPendingQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
+    repackPendingQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
+    # Removes expired scheduler records, including disk-system sleep entries.
+    schedulerMaintenanceCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForDeletionSecs: 1209600
+
+  config:
+    healthServer:
+      # Use pod networking when multiple routines or replicas share a host.
+      port: 8080
+
+    routines:
+      maxCycleDurationSecs: 900
+
+    telemetry:
+      onInitFailure: fatal
+
+    logging:
+      level: "INFO"
+
+    scheduler:
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
+      numberOfConnections: 3
+
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+rmcd:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-rmcd
+
+  resources: {}
+
+  securityContext:
+    # A /dev mount alone does not grant device-cgroup access.
+    privileged: true
+    allowPrivilegeEscalation: true
+    capabilities:
+      add: [SYS_RAWIO]
+
+  podSecurityContext:
+    # Tape device access; override if the host uses a different tape group ID.
+    supplementalGroups: [33] # tape
+
+  pod:
+    annotations: {}
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      timeoutSeconds: 3
+      successThreshold: 1
+      failureThreshold: 3
+
+  logging:
+    # See adminApi.logging.existingClaim for log storage options.
+    existingClaim: ""
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  # One medium changer per release; multiple changers on one node need separate releases.
+  # Use rmcd.pod.extraSpec to schedule the Pod on the host with this device.
+  # Host device path, used unchanged inside the /dev mount.
+  libraryDevice: /dev/smc
+
+  service:
+    enabled: true # Disable when taped reaches rmcd through host networking and localhost.
+
+  config:
+    healthServer:
+      # Must be unique among services sharing a host network.
+      port: 8080
+
+    telemetry:
+      onInitFailure: fatal
+
+    logging:
+      level: "INFO"
+
+    rmcServer:
+      port: 5014
+      listenScope: any # any or loopback; taped connects from another Pod.
+
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true

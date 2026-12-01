@@ -1,0 +1,165 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.workflowApi }}
+{{- if $component.enabled }}
+{{- $config := $component.config }}
+{{- $mtlsProbes := and (eq $config.auth.method "mtls")
+    (or $component.probes.startup.enabled $component.probes.readiness.enabled $component.probes.liveness.enabled) }}
+{{- $context := dict "root" . "component" "api-workflow" "values" $component }}
+{{- $name := include "cta.fullname" $context }}
+{{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
+{{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
+{{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
+{{- $loggingDestination := .Values.logging.destination }}
+{{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
+{{- $schedulerConfig := .Values.scheduler }}
+{{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+spec:
+  replicas: {{ $component.replicas }}
+  # Avoid overlapping API revisions while multiple replicas remain unsupported.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "cta.selectorLabels" $context | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- include "cta.podAnnotations" (dict "component" "workflowApi" "annotations" $component.pod.annotations) | nindent 8 }}
+        checksum/config: {{ (include (print $.Template.BasePath "/workflow-api/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
+        checksum/otel: {{ (include (print $.Template.BasePath "/workflow-api/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
+      labels:
+        {{- include "cta.labels" $context | nindent 8 }}
+    spec:
+      imagePullSecrets:
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
+      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "common.securityContext" (dict "shared" .Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
+      containers:
+      - name: cta-workflow-api
+        image: {{ include "common.images.image" $image }}
+        imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
+        {{- include "cta.serviceCommand" (dict "service" "cta-workflow-api" "destination" $loggingDestination) | nindent 8 }}
+        {{- include "cta.probes" $context | nindent 8 }}
+        resources:
+          {{- toYaml $component.resources | nindent 10 }}
+        securityContext:
+          {{- include "common.securityContext" $securityContext | nindent 10 }}
+        {{- if or $component.extraEnv $logClaim }}
+        env:
+        {{- include "cta.logEnv" $logClaim | nindent 8 }}
+        {{- with $component.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- end }}
+        volumeMounts:
+        - name: config
+          mountPath: /etc/cta/cta-workflow-api.toml
+          subPath: cta-workflow-api.toml
+        - name: otel-config
+          mountPath: /etc/cta/cta-otel.yaml
+          subPath: cta-otel.yaml
+        - name: catalogue-config
+          mountPath: /etc/cta/cta-catalogue.conf
+          subPath: cta-catalogue.conf
+        {{- include "common.scheduler.mounts" $schedulerConfig | nindent 8 }}
+        {{- if eq $config.auth.method "jwt" }}
+        - name: jwks-json
+          mountPath: /etc/cta/jwks.json
+          subPath: {{ $component.jwks.subPath | quote }}
+          readOnly: true
+        - name: config
+          mountPath: {{ $jwtRevokeListPath }}
+          subPath: {{ base $jwtRevokeListPath }}
+        {{- end }}
+        - name: grpc-server-crt
+          mountPath: {{ $config.tls.serverCert | quote }}
+          subPath: {{ $component.tls.serverCert.subPath | quote }}
+          readOnly: true
+        - name: grpc-server-key
+          mountPath: {{ $config.tls.serverKey | quote }}
+          subPath: {{ $component.tls.serverKey.subPath | quote }}
+          readOnly: true
+        {{- if $config.tls.caCert }}
+        - name: grpc-ca-crt
+          mountPath: {{ $config.tls.caCert | quote }}
+          subPath: {{ $component.tls.caCert.subPath | quote }}
+          readOnly: true
+        {{- end }}
+        {{- if $mtlsProbes }}
+        - name: grpc-client-crt
+          mountPath: {{ $component.tls.probeClientCert.mountPath | quote }}
+          subPath: {{ $component.tls.probeClientCert.subPath | quote }}
+          readOnly: true
+        - name: grpc-client-key
+          mountPath: {{ $component.tls.probeClientKey.mountPath | quote }}
+          subPath: {{ $component.tls.probeClientKey.subPath | quote }}
+          readOnly: true
+        {{- end }}
+        {{- if ne $loggingDestination "stdout" }}
+        - name: logs
+          mountPath: /var/log/cta
+          {{- if $logClaim }}
+          subPathExpr: $(POD_NAME)
+          {{- end }}
+        {{- end }}
+        {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+      volumes:
+      - name: config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+      - name: otel-config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
+      - name: catalogue-config
+        secret:
+          secretName: {{ .Values.catalogue.existingSecret }}
+      {{- include "common.scheduler.volumes" $schedulerConfig | nindent 6 }}
+      {{- if eq $config.auth.method "jwt" }}
+      - name: jwks-json
+        secret:
+          secretName: {{ $component.jwks.secretName | quote }}
+      {{- end }}
+      - name: grpc-server-crt
+        secret:
+          secretName: {{ $component.tls.serverCert.secretName | quote }}
+      - name: grpc-server-key
+        secret:
+          secretName: {{ $component.tls.serverKey.secretName | quote }}
+      {{- if $config.tls.caCert }}
+      - name: grpc-ca-crt
+        secret:
+          secretName: {{ $component.tls.caCert.secretName | quote }}
+      {{- end }}
+      {{- if $mtlsProbes }}
+      - name: grpc-client-crt
+        secret:
+          secretName: {{ required "workflowApi.tls.probeClientCert.secretName is required for mTLS probes" $component.tls.probeClientCert.secretName | quote }}
+      - name: grpc-client-key
+        secret:
+          secretName: {{ required "workflowApi.tls.probeClientKey.secretName is required for mTLS probes" $component.tls.probeClientKey.secretName | quote }}
+      {{- end }}
+      {{- if ne $loggingDestination "stdout" }}
+      - name: logs
+        {{- if $logClaim }}
+        persistentVolumeClaim:
+          claimName: {{ $logClaim | quote }}
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      {{- end }}
+      {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
+{{- end }}

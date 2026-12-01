@@ -1342,7 +1342,7 @@ deploy_cta() {
     echo
     echo "Local telemetry dashboard (Prometheus): http://localhost:9090/query"
     echo "Start port forwarding in another terminal:"
-    echo "  kubectl --namespace ${namespace} port-forward svc/prometheus-server 9090:80"
+    echo "  kubectl --namespace ${namespace} port-forward svc/ci-prometheus-server 9090:80"
     echo "If running on a remote development machine, also run on your workstation:"
     echo "  ssh -N -L 9090:localhost:9090 <user>@<dev-machine>"
   fi

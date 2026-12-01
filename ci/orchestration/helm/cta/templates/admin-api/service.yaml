@@ -1,0 +1,26 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.adminApi }}
+{{- $config := $component.config }}
+{{- $context := dict "root" . "component" "api-admin" "values" $component }}
+{{- if $component.enabled }}
+{{- $name := include "cta.fullname" $context }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+spec:
+  selector:
+    {{- include "cta.selectorLabels" $context | nindent 4 }}
+  clusterIP: None
+  ports:
+  - name: grpc
+    port: {{ $config.grpc.port }}
+    protocol: TCP
+{{- end }}

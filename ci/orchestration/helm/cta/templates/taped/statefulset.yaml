@@ -1,0 +1,134 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.taped }}
+{{- if $component.enabled }}
+{{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
+{{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
+{{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
+{{- $loggingDestination := .Values.logging.destination }}
+{{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
+{{- $schedulerConfig := .Values.scheduler }}
+
+{{- range $index, $drive := $component.drives }}
+{{- $healthPort := default $component.config.healthServer.port $drive.healthServerPort }}
+{{- $context := dict "root" $ "component" "taped" "values" $component "index" $index "healthPort" $healthPort }}
+{{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
+
+apiVersion: apps/v1
+kind: StatefulSet # StatefulSets enforce at most x pods semantics (in our case x=1)
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+spec:
+  serviceName: {{ include "cta.fullname" $context }}
+  # For now we spawn 1 replica sfs per tape daemon. Once we get DRA this will be much cleaner
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "cta.selectorLabels" $context | nindent 6 }}
+  podManagementPolicy: Parallel
+  template:
+    metadata:
+      annotations:
+        {{- include "cta.podAnnotations" (dict "component" "taped" "annotations" $component.pod.annotations) | nindent 8 }}
+        checksum/config: {{ (include (print $.Template.BasePath "/taped/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
+        checksum/otel: {{ (include (print $.Template.BasePath "/taped/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
+      labels:
+        {{- include "cta.labels" $context | nindent 8 }}
+    spec:
+      imagePullSecrets:
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
+      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "common.securityContext" (dict "shared" $.Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
+      containers:
+      - name: cta-taped
+        image: {{ include "common.images.image" $image }}
+        imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
+        {{- include "cta.serviceCommand" (dict "service" "cta-taped" "destination" $loggingDestination) | nindent 8 }}
+        {{- include "cta.probes" $context | nindent 8 }}
+        ports:
+        - name: health
+          containerPort: {{ $healthPort }}
+        resources:
+          {{- toYaml $component.resources | nindent 10 }}
+        securityContext:
+          {{- include "common.securityContext" $securityContext | nindent 10 }}
+        env:
+        {{- include "cta.logEnv" $logClaim | nindent 8 }}
+        - name: HEALTH_PORT
+          value: {{ $healthPort | quote }}
+        - name: DRIVE_NAME
+          value: {{ $drive.name | quote }}
+        - name: LOGICAL_LIBRARY_NAME
+          value: {{ $drive.logicalLibraryName | quote }}
+        - name: DRIVE_DEVICE
+          value: {{ $drive.device | quote }}
+        - name: DRIVE_CONTROL_PATH
+          value: {{ $drive.controlPath | quote }}
+        {{- with $component.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        volumeMounts:
+        - name: config
+          mountPath: /etc/cta/cta-taped.toml
+          subPath: cta-taped.toml
+        - name: otel-config
+          mountPath: /etc/cta/cta-otel.yaml
+          subPath: cta-otel.yaml
+        - name: catalogue-config
+          mountPath: /etc/cta/cta-catalogue.conf
+          subPath: cta-catalogue.conf
+        {{- include "common.scheduler.mounts" $schedulerConfig | nindent 8 }}
+        - name: sss-keytab
+          mountPath: /etc/cta/cta-taped.sss.keytab.grp # note the .grp to make it group readable
+          subPath: {{ $component.keytab.subPath }}
+        - name: host-dev
+          mountPath: /dev
+        {{- if ne $loggingDestination "stdout" }}
+        - name: logs
+          mountPath: /var/log/cta
+          {{- if $logClaim }}
+          subPathExpr: $(POD_NAME)
+          {{- end }}
+        {{- end }}
+        {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+      volumes:
+      - name: config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+      - name: otel-config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
+      - name: catalogue-config
+        secret:
+          secretName: {{ $.Values.catalogue.existingSecret }}
+      {{- include "common.scheduler.volumes" $schedulerConfig | nindent 6 }}
+      - name: sss-keytab
+        secret:
+          secretName: {{ $component.keytab.secretName }}
+          defaultMode: 0400
+      # We want to support hot replugs so we mount the entire dev directory instead of a single device
+      - name: host-dev
+        hostPath:
+          path: /dev
+          type: Directory
+      {{- if ne $loggingDestination "stdout" }}
+      - name: logs
+        {{- if $logClaim }}
+        persistentVolumeClaim:
+          claimName: {{ $logClaim | quote }}
+        {{- else }}
+        emptyDir: {}
+        {{- end }}
+      {{- end }}
+      {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
+---
+{{- end }}
+{{- end }}

@@ -2,7 +2,9 @@
 SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
-{{- $scheduler := .Values.global.scheduler }}
+
+{{- $image := dict "imageRoot" .Values.image }}
+{{- $scheduler := .Values.scheduler }}
 {{- range $database := list "catalogue" "scheduler" }}
 {{- if index $.Values.reset $database }}
 {{- $context := dict "root" $ "component" (printf "reset-%s" $database) }}
@@ -25,12 +27,12 @@ spec:
       restartPolicy: Never
       automountServiceAccountToken: false
       imagePullSecrets:
-        {{- include "cta-tools.imagePullSecrets" $ | nindent 8 }}
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
       {{- if or (eq $database "catalogue") (eq $scheduler.backend "postgres") }}
       initContainers:
         - name: wait-database
-          image: {{ include "cta-tools.image" $ }}
-          imagePullPolicy: {{ include "cta-tools.imagePullPolicy" $ }}
+          image: {{ include "common.images.image" $image }}
+          imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
           command: [bash, -c]
           args:
             - |
@@ -56,8 +58,8 @@ spec:
       {{- end }}
       containers:
         - name: reset
-          image: {{ include "cta-tools.image" $ }}
-          imagePullPolicy: {{ include "cta-tools.imagePullPolicy" $ }}
+          image: {{ include "common.images.image" $image }}
+          imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
           securityContext:
             allowPrivilegeEscalation: false
           command: [bash, /scripts/reset_{{ $database }}.sh]
@@ -90,7 +92,7 @@ spec:
         {{- if eq $database "catalogue" }}
         - name: catalogue-config
           secret:
-            secretName: {{ $.Values.global.catalogue.existingSecret }}
+            secretName: {{ $.Values.catalogue.existingSecret }}
         {{- else }}
         {{- include "common.scheduler.volumes" $scheduler | nindent 8 }}
         {{- end }}

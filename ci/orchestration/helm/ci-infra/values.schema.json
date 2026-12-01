@@ -11,10 +11,20 @@
         "image": {
           "type": "string",
           "minLength": 1
+        },
+        "adminApiHostname": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflowApiHostname": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
-        "image"
+        "image",
+        "adminApiHostname",
+        "workflowApiHostname"
       ],
       "additionalProperties": false,
       "description": "Job that generates shared authentication credentials; separate from arbitrary secretFiles."
@@ -32,6 +42,12 @@
         "defaultRealm": {
           "type": "string",
           "minLength": 1
+        },
+        "adminApiPrincipal": {
+          "type": "string",
+          "pattern": "^$|^[^\\s*?\\[\\]#]+$",
+          "description":
+            "Service principal to provision; empty derives it from credentialGeneration.adminApiHostname and kerberos.defaultRealm. ACL wildcards and whitespace are not allowed."
         },
         "adminPrinc": {
           "type": "object",
@@ -84,7 +100,7 @@
             "$ref": "#/definitions/postgresInstance"
           },
           "description":
-            "Keys become Service/StatefulSet names. Database and username default to the key; secretName defaults to <key>-credentials."
+            "Keys are the exact Service and StatefulSet names. Database and username default to the key; secretName defaults to <key>-credentials."
         }
       },
       "required": [

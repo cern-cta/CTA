@@ -10,6 +10,8 @@ metadata:
   namespace: {{ .Release.Namespace }}
 data:
   kadm5.acl: |
+    # Allow exporting the existing service keys with ktadd -norandkey.
+    {{ .Values.kerberos.adminPrinc.name }}/admin@{{ .Values.kerberos.defaultRealm }} aie {{ include "ci-infra.kerberos.adminApiPrincipal" . }}
     */admin@{{ .Values.kerberos.defaultRealm }} *
 
 

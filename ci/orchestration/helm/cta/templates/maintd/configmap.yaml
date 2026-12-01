@@ -1,0 +1,82 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{/* Share the rendered configuration with the checksum for this routine only. */}}
+{{- define "cta.maintd.configmap" -}}
+{{- $component := .root.Values.maintd }}
+{{- $config := $component.config }}
+{{- $schedulerConfig := .root.Values.scheduler }}
+{{- $routineName := .routineName }}
+{{- $routineConfig := .routineConf.config }}
+{{- $routineNameSlug := include "cta.maintd.slugify" $routineName }}
+{{- $context := dict "root" .root "component" "maintd" "values" $component "routine" $routineNameSlug }}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-config" $routineNameSlug)) $context) }}
+  namespace: {{ .root.Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-maintd.toml: |-
+    enabled_features = ["health_server"]
+    enabled_experimental_features = ["telemetry"]
+
+    [catalogue]
+      config_file = "/etc/cta/cta-catalogue.conf"
+
+    [scheduler]
+      backend_name = {{ $schedulerConfig.backend | quote }}
+      config_file = "/etc/cta/cta-scheduler.conf"
+      {{- if eq $schedulerConfig.backend "postgres" }}
+      number_of_connections = {{ $config.scheduler.numberOfConnections }}
+      {{- end }}
+      tape_cache_max_age_secs = {{ $config.scheduler.tapeCacheMaxAgeSecs }}
+      retrieve_queue_cache_max_age_secs = {{ $config.scheduler.retrieveQueueCacheMaxAgeSecs }}
+
+    [logging]
+      level = {{ $config.logging.level | quote }}
+      format = "json"
+
+    [logging.attributes]
+      instance = {{ .root.Release.Namespace | quote }}
+      sched_backend = {{ $schedulerConfig.backend | quote }}
+
+    [telemetry]
+      config_file = "/etc/cta/cta-otel.yaml"
+      on_init_failure = {{ $config.telemetry.onInitFailure | quote }}
+
+    [health_server]
+      transport = "tcp"
+
+    [health_server.tcp]
+      host = "0.0.0.0"
+      port = {{ $config.healthServer.port }}
+
+    [xrootd]
+      security_protocol = "sss"
+      sss_keytab_path = "/etc/cta/cta-maintd.sss.keytab.grp"
+
+    [routines]
+      cycle_sleep_interval_secs = {{ int64 $routineConfig.sleepIntervalSecs | toString }}
+      max_cycle_duration_secs = {{ int64 $config.routines.maxCycleDurationSecs }}
+      enabled_routines = [{{ include "cta.maintd.toSnakeCase" $routineName | quote }}]
+
+    {{- if ne $routineName "garbageCollect" }}
+    [routines.{{ include "cta.maintd.toSnakeCase" $routineName }}]
+      {{- range $k, $v := (omit $routineConfig "sleepIntervalSecs") }}
+      {{ include "cta.maintd.toSnakeCase" $k }} = {{ include "cta.maintd.stringOrNumber" $v }}
+      {{- end }}
+    {{- end }}
+{{- end -}}
+
+{{- if .Values.maintd.enabled }}
+{{- $allRoutines := include "cta.maintd.routines" . | fromYaml }}
+{{- range $routineName, $routineConf := $allRoutines }}
+{{ include "cta.maintd.configmap" (dict "root" $ "routineName" $routineName "routineConf" $routineConf) }}
+---
+{{- end }}
+{{- end }}

@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
-import re
 import shlex
 import time
 import tomllib
@@ -163,71 +162,36 @@ def _assert_tape_session_drained(
 
 
 @pytest.fixture
-def isolated_taped(
-    cta_taped: CtaTapedHost, cta_cli: CtaCliHost, restart_expectations: RestartExpectations
-) -> Iterator[CtaTapedHost]:
-    """Yield a drive requested Down with limited job fetching and buffering.
-
-    Keep other drives requested Down for the test; restore configuration and desired drive states afterward.
-    """
-    connection = cta_taped.conn
-    if not isinstance(connection, K8sConnection):
+def isolated_taped(cta_taped: CtaTapedHost, cta_cli: CtaCliHost) -> Iterator[CtaTapedHost]:
+    """Hold other drives Down for the test and restore desired drive states afterward."""
+    if not isinstance(cta_taped.conn, K8sConnection):
         pytest.skip("Busy taped lifecycle checks require Kubernetes")
-    drive_name = cta_taped.drive_name.strip()
-    configs = connection.core.list_namespaced_config_map(connection.namespace).items
-    matches = [
-        config
-        for config in configs
-        if config.data is not None
-        and "cta-taped.toml" in config.data
-        and tomllib.loads(config.data["cta-taped.toml"])["drive"]["name"] == drive_name
-    ]
-    assert len(matches) == 1, f"Expected one configuration for {drive_name}"
-    config = matches[0]
-    assert config.data is not None
-    assert config.metadata is not None
-    config_name = config.metadata.name
-    assert config_name is not None
-    original = config.data["cta-taped.toml"]
-    modified = original
-    # Small fetch batches alone do not bound acquired work.
-    # Disk readers can keep refilling the tape worker's task queue.
-    # Limit buffer memory as well so a finite workload leaves jobs in the scheduler at shutdown.
-    settings = {
-        "transfers": {"buffer_count": "8", "buffer_size_bytes": "1048576", "disk_io_threads": "2"},
-        "transfers.archive": {"fetch_max_files": "2", "flush_max_files": "1"},
-        # RAO may raise the fetch limit to the drive's supported batch size.
-        "transfers.retrieve": {"fetch_max_files": "2", "rao_enabled": "false"},
-        # Keep the remaining queue observable until the test explicitly requests Up again.
-        "drive.lifecycle.startup": {"auto_up": "false"},
+
+    config = tomllib.loads(cta_taped.exec_with_output("cat /run/cta/config.resolved.toml"))
+    required_settings = {
+        "transfers": {"buffer_count": 8, "buffer_size_bytes": 1048576, "disk_io_threads": 2},
+        "transfers.archive": {"fetch_max_files": 2, "flush_max_files": 1},
+        "transfers.retrieve": {"fetch_max_files": 2, "rao_enabled": False},
+        "drive.lifecycle.startup": {"auto_up": False},
     }
-    # Preserve the deployed TOML layout and require every override to match exactly once.
-    for section, values in settings.items():
-        for key, value in values.items():
-            pattern = rf"(?ms)(^\s*\[{re.escape(section)}\][^[]*?^\s*{key}\s*=)[^\n]*"
-            modified, count = re.subn(pattern, rf"\g<1> {value}", modified)
-            assert count == 1, f"Missing or duplicate setting: {section}.{key}"
-    tomllib.loads(modified)
+    for section, settings in required_settings.items():
+        actual = config
+        for part in section.split("."):
+            actual = actual[part]
+        for key, expected in settings.items():
+            assert actual[key] == expected, (
+                f"Busy taped lifecycle tests require {section}.{key}={expected!r}, got {actual[key]!r}. "
+                "Deploy with --cta-values presets/cta/tests/lifecycle.yaml before running this suite."
+            )
+
     drives = json.loads(cta_cli.exec_with_output("cta-admin --json drive ls"))
-
-    def apply_config(text: str) -> None:
-        connection.core.patch_namespaced_config_map(
-            config_name, connection.namespace, {"data": {"cta-taped.toml": text}}
-        )
-        # ConfigMap subPath mounts require pod replacement to load the new contents.
-        with restart_expectations.expect_pod_replacement(cta_taped):
-            cta_taped.restart()
-        assert tomllib.loads(cta_taped.exec_with_output("cat /run/cta/config.toml")) == tomllib.loads(text)
-
     with ExitStack() as cleanup:
-        # Callbacks run in reverse order: stop work, restore configuration, then restore desired drive states.
         for drive in drives:
             if drive["desiredDriveState"] == "UP":
                 cleanup.callback(cta_cli.set_drive_up, drive["driveName"], wait=False)
-        cleanup.callback(apply_config, original)
+        # Stop test work before restoring the original desired states.
         cleanup.callback(cta_cli.set_all_drives_down)
         cta_cli.set_all_drives_down()
-        apply_config(modified)
         yield cta_taped
 
 

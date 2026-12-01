@@ -3,7 +3,11 @@ SPDX-FileCopyrightText: 2025 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{- range .Values.global.extraObjects }}
+{{- range .Values.extraObjects }}
 ---
-{{ include "common.tplvalues.render" (dict "value" . "context" $) }}
+{{- if kindIs "string" . }}
+{{ tpl . $ }}
+{{- else }}
+{{ tpl (toYaml .) $ }}
+{{- end }}
 {{- end }}

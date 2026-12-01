@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import shlex
 import time
 import uuid
 from pathlib import Path
@@ -170,15 +171,17 @@ def assert_remote_files_match(host: CtaRmcdHost, expected_path: str, actual_path
 
 
 def load_tape(cta_rmcd: CtaRmcdHost, slot: int, drive: int) -> None:
-    cta_rmcd.exec("mtx -f /dev/smc status")
-    cta_rmcd.exec(f"mtx -f /dev/smc load {slot} {drive}")
-    cta_rmcd.exec("mtx -f /dev/smc status")
+    library_device = shlex.quote(cta_rmcd.library_device)
+    cta_rmcd.exec(f"mtx -f {library_device} status")
+    cta_rmcd.exec(f"mtx -f {library_device} load {slot} {drive}")
+    cta_rmcd.exec(f"mtx -f {library_device} status")
 
 
 def unload_tape(cta_rmcd: CtaRmcdHost, slot: int, drive: int) -> None:
-    cta_rmcd.exec("mtx -f /dev/smc status")
-    cta_rmcd.exec(f"mtx -f /dev/smc unload {slot} {drive}")
-    cta_rmcd.exec("mtx -f /dev/smc status")
+    library_device = shlex.quote(cta_rmcd.library_device)
+    cta_rmcd.exec(f"mtx -f {library_device} status")
+    cta_rmcd.exec(f"mtx -f {library_device} unload {slot} {drive}")
+    cta_rmcd.exec(f"mtx -f {library_device} status")
 
 
 def reload_tape(cta_rmcd: CtaRmcdHost, slot: int, drive: int) -> None:
@@ -193,10 +196,7 @@ def reload_tape(cta_rmcd: CtaRmcdHost, slot: int, drive: int) -> None:
 
 
 def test_load_tape(cta_rmcd: CtaRmcdHost) -> None:
-    # Load tape in a drive
-    cta_rmcd.exec("mtx -f /dev/smc status")
-    cta_rmcd.exec("mtx -f /dev/smc load 1 0")
-    cta_rmcd.exec("mtx -f /dev/smc status")
+    load_tape(cta_rmcd, 1, 0)
 
 
 def test_read_osm_tape(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost, external_tape_formats_path: Path) -> None:
@@ -230,10 +230,7 @@ def test_osm_reader(cta_taped: CtaTapedHost) -> None:
 
 
 def test_unload_tape(cta_rmcd: CtaRmcdHost) -> None:
-    # Unload the tape again
-    cta_rmcd.exec("mtx -f /dev/smc status")
-    cta_rmcd.exec("mtx -f /dev/smc unload 1 0")
-    cta_rmcd.exec("mtx -f /dev/smc status")
+    unload_tape(cta_rmcd, 1, 0)
 
 
 def test_load_enstore_tape(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost) -> None:

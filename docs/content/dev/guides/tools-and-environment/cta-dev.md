@@ -150,8 +150,11 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 ### Custom Helm values
 
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
-Values are applied in command-line order, after the defaults; later files take precedence.
+Both CTA charts use `presets/cta/ci.yaml`, which groups shared settings, service settings and administration-tool settings.
+Both releases receive the admin authentication preset and your `--cta-values` files; workflow authentication and telemetry presets apply only to the services.
+User values are applied in command-line order; later files take precedence.
 CTA values are shared by the services and administration tools.
+See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for the available settings.
 Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
@@ -171,11 +174,18 @@ The dCache and local telemetry options add their own infrastructure presets.
 
 | Release | Chart | Responsibility |
 | --- | --- | --- |
-| `ci-infra` | `ci-infra` | Disposable PostgreSQL instances, KDC, credentials, connection Secrets, VFS storage, and optional telemetry. |
+| `ci` | `ci-infra` | Disposable PostgreSQL instances, KDC, credentials, connection Secrets, VFS storage, and optional telemetry. |
 | `cta-tools` | `cta-tools` | Persistent administration tools, API client, and bootstrap reset Jobs. |
 | `cta` | `cta` | Long-running CTA services. |
 | `eos` | `eos` | EOS disk system. |
 | `store` | `dcache` | dCache disk system, using a database provisioned by `ci-infra`. |
+
+The CTA chart expects infrastructure and credentials to be supplied separately; the CI presets connect it to `ci-infra`.
+After changing external Secrets or ConfigMaps, restart the services that use them.
+See `pod.annotations` in the CTA chart's `values.yaml` for triggering a restart through Helm.
+
+If you rename an API Service, update its client endpoints and the certificate hostname in `ci-infra` too.
+Use `cta-dev deploy` to recreate the development deployment when changing workload kinds, names or drive assignments.
 
 Local PostgreSQL data is ephemeral: replacing its Pod loses the data.
 The local VFS preset requires the `local-path` StorageClass.

@@ -2,8 +2,10 @@
 SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
+
+{{- $image := dict "imageRoot" .Values.image }}
 {{- if .Values.backend.enabled }}
-{{- $scheduler := .Values.global.scheduler }}
+{{- $scheduler := .Values.scheduler }}
 {{- $context := dict "root" . "component" "backend" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -25,11 +27,11 @@ spec:
     spec:
       automountServiceAccountToken: false
       imagePullSecrets:
-        {{- include "cta-tools.imagePullSecrets" . | nindent 8 }}
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
       containers:
         - name: backend
-          image: {{ include "cta-tools.image" . }}
-          imagePullPolicy: {{ include "cta-tools.imagePullPolicy" . }}
+          image: {{ include "common.images.image" $image }}
+          imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
           securityContext:
             allowPrivilegeEscalation: false
           # Schema operations run explicitly via exec, never during container startup.
@@ -56,6 +58,6 @@ spec:
             name: {{ .Release.Name }}-backend-scripts
         - name: catalogue-config
           secret:
-            secretName: {{ .Values.global.catalogue.existingSecret }}
+            secretName: {{ .Values.catalogue.existingSecret }}
         {{- include "common.scheduler.volumes" $scheduler | nindent 8 }}
 {{- end }}

@@ -22,31 +22,25 @@ reset:
   catalogueSchemaVersion: latest
   resources: {}
 
-global:
-  image: {}
-  # Keep CLI core dumps in a pod volume for verification and debugging.
-  extraVolumes:
-    volumes:
-      - name: coredumps
-        emptyDir: {}
-    volumeMounts:
-      - name: coredumps
-        mountPath: /var/log/tmp
-  securityContext: {}
-  kerberos:
-    clientConfig:
-      configMap: krb5-conf
-    defaultRealm: TEST.CTA
-    adminPrinc:
-      name: root
-      password: defaultcipassword
+# Keep CLI core dumps in a pod volume for verification and debugging.
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
 
-  catalogue:
-    existingSecret: cta-catalogue-connection-string
-  scheduler:
-    backend: vfs
-    existingSecret: cta-scheduler-connection-string
-    existingClaim: scheduler-vfs-pvc
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+
+catalogue:
+  existingSecret: cta-catalogue-connection-string
+scheduler:
+  backend: vfs
+  existingSecret: cta-scheduler-connection-string
+  existingClaim: scheduler-vfs-pvc
 
 # Catalogue migration tools; migrations run only when explicitly invoked.
 liquibase:
@@ -62,18 +56,26 @@ liquibase:
   extraFlags: ''
   customRepoFiles: false
 
-# Tools using the CTA frontend API.
+# Tools using the CTA admin API.
 cli:
   enabled: false
   resources: {}
 
   conf:
     cta:
-      endpoint: cta-frontend-admin:10956
+      endpoint: cta-api-admin:50051
       grpc:
         cta_admin_auth_method: jwt
         tls:
           chain_cert_path: /etc/grpc-certs/ca.crt.pem
+
+  kerberos:
+    clientConfig:
+      configMap: krb5-conf
+    defaultRealm: TEST.CTA
+    adminPrinc:
+      name: root
+      password: defaultcipassword
 
   krb5PrincName: ctaadmin1
 

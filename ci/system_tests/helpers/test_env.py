@@ -127,10 +127,10 @@ class TestEnv:
                 namespace, "app.kubernetes.io/name=cta-tools,app.kubernetes.io/component=cli", "cli"
             ),
             cta_admin_api_conns=TestEnv.get_k8s_connections_by_selector(
-                namespace, "app.kubernetes.io/component=frontend-admin", "cta-frontend"
+                namespace, "app.kubernetes.io/component=api-admin", "cta-admin-api"
             ),
             cta_workflow_api_conns=TestEnv.get_k8s_connections_by_selector(
-                namespace, "app.kubernetes.io/component=frontend-wfe", "cta-frontend"
+                namespace, "app.kubernetes.io/component=api-workflow", "cta-workflow-api"
             ),
             cta_rmcd_conns=TestEnv.get_k8s_connections_by_selector(
                 namespace, "app.kubernetes.io/component=rmcd", "cta-rmcd"
@@ -152,7 +152,7 @@ class TestEnv:
                 namespace, "app.kubernetes.io/name=dcache", "dcache-door"
             ),
             scheduler_postgres_conns=TestEnv.get_k8s_connections_by_selector(
-                namespace, "app.kubernetes.io/name=cta-scheduler-postgres-db", "postgres"
+                namespace, "app.kubernetes.io/name=ci-scheduler-db", "postgres"
             ),
         )
 

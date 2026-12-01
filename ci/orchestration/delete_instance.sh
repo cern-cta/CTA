@@ -80,7 +80,7 @@ save_logs() {
       fi
 
       # Init and ephemeral containers are not expected to hold the service's /var/log contents.
-      if [[ ("${instance}" == "cta" || "${instance}" == "eos") \
+      if [[ ("${instance}" == "cta" || "${instance}" == "cta-tools" || "${instance}" == "eos") \
         && "${phase}" == "Running" && "${container_type}" == "regular" ]]; then
         max_allowed_size=$((2 * 1024 * 1024 * 1024)) # 2 GB
         var_log_size=$(kubectl -n "${namespace}" exec "${pod}" -c "${container}" -- \
@@ -212,7 +212,7 @@ delete_instance() {
   rm -f /tmp/${namespace}-taped-*-values.yaml
 
   # Empty the namespace before deleting it. The namespace controller estimates the wait for pods that are still
-  # terminating from their spec terminationGracePeriodSeconds (60s for maintd and rmcd), not from the shortened grace
+  # terminating from their spec terminationGracePeriodSeconds, not from the shortened grace
   # period used below, and resyncs only after half of that; objects with finalizers add 15s per resync.
   log_task "Deleting CTA instance ${namespace}..."
   # Remove the controllers first, keeping their pods, so that pods deleted below are not recreated with the chart's

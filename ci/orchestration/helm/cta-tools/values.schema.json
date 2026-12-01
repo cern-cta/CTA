@@ -54,123 +54,68 @@
       "additionalProperties": false,
       "description": "One-shot bootstrap Jobs; completed Jobs do not rerun automatically."
     },
-    "global": {
+    "extraVolumes": {
+      "$ref": "#/definitions/extraVolumes"
+    },
+    "securityContext": {
+      "type": "object"
+    },
+    "catalogue": {
       "type": "object",
       "properties": {
-        "image": {
-          "$ref": "#/definitions/image"
-        },
-        "extraVolumes": {
-          "$ref": "#/definitions/extraVolumes"
-        },
-        "securityContext": {
-          "type": "object"
-        },
-        "kerberos": {
-          "type": "object",
-          "properties": {
-            "clientConfig": {
-              "type": "object",
-              "properties": {
-                "configMap": {
-                  "$ref": "#/definitions/resourceName"
-                }
-              },
-              "required": [
-                "configMap"
-              ]
-            },
-            "defaultRealm": {
-              "type": "string",
-              "minLength": 1
-            },
-            "adminPrinc": {
-              "type": "object",
-              "properties": {
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "password": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "name",
-                "password"
-              ]
-            }
-          },
-          "required": [
-            "clientConfig",
-            "defaultRealm",
-            "adminPrinc"
-          ]
-        },
-        "catalogue": {
-          "type": "object",
-          "properties": {
-            "existingSecret": {
-              "$ref": "#/definitions/resourceName",
-              "description": "Name of the Secret containing cta-catalogue.conf in the deployment namespace."
-            }
-          },
-          "required": [
-            "existingSecret"
-          ]
-        },
-        "scheduler": {
-          "type": "object",
-          "properties": {
-            "existingSecret": {
-              "$ref": "#/definitions/resourceName",
-              "description": "Name of the Secret containing cta-scheduler.conf in the deployment namespace."
-            },
-            "backend": {
-              "enum": [
-                "postgres",
-                "ceph",
-                "vfs"
-              ]
-            },
-            "existingClaim": {
-              "type": "string",
-              "description": "Existing PVC used by the VFS backend; ignored by other backends."
-            }
-          },
-          "required": [
-            "existingSecret",
-            "backend"
-          ],
-          "allOf": [
-            {
-              "if": {
-                "properties": {
-                  "backend": {
-                    "const": "vfs"
-                  }
-                }
-              },
-              "then": {
-                "required": [
-                  "existingClaim"
-                ],
-                "properties": {
-                  "existingClaim": {
-                    "$ref": "#/definitions/resourceName"
-                  }
-                }
-              }
-            }
-          ]
+        "existingSecret": {
+          "$ref": "#/definitions/resourceName",
+          "description": "Name of the Secret containing cta-catalogue.conf in the deployment namespace."
         }
       },
       "required": [
-        "catalogue",
-        "scheduler"
+        "existingSecret"
+      ]
+    },
+    "scheduler": {
+      "type": "object",
+      "properties": {
+        "existingSecret": {
+          "$ref": "#/definitions/resourceName",
+          "description": "Name of the Secret containing cta-scheduler.conf in the deployment namespace."
+        },
+        "backend": {
+          "enum": [
+            "postgres",
+            "ceph",
+            "vfs"
+          ]
+        },
+        "existingClaim": {
+          "type": "string",
+          "description": "Existing PVC used by the VFS backend; ignored by other backends."
+        }
+      },
+      "required": [
+        "existingSecret",
+        "backend"
       ],
-      "description": "Shared CTA connection and runtime settings, supplied to both service and tools releases."
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "backend": {
+                "const": "vfs"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "existingClaim"
+            ],
+            "properties": {
+              "existingClaim": {
+                "$ref": "#/definitions/resourceName"
+              }
+            }
+          }
+        }
+      ]
     },
     "liquibase": {
       "type": "object",
@@ -245,6 +190,48 @@
         },
         "extraVolumes": {
           "$ref": "#/definitions/extraVolumes"
+        },
+        "kerberos": {
+          "type": "object",
+          "properties": {
+            "clientConfig": {
+              "type": "object",
+              "properties": {
+                "configMap": {
+                  "$ref": "#/definitions/resourceName"
+                }
+              },
+              "required": [
+                "configMap"
+              ]
+            },
+            "defaultRealm": {
+              "type": "string",
+              "minLength": 1
+            },
+            "adminPrinc": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "password": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "name",
+                "password"
+              ]
+            }
+          },
+          "required": [
+            "clientConfig",
+            "defaultRealm",
+            "adminPrinc"
+          ]
         }
       },
       "required": [
@@ -340,7 +327,8 @@
     "image",
     "backend",
     "reset",
-    "global",
+    "catalogue",
+    "scheduler",
     "liquibase",
     "cli"
   ]

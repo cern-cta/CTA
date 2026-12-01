@@ -55,7 +55,16 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 
 ## Service lifecycle tests
 
-Run `cta-dev test lifecycle` to check runtime files, log rotation, and graceful shutdown and recovery.
+The lifecycle suite checks runtime files, log rotation, and graceful shutdown and recovery.
+Deploy with its preset before running the suite:
+
+```bash
+cta-dev deploy --cta-values presets/cta/tests/lifecycle.yaml
+cta-dev test lifecycle
+```
+
+The preset limits buffering and job fetching so the busy tape-daemon restart tests leave a scheduler backlog, and disables automatic drive recovery so the tests control when work resumes.
+CI applies this preset automatically.
 Restart tests require Kubernetes and interrupt services; run them without concurrent transfer tests.
 The SIGTERM check signals the daemon inside its pod and verifies a clean container restart, rather than pod deletion.
 

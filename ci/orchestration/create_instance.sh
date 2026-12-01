@@ -131,10 +131,8 @@ create_instance() {
   # Registry credentials are optional unless explicitly requested.
   local -A required_secrets=([reg-eoscta-operations]=false [reg-ctageneric]=false)
   local catalogue_secret="" scheduler_secret=""
-  # Chart defaults select the PostgreSQL catalogue and VFS scheduler connections.
-  cta_config=(--values presets/cta/base.yaml --values presets/cta/auth/frontend-wfe-jwt.yaml
-              --values presets/cta/auth/frontend-admin-jwt.yaml)
-  cta_overrides=()
+  # User values and connection overrides apply to both CTA releases.
+  shared_overrides=()
   infra_config=()
   infra_config_explicit=false
   # Reset database content only when explicitly requested.
@@ -203,7 +201,7 @@ create_instance() {
         shift ;;
       --cta-values)
         [[ -f "$2" ]] || die "CTA values file $2 does not exist"
-        cta_overrides+=(--values "$2")
+        shared_overrides+=(--values "$2")
         shift ;;
       --copy-secret|--catalogue-secret|--scheduler-secret)
         [[ -n ${2:-} && ${#2} -le 253 && $2 =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] ||
@@ -244,13 +242,13 @@ create_instance() {
   # Explicit connection flags win over values overlays, regardless of argument order.
   if [[ -n $catalogue_secret ]]; then
     required_secrets["$catalogue_secret"]=true
-    cta_overrides+=(--set-string "global.catalogue.existingSecret=$catalogue_secret")
+    shared_overrides+=(--set-string "catalogue.existingSecret=$catalogue_secret")
   elif [[ $infra_config_explicit == false ]]; then
     infra_config+=(--values presets/infra/catalogue-postgres.yaml)
   fi
   if [[ -n $scheduler_secret ]]; then
     required_secrets["$scheduler_secret"]=true
-    cta_overrides+=(--set-string "global.scheduler.existingSecret=$scheduler_secret")
+    shared_overrides+=(--set-string "scheduler.existingSecret=$scheduler_secret")
   elif [[ $infra_config_explicit == false ]]; then
     infra_config+=(--values presets/infra/scheduler-vfs.yaml)
   fi
@@ -338,7 +336,7 @@ create_instance() {
   infra_flags+=("${infra_config[@]}")
 
   # Wait in the background: the tools must mount the VFS PVC before infrastructure can become ready.
-  log_run helm install ci-infra helm/ci-infra \
+  log_run helm install ci helm/ci-infra \
                        --namespace "${namespace}" \
                        "${infra_flags[@]}" \
                        --wait --wait-for-jobs --timeout 4m &
@@ -353,15 +351,17 @@ create_instance() {
     eos_pid=$!
   fi
 
-  # Both consumer releases use the same public connection settings and overrides.
-  shared_flags=("${cta_config[@]}"
-                --set-string "global.image.registry=$cta_image_registry" --set-string "global.image.tag=$cta_image_tag")
+  # Both charts share the CI baseline and admin server/client authentication settings.
+  shared_flags=(--values presets/cta/ci.yaml
+                --values presets/cta/auth/admin-api-jwt.yaml
+                --set-string "image.registry=$cta_image_registry" --set-string "image.tag=$cta_image_tag")
+  service_flags=(--values presets/cta/auth/workflow-api-jwt.yaml)
   if [[ "$dcache_enabled" == true ]]; then
     # The dCache CTA nearline-storage driver only supports mTLS.
-    shared_flags+=(--values presets/cta/auth/frontend-wfe-mtls.yaml)
+    service_flags+=(--values presets/cta/auth/workflow-api-mtls.yaml)
   fi
   if [[ $local_telemetry == true ]]; then
-    shared_flags+=(--values presets/cta/telemetry/local.yaml)
+    service_flags+=(--values presets/cta/telemetry/local.yaml)
   fi
 
   # The client waits for credentials and the KDC; it does not need running CTA services.
@@ -371,7 +371,7 @@ create_instance() {
                        --set backend.enabled=true --set cli.enabled=true \
                        "${reset_flags[@]}" \
                        --set-string "reset.catalogueSchemaVersion=$catalogue_schema_version" \
-                       --wait --wait-for-jobs --timeout 5m "${cta_overrides[@]}"
+                       --wait --wait-for-jobs --timeout 5m "${shared_overrides[@]}"
 
   wait "$infra_pid" || die "Infrastructure installation failed."
 
@@ -386,9 +386,10 @@ create_instance() {
   log_run helm install cta helm/cta \
                        --namespace "${namespace}" \
                        "${shared_flags[@]}" \
+                       "${service_flags[@]}" \
                        -f "${taped_config}" \
                        -f "${rmcd_config}" \
-                       --wait --timeout "${chart_install_timeout}"m "${cta_overrides[@]}"
+                       --wait --timeout "${chart_install_timeout}"m "${shared_overrides[@]}"
   log_success "Deployed CTA in namespace ${namespace}."
 
   # At this point the disk buffer(s) should also be ready

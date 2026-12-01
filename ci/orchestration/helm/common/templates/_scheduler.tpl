@@ -21,14 +21,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {{- define "common.scheduler.volumes" -}}
 {{- if not (has .backend (list "postgres" "ceph" "vfs")) }}
-{{- fail "global.scheduler.backend must be postgres, ceph or vfs" }}
+{{- fail "scheduler.backend must be postgres, ceph or vfs" }}
 {{- end }}
 - name: scheduler-config
   secret:
-    secretName: {{ required "global.scheduler.existingSecret is required" .existingSecret | quote }}
+    secretName: {{ required "scheduler.existingSecret is required" .existingSecret | quote }}
 {{- if eq .backend "vfs" }}
 - name: vfs-storage-volume
   persistentVolumeClaim:
-    claimName: {{ required "global.scheduler.existingClaim is required for vfs" .existingClaim | quote }}
+    claimName: {{ required "scheduler.existingClaim is required for vfs" .existingClaim | quote }}
 {{- end }}
 {{- end }}

@@ -5,7 +5,7 @@
 
 # CERN MONIT configuration for the CTA CI tenant.
 # All five services share the same telemetry configuration.
-frontend-wfe: &telemetry
+workflowApi: &telemetry
   extraEnv:
     - name: OTEL_EXPORTER_CREDENTIALS
       valueFrom:
@@ -40,7 +40,7 @@ frontend-wfe: &telemetry
                 temporality_preference: cumulative
                 default_histogram_aggregation: explicit_bucket_histogram
 
-frontend-admin: *telemetry
+adminApi: *telemetry
 maintd: *telemetry
 rmcd: *telemetry
 taped: *telemetry

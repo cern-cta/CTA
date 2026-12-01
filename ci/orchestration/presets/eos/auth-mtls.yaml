@@ -11,7 +11,7 @@ server:
         mgmofs.archivedir /var/eos/archive
         mgmofs.prepare.dest.space default
         mgmofs.tapeenabled true
-        mgmofs.wfendpoint grpcs://cta-frontend-wfe:10956
+        mgmofs.wfendpoint grpcs://cta-api-workflow:50051
         mgmofs.wftlscertpath /etc/grid-security/certificates/ctaeos-self-signed.crt.pem
         mgmofs.wftlskeypath /etc/grid-security/certificates/ctaeos-self-signed.key.pem
         tpc.trace  all
@@ -77,7 +77,7 @@ server:
       # Increasing 2x the thread pool size w.r.t. the minimal default 256.
       extraConfig: |
         xrootd.redirect {{ include "utils.mgm_address" . }}:1094 chksum
-        fstofs.wfendpoint grpcs://cta-frontend-wfe:10956
+        fstofs.wfendpoint grpcs://cta-api-workflow:50051
         fstofs.filemd_handler  attr
         fstofs.wftlscertpath /etc/grid-security/certificates/ctaeos-self-signed.crt.pem
         fstofs.wftlskeypath /etc/grid-security/certificates/ctaeos-self-signed.key.pem

@@ -1,0 +1,29 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.rmcd }}
+{{- if $component.enabled }}
+{{- $config := $component.config }}
+{{- $context := dict "root" . "component" "rmcd" "values" $component }}
+{{- if $component.service.enabled }}
+{{- $rmcdName := include "cta.fullname" $context }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $rmcdName }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+spec:
+  selector:
+    {{- include "cta.selectorLabels" $context | nindent 4 }}
+  clusterIP: None
+  ports:
+  - name: rmcd
+    port: {{ $config.rmcServer.port }}
+    protocol: TCP
+{{- end }}
+
+{{- end }}

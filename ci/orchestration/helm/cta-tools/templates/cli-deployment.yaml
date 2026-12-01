@@ -3,9 +3,12 @@ SPDX-FileCopyrightText: 2025 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
+{{- $image := dict "imageRoot" .Values.image }}
 {{- $cli := .Values.cli }}
+{{- $securityContext := dict "shared" .Values.securityContext }}
+{{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $cli.extraVolumes }}
 {{- if $cli.enabled }}
-{{- $kerberos := .Values.global.kerberos }}
+{{- $kerberos := $cli.kerberos }}
 {{- $context := dict "root" . "component" "cli" }}
 apiVersion: apps/v1
 kind: Deployment
@@ -28,17 +31,15 @@ spec:
         {{- include "cta-tools.labels" $context | nindent 8 }}
     spec:
       imagePullSecrets:
-      {{ include "cta-tools.imagePullSecrets" . | nindent 6 }}
-      {{- if $cli.pod.extraSpec }}
-      {{ $cli.pod.extraSpec | toYaml | nindent 6 }}
-      {{- end }}
+      {{ include "common.images.pullSecrets" $image | nindent 8 }}
+      {{- include "common.podExtraSpec" $cli.pod.extraSpec | nindent 6 }}
       automountServiceAccountToken: false
       initContainers:
       - name: init1-get-krb5-keytab
-        image: {{ include "cta-tools.image" . }}
-        imagePullPolicy: {{ include "cta-tools.imagePullPolicy" . }}
+        image: {{ include "common.images.image" $image }}
+        imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
         securityContext:
-          allowPrivilegeEscalation: {{ include "common.securityContext.allowPrivilegeEscalation" . }}
+          allowPrivilegeEscalation: {{ .Values.securityContext.allowPrivilegeEscalation | default false }}
         command: ["/bin/bash", "-ec"]
         args:
         - |
@@ -58,13 +59,12 @@ spec:
           mountPath: /root/{{ $cli.krb5PrincName }}_keytab/output
       containers:
       - name: cli
-        image: {{ include "cta-tools.image" . }}
-        imagePullPolicy: {{ include "cta-tools.imagePullPolicy" . }}
+        image: {{ include "common.images.image" $image }}
+        imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
         stdin: true
         command: [bash, -c, "trap 'exit 0' TERM INT; sleep infinity & wait"]
         securityContext:
-          allowPrivilegeEscalation: {{ include "common.securityContext.allowPrivilegeEscalation" . }}
-          privileged: {{ include "common.securityContext.privileged" . }}
+          {{- include "common.securityContext" $securityContext | nindent 10 }}
         {{- if $cli.resources }}
         resources:
           {{-  toYaml $cli.resources | nindent 10 }}
@@ -73,7 +73,7 @@ spec:
         - name: TERM
           value: "xterm"
         {{- with $cli.extraEnv }}
-        {{- include "common.extraEnv" . | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: cta-conf-volume
@@ -88,7 +88,7 @@ spec:
         - name: krb5-conf
           mountPath: /etc/krb5.conf
           subPath: krb5.conf
-        {{ include "common.extraVolumeMounts" (dict "Values" (merge (dict "global" .Values.global) $cli)) | nindent 8 }}
+        {{ include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
       - name: ctaadmin1-jwt
         secret:
@@ -101,7 +101,7 @@ spec:
       - name: krb5-conf
         configMap:
           name: {{ $kerberos.clientConfig.configMap }}
-      {{ include "common.extraVolumes" (dict "Values" (merge (dict "global" .Values.global) $cli)) | nindent 6 }}
+      {{ include "common.extraVolumes" $extraVolumes | nindent 6 }}
 
 
 {{- end }}

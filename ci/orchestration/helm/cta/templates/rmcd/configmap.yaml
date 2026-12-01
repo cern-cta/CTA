@@ -1,0 +1,47 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.rmcd }}
+{{- if $component.enabled }}
+{{- $config := $component.config }}
+{{- $context := dict "root" . "component" "rmcd" "values" $component }}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+  namespace: {{ .Release.Namespace | quote }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-rmcd.toml: |-
+    enabled_features = ["health_server"]
+    enabled_experimental_features = ["telemetry"]
+
+    [logging]
+      level = {{ $config.logging.level | quote }}
+      format = "json"
+
+    [logging.attributes]
+      instance = {{ .Release.Namespace | quote }}
+
+    [telemetry]
+      config_file = "/etc/cta/cta-otel.yaml"
+      on_init_failure = {{ $config.telemetry.onInitFailure | quote }}
+
+    [health_server]
+      transport = "tcp"
+
+    [health_server.tcp]
+      host = "0.0.0.0"
+      port = {{ $config.healthServer.port }}
+
+    [media_changer]
+      device = {{ $component.libraryDevice | quote }}
+
+    [rmc_server]
+      port = {{ $config.rmcServer.port }}
+      listen_scope = {{ $config.rmcServer.listenScope | quote }}
+{{- end }}
