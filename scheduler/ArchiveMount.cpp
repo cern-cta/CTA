@@ -256,6 +256,13 @@ void cta::ArchiveMount::failReportBatch(std::queue<std::unique_ptr<cta::Schedule
   }
   m_dbMount->failReportBatch(rawPtrs, lc);
 }
+
+//------------------------------------------------------------------------------
+// releaseSameMountRequeues()
+//------------------------------------------------------------------------------
+void cta::ArchiveMount::releaseSameMountRequeues(cta::log::LogContext& lc) {
+  m_dbMount->releaseSameMountRequeues(lc);
+}
 #endif  // CTA_PGSCHED
 
 //------------------------------------------------------------------------------

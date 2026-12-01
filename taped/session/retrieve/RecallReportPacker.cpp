@@ -382,6 +382,17 @@ void RecallReportPacker::WorkerThread::run() {
                       "In RecallReportPacker::WorkerThread::run(): exit-path flushFailedJobs() threw; "
                       "failed jobs will be rescued by GC.");
   }
+
+  // This session fetches no more work, and a failure in its final batch always requeues after the
+  // mount's last fetch, so nothing would ever re-pop a still pinned retry: make the pins this mount
+  // left claimable by the next mount now, instead of after the dead-mount pending-queue cleanup.
+  try {
+    m_parent.m_retrieveMount->releaseSameMountRequeues(m_parent.m_lc);
+  } catch (...) {
+    m_parent.m_lc.log(cta::log::ERR,
+                      "In RecallReportPacker::WorkerThread::run(): exit-path releaseSameMountRequeues() "
+                      "threw; pins will be released by the dead-mount pending-queue cleanup.");
+  }
 #endif
 
   // Drain the fifo in case we got an exception

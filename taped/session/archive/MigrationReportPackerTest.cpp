@@ -536,6 +536,12 @@ public:
   int failureCount = 0;
   int skippedFilesCount = 0;
   int totalPrepareCount = 0;  // sum of prepareCount across all jobs seen in failTransferBatch
+  int flushesBeforeRelease = -1;
+
+  void releaseSameMountRequeues(cta::log::LogContext& lc) override {
+    cta::MockArchiveMount::releaseSameMountRequeues(lc);
+    flushesBeforeRelease = flushCount;
+  }
 
   // When set, reportJobsBatchTransferred throws this exception type instead of succeeding.
   enum class ThrowMode { None, CatalogueUpdate, MoveToQueue };
@@ -608,6 +614,10 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedAc
   ASSERT_EQ(3, tam.failureCount);
   ASSERT_EQ(0, tam.successCount);
   ASSERT_EQ(1, tam.completes);
+  // The worker's exit path must release the mount pins of requeued retries exactly once,
+  // and only after the final flush: releasing first would leave the last batch pinned
+  ASSERT_EQ(1, tam.sameMountRequeueReleases);
+  ASSERT_EQ(1, tam.flushesBeforeRelease);
 }
 
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedBatchSizeFlush) {
@@ -878,6 +888,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedMo
   ASSERT_EQ(1, tam.flushCount);
   ASSERT_EQ(1, tam.failureCount);
   ASSERT_EQ(1, tam.completes);
+  // The error-recovery exit also releases the mount pins, after the flush
+  ASSERT_EQ(1, tam.sameMountRequeueReleases);
+  ASSERT_EQ(1, tam.flushesBeforeRelease);
 }
 
 // Verify that in the error-recovery path (m_failedJobReported=true) a catalogue update
@@ -918,6 +931,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
   ASSERT_EQ(1, tam.flushCount);
   ASSERT_EQ(1, tam.failureCount);
   ASSERT_EQ(1, tam.completes);
+  // The error-recovery exit also releases the mount pins, after the flush
+  ASSERT_EQ(1, tam.sameMountRequeueReleases);
+  ASSERT_EQ(1, tam.flushesBeforeRelease);
 }
 
 // --- Real (unmocked) ArchiveMount batch-wrapper coverage ---
@@ -980,6 +996,7 @@ public:
   int failTransferBatchCalls = 0;
   std::vector<cta::SchedulerDatabase::ArchiveJob*> lastFailReportBatch;
   int failReportBatchCalls = 0;
+  int releaseSameMountRequeuesCalls = 0;
   std::vector<JobSnapshot> lastBatchSnapshots;
 
   const MountInfo& getMountInfo() override { return mountInfo; }
@@ -1009,6 +1026,8 @@ public:
     lastFailReportBatch = batch;
     snapshotBatch(batch);
   }
+
+  void releaseSameMountRequeues(cta::log::LogContext&) override { releaseSameMountRequeuesCalls++; }
 
 private:
   void snapshotBatch(const std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch) {

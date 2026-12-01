@@ -624,6 +624,17 @@ void MigrationReportPacker::WorkerThread::run() {
            "In MigrationReportPacker::WorkerThread::run(): exit-path flushFailedJobs() threw; failed "
            "jobs will be rescued by GC.");
   }
+
+  // This session fetches no more work, and a failure in its final batch always requeues after the
+  // mount's last fetch, so nothing would ever re-pop a still pinned retry: make the pins this mount
+  // left claimable by the next mount now, instead of after the dead-mount pending-queue cleanup.
+  try {
+    m_parent.m_archiveMount->releaseSameMountRequeues(lc);
+  } catch (...) {
+    lc.log(cta::log::ERR,
+           "In MigrationReportPacker::WorkerThread::run(): exit-path releaseSameMountRequeues() threw; "
+           "pins will be released by the dead-mount pending-queue cleanup.");
+  }
 #endif
   // Drain the FIFO if necessary. We know that m_continue will be
   // set by ReportEndofSession

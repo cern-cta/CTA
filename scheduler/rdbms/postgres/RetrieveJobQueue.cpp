@@ -1437,6 +1437,25 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   return nrows2;
 }
 
+uint64_t RetrieveJobQueueRow::releaseSameMountRequeues(Transaction& txn,
+                                                       const std::string& vid,
+                                                       uint64_t mountId,
+                                                       bool isRepack) {
+  const std::string repack_prefix = isRepack ? "REPACK_" : "";
+  std::string sql = "UPDATE " + repack_prefix + R"SQL(RETRIEVE_PENDING_QUEUE SET
+    MOUNT_ID = NULL
+  WHERE VID = :VID AND MOUNT_ID = :MOUNT_ID
+  )SQL";
+  auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindString(":VID", vid);
+  stmt.bindUint64(":MOUNT_ID", mountId);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRetrieve);
+  stmt.executeNonQuery();
+  auto nrows = stmt.getNbAffectedRows();
+  txn.setRowCountForTelemetry(nrows);
+  return nrows;
+}
+
 uint64_t RetrieveJobQueueRow::failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs) {
   if (jobs.empty()) {
     return 0;

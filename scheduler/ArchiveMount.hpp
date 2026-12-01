@@ -179,6 +179,12 @@ public:
   void failReportBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
                        const std::string& failureReason,
                        cta::log::LogContext& lc);
+
+  /**
+   * Makes retries failTransferBatch() requeued pinned to this mount claimable by any mount.
+   * Called by the report packer when the session's reporting ends.
+   */
+  virtual void releaseSameMountRequeues(cta::log::LogContext& lc);
 #endif
   /**
    * Returns the tape pool of the tape to be mounted.
