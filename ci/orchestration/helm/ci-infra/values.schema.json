@@ -11,10 +11,20 @@
         "image": {
           "type": "string",
           "minLength": 1
+        },
+        "adminApiHostname": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflowApiHostname": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
-        "image"
+        "image",
+        "adminApiHostname",
+        "workflowApiHostname"
       ],
       "additionalProperties": false,
       "description": "Job that generates shared authentication credentials; separate from arbitrary secretFiles."

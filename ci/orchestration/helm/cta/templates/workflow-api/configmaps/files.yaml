@@ -1,0 +1,125 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.workflowApi }}
+{{- $config := $component.config }}
+{{- $context := dict "root" . "component" "workflow-api" "values" $component }}
+{{- if $component.enabled }}
+{{- $schedulerConfig := $.Values.scheduler -}}
+{{- $batchingEnabled := and (eq $schedulerConfig.backend "postgres") $config.scheduler.opportunisticBatching.enabled -}}
+{{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" -}}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-workflow-api.toml: |-
+    enabled_features = []
+    enabled_experimental_features = ["telemetry"{{ if $batchingEnabled }}, "opportunistic_batching"{{ end }}]
+    instance_name = {{ .Release.Namespace | quote }}
+
+
+    [catalogue]
+      config_file = "/etc/cta/cta-catalogue.conf"
+
+    [catalogue.client]
+      number_of_connections = {{ $config.catalogue.numberOfConnections | int }}
+
+
+    [scheduler]
+      backend_name = {{ $schedulerConfig.backend | quote }}
+      config_file = "/etc/cta/cta-scheduler.conf"
+      tape_cache_max_age_secs = {{ $config.scheduler.tapeCacheMaxAgeSecs | int }}
+      retrieve_queue_cache_max_age_secs = {{ $config.scheduler.retrieveQueueCacheMaxAgeSecs | int }}
+      {{- if eq $schedulerConfig.backend "postgres" }}
+      number_of_connections = {{ $config.scheduler.numberOfConnections | int }}
+
+
+      {{- if $batchingEnabled }}
+    [opportunistic_batching]
+      window_ms = {{ $config.scheduler.opportunisticBatching.windowMs | int }}
+      max_batch_size = {{ $config.scheduler.opportunisticBatching.maxBatchSize | int }}
+      {{- end }}
+      {{- else }}
+
+
+    # Only used by the objectstore scheduler backend
+    [scheduler.client]
+      number_of_threads = {{ $config.scheduler.numberOfThreads | int }}
+      {{- end }}
+
+
+    [requests.archive]
+      zero_length_files_forbidden = {{ $config.archive.zeroLengthFilesForbidden }}
+      zero_length_vo_exceptions = {{ $config.archive.zeroLengthVoExceptions | toJson }}
+
+    [requests.prepare]
+      verification_mount_policy = "verification"
+
+
+    [logging]
+      level = {{ $config.logging.level | quote }}
+      format = {{ $config.logging.format | quote }}
+      attributes = {}
+
+
+
+
+    [telemetry]
+      config_file = "/etc/cta/cta-otel.yaml"
+      on_init_failure = "fatal"
+
+
+    [grpc]
+      port = {{ $config.grpc.port | int }}
+      number_of_threads = {{ $config.grpc.numberOfThreads | int }}
+
+    [grpc.tls]
+      server_key_path = {{ $config.tls.serverKey | quote }}
+      server_cert_path = {{ $config.tls.serverCert | quote }}
+      {{- if $config.tls.caCert }}
+      chain_cert_path = {{ $config.tls.caCert | quote }}
+      {{- end }}
+
+
+    [auth]
+      enabled_methods = [{{ $config.auth.method | quote }}]
+
+    {{- if eq $config.auth.method "jwt" }}
+    [auth.jwt]
+
+      jwks_uri = "file:///etc/cta/jwks.json"
+      cache_refresh_interval = 600
+      pub_key_timeout = 0
+      jwks_total_timeout = 60
+      min_generation = 0
+      expected_issuer = {{ $config.auth.jwt.expectedIssuer | quote }}
+      expected_audience = {{ $config.auth.jwt.expectedAudience | quote }}
+      revoke_list_path = {{ $jwtRevokeListPath | quote }}
+    {{- end }}
+
+    {{- if eq $config.auth.method "mtls" }}
+    [auth.mtls]
+
+
+      [auth.mtls.aliases]
+      {{- range $instance, $hosts := $config.auth.mtls.aliases }}
+        {{ $instance }} = {{ $hosts | toJson }}
+      {{- end }}
+    {{- end }}
+
+  {{ base $jwtRevokeListPath }}: |-
+    {{- range $config.auth.jwt.revokedTokens }}
+    [[revoked_tokens]]
+      jti = {{ .jti | quote }}
+      reason = {{ .reason | quote }}
+      revoked_at = {{ .revokedAt }}
+    {{- end }}
+  cta-otel.yaml: |-
+{{ tpl $component.telemetryConfig . | nindent 4 }}
+{{- end }}

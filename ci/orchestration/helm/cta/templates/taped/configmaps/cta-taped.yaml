@@ -1,0 +1,138 @@
+{{- /*
+SPDX-FileCopyrightText: 2025-2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.taped }}
+{{- if $component.enabled }}
+{{- $config := $component.config }}
+{{- $context := dict "root" . "component" "taped" "values" $component }}
+{{- if and $component.drives (not $config.rmcd.host) (or (not $.Values.rmcd.enabled) (not $.Values.rmcd.service.enabled)) }}
+{{- fail "taped.config.rmcd.host is required when rmcd or its Service is disabled" }}
+{{- end }}
+{{- $schedulerConfig := $.Values.scheduler -}}
+{{- $encryptionEnabled := $config.transfers.encryption.enabled -}}
+{{- $raoEnabled := $config.transfers.retrieve.rao.enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-taped.toml: |-
+    enabled_features = ["health_server"]
+    enabled_experimental_features = ["telemetry"]
+
+    [catalogue]
+      config_file = "/etc/cta/cta-catalogue.conf"
+
+    [scheduler]
+      backend_name = {{ $schedulerConfig.backend | quote }}
+
+      config_file = "/etc/cta/cta-scheduler.conf"
+      {{- if eq $schedulerConfig.backend "postgres" }}
+      number_of_connections = {{ $config.scheduler.numberOfConnections }}
+      {{- end }}
+      tape_cache_max_age_secs = {{ $config.scheduler.tapeCacheMaxAgeSecs }}
+      retrieve_queue_cache_max_age_secs = {{ $config.scheduler.retrieveQueueCacheMaxAgeSecs }}
+
+    [logging]
+      level = {{ $config.logging.level | quote }}
+      format = {{ $config.logging.format | quote }}
+      [logging.attributes]
+        instance = {{ $.Release.Namespace | quote }}
+        sched_backend = {{ $schedulerConfig.backend | quote }}
+
+    [telemetry]
+      config_file = "/etc/cta/cta-otel.yaml"
+      on_init_failure = "fatal"
+
+    [health_server]
+      transport = "tcp"
+    [health_server.tcp]
+      host = "0.0.0.0"
+      port = 8080
+
+    [xrootd]
+      security_protocol = "sss"
+      sss_keytab_path = "/etc/cta/cta-taped.sss.keytab.grp"
+
+
+    # Supplied by the container environment for the assigned drive.
+    [drive]
+      name = "${DRIVE_NAME}"
+      device = "${DRIVE_DEVICE}"
+      control_path = "${DRIVE_CONTROL_PATH}"
+      logical_library_name = "${LOGICAL_LIBRARY_NAME}"
+    [drive.lifecycle]
+      eject_on_up = {{ $config.drive.lifecycle.ejectOnUp }}
+
+    [drive.lifecycle.registration]
+      desired_up = {{ $config.drive.lifecycle.registration.desiredUp }}
+
+    [drive.lifecycle.startup]
+      preserve_desired_up = {{ $config.drive.lifecycle.startup.preserveDesiredUp }}
+      auto_up = {{ $config.drive.lifecycle.startup.autoUp }}
+
+    [mounts]
+      minimum_queued_bytes = {{ int64 $config.mounts.minimumQueuedBytes }}
+      minimum_queued_files = {{ $config.mounts.minimumQueuedFiles }}
+      get_next_mount_timeout_secs = {{ $config.mounts.getNextMountTimeoutSecs }}
+      idle_scheduling_interval_secs = {{ $config.mounts.idleSchedulingIntervalSecs }}
+      drive_state_poll_interval_secs = {{ $config.mounts.driveStatePollIntervalSecs }}
+      logical_library_poll_interval_secs = {{ $config.mounts.logicalLibraryPollIntervalSecs }}
+      mount_timeout_secs = {{ $config.mounts.mountTimeoutSecs }}
+      tape_load_timeout_secs = {{ $config.mounts.tapeLoadTimeoutSecs }}
+      tape_unload_timeout_secs = {{ $config.mounts.tapeUnloadTimeoutSecs }}
+      unmount_timeout_secs = {{ $config.mounts.unmountTimeoutSecs }}
+      preparing_timeout_secs = {{ $config.mounts.preparingTimeoutSecs }}
+      finalizing_timeout_secs = {{ $config.mounts.finalizingTimeoutSecs }}
+
+    [rmcd]
+      host = {{ default (include "cta.fullname" (dict "root" $ "component" "rmcd" "values" $.Values.rmcd)) $config.rmcd.host | quote }}
+      port = {{ default $.Values.rmcd.config.rmcServer.port $config.rmcd.port }}
+      request_timeout_secs = {{ $config.rmcd.requestTimeoutSecs }}
+      request_attempts = {{ $config.rmcd.requestAttempts }}
+
+    [transfers]
+      encryption_enabled = {{ $encryptionEnabled }}
+      buffer_count = {{ $config.transfers.bufferCount }}
+      buffer_size_bytes = {{ $config.transfers.bufferSizeBytes }}
+      disk_io_threads = {{ $config.transfers.diskIoThreads }}
+      stats_report_interval_secs = {{ $config.transfers.statsReportIntervalSecs }}
+      no_block_move_timeout_secs = {{ $config.transfers.noBlockMoveTimeoutSecs }}
+
+    [transfers.archive]
+      fetch_max_bytes = {{ int64 $config.transfers.archive.fetchMaxBytes }}
+      fetch_max_files = {{ $config.transfers.archive.fetchMaxFiles }}
+      flush_max_bytes = {{ int64 $config.transfers.archive.flushMaxBytes }}
+      flush_max_files = {{ $config.transfers.archive.flushMaxFiles }}
+
+    [transfers.archive.underfill]
+      watch_period_secs = {{ $config.transfers.archive.underfill.watchPeriodSecs }}
+      minimum_samples = {{ $config.transfers.archive.underfill.minimumSamples }}
+      start_threshold_percent = {{ $config.transfers.archive.underfill.startThresholdPercent }}
+      recovery_threshold_percent = {{ $config.transfers.archive.underfill.recoveryThresholdPercent }}
+
+    [transfers.retrieve]
+      rao_enabled = {{ $raoEnabled }}
+      fetch_max_bytes = {{ int64 $config.transfers.retrieve.fetchMaxBytes }}
+      fetch_max_files = {{ $config.transfers.retrieve.fetchMaxFiles }}
+      drain_to_disk_timeout_secs = {{ $config.transfers.retrieve.drainToDiskTimeoutSecs }}
+      external_free_disk_space_script = {{ $config.transfers.retrieve.externalFreeDiskSpaceScript | quote }}
+
+    {{- if $raoEnabled }}
+    [transfers.retrieve.rao]
+      lto_algorithm = {{ $config.transfers.retrieve.rao.ltoAlgorithm | quote }}
+    {{- end }}
+
+    {{- if $encryptionEnabled }}
+    [transfers.encryption]
+      external_key_script = {{ $config.transfers.encryption.externalKeyScript | quote }}
+    {{- end }}
+
+  cta-otel.yaml: |-
+{{ tpl $component.telemetryConfig . | nindent 4 }}
+
+{{- end }}

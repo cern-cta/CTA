@@ -132,8 +132,8 @@ create_instance() {
   local -A required_secrets=([reg-eoscta-operations]=false [reg-ctageneric]=false)
   local catalogue_secret="" scheduler_secret=""
   # Chart defaults select the PostgreSQL catalogue and VFS scheduler connections.
-  cta_config=(--values presets/cta/base.yaml --values presets/cta/auth/frontend-wfe-jwt.yaml
-              --values presets/cta/auth/frontend-admin-jwt.yaml)
+  cta_config=(--values presets/cta/base.yaml --values presets/cta/auth/workflow-api-jwt.yaml
+              --values presets/cta/auth/admin-api-jwt.yaml)
   cta_overrides=()
   infra_config=()
   infra_config_explicit=false
@@ -244,13 +244,13 @@ create_instance() {
   # Explicit connection flags win over values overlays, regardless of argument order.
   if [[ -n $catalogue_secret ]]; then
     required_secrets["$catalogue_secret"]=true
-    cta_overrides+=(--set-string "global.catalogue.existingSecret=$catalogue_secret")
+    cta_overrides+=(--set-string "catalogue.existingSecret=$catalogue_secret")
   elif [[ $infra_config_explicit == false ]]; then
     infra_config+=(--values presets/infra/catalogue-postgres.yaml)
   fi
   if [[ -n $scheduler_secret ]]; then
     required_secrets["$scheduler_secret"]=true
-    cta_overrides+=(--set-string "global.scheduler.existingSecret=$scheduler_secret")
+    cta_overrides+=(--set-string "scheduler.existingSecret=$scheduler_secret")
   elif [[ $infra_config_explicit == false ]]; then
     infra_config+=(--values presets/infra/scheduler-vfs.yaml)
   fi
@@ -355,10 +355,10 @@ create_instance() {
 
   # Both consumer releases use the same public connection settings and overrides.
   shared_flags=("${cta_config[@]}"
-                --set-string "global.image.registry=$cta_image_registry" --set-string "global.image.tag=$cta_image_tag")
+                --set-string "image.registry=$cta_image_registry" --set-string "image.tag=$cta_image_tag")
   if [[ "$dcache_enabled" == true ]]; then
     # The dCache CTA nearline-storage driver only supports mTLS.
-    shared_flags+=(--values presets/cta/auth/frontend-wfe-mtls.yaml)
+    shared_flags+=(--values presets/cta/auth/workflow-api-mtls.yaml)
   fi
   if [[ $local_telemetry == true ]]; then
     shared_flags+=(--values presets/cta/telemetry/local.yaml)

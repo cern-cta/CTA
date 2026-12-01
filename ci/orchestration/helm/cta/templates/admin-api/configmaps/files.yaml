@@ -1,0 +1,123 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.adminApi }}
+{{- $config := $component.config }}
+{{- $context := dict "root" . "component" "admin-api" "values" $component }}
+{{- if $component.enabled }}
+{{- $schedulerConfig := $.Values.scheduler -}}
+{{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-admin-api.toml: |-
+    enabled_features = []
+    enabled_experimental_features = ["telemetry"]
+    instance_name = {{ .Release.Namespace | quote }}
+
+    [catalogue]
+      config_file = "/etc/cta/cta-catalogue.conf"
+
+    [catalogue.client]
+      number_of_connections = {{ $config.catalogue.numberOfConnections | int }}
+
+
+    [scheduler]
+      backend_name = {{ $schedulerConfig.backend | quote }}
+      config_file = "/etc/cta/cta-scheduler.conf"
+      tape_cache_max_age_secs = {{ $config.scheduler.tapeCacheMaxAgeSecs | int }}
+      retrieve_queue_cache_max_age_secs = {{ $config.scheduler.retrieveQueueCacheMaxAgeSecs | int }}
+      {{- if eq $schedulerConfig.backend "postgres" }}
+      number_of_connections = {{ $config.scheduler.numberOfConnections | int }}
+      {{- else }}
+
+    # Only used by the objectstore scheduler backend
+    [scheduler.client]
+      number_of_threads = {{ $config.scheduler.numberOfThreads | int }}
+      {{- end }}
+
+
+    [policies]
+      admin_mode = "all"
+
+    [policies.tapes]
+      # Minimum age of missing tape file copies before they are reported (prevents false flagging of
+      # multi-copy files still being archived)
+      missing_file_copies_min_age_secs = {{ $config.catalogue.missingFileCopiesMinAgeSecs | int }}
+      # Recycle-log quarantine period before a tape can be reclaimed
+      recycle_log_quarantine_secs = {{ $config.catalogue.recycleLogQuarantineSecs | int }}
+
+
+    [defaults.archive]
+      # Default maximum size (GB) of an archived file when adding a virtual organisation
+      max_file_size_gb = {{ $config.archive.maxFileSizeGb | int }}
+
+
+    [defaults.repack]
+      max_files_to_select = 0
+
+    [logging]
+      level = {{ $config.logging.level | quote }}
+      format = {{ $config.logging.format | quote }}
+      attributes = {}
+
+
+
+
+    [telemetry]
+      config_file = "/etc/cta/cta-otel.yaml"
+      on_init_failure = "fatal"
+
+
+    [grpc]
+      port = {{ $config.grpc.port | int }}
+      number_of_threads = {{ $config.grpc.numberOfThreads | int }}
+
+    [grpc.tls]
+      server_key_path = {{ $config.tls.serverKey | quote }}
+      server_cert_path = {{ $config.tls.serverCert | quote }}
+      {{- if $config.tls.caCert }}
+      chain_cert_path = {{ $config.tls.caCert | quote }}
+      {{- end }}
+
+
+    [auth]
+      enabled_methods = {{ $config.auth.methods | toJson }}
+
+    {{- if has "jwt" $config.auth.methods }}
+    [auth.jwt]
+
+      jwks_uri = "file:///etc/cta/jwks.json"
+      cache_refresh_interval = 600
+      pub_key_timeout = 0
+      jwks_total_timeout = 60
+      min_generation = 0
+      expected_issuer = {{ $config.auth.jwt.expectedIssuer | quote }}
+      expected_audience = {{ $config.auth.jwt.expectedAudience | quote }}
+      revoke_list_path = {{ $jwtRevokeListPath | quote }}
+    {{- end }}
+
+    {{- if has "kerberos" $config.auth.methods }}
+      [auth.kerberos]
+
+        keytab_path = {{ $config.auth.kerberos.keytab | quote }}
+        service_principal = {{ include "cta.adminApiPrincipal" $context | quote }}
+    {{- end }}
+
+  {{ base $jwtRevokeListPath }}: |-
+    {{- range $config.auth.jwt.revokedTokens }}
+    [[revoked_tokens]]
+      jti = {{ .jti | quote }}
+      reason = {{ .reason | quote }}
+      revoked_at = {{ .revokedAt }}
+    {{- end }}
+  cta-otel.yaml: |-
+{{ tpl $component.telemetryConfig . | nindent 4 }}
+{{- end }}

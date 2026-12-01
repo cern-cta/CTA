@@ -7,6 +7,8 @@ set -euo pipefail
 
 SECRETS_DIR="/secrets"
 : "${NAMESPACE:?NAMESPACE env var must be set}"
+: "${CTA_ADMIN_API_HOST:?CTA_ADMIN_API_HOST env var must be set}"
+: "${CTA_WORKFLOW_API_HOST:?CTA_WORKFLOW_API_HOST env var must be set}"
 
 # --- Setup --- #
 
@@ -22,8 +24,6 @@ pip install --no-cache-dir --no-deps --only-binary :all: pyjwt cryptography cffi
 # The reason that this is hardcoded is that xrdsssadmin requires xrootd-server which takes quite long to install
 # That would slow down the CI startup significantly...
 echo "0 u:daemon g:daemon n:ctaeos+ N:7570028795780923393 c:1762534677 e:0 f:0 k:468153fa4be9a871c7f7e1fa3aefbfeb12d3f0a99ff4a18f9b6ebe3d3abacbc1" > $SECRETS_DIR/eos.keytab
-# Same as above, but changing the user and group to the eos instance name
-echo "0 u:ctaeos g:ctaeos n:ctaeos+ N:7570028795780923393 c:1762534677 e:0 f:0 k:468153fa4be9a871c7f7e1fa3aefbfeb12d3f0a99ff4a18f9b6ebe3d3abacbc1" > $SECRETS_DIR/cta-frontend.keytab
 
 # --- Certificates --- #
 
@@ -68,7 +68,7 @@ generate_jwt_secrets() {
   openssl rsa -in $SECRETS_DIR/jwt.key.pem -pubout -out $SECRETS_DIR/jwt.pub.pem
 
   # Generate JWT tokens for all subjects, along with the JWKS file.
-  # audiences (`cta-admin` / `cta-wfe`) are used to distinguish the frontends.
+  # audiences (`cta-admin` / `cta-wfe`) are used to distinguish the APIs.
   python3 /scripts/generate_jwt.py \
     --output-dir "$SECRETS_DIR" \
     --pub "$SECRETS_DIR/jwt.pub.pem" \
@@ -92,9 +92,9 @@ generate_jwt_secrets() {
 # Each worker writes separate files and only reads the completed CA key/certificate.
 # Do this in parallel to speed up the secret generation
 generation_pids=()
-generate_signed_cert server-admin cta-frontend-admin &
+generate_signed_cert server-admin "$CTA_ADMIN_API_HOST" &
 generation_pids+=("$!")
-generate_signed_cert server-wfe cta-frontend-wfe &
+generate_signed_cert server-wfe "$CTA_WORKFLOW_API_HOST" &
 generation_pids+=("$!")
 generate_signed_cert ctaeos-self-signed eos-mgm.biglab localhost ctaeos &
 generation_pids+=("$!")

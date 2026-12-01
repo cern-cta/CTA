@@ -1,56 +1,57 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-global:
-  # Keep crash evidence in a pod volume for stress-run investigation
-  extraVolumes:
-    volumes:
-      - name: coredumps
-        emptyDir: {}
-    volumeMounts:
-      - name: coredumps
-        mountPath: /var/log/tmp
+# Keep crash evidence in a pod volume for stress-run investigation
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
 
-frontend-admin:
-  conf:
+adminApi:
+  config:
     catalogue:
       # Allow concurrent requests without a small catalogue connection pool limiting throughput.
       numberOfConnections: 50
-    logger:
+    logging:
       # Reduce per-request logging overhead during sustained load.
-      logLevel: "WARNING"
-    schedulerdb:
+      level: "WARNING"
+    scheduler:
       # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
       tapeCacheMaxAgeSecs: 1
       retrieveQueueCacheMaxAgeSecs: 1
 
-frontend-wfe:
-  conf:
+workflowApi:
+  config:
     catalogue:
       # Allow concurrent requests without a small catalogue connection pool limiting throughput.
       numberOfConnections: 50
-    logger:
+    logging:
       # Reduce per-request logging overhead during sustained load.
-      logLevel: "WARNING"
-    schedulerdb:
+      level: "WARNING"
+    scheduler:
       # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
       tapeCacheMaxAgeSecs: 1
       retrieveQueueCacheMaxAgeSecs: 1
 
 taped:
-  logging:
-    # Avoid verbose tape-operation logs dominating the small-file workload.
-    level: "WARNING"
-  scheduler:
-    # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
-    tapeCacheMaxAgeSecs: 1
-    retrieveQueueCacheMaxAgeSecs: 1
+  config:
+    logging:
+      # Avoid verbose tape-operation logs dominating the small-file workload.
+      level: "WARNING"
+    scheduler:
+      # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
+      tapeCacheMaxAgeSecs: 1
+      retrieveQueueCacheMaxAgeSecs: 1
 
 maintd:
-  logging:
-    # Reduce routine logging overhead while retaining warnings and errors.
-    level: "WARNING"
-  scheduler:
-    # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
-    tapeCacheMaxAgeSecs: 600
-    retrieveQueueCacheMaxAgeSecs: 10
+  config:
+    logging:
+      # Reduce routine logging overhead while retaining warnings and errors.
+      level: "WARNING"
+    scheduler:
+      # Re-enable the scheduler caches, which the chart defaults disable for faster functional tests.
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10

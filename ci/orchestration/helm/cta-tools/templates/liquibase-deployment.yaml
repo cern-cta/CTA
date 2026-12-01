@@ -79,6 +79,6 @@ spec:
       {{- end }}
       - name: catalogue-config
         secret:
-          secretName: {{ .Values.global.catalogue.existingSecret }}
+          secretName: {{ .Values.catalogue.existingSecret }}
 
 {{- end }}

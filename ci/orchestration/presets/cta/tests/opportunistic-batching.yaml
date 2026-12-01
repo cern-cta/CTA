@@ -6,8 +6,8 @@
 # scheduler. Applied conditionally by .setup-k8s-test-variables in tests-kubernetes.gitlab-ci.yml,
 # driven by the enable-opportunistic-batching pipeline input.
 
-frontend-wfe:
-  conf:
-    schedulerdb:
+workflowApi:
+  config:
+    scheduler:
       opportunisticBatching:
         enabled: true

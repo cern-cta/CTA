@@ -1,0 +1,79 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.maintd }}
+{{- if $component.enabled }}
+{{- $config := $component.config }}
+{{- $schedulerConfig := $.Values.scheduler -}}
+{{- $allRoutines := include "cta.maintd.routines" . | fromYaml -}}
+{{- range $routineName, $routineConf := $allRoutines }}
+{{- $routineConfig := $routineConf.config }}
+{{- $routineNameSlug := include "common.slugify" $routineName }}
+{{- $context := dict "root" $ "component" "maintd" "values" $component "routine" $routineNameSlug }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-conf" $routineNameSlug)) $context) }}
+  labels:
+    {{-  include "cta.labels" $context | nindent 4 }}
+data:
+  cta-maintd.toml: |-
+    enabled_features = ["health_server"]
+    enabled_experimental_features = ["telemetry"]
+
+    [catalogue]
+      config_file = "/etc/cta/cta-catalogue.conf"
+
+    [scheduler]
+      backend_name = {{ $schedulerConfig.backend | quote }}
+
+      config_file = "/etc/cta/cta-scheduler.conf"
+      {{- if eq $schedulerConfig.backend "postgres" }}
+      number_of_connections = {{ $config.scheduler.numberOfConnections }}
+      {{- end }}
+      tape_cache_max_age_secs = {{ $config.scheduler.tapeCacheMaxAgeSecs }}
+      retrieve_queue_cache_max_age_secs = {{ $config.scheduler.retrieveQueueCacheMaxAgeSecs }}
+
+    [logging]
+      level = {{ $config.logging.level | quote }}
+      format = {{ $config.logging.format | quote }}
+      [logging.attributes]
+        instance = {{ $.Release.Namespace | quote }}
+        sched_backend = {{ $schedulerConfig.backend | quote }}
+
+    [telemetry]
+      config_file = "/etc/cta/cta-otel.yaml"
+      on_init_failure = "fatal"
+
+    [health_server]
+      transport = "tcp"
+    [health_server.tcp]
+      host = "0.0.0.0"
+      port = 8080
+
+    [xrootd]
+      # Overrides XrdSecPROTOCOL
+      security_protocol = "sss"
+      # Overrides XrdSecSSSKT
+      sss_keytab_path = "/etc/cta/cta-maintd.sss.keytab.grp"
+
+    [routines]
+      cycle_sleep_interval_secs = {{ int64 $routineConfig.sleepIntervalSecs | toString }}
+      max_cycle_duration_secs = 900
+
+
+      enabled_routines = [{{ include "common.toSnakeCase" $routineName | quote }}]
+      {{- if ne $routineName "garbageCollect" }}
+      [routines.{{ include "common.toSnakeCase" $routineName }}]
+      {{- range $k, $v := (omit $routineConfig "sleepIntervalSecs") }}
+      {{ include "common.toSnakeCase" $k }} = {{ include "common.stringOrNumber" $v }}
+      {{- end }}
+      {{- end }}
+
+---
+{{- end }}
+
+
+{{- end }}

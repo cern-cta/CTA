@@ -84,8 +84,8 @@ Consult [.gitlab/ci/lint.gitlab-ci.yml](.gitlab/ci/lint.gitlab-ci.yml) for the c
 ### Verifying Helm charts (`ci/orchestration/helm/`)
 
 The charts are currently CI/development infrastructure, not a documented operator deployment interface.
-Subcharts depend on shared templates and global values supplied by the combined deployment.
-Prefer rendering the actual umbrella chart in `ci/orchestration/helm/cta/` with representative values from `ci/orchestration/presets/` and the configuration used by the deployment scripts.
+The CTA services and tools depend on the `common` library chart and share root-level connection and runtime values.
+Prefer rendering the actual service chart in `ci/orchestration/helm/cta/` and the affected tools chart with representative values from `ci/orchestration/presets/` and the configuration used by the deployment scripts.
 Prepare local chart dependencies first; use a temporary copy when dependency preparation would alter generated files in the checkout.
 Do not substitute helper stubs for the real integration when validating a chart change.
 Standalone rendering is useful only where the chart supports it.
@@ -110,7 +110,7 @@ Use appropriate schema checks or deployment/system tests when the change require
 - **Errors:** user/configuration errors throw `cta::exception::UserError` with actionable context such as the file path and offending value.
   Shared exceptions belong in `common/exception/`; module-specific exceptions belong beside the code that throws them.
 - **Test helpers:** prefer `tests/support/TempFile.hpp` and `tests/support/Argv.hpp`, in namespace `unitTests`, over hand-rolled equivalents.
-- **Helm configuration:** when a value appears repeatedly in a template, bind it to a template variable once, as with `$jwtRevokeListPath` in `frontend-wfe`.
+- **Helm configuration:** when a value appears repeatedly in a template, bind it to a template variable once, as with `$jwtRevokeListPath` in `workflow-api`.
 
 ### Code comments and documentation
 

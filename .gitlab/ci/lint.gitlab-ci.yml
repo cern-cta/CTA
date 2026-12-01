@@ -202,6 +202,7 @@ lint-helm:
         - "ci/orchestration/helm/**/*"
         - "ci/orchestration/presets/**/*"
         - "ci/checks/check_charts.sh"
+        - "ci/checks/check_cta_*.py"
         - "ci/utils/helm_utils.sh"
         - ".gitlab-ci.yml"
         - ".gitlab/ci/lint.gitlab-ci.yml"
@@ -212,6 +213,7 @@ lint-helm:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   script:
+    - apk add --no-cache python3 py3-yaml
     - bash ci/checks/check_charts.sh artifacts/helm-lint
   artifacts:
     when: always

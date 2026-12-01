@@ -152,6 +152,16 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
 Values are applied in command-line order, after the defaults; later files take precedence.
 CTA values are shared by the services and administration tools.
+Shared settings such as `catalogue`, `scheduler`, `image`, `securityContext` and `extraVolumes` are root-level keys in both charts.
+Service-specific settings live under `adminApi`, `workflowApi`, `taped`, `maintd` and `rmcd` in `cta/values.yaml`; tool-specific settings live under `backend`, `cli`, `reset` and `liquibase` in `cta-tools/values.yaml`.
+Each service has `enabled`, `image`, `resources`, `securityContext`, `podSecurityContext`, `pod.extraSpec`, `extraEnv`, `extraVolumes`, `config` and `telemetryConfig` settings.
+Daemon settings live under `config`; maintenance routines keep deployment `replicas` alongside their own `config`.
+Service image fields override the shared `image` defaults.
+Service `securityContext` and `podSecurityContext` fields override their shared defaults, including explicit `false` values and empty lists.
+Extra volumes and mounts append to the shared entries; `pod.extraSpec` rejects fields already managed by the chart to avoid duplicate PodSpec keys.
+Kerberos provisioning settings belong to `adminApi.kerberos` and `cli.kerberos` and must match the infrastructure KDC.
+The admin API's runtime Kerberos settings live under `adminApi.config.auth.kerberos`.
+Templated values, including `telemetryConfig` and `extraObjects`, use the containing chart's root context.
 Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
@@ -176,6 +186,22 @@ The dCache and local telemetry options add their own infrastructure presets.
 | `cta` | `cta` | Long-running CTA services. |
 | `eos` | `eos` | EOS disk system. |
 | `store` | `dcache` | dCache disk system, using a database provisioned by `ci-infra`. |
+
+The `cta` chart contains all five service components, with templates grouped by component under `templates/`.
+The services and tools use the `common` library chart for shared template helpers.
+Setting a service component's `enabled` to `false` omits all its workloads, Services and ConfigMaps.
+Keep `maintd.routines.<routine>.replicas: 0` to stop an individual maintenance routine.
+`rmcd.service.enabled` controls only its Service; if rmcd or its Service is disabled, configure `taped.config.rmcd.host` explicitly for active tape pods.
+The taped rmcd port defaults to `rmcd.config.rmcServer.port`, with `taped.config.rmcd.port` available for an external server.
+
+API Services are named `<release>-admin-api` and `<release>-workflow-api` by default.
+When overriding those names, match the client endpoints and `ci-infra`'s `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings.
+
+Tape pods use list indices: for release `cta`, the first two are `cta-taped-0-0` and `cta-taped-1-0`.
+The `taped.drives` list supplies `DRIVE_NAME`, `DRIVE_DEVICE`, `DRIVE_CONTROL_PATH` and `LOGICAL_LIBRARY_NAME` to each pod.
+All tape pods mount the same configuration ConfigMap; the runtime expands those environment variables when loading TOML.
+Drive assignments and device mounts currently assume a single host, and list order determines workload identity.
+Use `cta-dev deploy` to recreate the development deployment when changing workload names or assignments.
 
 Local PostgreSQL data is ephemeral: replacing its Pod loses the data.
 The local VFS preset requires the `local-path` StorageClass.
@@ -227,8 +253,8 @@ Run the checks without deploying:
 bash ci/checks/check_charts.sh
 ```
 
-This runs `helm lint` and `helm template`, as does the `lint-helm` CI job.
-It requires Bash, Helm 3 and access to the chart repositories.
+This runs `helm lint` and `helm template`, then checks CTA selectors, ConfigMap references, the shared taped configuration, component enable flags and value overrides, as does the `lint-helm` CI job.
+It requires Bash, Helm 3, Python 3 with PyYAML and access to the chart repositories.
 Rendered manifests go to `build/helm-checks/`; an optional argument changes that directory.
 
 ### EOS

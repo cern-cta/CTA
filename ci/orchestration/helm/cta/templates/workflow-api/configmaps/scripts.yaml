@@ -1,0 +1,18 @@
+{{- /*
+SPDX-FileCopyrightText: 2025 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $component := .Values.workflowApi }}
+{{- $context := dict "root" . "component" "workflow-api" "values" $component }}
+{{- if $component.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}
+  labels:
+    {{- include "cta.labels" $context | nindent 4 }}
+data:
+  cta-workflow-api.sh: |
+{{ .Files.Get "scripts/cta-workflow-api.sh" | indent 4 }}
+{{- end }}

@@ -11,7 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
 
 usage() {
   echo "Usage: $0 [output-directory]"
-  echo "Requires Bash, Helm 3 and access to the chart repositories."
+  echo "Requires Bash, Helm 3, Python 3 with PyYAML and access to the chart repositories."
 }
 
 case "${1:-}" in
@@ -53,25 +53,37 @@ render() {
   log_task "Checking $scenario ($chart)..."
   helm lint --strict "helm/$chart" "$@"
   helm template check "helm/$chart" --namespace chart-check "$@" > "$output/$scenario.yaml"
+  if [[ $chart == cta ]]; then
+    python3 "$source_dir/../checks/check_cta_manifests.py" "$output/$scenario.yaml"
+  fi
 }
 
-# Render the actual umbrella with deployment presets and a representative tape drive.
+# Two drives exercise per-pod identity and the shared taped configuration.
 for backend in vfs postgres ceph; do
   render cta "cta-$backend" \
     -f presets/cta/base.yaml \
-    -f presets/cta/auth/frontend-admin-jwt.yaml \
-    -f presets/cta/auth/frontend-wfe-jwt.yaml \
+    -f presets/cta/auth/admin-api-jwt.yaml \
+    -f presets/cta/auth/workflow-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
-    --set global.image.tag=chart-check \
+    --set image.tag=chart-check \
     --set 'taped.drives[0].name=test-drive,taped.drives[0].device=/dev/nst0' \
-    --set 'taped.drives[0].controlPath=/dev/sg0,taped.drives[0].logicalLibraryName=test-library'
+    --set 'taped.drives[0].controlPath=/dev/sg0,taped.drives[0].logicalLibraryName=test-library' \
+    --set 'taped.drives[1].name=second-drive,taped.drives[1].device=/dev/nst1' \
+    --set 'taped.drives[1].controlPath=/dev/sg1,taped.drives[1].logicalLibraryName=test-library'
   render cta-tools "tools-$backend" \
     -f presets/cta/base.yaml \
-    -f presets/cta/auth/frontend-admin-jwt.yaml \
+    -f presets/cta/auth/admin-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
     --set backend.enabled=true,cli.enabled=true,reset.catalogue=true,reset.scheduler=true \
-    --set global.catalogue.existingSecret=external-catalogue,global.scheduler.existingSecret=external-scheduler
+    --set catalogue.existingSecret=external-catalogue,scheduler.existingSecret=external-scheduler
 done
+
+# Authentication changes also affect principals, probes and API configuration references.
+render cta cta-kerberos-mtls \
+  -f presets/cta/auth/admin-api-kerberos.yaml -f presets/cta/auth/workflow-api-mtls.yaml
+render cta cta-no-apis --set adminApi.enabled=false,workflowApi.enabled=false
+
+python3 "$source_dir/../checks/check_cta_values.py" helm/cta "$output"
 
 # Cover administration modes independently of the scheduler backend matrix.
 render cta-tools tools-default

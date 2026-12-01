@@ -1,33 +1,79 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# These settings are available to all the subcharts
-global:
-  catalogue:
-    existingSecret: cta-catalogue-connection-string
-  scheduler:
-    backend: vfs
-    existingSecret: cta-scheduler-connection-string
-    existingClaim: scheduler-vfs-pvc
-  image:
-    registry: gitlab-registry.cern.ch
-    tag: ""
-    pullPolicy: IfNotPresent
-    pullSecrets:
-      - reg-ctageneric
+# Shared defaults for CTA services. Component image and security-context fields override these defaults.
+# Each component has enabled, image, resources, securityContext, podSecurityContext and runtime config.
+# Extra volumes and mounts are appended to the shared entries; pod.extraSpec adds unmanaged PodSpec fields.
+catalogue:
+  existingSecret: cta-catalogue-connection-string
+scheduler:
+  backend: vfs
+  existingSecret: cta-scheduler-connection-string
+  existingClaim: scheduler-vfs-pvc
+image:
+  registry: gitlab-registry.cern.ch
+  tag: latest
+  pullPolicy: IfNotPresent
+  pullSecrets:
+    - reg-ctageneric
 
-  #
-  # Define extra arbitrary Kubernetes objects (secrets, configmaps, static PVs, etc.) as items in a list.
-  #   Example:
-  #   extraObjects:
-  #     - |
-  #       apiVersion: v1
-  #       kind: ConfigMap
-  #       metadata:
-  #         name: {{ .Release.Name }}-extra
-  #       data:
-  #         speed: fast
-  extraObjects: []
+#
+# Define extra arbitrary Kubernetes objects (secrets, configmaps, static PVs, etc.) as items in a list.
+#   Example:
+#   extraObjects:
+#     - |
+#       apiVersion: v1
+#       kind: ConfigMap
+#       metadata:
+#         name: {{ .Release.Name }}-extra
+#       data:
+#         speed: fast
+extraObjects: []
+
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
+
+securityContext:
+  allowPrivilegeEscalation: false
+  privileged: false
+
+# Default pod identity for CTA services; component settings override these fields.
+podSecurityContext:
+  runAsUser: 1000 # cta
+  runAsGroup: 1000 # cta
+  fsGroup: 1000 # cta
+
+adminApi:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-admin-api
+
+  # Take care with increasing this number, as CTA has not been tested with multiple API replicas
+  # Increasing this will most likely not work as expected
+  replicas: 1
+
+  resources: {}
+
+  securityContext: {}
+
+  podSecurityContext: {}
+
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 1
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
 
   # Must match the infrastructure chart
   kerberos:
@@ -38,14 +84,427 @@ global:
       name: root
       password: "defaultcipassword"
 
+  config:
+    grpc:
+      port: 10956
+      numberOfThreads: 512
+
+    catalogue:
+      numberOfConnections: 10
+      # Reduced value for test environment
+      missingFileCopiesMinAgeSecs: 5
+      recycleLogQuarantineSecs: 2678400
+
+    archive:
+      maxFileSizeGb: 1000
+
+    scheduler:
+      numberOfConnections: 3
+      numberOfThreads: 500
+      # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
+      # recomputing queue statistics under a shared lock for every request.
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+
+    logging:
+      level: "INFO"
+      format: json
+
+    tls:
+      serverKey: /etc/grpc-certs/key/server-admin.key.pem
+      serverCert: /etc/grpc-certs/cert/server-admin.crt.pem
+      caCert: /etc/grpc-certs/ca/ca.crt.pem
+
+    auth:
+      methods:
+        - jwt
+      jwt:
+        expectedIssuer: "cta"
+        expectedAudience: "cta-admin"
+        revokedTokens:
+          - jti: a7d2099c-68f8-43fa-83c5-28a810f835fa
+            reason: just a revoked token which may come handy for testing
+            revokedAt: 2026-08-25T10:00:00Z
+
+      kerberos:
+        keytab: /etc/cta/cta-admin-api.krb5.keytab
+        # Empty uses cta/<admin API Service name>@<adminApi.kerberos.defaultRealm>.
+        servicePrincipal: ""
+
+  # OpenTelemetry declarative configuration, evaluated as a Helm template.
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+workflowApi:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-workflow-api
+
+  # Take care with increasing this number, as CTA has not been tested with multiple API replicas
+  # Increasing this will most likely not work as expected
+  replicas: 1
+
+  resources: {}
+
+  securityContext: {}
+
+  podSecurityContext: {}
+
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 1
+
+  extraEnv: []
+
   extraVolumes:
-    volumes:
-      - name: coredumps
-        emptyDir: {}
-    volumeMounts:
-      - name: coredumps
-        mountPath: /var/log/tmp
+    volumes: []
+    volumeMounts: []
+
+  config:
+    grpc:
+      port: 10956
+      numberOfThreads: 512
+
+    catalogue:
+      numberOfConnections: 10
+
+    archive:
+      zeroLengthFilesForbidden: true
+      zeroLengthVoExceptions: []
+
+    scheduler:
+      numberOfConnections: 3
+      numberOfThreads: 500
+      # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
+      # recomputing queue statistics under a shared lock for every request.
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+      # Only takes effect with the postgres scheduler (pgsched); ignored by the objectstore
+      # scheduler, which always queues one request at a time regardless of these values.
+      opportunisticBatching:
+        # Experimental: selects opportunistic_batching in the root enabled_experimental_features list.
+        enabled: false
+        # Only meaningful when enabled is true: see cta-workflow-api.pg.example.toml.
+        windowMs: 10
+        maxBatchSize: 1000
+
+    logging:
+      level: "DEBUG"
+      format: json
+
+    tls:
+      serverKey: /etc/grpc-certs/key/server-wfe.key.pem
+      serverCert: /etc/grpc-certs/cert/server-wfe.crt.pem
+      caCert: /etc/grpc-certs/ca/ca.crt.pem
+
+    auth:
+      method: jwt
+      jwt:
+        expectedIssuer: "cta"
+        expectedAudience: "cta-wfe"
+        revokedTokens: []
+      mtls:
+        aliases:
+          ctaeos:
+            - "eos-mgm.biglab"
+            - "eos-mgm.biglab.ch"
+          dcache:
+            - "dcache"
+
+  # OpenTelemetry declarative configuration, evaluated as a Helm template.
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+taped:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-taped
+
+  resources: {}
 
   securityContext:
-    allowPrivilegeEscalation: false
-    privileged: false
+    privileged: true # To get access to /dev/
+    capabilities:
+      add: [SYS_RAWIO]
+
+  podSecurityContext:
+    # Match the numeric group IDs of the host tape devices.
+    supplementalGroups: [33]
+
+  pod:
+    extraSpec: {}
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  # SSS keytab to communicate to the disk buffer
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+
+  # Temporary single-host drive assignments. List order determines pod identity.
+  # Each entry supplies the environment used by the shared taped configuration.
+  # Example:
+  #
+  # drives:
+  #   - name: "VDSTK01"
+  #     device: "/dev/nst2"
+  #     logicalLibraryName: lib1
+  #     controlPath: smc0
+  #   - name: "VDSTK02"
+  #     device: "/dev/nst0"
+  #     logicalLibraryName: lib2
+  #     controlPath: smc1
+  drives: []
+
+  config:
+    logging:
+      level: "INFO"
+      format: json
+
+    drive:
+      # Match the drive lifecycle defaults in cta-taped.example.toml.
+      lifecycle:
+        ejectOnUp: false
+        # First registration is separate from restarting an existing drive.
+        registration:
+          desiredUp: false
+        startup:
+          preserveDesiredUp: false
+          autoUp: false
+
+    scheduler:
+      # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
+      # recomputing queue statistics under a shared lock for every request.
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+      numberOfConnections: 3
+
+    mounts:
+      minimumQueuedBytes: 2000000
+      minimumQueuedFiles: 100
+      getNextMountTimeoutSecs: 900
+      idleSchedulingIntervalSecs: 1 # Make tape servers more responsive, thus improving CI test speed
+      driveStatePollIntervalSecs: 1 # Make tape servers react faster to drive state changes in CI
+      logicalLibraryPollIntervalSecs: 1 # Detect newly created libraries quickly in CI
+      mountTimeoutSecs: 600
+      tapeLoadTimeoutSecs: 300
+      tapeUnloadTimeoutSecs: 900 # Liveness timeout only; does not interrupt unloading
+      unmountTimeoutSecs: 900
+      # Liveness timeouts for session preparation and finalization.
+      preparingTimeoutSecs: 900
+      finalizingTimeoutSecs: 900
+
+    rmcd:
+      host: "" # Empty uses the rmcd Service name; set localhost when using host networking.
+      port: null # Unset uses rmcd.config.rmcServer.port; override for an external rmcd.
+      requestTimeoutSecs: 600
+      requestAttempts: 10
+
+    transfers:
+      bufferSizeBytes: 262144
+      bufferCount: 200
+      diskIoThreads: 4
+      statsReportIntervalSecs: 15
+      noBlockMoveTimeoutSecs: 1800
+      archive:
+        fetchMaxBytes: 100000000000
+        fetchMaxFiles: 5000
+        flushMaxBytes: 32000000000
+        flushMaxFiles: 200
+        underfill:
+          watchPeriodSecs: 300
+          minimumSamples: 3
+          startThresholdPercent: 40
+          recoveryThresholdPercent: 60
+      retrieve:
+        fetchMaxBytes: 100000000000
+        fetchMaxFiles: 5000
+        drainToDiskTimeoutSecs: 1800
+        externalFreeDiskSpaceScript: "/usr/bin/cta-eosdf.sh"
+        rao:
+          enabled: true
+          ltoAlgorithm: "sltf"
+      encryption:
+        enabled: false
+        externalKeyScript: "/usr/local/bin/cta-get-encryption-key.sh"
+
+  # OpenTelemetry is entirely configured through declarative configuration.
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+maintd:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-maintd
+
+  resources: {}
+
+  securityContext: {}
+
+  podSecurityContext: {}
+
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  # SSS keytab to communicate to the disk buffer
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+
+  # Routines for both scheduler backends are listed; only those matching scheduler.backend are deployed.
+  routines:
+    # Routine config keys map to snake_case TOML fields.
+    # To disable a routine, set replicas to 0
+    diskReportArchive:
+      replicas: 2
+      config:
+        sleepIntervalSecs: 1
+        batchSize: 500
+        softTimeoutSecs: 30
+        iterSleepMs: 0
+    diskReportRetrieve:
+      replicas: 2
+      config:
+        sleepIntervalSecs: 1
+        batchSize: 500
+        softTimeoutSecs: 30
+        iterSleepMs: 0
+    repackExpand:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 1
+        maxToExpand: 2
+    repackReport:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 1
+        softTimeoutSecs: 30
+    # Objectstore scheduler (vfs and ceph) only.
+    garbageCollect:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 1
+    queueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 1
+        batchSize: 500
+    # PostgreSQL scheduler only.
+    userActiveQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    repackActiveQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    userPendingQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+    repackPendingQueueCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+    # Also deletes elapsed disk system sleep entries; mount decisions already ignore expired entries,
+    # so this daily cadence only affects how long those rows linger.
+    schedulerMaintenanceCleanup:
+      replicas: 1
+      config:
+        sleepIntervalSecs: 86400
+        batchSize: 1000
+        ageForDeletionSecs: 1209600
+
+  config:
+    logging:
+      level: "INFO"
+      format: json
+
+    scheduler:
+      # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
+      # recomputing queue statistics under a shared lock for every request.
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+      numberOfConnections: 3
+
+  # OpenTelemetry declarative configuration, evaluated as a Helm template.
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true
+
+rmcd:
+  enabled: true
+  nameOverride: ""
+  fullnameOverride: ""
+  image:
+    repository: cta/ctageneric/cta-rmcd
+
+  resources: {}
+
+  # We need to be privileged to handle the tape drives
+  securityContext:
+    privileged: true
+    allowPrivilegeEscalation: true
+    capabilities:
+      add: [SYS_RAWIO]
+
+  podSecurityContext:
+    # Match the numeric group IDs of the host tape devices.
+    supplementalGroups: [33]
+
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+
+  extraEnv: []
+
+  extraVolumes:
+    volumes: []
+    volumeMounts: []
+
+  libraryDevice: /dev/smc
+
+  service:
+    enabled: true # Set to false if relying on hostnetwork/localhost
+
+  config:
+    logging:
+      level: "INFO"
+      format: json
+
+    rmcServer:
+      port: 5014
+      listenScope: any # any or localhost
+
+  # OpenTelemetry declarative configuration, evaluated as a Helm template.
+  telemetryConfig: |
+    file_format: "1.1"
+    disabled: true

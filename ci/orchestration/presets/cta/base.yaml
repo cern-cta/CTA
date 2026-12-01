@@ -1,27 +1,18 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-global:
-  securityContext:
-    # We need privilege escalation for the tests and debugging
-    allowPrivilegeEscalation: true
-    privileged: false
+securityContext:
+  # We need privilege escalation for the tests and debugging
+  allowPrivilegeEscalation: true
+  privileged: false
 
-frontend-wfe:
-  port: 10956
-
-frontend-admin:
-  # Enabled to allow debugging after a crash
-  port: 10956
-  conf:
-    # set by more specific config
+adminApi:
+  config:
     catalogue:
       # Disable recycle log quarantine for tests
       recycleLogQuarantineSecs: 0
 
 cli:
-  conf: null # set by more specific config
-
   extraVolumes:
     volumeMounts:
       - name: grid-security

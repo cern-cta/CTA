@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-global:
-  scheduler:
-    backend: ceph
-    existingSecret: cta-ceph-scheduler-connection-string
+scheduler:
+  backend: ceph
+  existingSecret: cta-ceph-scheduler-connection-string

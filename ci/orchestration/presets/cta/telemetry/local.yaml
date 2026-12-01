@@ -3,7 +3,7 @@
 
 # These values can be combined with other values files.
 # All five services share the same telemetry configuration.
-frontend-wfe: &telemetry
+workflowApi: &telemetry
   # The structure below follows the OpenTelemetry Declarative config format
   telemetryConfig: |
     file_format: "1.1"
@@ -29,7 +29,7 @@ frontend-wfe: &telemetry
                 temporality_preference: cumulative
                 default_histogram_aggregation: explicit_bucket_histogram
 
-frontend-admin: *telemetry
+adminApi: *telemetry
 maintd: *telemetry
 rmcd: *telemetry
 taped: *telemetry

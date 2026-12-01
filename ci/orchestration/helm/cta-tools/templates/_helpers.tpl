@@ -11,6 +11,5 @@ app.kubernetes.io/component: {{ .component | quote }}
 
 {{- define "cta-tools.labels" -}}
 app.kubernetes.io/name: {{ .root.Chart.Name | quote }}
-{{ include "common.labels.withoutname" (dict "Values" (dict "component" .component) "Release" .root.Release "Chart" .root.Chart) }}
+{{ include "common.labels" . }}
 {{- end }}
-
