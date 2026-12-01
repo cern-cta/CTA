@@ -103,7 +103,7 @@ These routines are available with both scheduler backends.
 
 #### Inactive mounts
 
-Active-queue routines move jobs belonging to dead mounts back to the corresponding pending queues, provided reporting has not started. Pending-queue routines clear stale mount assignments so another mount can pick up the jobs. Once cleanup for a `(MOUNT_ID, QUEUE_TYPE)` pair is complete, its `MOUNT_QUEUE_LAST_FETCH` tracking entry is removed.
+Active-queue routines move jobs belonging to dead mounts back to the corresponding pending queues, provided reporting has not started. Pending-queue routines clear stale mount assignments so another mount can pick up the jobs; they exist only for archive queues, since pending retrieve rows carry no mount assignment. Once cleanup for a `(MOUNT_ID, QUEUE_TYPE)` pair is complete, its `MOUNT_QUEUE_LAST_FETCH` tracking entry is removed.
 
 | Routine | Purpose |
 | --- | --- |
@@ -112,9 +112,7 @@ Active-queue routines move jobs belonging to dead mounts back to the correspondi
 | `RepackArchiveInactiveMountActiveQueueRoutine` | Requeues repack archive jobs from inactive mounts' active queues. |
 | `RepackRetrieveInactiveMountActiveQueueRoutine` | Requeues repack retrieve jobs from inactive mounts' active queues. |
 | `ArchiveInactiveMountPendingQueueRoutine` | Clears inactive mount assignments from pending user archive jobs. |
-| `RetrieveInactiveMountPendingQueueRoutine` | Clears inactive mount assignments from pending user retrieve jobs. |
 | `RepackArchiveInactiveMountPendingQueueRoutine` | Clears inactive mount assignments from pending repack archive jobs. |
-| `RepackRetrieveInactiveMountPendingQueueRoutine` | Clears inactive mount assignments from pending repack retrieve jobs. |
 
 See [PostgreSQL Garbage Collection](../shared-state/scheduler-db/postgresql/garbage-collection.md) for dead-mount detection and queue cleanup.
 

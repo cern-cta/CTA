@@ -176,9 +176,6 @@ class TestingDatabaseRetrieveMount : public cta::SchedulerDatabase::RetrieveMoun
   void failTransferBatch(std::vector<cta::SchedulerDatabase::RetrieveJob*>& batch, cta::log::LogContext& lc) override {
     throw cta::exception::NotImplementedException();
   }
-
-  // Called unconditionally when a report packer session ends: must be a harmless no-op.
-  void releaseSameMountRequeues(cta::log::LogContext&) override {}
 #endif  // CTA_PGSCHED
 };
 

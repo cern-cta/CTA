@@ -2590,19 +2590,14 @@ std::string RelationalDB::getQueueTypePrefix(bool isArchive, bool isRepack) {
 
 RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
                                                           size_t batchSize,
-                                                          bool isArchive,
                                                           bool isRepack,
                                                           log::LogContext& lc) {
   RunOutcome outcome;
   if (deadMountIds.empty()) {
     return outcome;
   }
-  std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
-  // Cleaning up the PENDING tables
-  // TO-DO look at the ARCHIVE_PENDING_QUEUE for
-  // any jobs with assigned MOUNT_ID for which there are no active MOUNTS and sets their
-  // MOUNT_ID to NULL freeing them to be requeued to new drive queues
-  // Getting the JOB IDs of dead mounts to requeue from ACTIVE to PENDING TABLE
+  // Archive only: retrieve pending rows carry no MOUNT_ID to clear.
+  std::string queueTypePrefix = getQueueTypePrefix(true /* isArchive */, isRepack);
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock(queueTypePrefix + "handleInactiveMountPendingQueues");
   std::string mount_ids_array = "";
@@ -3197,11 +3192,9 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
             (mh.QUEUE_TYPE = 'ARCHIVE_ACTIVE'          AND EXISTS (SELECT 1 FROM ARCHIVE_ACTIVE_QUEUE          q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'ARCHIVE_PENDING'         AND EXISTS (SELECT 1 FROM ARCHIVE_PENDING_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
          OR (mh.QUEUE_TYPE = 'RETRIEVE_ACTIVE'         AND EXISTS (SELECT 1 FROM RETRIEVE_ACTIVE_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
-         OR (mh.QUEUE_TYPE = 'RETRIEVE_PENDING'        AND EXISTS (SELECT 1 FROM RETRIEVE_PENDING_QUEUE        q WHERE q.MOUNT_ID = mh.MOUNT_ID))
          OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_ACTIVE'   AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_ACTIVE_QUEUE   q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
          OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_PENDING'  AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_PENDING_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
          OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_ACTIVE'  AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_ACTIVE_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
-         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_PENDING' AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_PENDING_QUEUE q WHERE q.MOUNT_ID = mh.MOUNT_ID))
             )
           ORDER BY mh.LAST_UPDATE_TIME
           LIMIT :LIMIT

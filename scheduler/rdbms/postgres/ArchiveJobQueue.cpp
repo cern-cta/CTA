@@ -1187,9 +1187,9 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     // counter when it sees a DIFFERENT mount id, so on the same mount it would increment from the
     // ceiling and immediately rotate again, every time. Reset at bind time rather than on the
     // row: keepMountId above is derived FROM row->retriesWithinMount, so zeroing the member first
-    // would make every job look like it still had budget. Retrieve reaches the same result the
-    // other way round - RetrieveRdbJob::prepareFailTransfer() zeroes the member and the retrieve
-    // SQL then reads retries_within_mount > 0 as its own keep-mount signal.
+    // would make every job look like it still had budget. Retrieve zeroes the member in
+    // RetrieveRdbJob::prepareFailTransfer() for the same budget reason; its requeue carries no
+    // mount pin at all (retrieve claims are governed by the VID).
     const uint32_t retriesWithinMount = keepMountId ? row->retriesWithinMount : 0;
     stmt.bindUint64(":JID" + s, row->jobId);
     stmt.bindUint32(":TR" + s, row->totalRetries);
