@@ -237,8 +237,8 @@ Run the checks without deploying:
 bash ci/checks/check_charts.sh
 ```
 
-This runs the same Helm rendering and chart regression checks as the `lint-helm` CI job.
-It requires Bash, Helm 3, Python 3 with PyYAML and access to the chart repositories.
+This runs `helm lint` and `helm template`, as does the `lint-helm` CI job.
+It requires Bash, Helm 3 and access to the chart repositories.
 Rendered manifests go to `build/helm-checks/`; an optional argument changes that directory.
 
 ### EOS

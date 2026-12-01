@@ -44,7 +44,7 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{- .values.config.auth.kerberos.servicePrincipal -}}
 {{- else -}}
 {{- $realm := required "adminApi.kerberos.defaultRealm or config.auth.kerberos.servicePrincipal is required for Kerberos" .values.kerberos.defaultRealm -}}
-{{- printf "cta/%s@%s" (include "cta.fullname" .) (upper $realm) -}}
+{{- printf "cta/%s@%s" (include "cta.fullname" .) $realm -}}
 {{- end -}}
 {{- end -}}
 
@@ -55,11 +55,12 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{- fail "logging.destination must be one of: stdout, file, both" -}}
 {{- end -}}
 {{- $logFile := printf "/var/log/cta/%s.log" .service -}}
+{{- /* Kubernetes reduces $$$$ to $$ before Bash expands the process ID. */}}
 {{- if eq $destination "both" }}
 command: ["/bin/bash", "-ec"]
 args:
   - |
-    tail --pid="$$" -n +1 -F {{ $logFile | quote }} &
+    tail --pid="$$$$" -n +1 -F {{ $logFile | quote }} &
     exec "$@"
   - {{ .service | quote }}
   - {{ printf "/usr/bin/%s" .service | quote }}
@@ -136,12 +137,13 @@ args:
 
 {{/* Protect chart-managed rollout checksums from user annotation collisions. */}}
 {{- define "cta.podAnnotations" -}}
+{{- $annotations := .annotations | default dict -}}
 {{- range $key := list "checksum/config" "checksum/otel" -}}
-{{- if hasKey $.annotations $key -}}
+{{- if hasKey $annotations $key -}}
 {{- fail (printf "%s.pod.annotations[%s] is reserved by the chart; use a separate annotation such as cta.cern.ch/credentials-revision" $.component $key) -}}
 {{- end -}}
 {{- end -}}
-{{- with .annotations -}}
+{{- with $annotations -}}
 {{- toYaml . -}}
 {{- end -}}
 {{- end -}}

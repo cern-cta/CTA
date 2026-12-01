@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- end -}}
 
 {{- define "ci-infra.kerberos.adminApiPrincipal" -}}
-{{- default (printf "cta/%s@%s" .Values.credentialGeneration.adminApiHostname (upper .Values.kerberos.defaultRealm))
+{{- default (printf "cta/%s@%s" .Values.credentialGeneration.adminApiHostname .Values.kerberos.defaultRealm)
     .Values.kerberos.adminApiPrincipal -}}
 {{- end -}}
 

@@ -5,12 +5,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {{/* Extra PodSpec fields must not duplicate fields managed by the chart. */}}
 {{- define "common.podExtraSpec" -}}
+{{- $spec := . | default dict -}}
 {{- range $key := list "containers" "initContainers" "volumes" "securityContext" "imagePullSecrets" "automountServiceAccountToken" "restartPolicy" -}}
-{{- if hasKey $ $key -}}
+{{- if hasKey $spec $key -}}
 {{- fail (printf "pod.extraSpec.%s is managed by the chart; use the dedicated values instead" $key) -}}
 {{- end -}}
 {{- end -}}
-{{- with . -}}
+{{- with $spec -}}
 {{- toYaml . -}}
 {{- end -}}
 {{- end -}}

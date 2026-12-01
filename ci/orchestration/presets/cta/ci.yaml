@@ -140,9 +140,12 @@ taped:
       periodSeconds: 2
       timeoutSeconds: 2
       failureThreshold: 2
+    # Keep long or stalled tape sessions available for CI diagnosis.
     liveness:
-      periodSeconds: 5
+      initialDelaySeconds: 5
+      periodSeconds: 60
       timeoutSeconds: 2
+      failureThreshold: 100
 
   # Use the SSS credentials shared with the CI EOS instance.
   keytab:
@@ -263,9 +266,12 @@ rmcd:
       periodSeconds: 2
       timeoutSeconds: 2
       failureThreshold: 2
+    # Allow slow changer operations on loaded CI hosts.
     liveness:
-      periodSeconds: 5
+      initialDelaySeconds: 5
+      periodSeconds: 60
       timeoutSeconds: 2
+      failureThreshold: 2
 
   config:
     telemetry:
