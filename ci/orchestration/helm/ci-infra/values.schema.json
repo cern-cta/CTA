@@ -100,7 +100,7 @@
             "$ref": "#/definitions/postgresInstance"
           },
           "description":
-            "Services and StatefulSets are named <release>-<key>. Database and username default to the key; secretName defaults to <key>-credentials."
+            "Keys are the exact Service and StatefulSet names. Database and username default to the key; secretName defaults to <key>-credentials."
         }
       },
       "required": [

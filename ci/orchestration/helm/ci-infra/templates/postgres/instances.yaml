@@ -3,10 +3,9 @@ SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{- range $instanceName, $instance := .Values.postgres.instances }}
-{{- $name := include "ci-infra.fullname" (dict "root" $ "name" $instanceName) }}
-{{- $db := mergeOverwrite (dict "database" $instanceName "username" $instanceName "password" $.Values.postgres.password
-      "secretName" (printf "%s-credentials" $instanceName)) (deepCopy $instance) }}
+{{- range $name, $instance := .Values.postgres.instances }}
+{{- $db := mergeOverwrite (dict "database" $name "username" $name "password" $.Values.postgres.password
+      "secretName" (printf "%s-credentials" $name)) (deepCopy $instance) }}
 {{- $_ := set $db "host" $name }}
 {{- $_ := set $db "uri" (printf "postgresql://%s:%s@%s/%s"
       ($db.username | urlquery | replace "+" "%20") ($db.password | urlquery | replace "+" "%20")
@@ -25,7 +24,7 @@ stringData:
   POSTGRES_DB: {{ $db.database | quote }}
   {{- range $key, $value := $db.extraSecretData }}
   {{- if has $key (list "PGHOST" "POSTGRES_USER" "POSTGRES_PASSWORD" "POSTGRES_DB") }}
-  {{- fail (printf "postgres.instances.%s.extraSecretData cannot override %s" $instanceName $key) }}
+  {{- fail (printf "postgres.instances.%s.extraSecretData cannot override %s" $name $key) }}
   {{- end }}
   {{ $key | quote }}: {{ tpl $value $context | quote }}
   {{- end }}
@@ -36,7 +35,7 @@ metadata:
   name: {{ $name }}
 spec:
   selector:
-    app.kubernetes.io/name: {{ $instanceName }}
+    app.kubernetes.io/name: {{ $name }}
     app.kubernetes.io/instance: {{ $.Release.Name }}
   ports:
     - name: postgres
@@ -53,12 +52,12 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: {{ $instanceName }}
+      app.kubernetes.io/name: {{ $name }}
       app.kubernetes.io/instance: {{ $.Release.Name }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: {{ $instanceName }}
+        app.kubernetes.io/name: {{ $name }}
         app.kubernetes.io/instance: {{ $.Release.Name }}
     spec:
       automountServiceAccountToken: false

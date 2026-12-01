@@ -3,7 +3,7 @@
 
 postgres:
   instances:
-    catalogue-postgres:
+    ci-catalogue-db:
       database: cta
       username: cta
       secretName: cta-catalogue-connection-string

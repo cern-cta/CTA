@@ -3,7 +3,7 @@
 
 postgres:
   instances:
-    dcache-postgres:
+    ci-dcache-db:
       database: chimera
       username: dcache
       password: let-me-in
