@@ -29,7 +29,6 @@ public:
   int completes;
 #ifdef CTA_PGSCHED
   size_t failedJobsReported = 0;
-  size_t sameMountRequeueReleases = 0;
 #endif
 
   explicit MockRetrieveMount(cta::catalogue::Catalogue& catalogue)
@@ -84,9 +83,6 @@ public:
   void failTransferBatch(std::vector<std::unique_ptr<cta::RetrieveJob>>& jobs, log::LogContext&) override {
     failedJobsReported += jobs.size();
   }
-
-  // No DB mount here: count the end-of-session release instead of forwarding.
-  void releaseSameMountRequeues(log::LogContext&) override { sameMountRequeueReleases++; }
 #endif
 
   uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, cta::log::LogContext& logContext) const override {

@@ -665,13 +665,6 @@ public:
 #ifdef CTA_PGSCHED
     /** Batch-fail transfers; prepareFailTransfer() must have run on each job first. */
     virtual void failTransferBatch(std::vector<RetrieveJob*>& batch, log::LogContext& lc) = 0;
-
-    /**
-     * Makes jobs failTransferBatch() requeued pinned to this mount (for a within-mount retry it
-     * never picked up) claimable by any mount. Called when the session's reporting ends; until
-     * then the pin is what routes the retry back to this still-running mount.
-     */
-    virtual void releaseSameMountRequeues(log::LogContext& lc) = 0;
 #endif
     virtual ~RetrieveMount() = default;
     uint64_t nbFilesCurrentlyOnTape;

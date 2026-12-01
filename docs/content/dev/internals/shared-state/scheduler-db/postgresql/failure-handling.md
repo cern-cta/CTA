@@ -67,34 +67,37 @@ User and repack jobs share the counters and retry logic; only the destination qu
 
 #### Same-mount requeues and their release at end of session
 
-A requeued job with within-mount retries left keeps its `MOUNT_ID`: only the same still-running
-mount re-pops it, since the pending-queue summaries and other mounts' claim queries skip pinned
-rows. That re-pop can only happen while the mount is still fetching, and for a failure in the
-session's final batch the requeue always lands after the mount's last fetch: a disk-side failure
-surfaces at file close, after the tape thread has already seen an empty queue and stopped fetching,
-and the batched flush runs at end of session. Left pinned, such a retry would be invisible to every
-mount and to the mount scheduler until the dead-mount pending-queue cleanup unpins it, turning
-crash-recovery latency (a stale heartbeat, which the requeue itself refreshes) into the routine
-cost of every retry round.
+A re-pop of a requeued retry can only happen while the requeueing mount is still fetching, and for
+a failure in the session's final batch the requeue always lands after the mount's last fetch: by
+then the queue was empty (that is what made the batch final) and the batched flush runs at end of
+session. For retrieve the failure itself can even surface that late, at file close, after the tape
+thread has stopped fetching. The two directions handle the stranded requeue differently:
 
-This is why the session releases its own pins. When the report packer's worker thread exits, right
-after its final failure flush, it calls `releaseSameMountRequeues()` (both packers, both mount
-interfaces): one `MOUNT_ID = NULL` update over the pending rows still pinned to this mount, skipped
-entirely when the session requeued nothing with a kept pin. Any retry the session never re-popped
-is claimable by the next mount immediately. A mount that dies before that call is covered by the
-[dead-mount pending-queue cleanup](garbage-collection.md), which resets the pins once the mount is
-classified dead.
+- **Retrieve requeues carry no mount pin.** Claims on `(REPACK_)RETRIEVE_PENDING_QUEUE` are
+  governed by the VID alone (the table has no `MOUNT_ID` column): a tape is in at most one drive,
+  so mid-session the still-running mount is the only fetcher able to re-pop its own retries, and a
+  retry left behind at end of session is visible to the mount scheduler and claimable by the next
+  mount of that VID immediately.
+- **Archive requeues with within-mount retries left keep their `MOUNT_ID`.** A tape pool is served
+  by many concurrent mounts, so the pin is what routes the retry back to the same still-running
+  mount: the pending-queue summaries and other mounts' claim queries skip pinned rows. Left pinned
+  past the session, such a retry would be invisible to every mount until the dead-mount
+  pending-queue cleanup unpins it, turning crash-recovery latency (a stale heartbeat, which the
+  requeue itself refreshes) into the routine cost of every retry round. This is why the session
+  releases its own pins: when `MigrationReportPacker`'s worker thread exits, right after its final
+  failure flush, it calls `releaseSameMountRequeues()`, one `MOUNT_ID = NULL` update over the
+  pending rows still pinned to this mount, skipped entirely when the session requeued nothing with
+  a kept pin. A mount that dies before that call is covered by the
+  [dead-mount pending-queue cleanup](garbage-collection.md), which resets the pins once the mount
+  is classified dead.
 
 ```mermaid
 sequenceDiagram
-    participant T as tape thread
-    participant D as disk thread
-    participant P as report packer
-    participant Q as (REPACK_)*_PENDING_QUEUE
-    T->>Q: last fetch finds no more work
-    Note over T: tape thread ends
-    D->>D: disk system rejects the file at close
-    D->>P: reportFailedJob()
+    participant S as archive tape session
+    participant P as MigrationReportPacker
+    participant Q as (REPACK_)ARCHIVE_PENDING_QUEUE
+    S->>Q: last fetch finds no more work
+    S->>P: reportFailedJob() for a file of the final batch
     Note over P: end-of-session flush
     P->>Q: failTransferBatchRequeue() requeues the job pinned to this mount
     Note over Q: pinned rows are invisible to summaries and to other mounts' claims

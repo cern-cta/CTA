@@ -211,12 +211,6 @@ public:
     * @param lc log context
     */
   virtual void failTransferBatch(std::vector<std::unique_ptr<cta::RetrieveJob>>& failedJobs, cta::log::LogContext& lc);
-
-  /**
-    * Makes retries failTransferBatch() requeued pinned to this mount claimable by any mount.
-    * Called by the report packer when the session's reporting ends.
-    */
-  virtual void releaseSameMountRequeues(cta::log::LogContext& lc);
 #endif
   /**
   * Re-queues batch of jobs

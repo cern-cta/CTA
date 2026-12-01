@@ -14,8 +14,6 @@
 #include "scheduler/rdbms/postgres/CommonQueueUtils.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
-#include <algorithm>
-
 namespace cta::schedulerdb {
 
 const SchedulerDatabase::RetrieveMount::MountInfo& RetrieveMount::getMountInfo() {
@@ -374,45 +372,6 @@ void RetrieveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Retrie
   } catch (...) {
     txn.abort();
     throw;
-  }
-
-  // Remember (post-commit) which pending tables now hold rows pinned to this mount, so the
-  // end-of-session releaseSameMountRequeues() knows whether and where to act.
-  auto anyPinned = [](const std::vector<postgres::RetrieveJobQueueRow*>& rows) {
-    return std::ranges::any_of(rows, [](const auto* row) {
-      return postgres::RetrieveJobQueueRow::keepsMountOnRequeue(*row);
-    });
-  };
-  m_pinnedUserRequeues = m_pinnedUserRequeues || anyPinned(requeueUser);
-  m_pinnedRepackRequeues = m_pinnedRepackRequeues || anyPinned(requeueRepack);
-}
-
-void RetrieveMount::releaseSameMountRequeues(log::LogContext& lc) {
-  if (!m_pinnedUserRequeues && !m_pinnedRepackRequeues) {
-    return;
-  }
-  cta::schedulerdb::Transaction txn(m_connPool, lc);
-  try {
-    uint64_t released = 0;
-    if (m_pinnedUserRequeues) {
-      released += postgres::RetrieveJobQueueRow::releaseSameMountRequeues(txn, mountInfo.vid, mountInfo.mountId, false);
-    }
-    if (m_pinnedRepackRequeues) {
-      released += postgres::RetrieveJobQueueRow::releaseSameMountRequeues(txn, mountInfo.vid, mountInfo.mountId, true);
-    }
-    txn.commit();
-    m_pinnedUserRequeues = false;
-    m_pinnedRepackRequeues = false;
-    cta::log::ScopedParamContainer params(lc);
-    params.add("mountId", mountInfo.mountId).add("vid", mountInfo.vid).add("releasedJobs", released);
-    lc.log(cta::log::INFO, "In RetrieveMount::releaseSameMountRequeues(): released same-mount retries for requeuing.");
-  } catch (const exception::Exception& ex) {
-    txn.abort();
-    cta::log::ScopedParamContainer params(lc);
-    params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
-           "In RetrieveMount::releaseSameMountRequeues(): failed to release pins; the dead-mount "
-           "pending-queue cleanup will release them once this mount is classified dead.");
   }
 }
 

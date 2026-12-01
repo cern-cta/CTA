@@ -49,7 +49,6 @@ rdbms::Rset RetrieveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
   sql += R"SQL(
       WHERE VID = :VID
       AND STATUS = :STATUS
-      AND (MOUNT_ID IS NULL OR MOUNT_ID = :SAME_MOUNT_ID)
       )SQL";
   sql += sql_dsn_exclusion_part;
   sql += R"SQL(
@@ -199,7 +198,6 @@ rdbms::Rset RetrieveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
   stmt.bindString(":STATUS", to_string(newStatus));
   stmt.bindUint32(":LIMIT", limit);
   stmt.bindUint64(":MOUNT_ID", mountInfo.mountId);
-  stmt.bindUint64(":SAME_MOUNT_ID", mountInfo.mountId);
   size_t j = 1;
   for (const auto& dsn : noSpaceDiskSystemNames) {
     std::string plch = std::string(":") + dsn + std::to_string(j);
@@ -378,8 +376,7 @@ uint64_t RetrieveJobQueueRow::requeueJobBatch(Transaction& txn,
       RETRIES_WITHIN_MOUNT,
       TOTAL_RETRIES,
       LAST_MOUNT_WITH_FAILURE,
-      STATUS,
-      MOUNT_ID
+      STATUS
     )
     SELECT
     )SQL";
@@ -433,8 +430,7 @@ uint64_t RetrieveJobQueueRow::requeueJobBatch(Transaction& txn,
       M.RETRIES_WITHIN_MOUNT + 1 AS RETRIES_WITHIN_MOUNT,
       M.TOTAL_RETRIES + 1 AS TOTAL_RETRIES,
       M.LAST_MOUNT_WITH_FAILURE,
-      :STATUS AS STATUS,
-      NULL AS MOUNT_ID
+      :STATUS AS STATUS
         FROM MOVED_ROWS M
   )SQL";
 
@@ -850,7 +846,6 @@ RetrieveJobQueueRow::handlePendingRetrieveJobsAfterTapeStateChange(Transaction& 
         TOTAL_RETRIES,
         LAST_MOUNT_WITH_FAILURE,
         STATUS,
-        MOUNT_ID,
         IS_VERIFY_ONLY
       )
       SELECT
@@ -899,7 +894,6 @@ RetrieveJobQueueRow::handlePendingRetrieveJobsAfterTapeStateChange(Transaction& 
         D.TOTAL_RETRIES,
         D.LAST_MOUNT_WITH_FAILURE,
         :RJS_TO_TRANSFER,
-        NULL,
         D.IS_VERIFY_ONLY
       FROM BEST_ALT BA
       JOIN DELETED D ON D.JOB_ID = BA.JOB_ID
@@ -1325,7 +1319,6 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     return 0;
   }
   const std::string repack_prefix = isRepack ? "REPACK_" : "";
-  const std::string queue_type = isRepack ? "REPACK_RETRIEVE_PENDING" : "RETRIEVE_PENDING";
 
   std::string values_rows;
   for (size_t i = 0; i < jobs.size(); ++i) {
@@ -1338,9 +1331,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                    + ", :CNB" + s + "::SMALLINT" + ", :BID" + s + "::BIGINT)";
   }
 
-  // keep_mount is true when retries_within_mount > 0:
-  // prepareFailTransfer() sets retriesWithinMount=0 when rotating to a new mount,
-  // and leaves it >0 when staying on the same mount.
+  // The requeued row carries no mount pin: claims are governed by the VID, and a tape is in at
+  // most one drive, so the still-running mount is the only fetcher able to re-pop its own retries
+  // mid-session; after the session the next mount of that VID claims them.
   std::string sql2 = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure,
                failure_log, vid, fseq, copy_nb, block_id) AS (
@@ -1357,21 +1350,6 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   sql2 += repack_prefix + R"SQL(RETRIEVE_ACTIVE_QUEUE a
     WHERE a.JOB_ID IN (SELECT d.job_id FROM per_job d)
     RETURNING a.*
-  ),
-  updated_last_fetch AS (
-    INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE)
-      SELECT DISTINCT m.MOUNT_ID,
-                      EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT,
-                      :QUEUE_TYPE
-      FROM per_job d
-      JOIN MOVED_ROWS m ON m.JOB_ID = d.job_id
-      WHERE d.retries_within_mount > 0 AND m.MOUNT_ID IS NOT NULL
-    ON CONFLICT (MOUNT_ID, QUEUE_TYPE)
-      DO UPDATE SET
-        LAST_UPDATE_TIME = EXCLUDED.LAST_UPDATE_TIME,
-        QUEUE_TYPE = EXCLUDED.QUEUE_TYPE
-          WHERE MOUNT_QUEUE_LAST_FETCH.LAST_UPDATE_TIME
-            < EXCLUDED.LAST_UPDATE_TIME - 5
   )
   INSERT INTO )SQL";
   sql2 += repack_prefix + "RETRIEVE_PENDING_QUEUE (";
@@ -1386,7 +1364,7 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     DST_URL, STORAGE_CLASS, MAX_TOTAL_RETRIES, MAX_RETRIES_WITHIN_MOUNT, TOTAL_REPORT_RETRIES,
     MAX_REPORT_RETRIES, VID, ALTERNATE_FSEQS, ALTERNATE_BLOCK_IDS, ALTERNATE_VIDS, ALTERNATE_COPY_NBS,
     DRIVE, HOST, LOGICAL_LIBRARY, ACTIVITY, DISK_SYSTEM_NAME, FAILURE_LOG,
-    RETRIES_WITHIN_MOUNT, TOTAL_RETRIES, LAST_MOUNT_WITH_FAILURE, STATUS, MOUNT_ID
+    RETRIES_WITHIN_MOUNT, TOTAL_RETRIES, LAST_MOUNT_WITH_FAILURE, STATUS
   )
   SELECT )SQL";
   if (isRepack) {
@@ -1405,18 +1383,13 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     m.DRIVE, m.HOST, m.LOGICAL_LIBRARY, m.ACTIVITY, m.DISK_SYSTEM_NAME,
     d.failure_log,
     d.retries_within_mount, d.total_retries, d.last_mount_with_failure,
-    :STATUS,
-    CASE WHEN d.retries_within_mount > 0 THEN m.MOUNT_ID ELSE NULL END
+    :STATUS
   FROM MOVED_ROWS m
   JOIN per_job d ON d.job_id = m.JOB_ID
   )SQL";
 
   auto stmt2 = txn.getConn().createStmt(sql2);
   stmt2.bindString(":STATUS", to_string(RetrieveJobStatus::RJS_ToTransfer));
-  // Same value as :STATUS (the active-transfer status is unchanged by this requeue, only the
-  // table moves) - bound separately per this file's convention of one placeholder name per
-  // textual occurrence rather than reusing a name across multiple spots in one statement.
-  stmt2.bindString(":QUEUE_TYPE", queue_type);
   for (size_t i = 0; i < jobs.size(); ++i) {
     const auto* row = jobs[i];
     const std::string s = std::to_string(i);
@@ -1435,25 +1408,6 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   auto nrows2 = stmt2.getNbAffectedRows();
   txn.setRowCountForTelemetry(nrows2);
   return nrows2;
-}
-
-uint64_t RetrieveJobQueueRow::releaseSameMountRequeues(Transaction& txn,
-                                                       const std::string& vid,
-                                                       uint64_t mountId,
-                                                       bool isRepack) {
-  const std::string repack_prefix = isRepack ? "REPACK_" : "";
-  std::string sql = "UPDATE " + repack_prefix + R"SQL(RETRIEVE_PENDING_QUEUE SET
-    MOUNT_ID = NULL
-  WHERE VID = :VID AND MOUNT_ID = :MOUNT_ID
-  )SQL";
-  auto stmt = txn.getConn().createStmt(sql);
-  stmt.bindString(":VID", vid);
-  stmt.bindUint64(":MOUNT_ID", mountId);
-  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRetrieve);
-  stmt.executeNonQuery();
-  auto nrows = stmt.getNbAffectedRows();
-  txn.setRowCountForTelemetry(nrows);
-  return nrows;
 }
 
 uint64_t RetrieveJobQueueRow::failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs) {
