@@ -39,19 +39,12 @@ logging:
   destination: both
 
 adminApi:
-  # Poll frequently so CI detects startup failures and stalled services quickly.
+  # Check readiness frequently; allow longer liveness failures under load.
   probes:
-    startup:
-      periodSeconds: 1
-      timeoutSeconds: 2
-      failureThreshold: 120
     readiness:
       periodSeconds: 2
-      timeoutSeconds: 2
-      failureThreshold: 2
     liveness:
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 60
 
   # Realm served by the disposable CI KDC.
   kerberos:
@@ -67,10 +60,6 @@ adminApi:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
 
-    # Fail startup if telemetry is misconfigured.
-    telemetry:
-      onInitFailure: fatal
-
     # Match the audiences of the generated CI JWTs.
     auth:
       jwt:
@@ -78,17 +67,10 @@ adminApi:
 
 workflowApi:
   probes:
-    startup:
-      periodSeconds: 1
-      timeoutSeconds: 2
-      failureThreshold: 120
     readiness:
       periodSeconds: 2
-      timeoutSeconds: 2
-      failureThreshold: 2
     liveness:
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 60
 
   # Use the generated EOS client identity for the mTLS health probes.
   tls:
@@ -110,9 +92,6 @@ workflowApi:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
 
-    telemetry:
-      onInitFailure: fatal
-
     # Match the generated JWT audience and disk-system client certificate identities.
     auth:
       jwt:
@@ -132,19 +111,11 @@ taped:
       terminationGracePeriodSeconds: 60
 
   probes:
-    startup:
-      periodSeconds: 1
-      timeoutSeconds: 2
-      failureThreshold: 120
     readiness:
       periodSeconds: 2
-      timeoutSeconds: 2
-      failureThreshold: 2
     # Keep long or stalled tape sessions available for CI diagnosis.
     liveness:
-      initialDelaySeconds: 5
       periodSeconds: 60
-      timeoutSeconds: 2
       failureThreshold: 100
 
   # Use the SSS credentials shared with the CI EOS instance.
@@ -153,9 +124,6 @@ taped:
     subPath: eos.keytab
 
   config:
-    telemetry:
-      onInitFailure: fatal
-
     scheduler:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
@@ -181,17 +149,10 @@ taped:
 
 maintd:
   probes:
-    startup:
-      periodSeconds: 1
-      timeoutSeconds: 2
-      failureThreshold: 120
     readiness:
       periodSeconds: 2
-      timeoutSeconds: 2
-      failureThreshold: 2
     liveness:
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 60
 
   # Use the SSS credentials shared with the CI EOS instance.
   keytab:
@@ -249,33 +210,17 @@ maintd:
         ageForCollectionSecs: 120
 
   config:
-    telemetry:
-      onInitFailure: fatal
-
     scheduler:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
 
 rmcd:
   probes:
-    startup:
-      periodSeconds: 1
-      timeoutSeconds: 2
-      failureThreshold: 120
     readiness:
       periodSeconds: 2
-      timeoutSeconds: 2
-      failureThreshold: 2
     # Allow slow changer operations on loaded CI hosts.
     liveness:
-      initialDelaySeconds: 5
       periodSeconds: 60
-      timeoutSeconds: 2
-      failureThreshold: 2
-
-  config:
-    telemetry:
-      onInitFailure: fatal
 
 # Administration tools (cta-tools chart)
 

@@ -88,10 +88,10 @@ adminApi:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 10
+      periodSeconds: 1
       timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 30
+      failureThreshold: 120
     readiness:
       enabled: true
       initialDelaySeconds: 0
@@ -173,7 +173,7 @@ adminApi:
       retrieveQueueCacheMaxAgeSecs: 10
 
     telemetry:
-      onInitFailure: warn # warn continues without telemetry; fatal fails service startup.
+      onInitFailure: fatal # warn continues without telemetry; fatal fails service startup.
 
     logging:
       level: "INFO"
@@ -230,10 +230,10 @@ workflowApi:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 10
+      periodSeconds: 1
       timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 30
+      failureThreshold: 120
     readiness:
       enabled: true
       initialDelaySeconds: 0
@@ -313,7 +313,7 @@ workflowApi:
         maxBatchSize: 1000
 
     telemetry:
-      onInitFailure: warn
+      onInitFailure: fatal
 
     logging:
       level: "INFO"
@@ -367,10 +367,10 @@ taped:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 10
+      periodSeconds: 1
       timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 30
+      failureThreshold: 120
     readiness:
       enabled: true
       initialDelaySeconds: 0
@@ -419,7 +419,7 @@ taped:
       port: 8080
 
     telemetry:
-      onInitFailure: warn
+      onInitFailure: fatal
 
     logging:
       level: "INFO"
@@ -515,10 +515,10 @@ maintd:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 10
+      periodSeconds: 1
       timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 30
+      failureThreshold: 120
     readiness:
       enabled: true
       initialDelaySeconds: 0
@@ -628,7 +628,7 @@ maintd:
       maxCycleDurationSecs: 900
 
     telemetry:
-      onInitFailure: warn
+      onInitFailure: fatal
 
     logging:
       level: "INFO"
@@ -671,10 +671,10 @@ rmcd:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 10
+      periodSeconds: 1
       timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 30
+      failureThreshold: 120
     readiness:
       enabled: true
       initialDelaySeconds: 0
@@ -712,7 +712,7 @@ rmcd:
       port: 8080
 
     telemetry:
-      onInitFailure: warn
+      onInitFailure: fatal
 
     logging:
       level: "INFO"
