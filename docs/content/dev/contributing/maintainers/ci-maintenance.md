@@ -4,13 +4,21 @@ Procedures for maintaining CI infrastructure. For pipeline usage, logs, and test
 
 ## Weekly pipeline-image updates
 
-Use two weekly schedules on the default branch:
+Create two weekly schedules on the default branch, selecting the corresponding `pipeline-type` input:
 
-- `UPDATE_DEPENDENCIES`: Renovate proposes upstream dependency updates configured in `renovate.json`.
-- `UPDATE_PIPELINE_IMAGES`: build the complete image set from the selected revision, then run Renovate to propose that release in `PIPELINE_IMAGE_VERSION`.
+1. `UPDATE_DEPENDENCIES`: Renovate proposes upstream dependency updates configured in `renovate.json`, including pinned versions in Dockerfiles and external CI image references.
+2. `UPDATE_PIPELINE_IMAGES`: build the complete image set from the selected revision, then run Renovate to propose that release in `PIPELINE_IMAGE_VERSION`.
+
+Schedule `UPDATE_DEPENDENCIES` first and leave time to review and merge its MRs before `UPDATE_PIPELINE_IMAGES` starts.
+The schedules are independent: completing the dependency pipeline only creates or refreshes MRs, and does not make those changes available to the image build.
+The image refresh includes dependency changes only when they have been merged into its selected revision; changes merged later are picked up by the next refresh, or by a manually started refresh after merging.
+
+The two types separate review of upstream version changes from building and adopting CTA's CI images.
+Dependency updates change the source definitions; the image refresh builds and publishes those definitions, then proposes adopting the completed image set through a separate MR.
+This keeps ordinary pipelines on their pinned image release until that adoption MR is merged, and allows image rebuilds without changing upstream version pins.
 
 Generated MRs carry `type::maintenance` and `ci: general` labels and are assigned to `GITLAB_USER_LOGIN`: the schedule owner for automatic scheduled runs, or the triggering user for manual runs and manual jobs.
-Review and merge the generated MRs through the normal GitLab workflow. Definition updates merged after an image refresh are picked up by the next refresh.
+Review and merge the generated MRs through the normal GitLab workflow.
 Both pipeline types can also be started manually. On feature branches, the image refresh's `update-pipeline-image-version` job is manual and targets that branch.
 
 Renovate reads the dependency references selected by `renovate.json` and queries upstream container registries and GitHub/Git tags or releases for newer versions and updated digests. It applies the configured versioning rules and opens or refreshes MRs; automatic merging is disabled.
