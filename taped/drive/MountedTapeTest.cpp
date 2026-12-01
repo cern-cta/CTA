@@ -102,8 +102,8 @@ TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
     });
     logger.tracker = &cleanupTracker;
     testing::StrictMock<System::mockWrapper> wrapper;
+    testing::InSequence sequence;
     EXPECT_CALL(wrapper, open(_, _)).WillOnce(testing::Return(7));
-    EXPECT_CALL(wrapper, close(7)).WillOnce(testing::Return(0));
     testing::StrictMock<ReadinessDrive> hardware(SCSI::DeviceInfo {}, wrapper);
     hardware.info = driveInfo;
     MountedTape tape(changer, volume, hardware, catalogue, timeoutSeconds, outcome, lc, cleanupTracker);
@@ -115,11 +115,14 @@ TEST_F(MountedTapeTest, CleanupPassesRemainingUnloadTimeoutForReadiness) {
       EXPECT_LE(timeout, std::max(0ms, std::chrono::seconds(timeoutSeconds) - 20ms));
       throw drive::MediaNotReady("Media is not ready");
     });
-    EXPECT_CALL(wrapper, ioctl(7, MTIOCGET, testing::An<mtget*>())).WillOnce([](int, unsigned long, mtget* status) {
+    EXPECT_CALL(wrapper, close(7)).WillOnce(testing::Return(0));
+    EXPECT_CALL(wrapper, open(_, O_RDWR | O_NONBLOCK)).WillOnce(testing::Return(8));
+    EXPECT_CALL(wrapper, ioctl(8, MTIOCGET, testing::An<mtget*>())).WillOnce([](int, unsigned long, mtget* status) {
       *status = {};
       status->mt_gstat = GMT_DR_OPEN(0xffffffff);
       return 0;
     });
+    EXPECT_CALL(wrapper, close(8)).WillOnce(testing::Return(0));
     EXPECT_TRUE(tape.cleanup().driveReusable());
     logger.tracker = &tracker;
   }

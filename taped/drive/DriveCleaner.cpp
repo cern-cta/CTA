@@ -160,18 +160,21 @@ auto DriveCleaner::cleanDrive(drive::DriveInterface& drive, std::chrono::steady_
   m_tracker.reportState(session::TapeSessionState::Unloading);
   CleanupTiming timing(m_tracker, &TapeCleanupStats::cleanupTime);
   CleanupResult result;
-  const bool ready = checkReadiness(drive, readinessDeadline, result);
+  bool ready = checkReadiness(drive, readinessDeadline, result);
   resetConfiguration(drive, result);
 
   try {
-    // Driver-reported absence is sufficient to skip tape movement.
-    if (!drive.hasTapeInPlace()) {
+    const auto mediaState = drive.refreshDevice();
+    ready = ready && mediaState == drive::MediaState::Ready;
+    // Refreshed driver-reported absence is sufficient to skip unload and robotic dismount.
+    if (mediaState == drive::MediaState::Absent) {
       m_lc.log(log::INFO, "Cleaner found no tape in the drive; nothing to eject");
       return result;
     }
   } catch (...) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
+    ready = false;
     m_lc.log(log::WARNING, "Cleaner could not determine whether the drive contains a tape; attempting tape eject");
   }
 

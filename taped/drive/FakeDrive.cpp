@@ -349,6 +349,14 @@ bool cta::tape::drive::FakeDrive::isEncryptionCapEnabled() {
   return false;
 }
 
+cta::tape::drive::MediaState cta::tape::drive::FakeDrive::refreshDevice() {
+  throwIfFailurePoint(FailurePoint::RefreshDevice);
+  if (!m_tapeInPlace) {
+    return MediaState::Absent;
+  }
+  return m_failToMount ? MediaState::NotReady : MediaState::Ready;
+}
+
 bool cta::tape::drive::FakeDrive::hasTapeInPlace() {
   throwIfFailurePoint(FailurePoint::HasTapeInPlace);
   return m_tapeInPlace;

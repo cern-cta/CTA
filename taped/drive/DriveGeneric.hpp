@@ -77,6 +77,8 @@ public:
 
   void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
 
+  MediaState refreshDevice() override;
+
   bool hasTapeInPlace() override {
     struct mtget mtInfo;
     /* Read drive status */
@@ -220,9 +222,6 @@ protected:
 
   /// Select whether the Linux tape driver uses fast end-of-data positioning.
   virtual void setSTFastMTEOM(bool fastMTEOM);
-
-  /// Reopen the tape device and verify that the Linux driver reports it online; propagate failures.
-  void refreshReadyDevice();
 
   void setLogicalBlockProtection(const unsigned char method,
                                  unsigned char methodLength,

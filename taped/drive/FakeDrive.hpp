@@ -46,6 +46,7 @@ public:
     DisableLogicalBlockProtection,
     UnloadTape,
     HasTapeInPlace,
+    RefreshDevice,
     WaitUntilTapeLoaded,
     TapeAlertCodes,
     TapeAlerts
@@ -225,6 +226,8 @@ public:
 
   /// Return the configured cartridge-presence state after applying failure injection.
   bool hasTapeInPlace() final;
+
+  MediaState refreshDevice() final;
 
   /// Return fixed RAO limits for tests.
   cta::tape::SCSI::Structures::RAO::udsLimits getLimitUDS() override;

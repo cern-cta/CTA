@@ -572,8 +572,22 @@ TEST_P(DriveCleanerTest, EmptyDriveResetsPersistentConfiguration) {
   ASSERT_EQ(cta::tape::drive::lbpToUse::disabled, drive.getLbpToUse());
 }
 
-TEST_P(DriveCleanerTest, FailedPresenceCheckStillAttemptsEject) {
-  installDrive()->setFailurePoint(FailurePoint::HasTapeInPlace);
+TEST_P(DriveCleanerTest, NotReadyMediaStillEjectsWithoutInspectingLabel) {
+  cta::mediachanger::RmcProxy proxy;
+  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
+  cta::tape::drive::FakeDrive drive(true);
+  cta::tape::daemon::DriveCleaner cleaner(changer, m_sessionLog, m_driveInfo, m_vid, 1, *m_catalogue, m_tracker);
+
+  ASSERT_EQ(cta::tape::drive::MediaState::NotReady, drive.refreshDevice());
+  ASSERT_TRUE(cleaner.cleanDrive(drive).driveReusable());
+  EXPECT_FALSE(drive.hasTapeInPlace());
+  EXPECT_EQ(0, m_tracker.stats().cleanup.rewindTime);
+  EXPECT_EQ(std::string::npos, m_sessionLog.getLog().find("Cleaner rewinding tape"));
+  EXPECT_NE(std::string::npos, m_changerLog.getLog().find("Dummy dismount"));
+}
+
+TEST_P(DriveCleanerTest, FailedRefreshStillAttemptsEject) {
+  installDrive()->setFailurePoint(FailurePoint::RefreshDevice);
   ASSERT_TRUE(runCleaner(m_vid));
   ASSERT_NE(std::string::npos, m_changerLog.getLog().find("Dummy dismount"));
 }

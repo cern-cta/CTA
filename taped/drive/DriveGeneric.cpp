@@ -2775,8 +2775,8 @@ std::map<std::string, uint32_t> cta::tape::drive::DriveMHVTL::getVolumeStats() {
   return std::map<std::string, uint32_t>();
 }
 
-void drive::DriveGeneric::refreshReadyDevice() {
-  // Reopen after TEST UNIT READY to refresh the Linux driver's cached media state.
+drive::MediaState drive::DriveGeneric::refreshDevice() {
+  // Reopen to refresh the Linux driver's cached media state.
   // close() may release the descriptor even on failure; never close that numeric fd twice.
   const int fd = std::exchange(m_tapeFD, -1);
   if (fd < 0) {
@@ -2789,9 +2789,10 @@ void drive::DriveGeneric::refreshReadyDevice() {
   struct mtget status {};
   exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, MTIOCGET, &status),
                                      "Could not read refreshed drive status: " + m_SCSIInfo.nst_dev);
-  if (!GMT_ONLINE(status.mt_gstat)) {
-    throw exception::Exception("Tape driver is offline after successful TEST UNIT READY: " + m_SCSIInfo.nst_dev);
+  if (GMT_ONLINE(status.mt_gstat)) {
+    return MediaState::Ready;
   }
+  return GMT_DR_OPEN(status.mt_gstat) ? MediaState::Absent : MediaState::NotReady;
 }
 
 void drive::DriveGeneric::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) {
@@ -2801,7 +2802,9 @@ void drive::DriveGeneric::waitUntilTapeLoaded(std::chrono::milliseconds timeout,
   do {
     const auto sense = testUnitReady(m_sysWrapper, m_tapeFD, "TEST UNIT READY for media access: " + m_SCSIInfo.nst_dev);
     if (!sense) {
-      refreshReadyDevice();
+      if (refreshDevice() != MediaState::Ready) {
+        throw exception::Exception("Tape driver is offline after successful TEST UNIT READY: " + m_SCSIInfo.nst_dev);
+      }
       return;
     }
     lastResponse = sense->message;

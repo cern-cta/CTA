@@ -84,6 +84,49 @@ protected:
   }
 };
 
+TEST_F(DriveMediaTest, RefreshReportsMediaStateWithoutRequiringReadiness) {
+  for (const auto& [statusBits, expected] : {
+         std::pair<long, MediaState> {GMT_ONLINE(0xffffffff),  MediaState::Ready   },
+         {GMT_DR_OPEN(0xffffffff), MediaState::Absent  },
+         {0,                       MediaState::NotReady}
+  }) {
+    EXPECT_CALL(m_wrapper, ioctl(7, MTIOCGET, An<mtget*>())).WillOnce([&](int, unsigned long, mtget* status) {
+      EXPECT_EQ(m_closes + 1, m_opens);
+      *status = {};
+      status->mt_gstat = statusBits;
+      return 0;
+    });
+    EXPECT_EQ(expected, m_drive->refreshDevice());
+  }
+  EXPECT_EQ(4, m_opens);
+  EXPECT_EQ(3, m_closes);
+}
+
+TEST_F(DriveMediaTest, RefreshAfterLoadTimeoutReplacesStaleAbsenceWithNotReady) {
+  expectStatus(false);
+  EXPECT_FALSE(m_drive->hasTapeInPlace());
+  EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
+    return sense(command, 2, 0x04, 1);
+  });
+  expectNotReady(0ms, "Drive readiness timed out", /*retryWhenAbsent=*/false);
+
+  EXPECT_CALL(m_wrapper, ioctl(7, MTIOCGET, An<mtget*>())).WillOnce([&](int, unsigned long, mtget* status) {
+    EXPECT_EQ(2, m_opens);
+    EXPECT_EQ(1, m_closes);
+    *status = {};
+    return 0;
+  });
+  EXPECT_EQ(MediaState::NotReady, m_drive->refreshDevice());
+}
+
+TEST_F(DriveMediaTest, RefreshPropagatesStatusFailure) {
+  EXPECT_CALL(m_wrapper, ioctl(7, MTIOCGET, An<mtget*>())).WillOnce([](int, unsigned long, mtget*) {
+    errno = EIO;
+    return -1;
+  });
+  EXPECT_THROW(m_drive->refreshDevice(), exception::Errnum);
+}
+
 TEST_F(DriveMediaTest, ReadyProbeRefreshesDriverBeforeMediaAccess) {
   EXPECT_CALL(m_wrapper, ioctl(7, SG_IO, An<sg_io_hdr_t*>())).WillOnce([](int, unsigned long, sg_io_hdr_t* command) {
     EXPECT_EQ(SCSI::Commands::TEST_UNIT_READY, command->cmdp[0]);
