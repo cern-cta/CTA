@@ -68,17 +68,17 @@ public:
   RunOutcome handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq);
 
   /**
-   * @brief Handles cleanup of PENDING queues for inactive mounts.
+   * @brief Handles cleanup of archive PENDING queues for inactive mounts.
    *
-   * Clears mount assignments for jobs in PENDING queues that still reference
-   * inactive mounts, allowing them to be rescheduled to new mounts.
+   * Clears mount assignments for jobs in the (REPACK_)ARCHIVE_PENDING_QUEUE that still reference
+   * inactive mounts, allowing them to be rescheduled to new mounts. Archive only: retrieve
+   * pending rows carry no MOUNT_ID (claims are governed by the VID).
    *
-   * @param isArchive  True for archive queues, false for retrieve queues.
    * @param isRepack   True for repack queues.
    * @param roundSeq   Drain-round number, keyed by the shared dead-mount cache.
    * @return RunOutcome for the runner's drain loop (progress and whether a full batch remains).
    */
-  RunOutcome handleInactiveMountPendingQueueRoutine(bool isArchive, bool isRepack, uint64_t roundSeq);
+  RunOutcome handleInactiveMountPendingQueueRoutine(bool isRepack, uint64_t roundSeq);
 
   // A direct call runs a single batch with no drain-round context (round 0, uncached discovery).
   void execute() final { runBatch(0); }
@@ -166,28 +166,6 @@ public:
                                           std::shared_ptr<DeadMountCache> deadMountCache,
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
-
-  RunOutcome runBatch(uint64_t roundSeq) final;
-};
-
-class RetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
-public:
-  RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                           RelationalDB& pgs,
-                                           std::shared_ptr<DeadMountCache> deadMountCache,
-                                           size_t batchSize,
-                                           uint64_t inactiveTimeLimit);
-
-  RunOutcome runBatch(uint64_t roundSeq) final;
-};
-
-class RepackRetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
-public:
-  RepackRetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                 RelationalDB& pgs,
-                                                 std::shared_ptr<DeadMountCache> deadMountCache,
-                                                 size_t batchSize,
-                                                 uint64_t inactiveTimeLimit);
 
   RunOutcome runBatch(uint64_t roundSeq) final;
 };

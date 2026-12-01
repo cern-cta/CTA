@@ -459,15 +459,15 @@ public:
   static const char* tableName(FailedQueueTable table);
   static const char* tableName(ReportingQueueTable table);
   /**
-   * @brief Cleans up pending queues for inactive mounts.
+   * @brief Cleans up archive pending queues for inactive mounts.
    *
-   * For jobs in PENDING queues that are still assigned to inactive mounts,
-   * clears the MOUNT_ID field so that jobs can be rescheduled to new mounts.
+   * For jobs in the (REPACK_)ARCHIVE_PENDING_QUEUE that are still pinned to inactive mounts,
+   * clears the MOUNT_ID field so that jobs can be rescheduled to new mounts. Archive only:
+   * retrieve pending rows carry no MOUNT_ID (claims are governed by the VID).
    * Processing is done in batches and protected by a named DB lock.
    *
    * @param deadMountIds  List of inactive mount IDs.
    * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param isArchive    True for archive queues, false for retrieve queues.
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
@@ -476,7 +476,6 @@ public:
    */
   RunOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
                                               size_t batchSize,
-                                              bool isArchive,
                                               bool isRepack,
                                               log::LogContext& lc);
 

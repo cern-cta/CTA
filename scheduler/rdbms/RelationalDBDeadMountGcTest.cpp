@@ -483,7 +483,7 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   }
 
   // The locked page looks empty - selected 0, NOT deferred - and retirement is then requested...
-  const auto blocked = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, true, false, lc);
+  const auto blocked = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, false, lc);
   EXPECT_EQ(0u, blocked.selected);
   EXPECT_EQ(0u, blocked.committed);
   EXPECT_FALSE(blocked.deferred);
@@ -501,7 +501,7 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   conn1.rollback();
 
   // Next pass recovers the job (mount pin cleared); only then does the heartbeat retire.
-  const auto recovered = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, true, false, lc);
+  const auto recovered = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, false, lc);
   EXPECT_EQ(1u, recovered.selected);
   EXPECT_EQ(1u, recovered.committed);
   EXPECT_FALSE(recovered.deferred);
@@ -832,12 +832,13 @@ TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
   ASSERT_FALSE(outcome.deferred);
 
   auto conn = db.getRelationalDB().getConn();
-  auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM RETRIEVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
+  // No MOUNT_ID to check: the pending retrieve table has no such column, the requeued row is
+  // claimable by any mount by construction.
+  auto stmt = conn.createStmt("SELECT STATUS FROM RETRIEVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
   stmt.bindUint64(":JOB_ID", jobId);
   auto rset = stmt.executeQuery();
   ASSERT_TRUE(rset.next());
   ASSERT_EQ(cta::to_string(cta::schedulerdb::RetrieveJobStatus::RJS_ToTransfer), rset.columnString("STATUS"));
-  ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
 }
 
 // The pending-queue half of the dead-mount GC: a job requeued to its own (now dead) mount with
@@ -870,7 +871,7 @@ TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) 
     stmt.executeNonQuery();
   }
 
-  const auto outcome = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 100, true, false, lc);
+  const auto outcome = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 100, false, lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_EQ(1u, outcome.committed);
   ASSERT_FALSE(outcome.deferred);
@@ -920,17 +921,17 @@ TEST_P(RelationalDBTest, archivePendingDeadMountGcDrainsFullThenShortThenEmptyBa
     }
   }
 
-  const auto b1 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  const auto b1 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, false, lc);
   EXPECT_EQ(2u, b1.selected);
   EXPECT_EQ(2u, b1.committed);
   EXPECT_FALSE(b1.deferred);
 
-  const auto b2 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  const auto b2 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, false, lc);
   EXPECT_EQ(1u, b2.selected);
   EXPECT_EQ(1u, b2.committed);
   EXPECT_FALSE(b2.deferred);
 
-  const auto b3 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  const auto b3 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, false, lc);
   EXPECT_EQ(0u, b3.selected);
   EXPECT_EQ(0u, b3.committed);
   EXPECT_FALSE(b3.deferred);

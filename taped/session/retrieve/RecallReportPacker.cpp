@@ -383,16 +383,9 @@ void RecallReportPacker::WorkerThread::run() {
                       "failed jobs will be rescued by GC.");
   }
 
-  // This session fetches no more work, and a failure in its final batch always requeues after the
-  // mount's last fetch, so nothing would ever re-pop a still pinned retry: make the pins this mount
-  // left claimable by the next mount now, instead of after the dead-mount pending-queue cleanup.
-  try {
-    m_parent.m_retrieveMount->releaseSameMountRequeues(m_parent.m_lc);
-  } catch (...) {
-    m_parent.m_lc.log(cta::log::ERR,
-                      "In RecallReportPacker::WorkerThread::run(): exit-path releaseSameMountRequeues() "
-                      "threw; pins will be released by the dead-mount pending-queue cleanup.");
-  }
+  // No pin release here, unlike MigrationReportPacker: retrieve requeues are never pinned to a
+  // mount - claims are governed by the VID, so the next mount of this tape picks up whatever the
+  // flush above requeued.
 #endif
 
   // Drain the fifo in case we got an exception

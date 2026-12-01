@@ -2214,13 +2214,12 @@ TEST_P(SchedulerTest, archive_and_retrieve_failure) {
   }
 }
 
-TEST_P(SchedulerTest, retrieve_failure_same_mount_requeue_release) {
+TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
   using namespace cta;
 
-  // A first transfer failure requeues the job pinned to its mount for a within-mount retry. The
-  // pending-queue summary skips pinned rows, so if the session ends without re-popping the job,
-  // no new mount would ever see it until the dead-mount pending-queue cleanup unpins it. The
-  // report packer's end-of-session releaseSameMountRequeues() must make it claimable immediately.
+  // A failure in a session's final batch is always requeued after the mount's last fetch, so the
+  // requeued retry must not depend on that mount in any way: it carries no mount pin (retrieve
+  // claims are governed by the VID), and the next mount of the tape claims it immediately.
   Scheduler& scheduler = getScheduler();
   auto& catalogue = getCatalogue();
 
@@ -2341,7 +2340,7 @@ TEST_P(SchedulerTest, retrieve_failure_same_mount_requeue_release) {
 
   {
     // Mount A pops the job and fails it once: the within-mount retry budget is not exhausted, so
-    // failTransferBatch() requeues the job pinned to mount A.
+    // failTransferBatch() requeues the job for a retry. Mount A then ends without re-popping it.
     std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
     ASSERT_NE(nullptr, mount.get());
     ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount->getMountType());
@@ -2353,16 +2352,11 @@ TEST_P(SchedulerTest, retrieve_failure_same_mount_requeue_release) {
     std::vector<std::unique_ptr<cta::RetrieveJob>> failBatch;
     failBatch.push_back(std::move(retrieveJobList.front()));
     retrieveMount->failTransferBatch(failBatch, lc);
-
-    // Pinned to mount A, the retry is invisible to the mount scheduler: no mount gets created.
-    ASSERT_EQ(nullptr, scheduler.getNextMount(s_libraryName, driveName, lc));
-
-    // End of session: the RecallReportPacker exit path releases the pin.
-    retrieveMount->releaseSameMountRequeues(lc);
   }
 
   {
-    // The next mount claims the retry immediately.
+    // The requeued retry is immediately visible to the mount scheduler and claimable by the next
+    // mount, with no end-of-session action from mount A.
     std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
     ASSERT_NE(nullptr, mount.get());
     ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount->getMountType());
@@ -2377,7 +2371,8 @@ TEST_P(SchedulerTest, retrieve_failure_same_mount_requeue_release) {
 TEST_P(SchedulerTest, archive_failure_same_mount_requeue_release) {
   using namespace cta;
 
-  // Archive-side twin of retrieve_failure_same_mount_requeue_release above.
+  // Archive requeues keep their mount pin (a tape pool is served by many concurrent mounts), so
+  // unlike the retrieve case above, an end-of-session release is what makes the retry claimable.
   Scheduler& scheduler = getScheduler();
   auto& catalogue = getCatalogue();
 

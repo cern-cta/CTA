@@ -863,8 +863,10 @@ public:
 
   /**
    * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
-   * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
-   * keepMountId is derived as retriesWithinMount > 0 (set to 0 by prepareFailTransfer for new-mount cases).
+   * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state. The
+   * requeued row is never pinned to a mount: claims are governed by the VID, so the still-running
+   * mount is the only fetcher able to re-pop its own retries mid-session, and the next mount of
+   * that VID claims whatever the session left behind.
    *
    * @param txn      Active transaction
    * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
@@ -873,23 +875,6 @@ public:
    */
   static uint64_t
   failTransferBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs, bool isRepack);
-
-  /**
-   * True when failTransferBatchRequeue() keeps the row pinned to its current mount (its SQL reads
-   * retries_within_mount > 0 as the keep-mount signal; keep both in sync).
-   */
-  static bool keepsMountOnRequeue(const RetrieveJobQueueRow& row) { return row.retriesWithinMount > 0; }
-
-  /**
-   * Clears MOUNT_ID on pending-queue rows still pinned to the given mount. A pin only exists so the
-   * running mount can re-pop the row for a within-mount retry; once that session ends the pin just
-   * hides the row from every other mount until the dead-mount pending-queue cleanup resets it.
-   * Pinned rows always carry the mount's own VID (prepareFailTransfer() rotates the VID only on the
-   * unpinned path), so the VID qualifier lets the claim path's index narrow the scan.
-   *
-   * @return Number of rows released
-   */
-  static uint64_t releaseSameMountRequeues(Transaction& txn, const std::string& vid, uint64_t mountId, bool isRepack);
 
   // failReportBatchRequeue: batch UPDATE for jobs where report retries are not exhausted.
   // Resets IS_REPORTING=FALSE, updates TOTAL_REPORT_RETRIES and REPORT_FAILURE_LOG.

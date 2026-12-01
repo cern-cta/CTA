@@ -137,9 +137,9 @@ void RetrieveRdbJob::reset() {
 void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
   m_jobRow.updateJobRowFailureLog(failureReason);
   m_jobRow.updateRetryCounts(m_mountId);
-  // If not terminal and within-mount limit exceeded, rotate to alternate VID.
-  // Reset retriesWithinMount to 0 to signal keepMountId=false to the batch SQL
-  // (retriesWithinMount > 0 means keep same mount, 0 means requeue to new mount).
+  // If not terminal and within-mount limit exceeded, rotate to alternate VID. Reset
+  // retriesWithinMount to 0 so the requeued row has a fresh within-mount budget wherever it is
+  // claimed next (same reasoning as the archive requeue's bind-time reset).
   if (m_jobRow.totalRetries < m_jobRow.maxTotalRetries
       && m_jobRow.retriesWithinMount >= m_jobRow.maxRetriesWithinMount) {
     m_jobRow.retriesWithinMount = 0;

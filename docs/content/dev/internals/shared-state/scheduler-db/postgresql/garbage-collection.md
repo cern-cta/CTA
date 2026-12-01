@@ -6,10 +6,10 @@ After a power cut or an unexpected crash of a tape session, jobs can be left own
 
 A dead mount can leave jobs in two places (see [Job lifecycle across the tables](schema.md#job-lifecycle-across-the-tables)):
 
-- **Active tables**: jobs the mount claimed but had not finished. The `*InactiveMountActiveQueueRoutine` routines release them — retrieve jobs go straight back to the pending table with `MOUNT_ID = NULL` (a re-read is always safe), archive jobs are first [reconciled against the catalogue](#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing) because their tape write may already have happened. Only jobs whose status is still a *ToTransfer* status and whose reporting has not started (`IS_REPORTING` false) are touched; jobs already being reported are handled by the reporting cleanup below.
-- **Pending tables**: jobs the mount requeued to itself after a failure with retries left in that mount. A cleanly ending session releases these pins itself (`releaseSameMountRequeues()`, from the report packer's exit path, because a failure in the session's final batch is always requeued after the mount's last fetch, see [failure handling](failure-handling.md#same-mount-requeues-and-their-release-at-end-of-session)), so these routines matter only for a mount that died before that call: no other mount would claim the pinned rows, and the `*InactiveMountPendingQueueRoutine` routines reset their `MOUNT_ID` to `NULL`.
+- **Active tables**: jobs the mount claimed but had not finished. The `*InactiveMountActiveQueueRoutine` routines release them — retrieve jobs go straight back to the pending table, claimable by any mount (a re-read is always safe), archive jobs are first [reconciled against the catalogue](#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing) because their tape write may already have happened. Only jobs whose status is still a *ToTransfer* status and whose reporting has not started (`IS_REPORTING` false) are touched; jobs already being reported are handled by the reporting cleanup below.
+- **Pending tables** (archive only, retrieve pending rows carry no `MOUNT_ID`): archive jobs the mount requeued to itself after a failure with retries left in that mount. A cleanly ending session releases these pins itself (`releaseSameMountRequeues()`, from `MigrationReportPacker`'s exit path, because a failure in the session's final batch is always requeued after the mount's last fetch, see [failure handling](failure-handling.md#same-mount-requeues-and-their-release-at-end-of-session)), so these routines matter only for a mount that died before that call: no other mount would claim the pinned rows, and the `(Repack)ArchiveInactiveMountPendingQueueRoutine` routines reset their `MOUNT_ID` to `NULL`.
 
-Each of these routines exists for user archive, user retrieve, repack archive and repack retrieve, covering all 12 job tables.
+The active-queue routines exist for user archive, user retrieve, repack archive and repack retrieve; the pending-queue routines only for the two archive flavours.
 
 ## Archive jobs are reconciled against the catalogue before requeueing
 
@@ -58,7 +58,7 @@ rows". The map of leftover states to their collectors:
 ```mermaid
 flowchart LR
     subgraph crash["a crash or rollback leaves a row at..."]
-      P1["PENDING, MOUNT_ID set\n(keep-mount requeue)"]
+      P1["ARCHIVE PENDING, MOUNT_ID set\n(keep-mount requeue - retrieve\npending rows carry no MOUNT_ID)"]
       A1["ACTIVE, *ToTransfer*,\nIS_REPORTING false,\ndead MOUNT_ID"]
       A2["ACTIVE, ToReport*,\nIS_REPORTING false"]
       A3["ACTIVE, ToReport*,\nIS_REPORTING true\n(reporter died mid-batch)"]
@@ -66,7 +66,7 @@ flowchart LR
       R1["REPACK ACTIVE,\nToReportToRepackFor* /\nReadyForDeletion"]
       F1["*_FAILED_QUEUE rows"]
     end
-    P1 --> GCP["*InactiveMountPendingQueueRoutine\nMOUNT_ID -> NULL, any mount may claim"]
+    P1 --> GCP["(Repack)ArchiveInactiveMountPendingQueueRoutine\nMOUNT_ID -> NULL, any mount may claim"]
     A1 --> GCA["*InactiveMountActiveQueueRoutine\narchive: catalogue reconciliation above;\nretrieve: requeue to PENDING"]
     A2 --> REP["next reporter pass\n(flagReportingJobsByStatus())"]
     A3 --> RES["ResubmitInactiveReportingRoutine\nIS_REPORTING -> FALSE after the age limit"]
@@ -130,7 +130,7 @@ stateDiagram-v2
 
 `RelationalDB::getDeadMounts` combines two sources:
 
-1. **Heartbeats in the scheduler DB.** `MOUNT_QUEUE_LAST_FETCH` holds one row per (`MOUNT_ID`, `QUEUE_TYPE`). It is updated whenever a mount fetches jobs or reports a transferred batch, and when a job is requeued to the same mount. Rows older than the routine's inactive limit (`age_for_collection_secs` of its configuration group, 30 minutes for active queues and 15 minutes for pending queues by default) are dead-mount candidates (`fetchDeadMountCandidates`).
+1. **Heartbeats in the scheduler DB.** `MOUNT_QUEUE_LAST_FETCH` holds one row per (`MOUNT_ID`, `QUEUE_TYPE`). It is updated whenever a mount fetches jobs or reports a transferred batch, and when an archive job is requeued to the same mount. Rows older than the routine's inactive limit (`age_for_collection_secs` of its configuration group, 30 minutes for active queues and 15 minutes for pending queues by default) are dead-mount candidates (`fetchDeadMountCandidates`).
 2. **Active sessions in the catalogue.** `getTapeDriveMountIDs` reads `SESSION_ID` from every row of the catalogue's `DRIVE_STATE` table. The session ID is cleared when the session finishes, crashes or the drive is put down. Any candidate whose mount ID is still a live session is dropped, so a slow but alive mount is never cleaned up, even with a too-short limit.
 
 Both conditions must hold before a mount's jobs are touched. Once a routine has cleaned a (`MOUNT_ID`, `QUEUE_TYPE`) pair it retires the heartbeat row, but only if the mount owns no more rows that routine handles (see "Retiring a heartbeat").
