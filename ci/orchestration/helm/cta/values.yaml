@@ -1,16 +1,21 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Shared defaults for CTA services. Component image and security-context fields override these defaults.
-# Extra volumes and mounts append to shared entries; pod.extraSpec supplies additional PodSpec fields.
-# CI/dev overrides live in ci/orchestration/presets/cta/ci.yaml.
-# telemetryConfig accepts templated OpenTelemetry declarative YAML.
+# Defaults for CTA services; CI/dev overrides live in ci/orchestration/presets/cta/ci.yaml.
+# Provision referenced Secrets, ConfigMaps and PVCs in the release namespace, separately or through extraObjects.
+
+# Catalogue connection Secret containing cta-catalogue.conf.
 catalogue:
   existingSecret: cta-catalogue-connection-string
+
+# Backend must match the CTA image build: postgres, vfs or ceph.
 scheduler:
   backend: postgres
+  # Connection Secret containing cta-scheduler.conf; Ceph also needs its configuration and keyring.
   existingSecret: cta-scheduler-connection-string
   existingClaim: "" # Required only for the vfs scheduler.
+
+# Component image fields override these shared settings; pullSecrets is a list of Secret names.
 image:
   registry: gitlab-registry.cern.ch
   tag: "" # Required: select a version matching the scheduler backend and catalogue build.
@@ -19,27 +24,28 @@ image:
 
 # JSON logging destination for all five services: stdout, file or both.
 # File output uses /var/log/cta/cta-<service>.log.
-# Component logging.existingClaim retains logs in per-Pod directories; empty uses ephemeral storage.
+# Component logging.existingClaim selects a pre-existing PVC with a directory per Pod.
+# Empty uses emptyDir (lost when the Pod is deleted); ignored when destination is stdout.
 logging:
   destination: stdout
 
-#
-# Define extra arbitrary Kubernetes objects (secrets, configmaps, static PVs, etc.) as items in a list.
-#   Example:
-#   extraObjects:
-#     - |
-#       apiVersion: v1
-#       kind: ConfigMap
-#       metadata:
-#         name: {{ .Release.Name }}-extra
-#       data:
-#         speed: fast
+# Additional Kubernetes manifests, supplied as YAML objects or strings; both are evaluated as Helm templates.
+# Example:
+# extraObjects:
+#   - apiVersion: v1
+#     kind: ConfigMap
+#     metadata:
+#       name: '{{ .Release.Name }}-extra'
+#     data:
+#       setting: value
 extraObjects: []
 
+# Kubernetes volumes and volumeMounts shared by all services; component entries append to these lists.
 extraVolumes:
   volumes: []
   volumeMounts: []
 
+# Container security defaults; component fields override these, including explicit false values.
 securityContext:
   allowPrivilegeEscalation: false
   privileged: false
@@ -52,13 +58,14 @@ podSecurityContext:
 
 adminApi:
   enabled: true
-  nameOverride: ""
-  fullnameOverride: ""
+  nameOverride: "" # Replace the component part of <release>-<component>.
+  fullnameOverride: "" # Replace the full base name; resource, drive and routine suffixes still apply.
   image:
     repository: cta/ctageneric/cta-admin-api
 
   replicas: 1
 
+  # Kubernetes CPU/memory requests and limits; empty leaves them unspecified by the chart.
   resources: {}
 
   securityContext: {}
@@ -66,9 +73,13 @@ adminApi:
   podSecurityContext: {}
 
   pod:
+    # Additional PodSpec fields, e.g. nodeSelector, tolerations or affinity.
+    # Use the dedicated values for securityContext, imagePullSecrets and volumes.
     extraSpec:
       terminationGracePeriodSeconds: 60
 
+  # APIs use TLS gRPC health checks; taped, maintd and rmcd use HTTP health endpoints.
+  # Probe handlers are fixed; timings and enabled flags are configurable for each component.
   probes:
     startup:
       enabled: true
@@ -95,6 +106,7 @@ adminApi:
   logging:
     existingClaim: ""
 
+  # Kubernetes EnvVar list: entries use name/value or name/valueFrom.
   extraEnv: []
 
   extraVolumes:
@@ -110,7 +122,7 @@ adminApi:
       secretName: cta-admin-api-krb5-keytab
       subPath: cta-admin-api.krb5.keytab
 
-  # Existing credentials. Secret keys are mounted at the paths in config.tls.
+  # TLS Secret references: subPath selects the Secret key; config.tls selects the container path.
   tls:
     serverKey:
       secretName: server-admin-key-pem
@@ -122,6 +134,7 @@ adminApi:
       secretName: ca-crt-pem
       subPath: ca.crt.pem
 
+  # JWT verification keys; used when JWT authentication is enabled.
   jwks:
     secretName: jwks-json
     subPath: jwks.json
@@ -140,10 +153,10 @@ adminApi:
       adminMode: all # all, repack or no_repack
 
     repack:
-      maxFilesToSelect: 0
+      maxFilesToSelect: 0 # Default repack selection limit; 0 means unlimited.
 
     archive:
-      maxFileSizeGb: 0
+      maxFileSizeGb: 0 # Default maximum file size for new VOs, in decimal GB; 0 means unlimited.
 
     scheduler:
       numberOfConnections: 3
@@ -152,7 +165,7 @@ adminApi:
       retrieveQueueCacheMaxAgeSecs: 10
 
     telemetry:
-      onInitFailure: warn
+      onInitFailure: warn # warn continues without telemetry; fatal fails service startup.
 
     logging:
       level: "INFO"
@@ -163,11 +176,13 @@ adminApi:
       caCert: /etc/grpc-certs/ca/ca.crt.pem
 
     auth:
+      # Enabled administration authentication methods: jwt, kerberos, or both.
       methods:
         - jwt
       jwt:
         expectedIssuer: "cta"
         expectedAudience: "cta-admin-api"
+        # Entries require jti, reason and revokedAt (an RFC 3339 timestamp).
         revokedTokens: []
 
       kerberos:
@@ -175,6 +190,7 @@ adminApi:
         # Empty uses cta/<admin API Service name>@<adminApi.kerberos.defaultRealm>.
         servicePrincipal: ""
 
+  # OpenTelemetry declarative YAML, evaluated as a Helm template; independent of the service log destination.
   telemetryConfig: |
     file_format: "1.1"
     disabled: true
@@ -231,7 +247,7 @@ workflowApi:
     volumes: []
     volumeMounts: []
 
-  # Existing credentials. Secret keys are mounted at the paths in config.tls.
+  # TLS Secret references: subPath selects the Secret key; config.tls selects the container path.
   tls:
     serverKey:
       secretName: server-wfe-key-pem
@@ -252,6 +268,7 @@ workflowApi:
       subPath: tls.key
       mountPath: /etc/grpc-certs/client/client.key.pem
 
+  # JWT verification keys; used when JWT authentication is enabled.
   jwks:
     secretName: jwks-json
     subPath: jwks.json
@@ -295,12 +312,13 @@ workflowApi:
       caCert: /etc/grpc-certs/ca/ca.crt.pem
 
     auth:
-      method: jwt
+      method: jwt # jwt or mtls.
       jwt:
         expectedIssuer: "cta"
         expectedAudience: "cta-workflow-api"
         revokedTokens: []
       mtls:
+        # Map disk-instance identities to accepted certificate SAN names.
         aliases: {}
 
   telemetryConfig: |
@@ -329,6 +347,7 @@ taped:
 
   pod:
     extraSpec:
+      # Allow active tape sessions to finish before Kubernetes forcibly stops the container.
       terminationGracePeriodSeconds: 7200
 
   probes:
@@ -363,14 +382,14 @@ taped:
     volumes: []
     volumeMounts: []
 
-  # SSS keytab to communicate to the disk buffer
+  # Existing SSS keytab Secret for disk-buffer authentication.
   keytab:
     secretName: cta-sss-keytab
     subPath: sss.keytab
 
-  # Temporary single-host drive assignments. List order determines pod identity.
-  # Example:
-  #
+  # One StatefulSet per drive; list order determines its name, so reordering changes drive assignments.
+  # Use taped.pod.extraSpec scheduling fields to place Pods on the host exposing these devices.
+  # Empty deploys no tape daemons. Example:
   # drives:
   #   - name: "VDSTK01"
   #     device: "/dev/nst2"
@@ -422,6 +441,7 @@ taped:
       requestAttempts: 10
 
     transfers:
+      # Buffer pool alone uses bufferSizeBytes * bufferCount bytes (25 GB at these defaults).
       bufferSizeBytes: 5000000
       bufferCount: 5000
       diskIoThreads: 10
@@ -441,7 +461,7 @@ taped:
         fetchMaxBytes: 100000000000
         fetchMaxFiles: 5000
         drainToDiskTimeoutSecs: 1800
-        externalFreeDiskSpaceScript: ""
+        externalFreeDiskSpaceScript: "" # Empty disables the external disk-space check.
         rao:
           enabled: true
           ltoAlgorithm: "sltf"
@@ -502,15 +522,14 @@ maintd:
     volumes: []
     volumeMounts: []
 
-  # SSS keytab to communicate to the disk buffer
+  # Existing SSS keytab Secret for disk-buffer authentication.
   keytab:
     secretName: cta-sss-keytab
     subPath: sss.keytab
 
-  # Routines for both scheduler backends are listed; only those matching scheduler.backend are deployed.
+  # Only routines matching scheduler.backend are deployed; replicas: 0 disables an individual routine.
+  # Routine config keys map to snake_case TOML fields.
   routines:
-    # Routine config keys map to snake_case TOML fields.
-    # To disable a routine, set replicas to 0
     diskReportArchive:
       replicas: 1
       config:
@@ -657,7 +676,7 @@ rmcd:
   libraryDevice: /dev/smc
 
   service:
-    enabled: true # Set to false if relying on hostnetwork/localhost
+    enabled: true # Disable when taped reaches rmcd through host networking and localhost.
 
   config:
     telemetry:
