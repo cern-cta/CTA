@@ -122,7 +122,8 @@ RUN setcap \
     cap_sys_rawio=+ep /usr/bin/cta-tape-label
 
 USER cta
-CMD ["/usr/bin/cta-taped", "--config=/etc/cta/cta-taped.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-taped"]
+CMD ["--config=/etc/cta/cta-taped.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 # =========================================================================
 #  SERVICE cta-rmcd
@@ -138,7 +139,8 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     /usr/local/bin/build-service.sh "cta-rmcd cta-smc sg3_utils lsscsi mtx mt-st"
 
 USER cta
-CMD ["/usr/bin/cta-rmcd", "--config=/etc/cta/cta-rmcd.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-rmcd"]
+CMD ["--config=/etc/cta/cta-rmcd.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 # =========================================================================
 #  SERVICE cta-maintd
@@ -154,7 +156,8 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     /usr/local/bin/build-service.sh "cta-maintd"
 
 USER cta
-CMD ["/usr/bin/cta-maintd", "--config=/etc/cta/cta-maintd.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-maintd"]
+CMD ["--config=/etc/cta/cta-maintd.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 # =========================================================================
 #  SERVICE cta-admin-api
@@ -172,7 +175,8 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     /usr/local/bin/build-service.sh "cta-admin-api cta-catalogue-utils krb5-workstation"
 
 USER cta
-CMD ["/usr/bin/cta-admin-api", "--config=/etc/cta/cta-admin-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-admin-api"]
+CMD ["--config=/etc/cta/cta-admin-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 # =========================================================================
 #  SERVICE cta-workflow-api
@@ -190,7 +194,8 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     /usr/local/bin/build-service.sh "cta-workflow-api"
 
 USER cta
-CMD ["/usr/bin/cta-workflow-api", "--config=/etc/cta/cta-workflow-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-workflow-api"]
+CMD ["--config=/etc/cta/cta-workflow-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 # =========================================================================
 #  TOOLS cta-tools
@@ -216,7 +221,7 @@ if [ -f /usr/share/bash-completion/completions/cta-* ]; then
 fi
 EOF
 
-ENTRYPOINT ["/bin/bash"]
+CMD ["/bin/bash"]
 
 # =========================================================================
 #  TOOLS cta-debug
@@ -233,4 +238,4 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     --mount=type=cache,target=/var/cache/yum,id=yum-cta-debug \
     /usr/local/bin/build-service.sh "cta-* cta-*-debuginfo* gdb"
 
-ENTRYPOINT ["/bin/bash"]
+CMD ["/bin/bash"]
