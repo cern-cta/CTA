@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {{- $component := .Values.adminApi }}
 {{- $config := $component.config }}
-{{- $context := dict "root" . "component" "admin-api" "values" $component }}
+{{- $context := dict "root" . "component" "api-admin" "values" $component }}
 {{- if $component.enabled }}
 {{- $schedulerConfig := $.Values.scheduler -}}
 {{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}

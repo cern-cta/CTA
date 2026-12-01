@@ -35,7 +35,7 @@ data:
       port = 8080
 
     [media_changer]
-      device = "/dev/smc"
+      device = {{ $component.libraryDevice | quote }}
 
     [rmc_server]
       port = {{ $config.rmcServer.port }}

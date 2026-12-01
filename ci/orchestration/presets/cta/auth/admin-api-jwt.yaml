@@ -10,7 +10,7 @@ adminApi:
 cli:
   conf:
     cta:
-      endpoint: cta-admin-api:10956
+      endpoint: cta-api-admin:10956
       grpc:
         cta_admin_auth_method: jwt
         jwt_token_path: /etc/grid-security/jwt-token-grpc

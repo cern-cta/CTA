@@ -229,7 +229,8 @@ taped:
   resources: {}
 
   securityContext:
-    privileged: true # To get access to /dev/
+    # A /dev mount alone does not grant device-cgroup access.
+    privileged: true
     capabilities:
       add: [SYS_RAWIO]
 
@@ -469,8 +470,8 @@ rmcd:
 
   resources: {}
 
-  # We need to be privileged to handle the tape drives
   securityContext:
+    # A /dev mount alone does not grant device-cgroup access.
     privileged: true
     allowPrivilegeEscalation: true
     capabilities:
@@ -490,6 +491,7 @@ rmcd:
     volumes: []
     volumeMounts: []
 
+  # Host device path, used unchanged inside the /dev mount.
   libraryDevice: /dev/smc
 
   service:

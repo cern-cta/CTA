@@ -83,6 +83,8 @@ spec:
         {{- include "common.extraEnv" . | nindent 8 }}
         {{- end }}
         volumeMounts:
+        - name: host-dev
+          mountPath: /dev
         - name: scripts-volume
           mountPath: /scripts
         - name: cta-taped-config
@@ -102,6 +104,10 @@ spec:
           mountPath: /var/log/cta
         {{ include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
+      - name: host-dev
+        hostPath:
+          path: /dev
+          type: Directory
       - name: scripts-volume
         configMap:
           name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}

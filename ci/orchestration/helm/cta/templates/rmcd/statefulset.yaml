@@ -85,16 +85,16 @@ spec:
         - name: opentelemetry-config
           mountPath: /etc/cta/cta-otel.yaml
           subPath: cta-otel.yaml
-        - name: smcdev
-          mountPath: /dev/smc
+        - name: host-dev
+          mountPath: /dev
         - name: log-dir
           mountPath: /var/log/cta
         {{ include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
-      - name: smcdev
+      - name: host-dev
         hostPath:
-          path: {{ $component.libraryDevice }}
-          type: CharDevice
+          path: /dev
+          type: Directory
       - name: scripts-volume
         configMap:
           name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}

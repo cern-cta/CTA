@@ -194,14 +194,17 @@ Keep `maintd.routines.<routine>.replicas: 0` to stop an individual maintenance r
 `rmcd.service.enabled` controls only its Service; if rmcd or its Service is disabled, configure `taped.config.rmcd.host` explicitly for active tape pods.
 The taped rmcd port defaults to `rmcd.config.rmcServer.port`, with `taped.config.rmcd.port` available for an external server.
 
-API Services are named `<release>-admin-api` and `<release>-workflow-api` by default.
+Both APIs run as Deployments with the `Recreate` update strategy to avoid overlapping revisions during upgrades.
+API Services are named `<release>-api-admin` and `<release>-api-workflow` by default.
 When overriding those names, match the client endpoints and `ci-infra`'s `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings.
 
 Tape pods use list indices: for release `cta`, the first two are `cta-taped-0-0` and `cta-taped-1-0`.
 The `taped.drives` list supplies `DRIVE_NAME`, `DRIVE_DEVICE`, `DRIVE_CONTROL_PATH` and `LOGICAL_LIBRARY_NAME` to each pod.
 All tape pods mount the same configuration ConfigMap; the runtime expands those environment variables when loading TOML.
+Both taped and rmcd mount the host’s `/dev` directory at `/dev`; `rmcd.libraryDevice` selects the medium changer using its host path.
+The `/dev` mount does not grant device-cgroup access, so both components retain privileged mode until device access is provisioned separately.
 Drive assignments and device mounts currently assume a single host, and list order determines workload identity.
-Use `cta-dev deploy` to recreate the development deployment when changing workload names or assignments.
+Use `cta-dev deploy` to recreate the development deployment when changing workload kinds, names or assignments.
 
 Local PostgreSQL data is ephemeral: replacing its Pod loses the data.
 The local VFS preset requires the `local-path` StorageClass.

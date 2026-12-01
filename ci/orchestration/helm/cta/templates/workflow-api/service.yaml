@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {{- $component := .Values.workflowApi }}
 {{- $config := $component.config }}
-{{- $context := dict "root" . "component" "workflow-api" "values" $component }}
+{{- $context := dict "root" . "component" "api-workflow" "values" $component }}
 {{- if $component.enabled }}
 {{- $name := include "cta.fullname" $context }}
 apiVersion: v1

@@ -127,10 +127,10 @@ class TestEnv:
                 namespace, "app.kubernetes.io/name=cta-tools,app.kubernetes.io/component=cli", "cli"
             ),
             cta_admin_api_conns=TestEnv.get_k8s_connections_by_selector(
-                namespace, "app.kubernetes.io/component=admin-api", "cta-admin-api"
+                namespace, "app.kubernetes.io/component=api-admin", "cta-admin-api"
             ),
             cta_workflow_api_conns=TestEnv.get_k8s_connections_by_selector(
-                namespace, "app.kubernetes.io/component=workflow-api", "cta-workflow-api"
+                namespace, "app.kubernetes.io/component=api-workflow", "cta-workflow-api"
             ),
             cta_rmcd_conns=TestEnv.get_k8s_connections_by_selector(
                 namespace, "app.kubernetes.io/component=rmcd", "cta-rmcd"

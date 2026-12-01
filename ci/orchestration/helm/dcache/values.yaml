@@ -18,7 +18,7 @@ dcache:
     plugins:
       cta:
         enabled: true
-        endpoint: "cta-workflow-api:10956"
+        endpoint: "cta-api-workflow:10956"
         user: dcacheuser
         group: dcacheusers
         instance: dcache

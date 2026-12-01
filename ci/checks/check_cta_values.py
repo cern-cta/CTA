@@ -15,8 +15,8 @@ import yaml
 from check_cta_manifests import check_manifests
 
 COMPONENTS = {
-    "adminApi": "admin-api",
-    "workflowApi": "workflow-api",
+    "adminApi": "api-admin",
+    "workflowApi": "api-workflow",
     "taped": "taped",
     "maintd": "maintd",
     "rmcd": "rmcd",
@@ -87,7 +87,7 @@ def check_overrides(chart: Path, output: Path) -> None:
                 assert container["securityContext"] == values["taped"]["securityContext"]
             else:
                 assert container["image"].endswith(":shared")
-        elif obj["kind"] == "Service" and obj["metadata"]["labels"]["app.kubernetes.io/component"] == "admin-api":
+        elif obj["kind"] == "Service" and obj["metadata"]["labels"]["app.kubernetes.io/component"] == "api-admin":
             assert obj["spec"]["ports"][0]["port"] == 12000
         elif obj["kind"] == "ConfigMap" and "cta-taped.toml" in obj["data"]:
             assert "port = 6014" in obj["data"]["cta-taped.toml"]

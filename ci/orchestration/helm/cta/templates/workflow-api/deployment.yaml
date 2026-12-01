@@ -3,33 +3,31 @@ SPDX-FileCopyrightText: 2025 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{- $component := .Values.adminApi }}
+{{- $component := .Values.workflowApi }}
 {{- $config := $component.config }}
-{{- $context := dict "root" . "component" "admin-api" "values" $component }}
+{{- $context := dict "root" . "component" "api-workflow" "values" $component }}
 {{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
 {{- if $component.enabled }}
 {{- $name := include "cta.fullname" $context }}
-{{- $kerberos := $component.kerberos }}
-{{- $principal := include "cta.adminApiPrincipal" $context }}
-{{- $keytabPath := $config.auth.kerberos.keytab }}
 {{- $schedulerConfig := $.Values.scheduler -}}
 {{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}
 apiVersion: apps/v1
-kind: StatefulSet
+kind: Deployment
 metadata:
   name: {{ $name }}
   namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:
-  serviceName: {{ $name }}
   replicas: {{ $component.replicas }}
+  # Avoid overlapping API revisions while multiple replicas remain unsupported.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       {{- include "cta.selectorLabels" $context | nindent 6 }}
-  podManagementPolicy: Parallel
   template:
     metadata:
       labels:
@@ -41,30 +39,12 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" $.Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
-      {{- if has "kerberos" $config.auth.methods }}
-      initContainers:
-      - name: init1-get-krb5-keytab
-        image: {{ include "common.images.image" $image }}
-        imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
-        command: ["/bin/bash", "-c"]
-        args:
-        - |
-          sukadmin() { printf '%s\n' {{ $kerberos.adminPrinc.password | squote }} | kadmin -r {{ $kerberos.defaultRealm | upper | quote }} -p {{ printf "%s/admin" $kerberos.adminPrinc.name | quote }} "$@"; }
-          sukadmin addprinc -randkey {{ $principal | quote }};
-          sukadmin ktadd -k {{ printf "/tmp/admin_api_keytab/output/%s" (base $keytabPath) | quote }} {{ $principal | quote }};
-        volumeMounts:
-        - name: krb5-conf
-          mountPath: /etc/krb5.conf
-          subPath: krb5.conf
-        - name: admin-api-krb5-keytab
-          mountPath: /tmp/admin_api_keytab/output
-      {{- end }}
       containers:
-      - name: cta-admin-api
+      - name: cta-workflow-api
         image: {{ include "common.images.image" $image }}
         imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
         stdin: true
-        command: ["/scripts/cta-admin-api.sh"]
+        command: ["/scripts/cta-workflow-api.sh"]
         readinessProbe:
           exec:
             command:
@@ -73,6 +53,10 @@ spec:
               - -tls
               - -tls-ca-cert={{ $config.tls.caCert }}
               - -tls-server-name={{ $name }}
+              {{- if eq $config.auth.method "mtls" }}
+              - -tls-client-cert=/etc/grpc-certs/client/ctaeos-self-signed.crt.pem
+              - -tls-client-key=/etc/grpc-certs/client/ctaeos-self-signed.key.pem
+              {{- end }}
           initialDelaySeconds: 5
           periodSeconds: 5
           timeoutSeconds: 3
@@ -95,10 +79,10 @@ spec:
           mountPath: /etc/cta/cta-catalogue.conf
           subPath: cta-catalogue.conf
         {{- include "common.scheduler.mounts" $schedulerConfig | nindent 8 }}
-        - name: admin-api-config
-          mountPath: /etc/cta/cta-admin-api.toml
-          subPath: cta-admin-api.toml
-        {{- if has "jwt" $config.auth.methods }}
+        - name: workflow-api-config
+          mountPath: /etc/cta/cta-workflow-api.toml
+          subPath: cta-workflow-api.toml
+        {{- if eq $config.auth.method "jwt" }}
         - name: jwks-json
           mountPath: /etc/cta/jwks.json
           subPath: jwks.json
@@ -112,15 +96,15 @@ spec:
           mountPath: /etc/grpc-certs/key
         - name: grpc-ca-crt
           mountPath: /etc/grpc-certs/ca
-        {{- if has "kerberos" $config.auth.methods }}
-        - name: admin-api-krb5-keytab
-          mountPath: {{ $keytabPath }}
-          subPath: {{ base $keytabPath }}
-        - name: krb5-conf
-          mountPath: /etc/krb5.conf
-          subPath: krb5.conf
+        {{- if eq $config.auth.method "mtls" }}
+        - name: grpc-client-crt
+          mountPath: /etc/grpc-certs/client/ctaeos-self-signed.crt.pem
+          subPath: ctaeos-self-signed.crt.pem
+        - name: grpc-client-key
+          mountPath: /etc/grpc-certs/client/ctaeos-self-signed.key.pem
+          subPath: ctaeos-self-signed.key.pem
         {{- end }}
-        - name: admin-api-config
+        - name: workflow-api-config
           mountPath: /etc/cta/cta-otel.yaml
           subPath: cta-otel.yaml
         - name: log-dir
@@ -135,32 +119,33 @@ spec:
         secret:
           secretName: {{ $.Values.catalogue.existingSecret }}
       {{- include "common.scheduler.volumes" $schedulerConfig | nindent 6 }}
-      - name: admin-api-config
+      - name: workflow-api-config
         configMap:
           name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
-      {{- if has "jwt" $config.auth.methods }}
-      - name: jwks-revoke-list-toml
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+      {{- if eq $config.auth.method "jwt" }}
       - name: jwks-json
         secret:
           secretName: jwks-json
+      - name: jwks-revoke-list-toml
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
       {{- end }}
       - name: grpc-server-crt
         secret:
-          secretName: server-admin-crt-pem
+          secretName: server-wfe-crt-pem
       - name: grpc-server-key
         secret:
-          secretName: server-admin-key-pem
+          secretName: server-wfe-key-pem
       - name: grpc-ca-crt
         secret:
           secretName: ca-crt-pem
-      {{- if has "kerberos" $config.auth.methods }}
-      - name: admin-api-krb5-keytab
-        emptyDir: {}
-      - name: krb5-conf
-        configMap:
-          name: {{ $component.kerberos.clientConfig.configMap }}
+      {{- if eq $config.auth.method "mtls" }}
+      - name: grpc-client-crt
+        secret:
+          secretName: ctaeos-self-signed-crt-pem
+      - name: grpc-client-key
+        secret:
+          secretName: ctaeos-self-signed-key-pem
       {{- end }}
       - name: log-dir
         emptyDir: {}

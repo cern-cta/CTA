@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
 {{- $component := .Values.workflowApi }}
-{{- $context := dict "root" . "component" "workflow-api" "values" $component }}
+{{- $context := dict "root" . "component" "api-workflow" "values" $component }}
 {{- if $component.enabled }}
 apiVersion: v1
 kind: ConfigMap
