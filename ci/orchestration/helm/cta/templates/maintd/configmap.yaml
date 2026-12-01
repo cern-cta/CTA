@@ -3,21 +3,22 @@ SPDX-FileCopyrightText: 2025 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{- $component := .Values.maintd }}
-{{- if $component.enabled }}
+{{/* Share the rendered configuration with the checksum for this routine only. */}}
+{{- define "cta.maintd.configmap" -}}
+{{- $component := .root.Values.maintd }}
 {{- $config := $component.config }}
-{{- $schedulerConfig := $.Values.scheduler -}}
-{{- $allRoutines := include "cta.maintd.routines" . | fromYaml -}}
-{{- range $routineName, $routineConf := $allRoutines }}
-{{- $routineConfig := $routineConf.config }}
+{{- $schedulerConfig := .root.Values.scheduler }}
+{{- $routineName := .routineName }}
+{{- $routineConfig := .routineConf.config }}
 {{- $routineNameSlug := include "common.slugify" $routineName }}
-{{- $context := dict "root" $ "component" "maintd" "values" $component "routine" $routineNameSlug }}
+{{- $context := dict "root" .root "component" "maintd" "values" $component "routine" $routineNameSlug }}
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-conf" $routineNameSlug)) $context) }}
+  name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-config" $routineNameSlug)) $context) }}
   labels:
-    {{-  include "cta.labels" $context | nindent 4 }}
+    {{- include "cta.labels" $context | nindent 4 }}
 data:
   cta-maintd.toml: |-
     enabled_features = ["health_server"]
@@ -28,7 +29,6 @@ data:
 
     [scheduler]
       backend_name = {{ $schedulerConfig.backend | quote }}
-
       config_file = "/etc/cta/cta-scheduler.conf"
       {{- if eq $schedulerConfig.backend "postgres" }}
       number_of_connections = {{ $config.scheduler.numberOfConnections }}
@@ -38,10 +38,11 @@ data:
 
     [logging]
       level = {{ $config.logging.level | quote }}
-      format = {{ $config.logging.format | quote }}
-      [logging.attributes]
-        instance = {{ $.Release.Namespace | quote }}
-        sched_backend = {{ $schedulerConfig.backend | quote }}
+      format = "json"
+
+    [logging.attributes]
+      instance = {{ .root.Release.Namespace | quote }}
+      sched_backend = {{ $schedulerConfig.backend | quote }}
 
     [telemetry]
       config_file = "/etc/cta/cta-otel.yaml"
@@ -49,31 +50,32 @@ data:
 
     [health_server]
       transport = "tcp"
+
     [health_server.tcp]
       host = "0.0.0.0"
       port = 8080
 
     [xrootd]
-      # Overrides XrdSecPROTOCOL
       security_protocol = "sss"
-      # Overrides XrdSecSSSKT
       sss_keytab_path = "/etc/cta/cta-maintd.sss.keytab.grp"
 
     [routines]
       cycle_sleep_interval_secs = {{ int64 $routineConfig.sleepIntervalSecs | toString }}
       max_cycle_duration_secs = 900
-
-
       enabled_routines = [{{ include "common.toSnakeCase" $routineName | quote }}]
-      {{- if ne $routineName "garbageCollect" }}
-      [routines.{{ include "common.toSnakeCase" $routineName }}]
+
+    {{- if ne $routineName "garbageCollect" }}
+    [routines.{{ include "common.toSnakeCase" $routineName }}]
       {{- range $k, $v := (omit $routineConfig "sleepIntervalSecs") }}
       {{ include "common.toSnakeCase" $k }} = {{ include "common.stringOrNumber" $v }}
       {{- end }}
-      {{- end }}
+    {{- end }}
+{{- end -}}
 
+{{- if .Values.maintd.enabled }}
+{{- $allRoutines := include "cta.maintd.routines" . | fromYaml }}
+{{- range $routineName, $routineConf := $allRoutines }}
+{{ include "cta.maintd.configmap" (dict "root" $ "routineName" $routineName "routineConf" $routineConf) }}
 ---
 {{- end }}
-
-
 {{- end }}

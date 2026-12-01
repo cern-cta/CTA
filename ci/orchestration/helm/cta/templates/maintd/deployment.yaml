@@ -8,16 +8,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
-{{- $schedulerConfig := $.Values.scheduler -}}
-{{- $allRoutines := include "cta.maintd.routines" . | fromYaml -}}
+{{- $loggingDestination := .Values.logging.destination }}
+{{- $schedulerConfig := .Values.scheduler }}
+{{- $allRoutines := include "cta.maintd.routines" . | fromYaml }}
+
 {{- range $routineName, $routineConf := $allRoutines }}
 {{- $routineNameSlug := include "common.slugify" $routineName }}
 {{- $context := dict "root" $ "component" "maintd" "values" $component "routine" $routineNameSlug }}
-{{- $podName := include "cta.fullname" (merge (dict "suffix" (printf "-%s" $routineNameSlug)) $context) }}
+{{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%s" $routineNameSlug)) $context) }}
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $podName }}
+  name: {{ $name }}
   namespace: {{ $.Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
@@ -28,13 +31,16 @@ spec:
       {{- include "cta.selectorLabels" $context | nindent 6 }}
   template:
     metadata:
+      # Replace pods when mounted configuration changes.
+      annotations:
+        checksum/config: {{ (include "cta.maintd.configmap" (dict "root" $ "routineName" $routineName "routineConf" $routineConf) | fromYaml).data | toJson | sha256sum }}
+        checksum/otel: {{ (include (print $.Template.BasePath "/maintd/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:
         {{- include "cta.labels" $context | nindent 8 }}
     spec:
-      restartPolicy: Always
       imagePullSecrets:
-      {{- include "common.images.pullSecrets" $image | nindent 8 }}
-      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
+      {{- include "cta.podExtraSpec" $context | nindent 6 }}
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" $.Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
@@ -42,81 +48,55 @@ spec:
       - name: cta-maintd
         image: {{ include "common.images.image" $image }}
         imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
-        stdin: true
-        command: ["/scripts/maintd.sh"]
-        startupProbe:
-          httpGet:
-            path: /health/ready
-            port: 8080
-          initialDelaySeconds: 0
-          periodSeconds: 1
-          failureThreshold: 60
-        readinessProbe:
-          httpGet:
-            path: /health/ready
-            port: 8080
-          initialDelaySeconds: 0
-          periodSeconds: 5
-          failureThreshold: 2
-        livenessProbe:
-          httpGet:
-            path: /health/live
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 60
-          failureThreshold: 100  # For now we don't want the pod to restart in CI
+        {{- include "cta.serviceCommand" (dict "service" "cta-maintd" "destination" $loggingDestination) | nindent 8 }}
+        {{- include "cta.probes" $context | nindent 8 }}
         resources:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
-        env:
-        - name: TERM
-          value: "xterm"
         {{- with $component.extraEnv }}
+        env:
         {{- include "common.extraEnv" . | nindent 8 }}
         {{- end }}
         volumeMounts:
-        - name: scripts-volume
-          mountPath: /scripts
-        - name: cta-maintd-config
+        - name: config
           mountPath: /etc/cta/cta-maintd.toml
           subPath: cta-maintd.toml
-        - name: opentelemetry-config
+        - name: otel-config
           mountPath: /etc/cta/cta-otel.yaml
           subPath: cta-otel.yaml
         - name: catalogue-config
           mountPath: /etc/cta/cta-catalogue.conf
           subPath: cta-catalogue.conf
-        - name: maintd-sss-keytab
+        {{- include "common.scheduler.mounts" $schedulerConfig | nindent 8 }}
+        - name: sss-keytab
           mountPath: /etc/cta/cta-maintd.sss.keytab.grp # note the .grp to make it group readable
           subPath: {{ $component.keytab.subPath }}
-        {{- include "common.scheduler.mounts" $schedulerConfig | nindent 8 }}
-        - name: log-dir
+        {{- if ne $loggingDestination "stdout" }}
+        - name: logs
           mountPath: /var/log/cta
-        {{ include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+        {{- end }}
+        {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
-      - name: scripts-volume
+      - name: config
         configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}
-          defaultMode: 0777
+          name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-config" $routineNameSlug)) $context) }}
+      - name: otel-config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
       - name: catalogue-config
         secret:
           secretName: {{ $.Values.catalogue.existingSecret }}
       {{- include "common.scheduler.volumes" $schedulerConfig | nindent 6 }}
-      - name: cta-maintd-config
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-conf" $routineNameSlug)) $context) }}
-      - name: opentelemetry-config
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-conf") $context) }}
-      - name: log-dir
-        emptyDir: {}
-      - name: maintd-sss-keytab
+      - name: sss-keytab
         secret:
           secretName: {{ $component.keytab.secretName }}
           defaultMode: 0400
-      {{ include "common.extraVolumes" $extraVolumes | nindent 6 }}
+      {{- if ne $loggingDestination "stdout" }}
+      - name: logs
+        emptyDir: {}
+      {{- end }}
+      {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
 ---
 {{- end }}
-
 {{- end }}

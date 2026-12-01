@@ -4,17 +4,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
 {{- $component := .Values.workflowApi }}
+{{- if $component.enabled }}
 {{- $config := $component.config }}
 {{- $context := dict "root" . "component" "api-workflow" "values" $component }}
-{{- if $component.enabled }}
-{{- $schedulerConfig := $.Values.scheduler -}}
-{{- $batchingEnabled := and (eq $schedulerConfig.backend "postgres") $config.scheduler.opportunisticBatching.enabled -}}
-{{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" -}}
+{{- $schedulerConfig := .Values.scheduler }}
+{{- $batchingEnabled := and (eq $schedulerConfig.backend "postgres") $config.scheduler.opportunisticBatching.enabled }}
+{{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}
 
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
@@ -23,13 +23,11 @@ data:
     enabled_experimental_features = ["telemetry"{{ if $batchingEnabled }}, "opportunistic_batching"{{ end }}]
     instance_name = {{ .Release.Namespace | quote }}
 
-
     [catalogue]
       config_file = "/etc/cta/cta-catalogue.conf"
 
     [catalogue.client]
       number_of_connections = {{ $config.catalogue.numberOfConnections | int }}
-
 
     [scheduler]
       backend_name = {{ $schedulerConfig.backend | quote }}
@@ -38,21 +36,18 @@ data:
       retrieve_queue_cache_max_age_secs = {{ $config.scheduler.retrieveQueueCacheMaxAgeSecs | int }}
       {{- if eq $schedulerConfig.backend "postgres" }}
       number_of_connections = {{ $config.scheduler.numberOfConnections | int }}
-
-
-      {{- if $batchingEnabled }}
-    [opportunistic_batching]
-      window_ms = {{ $config.scheduler.opportunisticBatching.windowMs | int }}
-      max_batch_size = {{ $config.scheduler.opportunisticBatching.maxBatchSize | int }}
-      {{- end }}
       {{- else }}
 
-
-    # Only used by the objectstore scheduler backend
+    # Only used by the objectstore scheduler backend.
     [scheduler.client]
       number_of_threads = {{ $config.scheduler.numberOfThreads | int }}
       {{- end }}
 
+    {{- if $batchingEnabled }}
+    [opportunistic_batching]
+      window_ms = {{ $config.scheduler.opportunisticBatching.windowMs | int }}
+      max_batch_size = {{ $config.scheduler.opportunisticBatching.maxBatchSize | int }}
+    {{- end }}
 
     [requests.archive]
       zero_length_files_forbidden = {{ $config.archive.zeroLengthFilesForbidden }}
@@ -61,19 +56,14 @@ data:
     [requests.prepare]
       verification_mount_policy = "verification"
 
-
     [logging]
       level = {{ $config.logging.level | quote }}
-      format = {{ $config.logging.format | quote }}
+      format = "json"
       attributes = {}
-
-
-
 
     [telemetry]
       config_file = "/etc/cta/cta-otel.yaml"
       on_init_failure = "fatal"
-
 
     [grpc]
       port = {{ $config.grpc.port | int }}
@@ -86,13 +76,11 @@ data:
       chain_cert_path = {{ $config.tls.caCert | quote }}
       {{- end }}
 
-
     [auth]
       enabled_methods = [{{ $config.auth.method | quote }}]
 
     {{- if eq $config.auth.method "jwt" }}
     [auth.jwt]
-
       jwks_uri = "file:///etc/cta/jwks.json"
       cache_refresh_interval = 600
       pub_key_timeout = 0
@@ -106,10 +94,9 @@ data:
     {{- if eq $config.auth.method "mtls" }}
     [auth.mtls]
 
-
-      [auth.mtls.aliases]
+    [auth.mtls.aliases]
       {{- range $instance, $hosts := $config.auth.mtls.aliases }}
-        {{ $instance }} = {{ $hosts | toJson }}
+      {{ $instance }} = {{ $hosts | toJson }}
       {{- end }}
     {{- end }}
 
@@ -120,6 +107,4 @@ data:
       reason = {{ .reason | quote }}
       revoked_at = {{ .revokedAt }}
     {{- end }}
-  cta-otel.yaml: |-
-{{ tpl $component.telemetryConfig . | nindent 4 }}
 {{- end }}

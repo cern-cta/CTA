@@ -6,23 +6,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $component := .Values.rmcd }}
 {{- if $component.enabled }}
 {{- $context := dict "root" . "component" "rmcd" "values" $component }}
+{{- $name := include "cta.fullname" $context }}
 {{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
-# TODO: we need to think about how we eventually want to deploy rmcd
-# Because this current implementation has the following limitations:
-# - a single deployment of the chart cannot handle multiple mediumchangers on a single node
-# - Doesn't work on multiple nodes (would need either auto-discovery or some fancy node-label, device combo)
-{{- $rmcdName := include "cta.fullname" $context }}
+{{- $loggingDestination := .Values.logging.destination }}
+
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ $rmcdName }}
-  namespace: {{ $.Release.Namespace | quote }}
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:
-  serviceName: {{ $rmcdName }}
+  serviceName: {{ $name }}
+  # One medium changer; device placement is currently managed outside the chart.
   replicas: 1
   selector:
     matchLabels:
@@ -30,84 +29,61 @@ spec:
   podManagementPolicy: Parallel
   template:
     metadata:
+      # Replace pods when mounted configuration changes.
+      annotations:
+        checksum/config: {{ (include (print $.Template.BasePath "/rmcd/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
+        checksum/otel: {{ (include (print $.Template.BasePath "/rmcd/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:
         {{- include "cta.labels" $context | nindent 8 }}
     spec:
       imagePullSecrets:
-      {{- include "common.images.pullSecrets" $image | nindent 8 }}
-      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
+      {{- include "cta.podExtraSpec" $context | nindent 6 }}
       automountServiceAccountToken: false
       securityContext:
-        {{- include "common.securityContext" (dict "shared" $.Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
+        {{- include "common.securityContext" (dict "shared" .Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
       containers:
       - name: cta-rmcd
         image: {{ include "common.images.image" $image }}
         imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
-        startupProbe:
-          httpGet:
-            path: /health/ready
-            port: 8080
-          initialDelaySeconds: 0
-          periodSeconds: 1
-          failureThreshold: 60
-        readinessProbe:
-          httpGet:
-            path: /health/ready
-            port: 8080
-          initialDelaySeconds: 0
-          periodSeconds: 5
-          failureThreshold: 2
-        livenessProbe:
-          httpGet:
-            path: /health/live
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 60
-          failureThreshold: 2
+        {{- include "cta.serviceCommand" (dict "service" "cta-rmcd" "destination" $loggingDestination) | nindent 8 }}
+        {{- include "cta.probes" $context | nindent 8 }}
         resources:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
-        stdin: true
-        command: ["/scripts/rmcd.sh"]
-        env:
-        - name: TERM
-          value: "xterm"
         {{- with $component.extraEnv }}
+        env:
         {{- include "common.extraEnv" . | nindent 8 }}
         {{- end }}
         volumeMounts:
-        - name: scripts-volume
-          mountPath: /scripts
-        - name: cta-rmcd-config
+        - name: config
           mountPath: /etc/cta/cta-rmcd.toml
           subPath: cta-rmcd.toml
-        - name: opentelemetry-config
+        - name: otel-config
           mountPath: /etc/cta/cta-otel.yaml
           subPath: cta-otel.yaml
         - name: host-dev
           mountPath: /dev
-        - name: log-dir
+        {{- if ne $loggingDestination "stdout" }}
+        - name: logs
           mountPath: /var/log/cta
-        {{ include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+        {{- end }}
+        {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
+      - name: config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+      - name: otel-config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
       - name: host-dev
         hostPath:
           path: /dev
           type: Directory
-      - name: scripts-volume
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}
-          defaultMode: 0777
-      - name: cta-rmcd-config
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
-      - name: opentelemetry-config
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-conf") $context) }}
-      - name: log-dir
+      {{- if ne $loggingDestination "stdout" }}
+      - name: logs
         emptyDir: {}
-      {{ include "common.extraVolumes" $extraVolumes | nindent 6 }}
----
-
+      {{- end }}
+      {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
 {{- end }}

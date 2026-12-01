@@ -1,19 +1,19 @@
 {{- /*
-SPDX-FileCopyrightText: 2025 CERN
+SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
 {{- $component := .Values.taped }}
 {{- if $component.enabled }}
 {{- $context := dict "root" . "component" "taped" "values" $component }}
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
-  taped.sh: |
-{{ .Files.Get "scripts/taped.sh" | indent 4 }}
-
+  cta-otel.yaml: |-
+{{- tpl $component.telemetryConfig . | nindent 4 }}
 {{- end }}

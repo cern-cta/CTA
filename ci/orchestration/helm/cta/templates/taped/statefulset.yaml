@@ -8,14 +8,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
-{{- $schedulerConfig := $.Values.scheduler -}}
-{{ range $index, $drive := $component.drives -}}
+{{- $loggingDestination := .Values.logging.destination }}
+{{- $schedulerConfig := .Values.scheduler }}
+
+{{- range $index, $drive := $component.drives }}
 {{- $context := dict "root" $ "component" "taped" "values" $component "index" $index }}
-{{- $tapedName := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
+{{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
+
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ $tapedName }}
+  name: {{ $name }}
   namespace: {{ $.Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
@@ -28,12 +31,16 @@ spec:
   podManagementPolicy: Parallel
   template:
     metadata:
+      # Replace pods when mounted configuration changes.
+      annotations:
+        checksum/config: {{ (include (print $.Template.BasePath "/taped/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
+        checksum/otel: {{ (include (print $.Template.BasePath "/taped/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:
         {{- include "cta.labels" $context | nindent 8 }}
     spec:
       imagePullSecrets:
-      {{- include "common.images.pullSecrets" $image | nindent 8 }}
-      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
+        {{- include "common.images.pullSecrets" $image | nindent 8 }}
+      {{- include "cta.podExtraSpec" $context | nindent 6 }}
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" $.Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
@@ -41,36 +48,13 @@ spec:
       - name: cta-taped
         image: {{ include "common.images.image" $image }}
         imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
-        stdin: true
-        command: ["/scripts/taped.sh"]
-        startupProbe:
-          httpGet:
-            path: /health/ready
-            port: 8080
-          initialDelaySeconds: 0
-          periodSeconds: 1
-          failureThreshold: 60
-        readinessProbe:
-          httpGet:
-            path: /health/ready
-            port: 8080
-          initialDelaySeconds: 0
-          periodSeconds: 5
-          failureThreshold: 2
-        livenessProbe:
-          httpGet:
-            path: /health/live
-            port: 8080
-          initialDelaySeconds: 5
-          periodSeconds: 60
-          failureThreshold: 100 # For now we don't want the pod to restart in CI
+        {{- include "cta.serviceCommand" (dict "service" "cta-taped" "destination" $loggingDestination) | nindent 8 }}
+        {{- include "cta.probes" $context | nindent 8 }}
         resources:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
         env:
-        - name: TERM
-          value: "xterm"
         - name: DRIVE_NAME
           value: {{ $drive.name | quote }}
         - name: LOGICAL_LIBRARY_NAME
@@ -83,50 +67,50 @@ spec:
         {{- include "common.extraEnv" . | nindent 8 }}
         {{- end }}
         volumeMounts:
-        - name: host-dev
-          mountPath: /dev
-        - name: scripts-volume
-          mountPath: /scripts
-        - name: cta-taped-config
+        - name: config
           mountPath: /etc/cta/cta-taped.toml
           subPath: cta-taped.toml
+        - name: otel-config
+          mountPath: /etc/cta/cta-otel.yaml
+          subPath: cta-otel.yaml
         - name: catalogue-config
           mountPath: /etc/cta/cta-catalogue.conf
           subPath: cta-catalogue.conf
         {{- include "common.scheduler.mounts" $schedulerConfig | nindent 8 }}
-        - name: taped-sss-keytab
+        - name: sss-keytab
           mountPath: /etc/cta/cta-taped.sss.keytab.grp # note the .grp to make it group readable
           subPath: {{ $component.keytab.subPath }}
-        - name: cta-taped-config
-          mountPath: /etc/cta/cta-otel.yaml
-          subPath: cta-otel.yaml
-        - name: log-dir
+        - name: host-dev
+          mountPath: /dev
+        {{- if ne $loggingDestination "stdout" }}
+        - name: logs
           mountPath: /var/log/cta
-        {{ include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+        {{- end }}
+        {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
-      - name: host-dev
-        hostPath:
-          path: /dev
-          type: Directory
-      - name: scripts-volume
+      - name: config
         configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}
-          defaultMode: 0777
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+      - name: otel-config
+        configMap:
+          name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
       - name: catalogue-config
         secret:
           secretName: {{ $.Values.catalogue.existingSecret }}
       {{- include "common.scheduler.volumes" $schedulerConfig | nindent 6 }}
-      - name: cta-taped-config
-        configMap:
-          name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
-      - name: taped-sss-keytab
+      - name: sss-keytab
         secret:
           secretName: {{ $component.keytab.secretName }}
           defaultMode: 0400
-      - name: log-dir
+      - name: host-dev
+        hostPath:
+          path: /dev
+          type: Directory
+      {{- if ne $loggingDestination "stdout" }}
+      - name: logs
         emptyDir: {}
-      {{ include "common.extraVolumes" $extraVolumes | nindent 6 }}
+      {{- end }}
+      {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
 ---
 {{- end }}
-
 {{- end }}

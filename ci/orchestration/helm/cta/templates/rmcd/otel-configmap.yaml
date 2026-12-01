@@ -1,19 +1,19 @@
 {{- /*
-SPDX-FileCopyrightText: 2025 CERN
+SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
 {{- $component := .Values.rmcd }}
 {{- if $component.enabled }}
 {{- $context := dict "root" . "component" "rmcd" "values" $component }}
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "cta.fullname" (merge (dict "suffix" "-scripts") $context) }}
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-otel-config") $context) }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
-  rmcd.sh: |
-{{ .Files.Get "scripts/rmcd.sh" | indent 4 }}
-
+  cta-otel.yaml: |-
+{{- tpl $component.telemetryConfig . | nindent 4 }}
 {{- end }}

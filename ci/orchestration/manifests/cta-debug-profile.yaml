@@ -11,5 +11,5 @@ securityContext:
 volumeMounts:
   - name: coredumps
     mountPath: /var/log/tmp
-  - name: log-dir
+  - name: logs
     mountPath: /var/log/cta

@@ -3,7 +3,7 @@
 
 # Shared defaults for CTA services. Component image and security-context fields override these defaults.
 # Each component has enabled, image, resources, securityContext, podSecurityContext and runtime config.
-# Extra volumes and mounts are appended to the shared entries; pod.extraSpec adds unmanaged PodSpec fields.
+# Extra volumes and mounts are appended to the shared entries; pod.extraSpec overrides default PodSpec fields.
 catalogue:
   existingSecret: cta-catalogue-connection-string
 scheduler:
@@ -16,6 +16,11 @@ image:
   pullPolicy: IfNotPresent
   pullSecrets:
     - reg-ctageneric
+
+# JSON logging destination for all five services: stdout, file or both.
+# File output uses /var/log/cta/cta-<service>.log; CI needs both for file-based tests and kubectl logs.
+logging:
+  destination: both
 
 #
 # Define extra arbitrary Kubernetes objects (secrets, configmaps, static PVs, etc.) as items in a list.
@@ -55,8 +60,6 @@ adminApi:
   image:
     repository: cta/ctageneric/cta-admin-api
 
-  # Take care with increasing this number, as CTA has not been tested with multiple API replicas
-  # Increasing this will most likely not work as expected
   replicas: 1
 
   resources: {}
@@ -67,7 +70,32 @@ adminApi:
 
   pod:
     extraSpec:
-      terminationGracePeriodSeconds: 1
+      # CI shutdown budget.
+      terminationGracePeriodSeconds: 60
+
+  # CI health checks: allow startup, then detect readiness/liveness failures promptly.
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 2
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 2
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 3
 
   extraEnv: []
 
@@ -108,7 +136,6 @@ adminApi:
 
     logging:
       level: "INFO"
-      format: json
 
     tls:
       serverKey: /etc/grpc-certs/key/server-admin.key.pem
@@ -155,7 +182,32 @@ workflowApi:
 
   pod:
     extraSpec:
-      terminationGracePeriodSeconds: 1
+      # CI shutdown budget.
+      terminationGracePeriodSeconds: 60
+
+  # CI health checks: allow startup, then detect readiness/liveness failures promptly.
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 2
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 2
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 3
 
   extraEnv: []
 
@@ -193,7 +245,6 @@ workflowApi:
 
     logging:
       level: "DEBUG"
-      format: json
 
     tls:
       serverKey: /etc/grpc-certs/key/server-wfe.key.pem
@@ -231,6 +282,7 @@ taped:
   securityContext:
     # A /dev mount alone does not grant device-cgroup access.
     privileged: true
+    allowPrivilegeEscalation: true
     capabilities:
       add: [SYS_RAWIO]
 
@@ -239,7 +291,33 @@ taped:
     supplementalGroups: [33]
 
   pod:
-    extraSpec: {}
+    extraSpec:
+      # CI shutdown budget.
+      terminationGracePeriodSeconds: 60
+
+  # CI health checks: allow startup, then detect readiness/liveness failures promptly.
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 2
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 2
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 3
 
   extraEnv: []
 
@@ -270,7 +348,6 @@ taped:
   config:
     logging:
       level: "INFO"
-      format: json
 
     drive:
       # Match the drive lifecycle defaults in cta-taped.example.toml.
@@ -359,7 +436,32 @@ maintd:
 
   pod:
     extraSpec:
+      # CI shutdown budget.
       terminationGracePeriodSeconds: 60
+
+  # CI health checks: allow startup, then detect readiness/liveness failures promptly.
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 2
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 2
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 3
 
   extraEnv: []
 
@@ -447,7 +549,6 @@ maintd:
   config:
     logging:
       level: "INFO"
-      format: json
 
     scheduler:
       # Disable the tape cache so tests see tape-state changes at once. A short retrieve-queue cache avoids
@@ -483,7 +584,32 @@ rmcd:
 
   pod:
     extraSpec:
+      # CI shutdown budget.
       terminationGracePeriodSeconds: 60
+
+  # CI health checks: allow startup, then detect readiness/liveness failures promptly.
+  probes:
+    startup:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 1
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 120
+    readiness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 2
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 2
+    liveness:
+      enabled: true
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      timeoutSeconds: 2
+      successThreshold: 1
+      failureThreshold: 3
 
   extraEnv: []
 
@@ -500,7 +626,6 @@ rmcd:
   config:
     logging:
       level: "INFO"
-      format: json
 
     rmcServer:
       port: 5014

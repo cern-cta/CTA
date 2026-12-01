@@ -7,10 +7,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- if $component.enabled }}
 {{- $config := $component.config }}
 {{- $context := dict "root" . "component" "rmcd" "values" $component }}
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
@@ -20,9 +21,10 @@ data:
 
     [logging]
       level = {{ $config.logging.level | quote }}
-      format = {{ $config.logging.format | quote }}
-      [logging.attributes]
-        instance = {{ .Release.Namespace | quote }}
+      format = "json"
+
+    [logging.attributes]
+      instance = {{ .Release.Namespace | quote }}
 
     [telemetry]
       config_file = "/etc/cta/cta-otel.yaml"
@@ -30,6 +32,7 @@ data:
 
     [health_server]
       transport = "tcp"
+
     [health_server.tcp]
       host = "0.0.0.0"
       port = 8080
@@ -40,6 +43,4 @@ data:
     [rmc_server]
       port = {{ $config.rmcServer.port }}
       listen_scope = {{ $config.rmcServer.listenScope | quote }}
-
-
 {{- end }}

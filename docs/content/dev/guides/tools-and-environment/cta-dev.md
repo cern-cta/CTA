@@ -189,6 +189,35 @@ The dCache and local telemetry options add their own infrastructure presets.
 
 The `cta` chart contains all five service components, with templates grouped by component under `templates/`.
 The services and tools use the `common` library chart for shared template helpers.
+Each component keeps application configuration and telemetry configuration in separate ConfigMaps, with templates named `configmap.yaml` and `otel-configmap.yaml`.
+Their resource names use the suffixes `-config` and `-otel-config`, respectively.
+Maintd creates application configuration per routine and shares telemetry configuration across its routines.
+
+Pod-template checksums cover the contents of these chart-managed ConfigMaps, so configuration changes trigger replacement through the workload's existing update strategy.
+A routine-specific configuration change affects only that routine's Deployment.
+Taped and rmcd use StatefulSet rolling updates; separate taped StatefulSets can update concurrently.
+The checksums do not track externally managed Secrets or ConfigMaps.
+
+`logging.destination` selects `stdout`, `file` or `both` for all five services; the default is `both` for CI.
+The log format is always JSON; each component's `config.logging.level` still controls severity.
+File output uses `/var/log/cta/cta-<service>.log` on an `emptyDir` volume, which survives container restarts but is removed with the Pod.
+The `stdout` and `file` modes run the service directly.
+The `both` mode is intended for CI: an inline shell starts `tail -n +1 -F`, then replaces the shell with the service using `exec` so signals and exit status belong to the service.
+CTA creates the log file; the follower waits for it and reads from the beginning, including existing content after a container restart.
+The follower preserves CTA's file reopen behavior on `SIGHUP`, but forwarding is asynchronous and final records may not reach stdout before container termination; the file remains the source for CI log collection.
+File-based system tests require `file` or `both`.
+
+Each component exposes `probes.startup`, `probes.readiness`, and `probes.liveness`, with `enabled`, `initialDelaySeconds`, `periodSeconds`, `timeoutSeconds`, `successThreshold`, and `failureThreshold` settings.
+Partial settings retain the remaining defaults; `enabled: false` omits that probe.
+The chart owns the probe handlers: authenticated TLS gRPC checks for the APIs, and HTTP health checks for the other services.
+The chart's values explicitly select short CI intervals.
+When settings are omitted, probes allow five minutes for startup, check readiness every five seconds and liveness every ten seconds, and require three consecutive failures after startup.
+These checks use the services' existing health definitions and do not shorten application-level tape or maintenance timeouts.
+
+`<component>.pod.extraSpec.terminationGracePeriodSeconds` sets the shutdown budget, including shutdown triggered by a failed startup or liveness probe.
+The CI values select 60 seconds for all services.
+When omitted, the budget matches the systemd units: 7200 seconds for taped to drain tape work, and 60 seconds for the other services.
+
 Setting a service component's `enabled` to `false` omits all its workloads, Services and ConfigMaps.
 Keep `maintd.routines.<routine>.replicas: 0` to stop an individual maintenance routine.
 `rmcd.service.enabled` controls only its Service; if rmcd or its Service is disabled, configure `taped.config.rmcd.host` explicitly for active tape pods.
@@ -256,7 +285,7 @@ Run the checks without deploying:
 bash ci/checks/check_charts.sh
 ```
 
-This runs `helm lint` and `helm template`, then checks CTA selectors, ConfigMap references, the shared taped configuration, component enable flags and value overrides, as does the `lint-helm` CI job.
+This runs `helm lint` and `helm template`, then checks CTA selectors, ConfigMap references and mounted keys, telemetry separation, the shared taped configuration, component enable flags, value overrides, logging destinations, probe and shutdown settings, and configuration update checksums, as does the `lint-helm` CI job.
 It requires Bash, Helm 3, Python 3 with PyYAML and access to the chart repositories.
 Rendered manifests go to `build/helm-checks/`; an optional argument changes that directory.
 

@@ -10,13 +10,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- if and $component.drives (not $config.rmcd.host) (or (not $.Values.rmcd.enabled) (not $.Values.rmcd.service.enabled)) }}
 {{- fail "taped.config.rmcd.host is required when rmcd or its Service is disabled" }}
 {{- end }}
-{{- $schedulerConfig := $.Values.scheduler -}}
-{{- $encryptionEnabled := $config.transfers.encryption.enabled -}}
-{{- $raoEnabled := $config.transfers.retrieve.rao.enabled -}}
+{{- $schedulerConfig := .Values.scheduler }}
+{{- $encryptionEnabled := $config.transfers.encryption.enabled }}
+{{- $raoEnabled := $config.transfers.retrieve.rao.enabled }}
+
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "cta.fullname" (merge (dict "suffix" "-conf") $context) }}
+  name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
@@ -29,7 +30,6 @@ data:
 
     [scheduler]
       backend_name = {{ $schedulerConfig.backend | quote }}
-
       config_file = "/etc/cta/cta-scheduler.conf"
       {{- if eq $schedulerConfig.backend "postgres" }}
       number_of_connections = {{ $config.scheduler.numberOfConnections }}
@@ -39,10 +39,11 @@ data:
 
     [logging]
       level = {{ $config.logging.level | quote }}
-      format = {{ $config.logging.format | quote }}
-      [logging.attributes]
-        instance = {{ $.Release.Namespace | quote }}
-        sched_backend = {{ $schedulerConfig.backend | quote }}
+      format = "json"
+
+    [logging.attributes]
+      instance = {{ .Release.Namespace | quote }}
+      sched_backend = {{ $schedulerConfig.backend | quote }}
 
     [telemetry]
       config_file = "/etc/cta/cta-otel.yaml"
@@ -50,6 +51,7 @@ data:
 
     [health_server]
       transport = "tcp"
+
     [health_server.tcp]
       host = "0.0.0.0"
       port = 8080
@@ -58,13 +60,13 @@ data:
       security_protocol = "sss"
       sss_keytab_path = "/etc/cta/cta-taped.sss.keytab.grp"
 
-
     # Supplied by the container environment for the assigned drive.
     [drive]
       name = "${DRIVE_NAME}"
       device = "${DRIVE_DEVICE}"
       control_path = "${DRIVE_CONTROL_PATH}"
       logical_library_name = "${LOGICAL_LIBRARY_NAME}"
+
     [drive.lifecycle]
       eject_on_up = {{ $config.drive.lifecycle.ejectOnUp }}
 
@@ -131,8 +133,4 @@ data:
     [transfers.encryption]
       external_key_script = {{ $config.transfers.encryption.externalKeyScript | quote }}
     {{- end }}
-
-  cta-otel.yaml: |-
-{{ tpl $component.telemetryConfig . | nindent 4 }}
-
 {{- end }}
