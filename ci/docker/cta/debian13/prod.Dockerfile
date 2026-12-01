@@ -80,7 +80,8 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     apt-get purge -y libcap2-bin && \
     rm -f /var/log/apt/* /var/log/dpkg.log
 USER cta
-CMD ["/usr/bin/cta-taped", "--config=/etc/cta/cta-taped.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-taped"]
+CMD ["--config=/etc/cta/cta-taped.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 FROM base AS cta-rmcd
 RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
@@ -88,7 +89,8 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-rmcd \
     /usr/local/bin/build-service.sh cta-rmcd
 USER cta
-CMD ["/usr/bin/cta-rmcd", "--config=/etc/cta/cta-rmcd.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-rmcd"]
+CMD ["--config=/etc/cta/cta-rmcd.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 FROM base AS cta-maintd
 RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
@@ -96,7 +98,8 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-maintd \
     /usr/local/bin/build-service.sh cta-maintd
 USER cta
-CMD ["/usr/bin/cta-maintd", "--config=/etc/cta/cta-maintd.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-maintd"]
+CMD ["--config=/etc/cta/cta-maintd.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 FROM base AS cta-admin-api
 COPY --from=grpc-health-probe /grpc-health-probe /usr/local/bin/grpc-health-probe
@@ -105,7 +108,8 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-admin-api \
     /usr/local/bin/build-service.sh cta-admin-api
 USER cta
-CMD ["/usr/bin/cta-admin-api", "--config=/etc/cta/cta-admin-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-admin-api"]
+CMD ["--config=/etc/cta/cta-admin-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 FROM base AS cta-workflow-api
 COPY --from=grpc-health-probe /grpc-health-probe /usr/local/bin/grpc-health-probe
@@ -114,7 +118,8 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-workflow-api \
     /usr/local/bin/build-service.sh cta-workflow-api
 USER cta
-CMD ["/usr/bin/cta-workflow-api", "--config=/etc/cta/cta-workflow-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
+ENTRYPOINT ["/usr/bin/cta-workflow-api"]
+CMD ["--config=/etc/cta/cta-workflow-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
 FROM base AS cta-tools
 COPY --from=grpc-health-probe /grpc-health-probe /usr/local/bin/grpc-health-probe
@@ -122,7 +127,7 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-debian13-tools \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-tools \
     /usr/local/bin/build-service.sh cta-tools krb5-user bc
-ENTRYPOINT ["/bin/bash"]
+CMD ["/bin/bash"]
 
 # Debug packages and tests belong only in this optional, larger image.
 FROM base AS cta-debug
@@ -130,4 +135,4 @@ RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-debian13-debug \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-debug \
     /usr/local/bin/build-service.sh --debug
-ENTRYPOINT ["/bin/bash"]
+CMD ["/bin/bash"]
