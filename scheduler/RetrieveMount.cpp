@@ -612,4 +612,11 @@ void cta::RetrieveMount::failTransferBatch(std::vector<std::unique_ptr<cta::Retr
   }
   m_dbMount->failTransferBatch(dbJobs, lc);
 }
+
+//------------------------------------------------------------------------------
+// releaseSameMountRequeues()
+//------------------------------------------------------------------------------
+void cta::RetrieveMount::releaseSameMountRequeues(cta::log::LogContext& lc) {
+  m_dbMount->releaseSameMountRequeues(lc);
+}
 #endif

@@ -1180,7 +1180,7 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     // pinned to a mount that then dies is handled by the garbage collector
     // (ArchiveInactiveMountPendingQueueRoutine), which resets MOUNT_ID once it detects the mount
     // is gone - not a concern for this query.
-    const bool keepMountId = row->retriesWithinMount < row->maxRetriesWithinMount;
+    const bool keepMountId = keepsMountOnRequeue(*row);
     // Rotating to a new mount resets the within-mount counter. Writing the exhausted value
     // through instead would deny the job its within-mount budget if the same still-running mount
     // re-popped the row (MOUNT_ID is NULL, so it can): updateRetryCounts() only resets the
@@ -1200,6 +1200,25 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   }
 
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveArchiveBackToPending);
+  stmt.executeNonQuery();
+  auto nrows = stmt.getNbAffectedRows();
+  txn.setRowCountForTelemetry(nrows);
+  return nrows;
+}
+
+uint64_t ArchiveJobQueueRow::releaseSameMountRequeues(Transaction& txn,
+                                                      const std::string& tapePool,
+                                                      uint64_t mountId,
+                                                      bool isRepack) {
+  const std::string repack_prefix = isRepack ? "REPACK_" : "";
+  std::string sql = "UPDATE " + repack_prefix + R"SQL(ARCHIVE_PENDING_QUEUE SET
+    MOUNT_ID = NULL
+  WHERE TAPE_POOL = :TAPE_POOL AND MOUNT_ID = :MOUNT_ID
+  )SQL";
+  auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindString(":TAPE_POOL", tapePool);
+  stmt.bindUint64(":MOUNT_ID", mountId);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateArchive);
   stmt.executeNonQuery();
   auto nrows = stmt.getNbAffectedRows();
   txn.setRowCountForTelemetry(nrows);

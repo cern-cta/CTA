@@ -98,6 +98,9 @@ public:
    * exhausted-retries branch regardless of counters - see the .cpp for why.
    */
   void failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
+
+  void releaseSameMountRequeues(log::LogContext& lc) override;
+
   void setIsRepack(log::LogContext& logContext);
 
 private:
@@ -107,6 +110,10 @@ private:
   common::dataStructures::JobQueueType m_queueType;
   std::shared_ptr<schedulerdb::JobPool<schedulerdb::ArchiveRdbJob>> m_jobPool;
   bool m_isRepack = false;
+  /// Set by failTransferBatch() when a requeued row kept its mount pin (per pending table), so
+  /// releaseSameMountRequeues() only touches tables that can hold one.
+  bool m_pinnedUserRequeues = false;
+  bool m_pinnedRepackRequeues = false;
 
   void recycleTransferredJobs(std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>>& jobsBatch,
                               log::LogContext& lc);

@@ -874,6 +874,23 @@ public:
   static uint64_t
   failTransferBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs, bool isRepack);
 
+  /**
+   * True when failTransferBatchRequeue() keeps the row pinned to its current mount (its SQL reads
+   * retries_within_mount > 0 as the keep-mount signal; keep both in sync).
+   */
+  static bool keepsMountOnRequeue(const RetrieveJobQueueRow& row) { return row.retriesWithinMount > 0; }
+
+  /**
+   * Clears MOUNT_ID on pending-queue rows still pinned to the given mount. A pin only exists so the
+   * running mount can re-pop the row for a within-mount retry; once that session ends the pin just
+   * hides the row from every other mount until the dead-mount pending-queue cleanup resets it.
+   * Pinned rows always carry the mount's own VID (prepareFailTransfer() rotates the VID only on the
+   * unpinned path), so the VID qualifier lets the claim path's index narrow the scan.
+   *
+   * @return Number of rows released
+   */
+  static uint64_t releaseSameMountRequeues(Transaction& txn, const std::string& vid, uint64_t mountId, bool isRepack);
+
   // failReportBatchRequeue: batch UPDATE for jobs where report retries are not exhausted.
   // Resets IS_REPORTING=FALSE, updates TOTAL_REPORT_RETRIES and REPORT_FAILURE_LOG.
   // No table move — job stays in RETRIEVE_ACTIVE_QUEUE for retry.

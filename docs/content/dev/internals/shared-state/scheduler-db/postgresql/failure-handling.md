@@ -65,6 +65,43 @@ each exceeded `maxTotalRetries`, then issues **one** statement per bucket:
 
 User and repack jobs share the counters and retry logic; only the destination queue/status differs.
 
+#### Same-mount requeues and their release at end of session
+
+A requeued job with within-mount retries left keeps its `MOUNT_ID`: only the same still-running
+mount re-pops it, since the pending-queue summaries and other mounts' claim queries skip pinned
+rows. That re-pop can only happen while the mount is still fetching, and for a failure in the
+session's final batch the requeue always lands after the mount's last fetch: a disk-side failure
+surfaces at file close, after the tape thread has already seen an empty queue and stopped fetching,
+and the batched flush runs at end of session. Left pinned, such a retry would be invisible to every
+mount and to the mount scheduler until the dead-mount pending-queue cleanup unpins it, turning
+crash-recovery latency (a stale heartbeat, which the requeue itself refreshes) into the routine
+cost of every retry round.
+
+This is why the session releases its own pins. When the report packer's worker thread exits, right
+after its final failure flush, it calls `releaseSameMountRequeues()` (both packers, both mount
+interfaces): one `MOUNT_ID = NULL` update over the pending rows still pinned to this mount, skipped
+entirely when the session requeued nothing with a kept pin. Any retry the session never re-popped
+is claimable by the next mount immediately. A mount that dies before that call is covered by the
+[dead-mount pending-queue cleanup](garbage-collection.md), which resets the pins once the mount is
+classified dead.
+
+```mermaid
+sequenceDiagram
+    participant T as tape thread
+    participant D as disk thread
+    participant P as report packer
+    participant Q as (REPACK_)*_PENDING_QUEUE
+    T->>Q: last fetch finds no more work
+    Note over T: tape thread ends
+    D->>D: disk system rejects the file at close
+    D->>P: reportFailedJob()
+    Note over P: end-of-session flush
+    P->>Q: failTransferBatchRequeue() requeues the job pinned to this mount
+    Note over Q: pinned rows are invisible to summaries and to other mounts' claims
+    P->>Q: releaseSameMountRequeues() sets MOUNT_ID to NULL
+    Note over Q: the next mount claims the retry immediately
+```
+
 #### Repack reporting is a separate mechanism entirely
 
 This section is purely the *transfer*-retry mechanism — repack jobs go through it exactly like user

@@ -261,6 +261,9 @@ public:
     (void) batch;
     (void) lc;
   }
+
+  // Called unconditionally when a report packer session ends: must be a harmless no-op.
+  void releaseSameMountRequeues(cta::log::LogContext&) override {}
 #endif  // CTA_PGSCHED
 };
 
