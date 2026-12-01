@@ -13,7 +13,8 @@ image:
   pullSecrets:
     - reg-ctageneric
 
-# Keep kubectl logs available while testing file logging and rotation under /var/log/cta.
+# Tests read log files; also forward them to kubectl logs.
+# Forwarding is asynchronous, so the final records may be missing from stdout at shutdown.
 logging:
   destination: both
 
@@ -31,7 +32,7 @@ securityContext:
   allowPrivilegeEscalation: true
 
 adminApi:
-  # Poll startup/readiness quickly and detect stalled services sooner in CI. Applied consistently to all services.
+  # Poll frequently so CI detects startup failures and stalled services quickly.
   probes:
     startup:
       periodSeconds: 1
@@ -59,7 +60,7 @@ adminApi:
       tapeCacheMaxAgeSecs: 0
       retrieveQueueCacheMaxAgeSecs: 1
 
-    # All services fail startup on telemetry errors so CI detects broken telemetry configuration.
+    # Fail startup if telemetry is misconfigured.
     telemetry:
       onInitFailure: fatal
 
@@ -118,7 +119,7 @@ workflowApi:
             - dcache
 
 taped:
-  # Bound CI teardown; production allows active tape sessions much longer to finish.
+  # Keep CI teardown short.
   pod:
     extraSpec:
       terminationGracePeriodSeconds: 60
@@ -210,7 +211,7 @@ maintd:
     queueCleanup:
       config:
         sleepIntervalSecs: 1
-    # Preserve CI cleanup cadence and retention, including during stress tests.
+    # Run active-queue cleanup less often than reporting and pending-queue cleanup.
     userActiveQueueCleanup:
       config:
         sleepIntervalSecs: 900
@@ -231,7 +232,6 @@ maintd:
         sleepIntervalSecs: 60
         batchSize: 1000
         ageForCollectionSecs: 120
-    # Use the same pending-work retention for repack requests.
     repackPendingQueueCleanup:
       config:
         sleepIntervalSecs: 60

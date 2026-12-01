@@ -150,11 +150,10 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 ### Custom Helm values
 
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
-Deployment loads `presets/cta/ci.yaml` before the backend/authentication presets and user overrides.
+The deployment applies CI settings from `presets/cta/ci.yaml` and `presets/cta/tools-ci.yaml`, followed by backend and authentication presets, then your overrides.
 User values are applied in command-line order; later files take precedence.
 CTA values are shared by the services and administration tools.
-Shared connection and runtime settings are root-level keys; service settings live under `adminApi`, `workflowApi`, `taped`, `maintd` and `rmcd`.
-See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for available settings and override semantics.
+See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for the available settings.
 Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
@@ -174,34 +173,17 @@ The dCache and local telemetry options add their own infrastructure presets.
 
 | Release | Chart | Responsibility |
 | --- | --- | --- |
-| `ci-infra` | `ci-infra` | Disposable PostgreSQL instances, KDC, credentials, connection Secrets, VFS storage, and optional telemetry. |
+| `ci` | `ci-infra` | Disposable PostgreSQL instances, KDC, credentials, connection Secrets, VFS storage, and optional telemetry. |
 | `cta-tools` | `cta-tools` | Persistent administration tools, API client, and bootstrap reset Jobs. |
 | `cta` | `cta` | Long-running CTA services. |
 | `eos` | `eos` | EOS disk system. |
 | `store` | `dcache` | dCache disk system, using a database provisioned by `ci-infra`. |
 
-Chart-managed configuration changes trigger Pod replacement; externally managed Secrets and ConfigMaps require a manual restart.
-Credential files use `subPath` mounts and do not receive Secret updates in running Pods.
+The CTA chart expects infrastructure and credentials to be supplied separately; the CI presets connect it to `ci-infra`.
+After changing external Secrets or ConfigMaps, restart the services that use them.
+See `pod.annotations` in the CTA chart's `values.yaml` for triggering a restart through Helm.
 
-`logging.destination` selects JSON output to `stdout`, `file` or `both` for all services.
-CI uses `both` because system tests inspect `/var/log/cta/cta-<service>.log`; forwarding to stdout is asynchronous and may omit final records at shutdown.
-File logs are ephemeral unless a component's `logging.existingClaim` selects a PVC.
-Persistent logs use per-Pod directories: replacement Deployment Pods leave their old logs behind.
-Choose a claim access mode compatible with replica placement and arrange retained-log cleanup.
-
-The CTA chart’s `values.yaml` contains production-oriented defaults: stdout logging, runtime settings aligned with the service example configurations, and systemd shutdown budgets.
-It defaults to the PostgreSQL scheduler and requires an explicit `image.tag`; provide existing connection and credential Secrets and site-specific device placement.
-The CI preset restores development credentials, fast probes and scheduling, small tape buffers, and dual logging.
-`probes.<kind>.enabled: false` disables a probe.
-
-When changing API Service names, update client endpoints and the infrastructure's `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings together.
-The infrastructure’s credential-generation Job provisions certificates, JWTs and the admin API’s Kerberos keytab; the API only mounts its credentials.
-Keytab export preserves existing Kerberos keys; the Job does not retry automatically because Secret publication is create-only.
-An explicit `kerberos.adminApiPrincipal` must match the CTA `adminApi.config.auth.kerberos.servicePrincipal` override.
-Rebuilding the disposable KDC requires reprovisioning keytabs and restarting consumers.
-
-Tape assignments currently assume a single host; list order in `taped.drives` determines Pod identity.
-Taped and rmcd mount host devices and require device-cgroup access, supplied by privileged mode in the chart defaults.
+If you rename an API Service, update its client endpoints and the certificate hostname in `ci-infra` too.
 Use `cta-dev deploy` to recreate the development deployment when changing workload kinds, names or drive assignments.
 
 Local PostgreSQL data is ephemeral: replacing its Pod loses the data.

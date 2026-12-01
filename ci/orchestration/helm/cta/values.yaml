@@ -4,29 +4,27 @@
 # Defaults for CTA services; CI/dev overrides live in ci/orchestration/presets/cta/ci.yaml.
 # Provision referenced Secrets, ConfigMaps and PVCs in the release namespace, separately or through extraObjects.
 
-# Catalogue connection Secret containing cta-catalogue.conf.
 catalogue:
+  # Secret containing cta-catalogue.conf.
   existingSecret: cta-catalogue-connection-string
 
-# Backend must match the CTA image build: postgres, vfs or ceph.
 scheduler:
+  # postgres, vfs or ceph; must match the CTA image build.
   backend: postgres
   # Connection Secret containing cta-scheduler.conf; Ceph also needs its configuration and keyring.
   existingSecret: cta-scheduler-connection-string
   existingClaim: "" # Required only for the vfs scheduler.
 
-# Component image fields override these shared settings; pullSecrets is a list of Secret names.
+# Services can override these shared image settings.
 image:
   registry: gitlab-registry.cern.ch
   tag: "" # Required: select a version matching the scheduler backend and catalogue build.
   pullPolicy: IfNotPresent
-  pullSecrets: []
+  pullSecrets: [] # Names of registry credential Secrets.
 
-# JSON logging destination for all five services: stdout, file or both.
-# File output uses /var/log/cta/cta-<service>.log.
-# Component logging.existingClaim selects a pre-existing PVC with a directory per Pod.
-# Empty uses emptyDir (lost when the Pod is deleted); ignored when destination is stdout.
 logging:
+  # stdout, file or both. Files are written to /var/log/cta/cta-<service>.log.
+  # For persistent storage, see each service's logging.existingClaim.
   destination: stdout
 
 # Additional Kubernetes manifests, supplied as YAML objects or strings; both are evaluated as Helm templates.
@@ -73,20 +71,17 @@ adminApi:
   podSecurityContext: {}
 
   pod:
-    # Applied to the Pod template; checksum/config and checksum/otel are reserved by the chart.
-    # Secrets mounted through subPath require a restart after rotation.
-    # Bump this annotation on each affected component and run helm upgrade after updating its Secrets:
+    # Pod annotations; checksum/config and checksum/otel are reserved.
+    # Secret updates require a restart. Change a revision annotation and run helm upgrade to trigger one:
     # annotations:
     #   cta.cern.ch/credentials-revision: "2"
-    # This triggers a rollout; it does not automatically watch Secret changes.
     annotations: {}
     # Additional PodSpec fields, e.g. nodeSelector, tolerations or affinity.
     # Use the dedicated values for securityContext, imagePullSecrets and volumes.
     extraSpec:
       terminationGracePeriodSeconds: 60
 
-  # APIs use TLS gRPC health checks; taped, maintd and rmcd use HTTP health endpoints.
-  # Probe handlers are fixed; timings and enabled flags are configurable for each component.
+  # TLS gRPC health checks.
   probes:
     # Certificate DNS name used for TLS verification; empty uses the generated Service name.
     tlsServerName: ""
@@ -113,6 +108,10 @@ adminApi:
       failureThreshold: 3
 
   logging:
+    # Existing PVC for file logs; ignored when logging.destination is stdout.
+    # Leave empty to use temporary storage that is deleted with the Pod.
+    # Each Pod gets its own directory; old directories remain after Pod replacement.
+    # The claim must support the Pods' placement and access mode; arrange cleanup of old logs separately.
     existingClaim: ""
 
   # Kubernetes EnvVar list: entries use name/value or name/valueFrom.
@@ -199,7 +198,7 @@ adminApi:
         # Empty uses cta/<admin API Service name>@<adminApi.kerberos.defaultRealm>.
         servicePrincipal: ""
 
-  # OpenTelemetry declarative YAML, evaluated as a Helm template; independent of the service log destination.
+  # OpenTelemetry declarative YAML, evaluated as a Helm template.
   telemetryConfig: |
     file_format: "1.1"
     disabled: true
@@ -211,7 +210,7 @@ workflowApi:
   image:
     repository: cta/ctageneric/cta-workflow-api
 
-  # Reserved for future HA support; keep this at 1 until multiple workflow API replicas are supported.
+  # Keep at 1 until HA support is available.
   replicas: 1
 
   resources: {}
@@ -251,6 +250,7 @@ workflowApi:
       failureThreshold: 3
 
   logging:
+    # See adminApi.logging.existingClaim for log storage options.
     existingClaim: ""
 
   extraEnv: []
@@ -387,6 +387,7 @@ taped:
       failureThreshold: 3
 
   logging:
+    # See adminApi.logging.existingClaim for log storage options.
     existingClaim: ""
 
   extraEnv: []
@@ -400,16 +401,16 @@ taped:
     secretName: cta-sss-keytab
     subPath: sss.keytab
 
-  # One StatefulSet per drive; list order determines its name, so reordering changes drive assignments.
-  # Use taped.pod.extraSpec scheduling fields to place Pods on the host exposing these devices.
-  # With hostNetwork, assign each drive a distinct healthServerPort, separate from rmcd.config.healthServer.port.
-  # Empty deploys no tape daemons. Example:
+  # One StatefulSet per drive, named by list index. Reordering the list changes drive assignments.
+  # Use taped.pod.extraSpec to schedule Pods on the host with these devices.
+  # Leave empty to deploy no tape daemons.
   # drives:
   #   - name: "VDSTK01"
   #     device: "/dev/nst2"
   #     logicalLibraryName: lib1
   #     controlPath: smc0
-  #     healthServerPort: 8081 # Optional; defaults to taped.config.healthServer.port.
+  #     # With hostNetwork, choose a port not used by another drive or rmcd.
+  #     healthServerPort: 8081 # Defaults to taped.config.healthServer.port.
   drives: []
 
   config:
@@ -534,6 +535,7 @@ maintd:
       failureThreshold: 3
 
   logging:
+    # See adminApi.logging.existingClaim for log storage options.
     existingClaim: ""
 
   extraEnv: []
@@ -689,6 +691,7 @@ rmcd:
       failureThreshold: 3
 
   logging:
+    # See adminApi.logging.existingClaim for log storage options.
     existingClaim: ""
 
   extraEnv: []
