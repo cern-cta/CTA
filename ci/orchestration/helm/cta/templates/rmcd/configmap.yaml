@@ -29,7 +29,7 @@ data:
 
     [telemetry]
       config_file = "/etc/cta/cta-otel.yaml"
-      on_init_failure = "fatal"
+      on_init_failure = {{ $config.telemetry.onInitFailure | quote }}
 
     [health_server]
       transport = "tcp"

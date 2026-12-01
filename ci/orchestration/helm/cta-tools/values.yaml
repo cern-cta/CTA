@@ -63,7 +63,7 @@ cli:
 
   conf:
     cta:
-      endpoint: cta-api-admin:10956
+      endpoint: cta-api-admin:50051
       grpc:
         cta_admin_auth_method: jwt
         tls:

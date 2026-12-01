@@ -9,12 +9,18 @@ SECRETS_DIR="/secrets"
 : "${NAMESPACE:?NAMESPACE env var must be set}"
 : "${CTA_ADMIN_API_HOST:?CTA_ADMIN_API_HOST env var must be set}"
 : "${CTA_WORKFLOW_API_HOST:?CTA_WORKFLOW_API_HOST env var must be set}"
+: "${KRB5_REALM:?KRB5_REALM must be set}"
+: "${KRB5_ADMIN_PRINC_NAME:?KRB5_ADMIN_PRINC_NAME must be set}"
+: "${KRB5_ADMIN_PRINC_PWD:?KRB5_ADMIN_PRINC_PWD must be set}"
+: "${CTA_ADMIN_PRINCIPAL:?CTA_ADMIN_PRINCIPAL must be set}"
 
 # --- Setup --- #
 
 mkdir -p "$SECRETS_DIR"
-# Extra flags are to improve speed
-pip install --no-cache-dir --no-deps --only-binary :all: pyjwt cryptography cffi
+# Limit repository metadata downloads; PyJWT comes from PyPI to avoid enabling EPEL.
+dnf install -y --disablerepo='*' --enablerepo=baseos,appstream --setopt=install_weak_deps=0 --nodocs \
+  krb5-workstation openssl python3-pip python3-cryptography
+python3 -m pip install --disable-pip-version-check --no-cache-dir --no-deps --only-binary=:all: pyjwt
 
 # --- SSS Keytabs --- #
 
@@ -89,9 +95,34 @@ generate_jwt_secrets() {
     --gen 0
 }
 
-# Each worker writes separate files and only reads the completed CA key/certificate.
-# Do this in parallel to speed up the secret generation
+generate_kerberos_keytab() (
+  umask 077
+  run_kadmin() {
+    printf '%s\n' "$KRB5_ADMIN_PRINC_PWD" |
+      timeout 10s kadmin -r "$KRB5_REALM" -p "$KRB5_ADMIN_PRINC_NAME/admin" "$@"
+  }
+
+  # The KDC starts alongside this Job; bound requests and the startup wait.
+  deadline=$((SECONDS + 120))
+  until run_kadmin getprivs >/dev/null 2>&1; do
+    if (( SECONDS >= deadline )); then
+      echo "Kerberos administration service did not become available within 120 seconds." >&2
+      exit 1
+    fi
+    sleep 1
+  done
+
+  if ! run_kadmin getprinc "$CTA_ADMIN_PRINCIPAL" >/dev/null; then
+    run_kadmin addprinc -randkey "$CTA_ADMIN_PRINCIPAL"
+  fi
+  # Export existing keys without invalidating keytabs already held by consumers.
+  run_kadmin ktadd -norandkey -k "$SECRETS_DIR/cta-admin-api.krb5.keytab" "$CTA_ADMIN_PRINCIPAL"
+)
+
+# Generate independent credential files in parallel, then publish after every worker succeeds.
 generation_pids=()
+generate_kerberos_keytab &
+generation_pids+=("$!")
 generate_signed_cert server-admin "$CTA_ADMIN_API_HOST" &
 generation_pids+=("$!")
 generate_signed_cert server-wfe "$CTA_WORKFLOW_API_HOST" &

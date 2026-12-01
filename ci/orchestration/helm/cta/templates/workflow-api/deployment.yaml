@@ -41,7 +41,7 @@ spec:
     spec:
       imagePullSecrets:
         {{- include "common.images.pullSecrets" $image | nindent 8 }}
-      {{- include "cta.podExtraSpec" $context | nindent 6 }}
+      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" .Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
@@ -142,10 +142,10 @@ spec:
       {{- if eq $config.auth.method "mtls" }}
       - name: grpc-client-crt
         secret:
-          secretName: {{ $component.tls.probeClientCert.secretName | quote }}
+          secretName: {{ required "workflowApi.tls.probeClientCert.secretName is required for mTLS probes" $component.tls.probeClientCert.secretName | quote }}
       - name: grpc-client-key
         secret:
-          secretName: {{ $component.tls.probeClientKey.secretName | quote }}
+          secretName: {{ required "workflowApi.tls.probeClientKey.secretName is required for mTLS probes" $component.tls.probeClientKey.secretName | quote }}
       {{- end }}
       {{- if ne $loggingDestination "stdout" }}
       - name: logs

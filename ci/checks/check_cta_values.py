@@ -26,6 +26,7 @@ DRIVE = {"name": "test-drive", "device": "/dev/nst0", "controlPath": "/dev/sg0",
 
 
 def render(chart: Path, output: Path, name: str, values: dict[str, Any], error: str = "") -> list[dict[str, Any]]:
+    values.setdefault("image", {}).setdefault("tag", "chart-check")
     values_file = output / f"{name}-values.yaml"
     with values_file.open("w") as stream:
         yaml.safe_dump(values, stream)
@@ -70,6 +71,7 @@ def check_overrides(chart: Path, output: Path) -> None:
         drives=[DRIVE],
         image={"tag": "local", "pullSecrets": []},
         podSecurityContext={"supplementalGroups": []},
+        config={"transfers": {"bufferSizeBytes": 5000000}},
     )
     for component in ("taped", "rmcd"):
         values[component]["securityContext"] = {
@@ -79,6 +81,10 @@ def check_overrides(chart: Path, output: Path) -> None:
         }
     objects = render(chart, output, "cta-overrides", values)
     for obj in objects:
+        if obj["kind"] == "ConfigMap" and "cta-taped.toml" in obj["data"]:
+            # Helm can render large YAML integers in scientific notation, which TOML parses as floats.
+            config = tomllib.loads(obj["data"]["cta-taped.toml"])
+            assert isinstance(config["transfers"]["buffer_size_bytes"], int)
         if obj["kind"] in ("Deployment", "StatefulSet"):
             pod = obj["spec"]["template"]["spec"]
             container = pod["containers"][0]

@@ -150,7 +150,8 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 ### Custom Helm values
 
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
-Values are applied in command-line order, after the defaults; later files take precedence.
+Deployment loads `presets/cta/ci.yaml` before the backend/authentication presets and user overrides.
+User values are applied in command-line order; later files take precedence.
 CTA values are shared by the services and administration tools.
 Shared connection and runtime settings are root-level keys; service settings live under `adminApi`, `workflowApi`, `taped`, `maintd` and `rmcd`.
 See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for available settings and override semantics.
@@ -188,16 +189,19 @@ File logs are ephemeral unless a component's `logging.existingClaim` selects a P
 Persistent logs use per-Pod directories: replacement Deployment Pods leave their old logs behind.
 Choose a claim access mode compatible with replica placement and arrange retained-log cleanup.
 
-Probe and shutdown settings in `values.yaml` are tuned for CI.
-Omitting them uses more relaxed probe timings and the systemd shutdown budgets; `probes.<kind>.enabled: false` disables a probe.
+The CTA chart’s `values.yaml` contains production-oriented defaults: stdout logging, runtime settings aligned with the service example configurations, and systemd shutdown budgets.
+It defaults to the PostgreSQL scheduler and requires an explicit `image.tag`; provide existing connection and credential Secrets and site-specific device placement.
+The CI preset restores development credentials, fast probes and scheduling, small tape buffers, and dual logging.
+`probes.<kind>.enabled: false` disables a probe.
 
 When changing API Service names, update client endpoints and the infrastructure's `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings together.
-The infrastructure provisions the admin API's Kerberos keytab without rotating existing keys on retry; the API only mounts it.
+The infrastructure’s credential-generation Job provisions certificates, JWTs and the admin API’s Kerberos keytab; the API only mounts its credentials.
+Keytab export preserves existing Kerberos keys; the Job does not retry automatically because Secret publication is create-only.
 An explicit `kerberos.adminApiPrincipal` must match the CTA `adminApi.config.auth.kerberos.servicePrincipal` override.
 Rebuilding the disposable KDC requires reprovisioning keytabs and restarting consumers.
 
 Tape assignments currently assume a single host; list order in `taped.drives` determines Pod identity.
-Taped and rmcd mount host devices and require device-cgroup access, supplied by privileged mode in the CI values.
+Taped and rmcd mount host devices and require device-cgroup access, supplied by privileged mode in the chart defaults.
 Use `cta-dev deploy` to recreate the development deployment when changing workload kinds, names or drive assignments.
 
 Local PostgreSQL data is ephemeral: replacing its Pod loses the data.

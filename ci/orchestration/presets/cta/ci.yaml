@@ -1,0 +1,251 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# CI/dev settings; deployment-specific presets and user overrides are applied after this file.
+scheduler:
+  backend: vfs
+  existingClaim: scheduler-vfs-pvc
+adminApi:
+  config:
+    grpc:
+      port: 10956
+      numberOfThreads: 512
+    archive:
+      maxFileSizeGb: 1000
+    auth:
+      jwt:
+        expectedAudience: cta-admin
+        revokedTokens:
+          - jti: a7d2099c-68f8-43fa-83c5-28a810f835fa
+            reason: just a revoked token which may come handy for testing
+            revokedAt: 2026-08-25T10:00:00Z
+    catalogue:
+      missingFileCopiesMinAgeSecs: 5
+      recycleLogQuarantineSecs: 0
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+    telemetry:
+      onInitFailure: fatal
+  probes:
+    startup:
+      periodSeconds: 1
+      timeoutSeconds: 2
+      failureThreshold: 120
+    readiness:
+      periodSeconds: 2
+      timeoutSeconds: 2
+      failureThreshold: 2
+    liveness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+  kerberos:
+    defaultRealm: TEST.CTA
+workflowApi:
+  config:
+    grpc:
+      port: 10956
+      numberOfThreads: 512
+    auth:
+      jwt:
+        expectedAudience: cta-wfe
+      mtls:
+        aliases:
+          ctaeos:
+            - eos-mgm.biglab
+            - eos-mgm.biglab.ch
+          dcache:
+            - dcache
+    prepare:
+      verificationMountPolicy: verification
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+    logging:
+      level: DEBUG
+    telemetry:
+      onInitFailure: fatal
+  probes:
+    startup:
+      periodSeconds: 1
+      timeoutSeconds: 2
+      failureThreshold: 120
+    readiness:
+      periodSeconds: 2
+      timeoutSeconds: 2
+      failureThreshold: 2
+    liveness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+  tls:
+    probeClientCert:
+      secretName: ctaeos-self-signed-crt-pem
+      subPath: ctaeos-self-signed.crt.pem
+      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.crt.pem
+    probeClientKey:
+      secretName: ctaeos-self-signed-key-pem
+      subPath: ctaeos-self-signed.key.pem
+      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.key.pem
+taped:
+  config:
+    transfers:
+      diskIoThreads: 4
+      retrieve:
+        externalFreeDiskSpaceScript: /usr/bin/cta-eosdf.sh
+      bufferSizeBytes: 262144
+      bufferCount: 200
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+    mounts:
+      minimumQueuedBytes: 2000000
+      minimumQueuedFiles: 100
+      idleSchedulingIntervalSecs: 1
+      driveStatePollIntervalSecs: 1
+      logicalLibraryPollIntervalSecs: 1
+      mountTimeoutSecs: 600
+      tapeLoadTimeoutSecs: 300
+    telemetry:
+      onInitFailure: fatal
+  podSecurityContext:
+    supplementalGroups:
+      - 33
+  pod:
+    extraSpec:
+      terminationGracePeriodSeconds: 60
+  probes:
+    startup:
+      periodSeconds: 1
+      timeoutSeconds: 2
+      failureThreshold: 120
+    readiness:
+      periodSeconds: 2
+      timeoutSeconds: 2
+      failureThreshold: 2
+    liveness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+maintd:
+  routines:
+    userActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    repackActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    userPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+    repackPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 1000
+        ageForCollectionSecs: 120
+    schedulerMaintenanceCleanup:
+      config:
+        sleepIntervalSecs: 86400
+        batchSize: 1000
+    diskReportArchive:
+      replicas: 2
+      config:
+        sleepIntervalSecs: 1
+    diskReportRetrieve:
+      replicas: 2
+      config:
+        sleepIntervalSecs: 1
+    repackExpand:
+      config:
+        sleepIntervalSecs: 1
+    repackReport:
+      config:
+        sleepIntervalSecs: 1
+        softTimeoutSecs: 30
+    garbageCollect:
+      config:
+        sleepIntervalSecs: 1
+    queueCleanup:
+      config:
+        sleepIntervalSecs: 1
+  config:
+    scheduler:
+      tapeCacheMaxAgeSecs: 0
+      retrieveQueueCacheMaxAgeSecs: 1
+    telemetry:
+      onInitFailure: fatal
+  probes:
+    startup:
+      periodSeconds: 1
+      timeoutSeconds: 2
+      failureThreshold: 120
+    readiness:
+      periodSeconds: 2
+      timeoutSeconds: 2
+      failureThreshold: 2
+    liveness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+  keytab:
+    secretName: eos-keytab
+    subPath: eos.keytab
+rmcd:
+  config:
+    telemetry:
+      onInitFailure: fatal
+  podSecurityContext:
+    supplementalGroups:
+      - 33
+  probes:
+    startup:
+      periodSeconds: 1
+      timeoutSeconds: 2
+      failureThreshold: 120
+    readiness:
+      periodSeconds: 2
+      timeoutSeconds: 2
+      failureThreshold: 2
+    liveness:
+      periodSeconds: 5
+      timeoutSeconds: 2
+image:
+  tag: latest
+  pullSecrets:
+    - reg-ctageneric
+logging:
+  destination: both
+extraVolumes:
+  volumes:
+    - name: coredumps
+      emptyDir: {}
+  volumeMounts:
+    - name: coredumps
+      mountPath: /var/log/tmp
+securityContext:
+  allowPrivilegeEscalation: true
+  privileged: false
+cli:
+  extraVolumes:
+    volumeMounts:
+      - name: grid-security
+        mountPath: /etc/grid-security
+        readOnly: false
+      - name: grpc-certs
+        mountPath: /etc/grpc-certs
+        readOnly: true
+    volumes:
+      - name: grid-security
+        emptyDir: {}
+      - name: grpc-certs
+        secret:
+          secretName: ca-crt-pem
+  conf:
+    cta:
+      endpoint: cta-api-admin:10956

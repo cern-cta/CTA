@@ -3,26 +3,25 @@
 
 # Shared defaults for CTA services. Component image and security-context fields override these defaults.
 # Extra volumes and mounts append to shared entries; pod.extraSpec supplies additional PodSpec fields.
-# Probe timings, shutdown budgets and scheduler caches below are tuned for CI.
+# CI/dev overrides live in ci/orchestration/presets/cta/ci.yaml.
 # telemetryConfig accepts templated OpenTelemetry declarative YAML.
 catalogue:
   existingSecret: cta-catalogue-connection-string
 scheduler:
-  backend: vfs
+  backend: postgres
   existingSecret: cta-scheduler-connection-string
-  existingClaim: scheduler-vfs-pvc
+  existingClaim: "" # Required only for the vfs scheduler.
 image:
   registry: gitlab-registry.cern.ch
-  tag: latest
+  tag: "" # Required: select a version matching the scheduler backend and catalogue build.
   pullPolicy: IfNotPresent
-  pullSecrets:
-    - reg-ctageneric
+  pullSecrets: []
 
 # JSON logging destination for all five services: stdout, file or both.
-# File output uses /var/log/cta/cta-<service>.log; CI needs both for file-based tests and kubectl logs.
+# File output uses /var/log/cta/cta-<service>.log.
 # Component logging.existingClaim retains logs in per-Pod directories; empty uses ephemeral storage.
 logging:
-  destination: both
+  destination: stdout
 
 #
 # Define extra arbitrary Kubernetes objects (secrets, configmaps, static PVs, etc.) as items in a list.
@@ -38,12 +37,8 @@ logging:
 extraObjects: []
 
 extraVolumes:
-  volumes:
-    - name: coredumps
-      emptyDir: {}
-  volumeMounts:
-    - name: coredumps
-      mountPath: /var/log/tmp
+  volumes: []
+  volumeMounts: []
 
 securityContext:
   allowPrivilegeEscalation: false
@@ -78,22 +73,22 @@ adminApi:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 1
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 120
+      failureThreshold: 30
     readiness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 2
-      timeoutSeconds: 2
+      periodSeconds: 5
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 2
+      failureThreshold: 3
     liveness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
       failureThreshold: 3
 
@@ -106,11 +101,11 @@ adminApi:
     volumes: []
     volumeMounts: []
 
-  # Existing Kerberos client configuration and service keytab, provisioned by ci-infra in CI.
+  # Existing Kerberos credentials; set the realm or an explicit service principal when enabling Kerberos.
   kerberos:
     clientConfig:
       configMap: krb5-conf
-    defaultRealm: TEST.CTA
+    defaultRealm: ""
     keytab:
       secretName: cta-admin-api-krb5-keytab
       subPath: cta-admin-api.krb5.keytab
@@ -133,12 +128,12 @@ adminApi:
 
   config:
     grpc:
-      port: 10956
-      numberOfThreads: 512
+      port: 50051
+      numberOfThreads: 0 # Automatic sizing.
 
     catalogue:
       numberOfConnections: 10
-      missingFileCopiesMinAgeSecs: 5
+      missingFileCopiesMinAgeSecs: 0
       recycleLogQuarantineSecs: 2678400
 
     policies:
@@ -148,13 +143,16 @@ adminApi:
       maxFilesToSelect: 0
 
     archive:
-      maxFileSizeGb: 1000
+      maxFileSizeGb: 0
 
     scheduler:
       numberOfConnections: 3
       numberOfThreads: 500
-      tapeCacheMaxAgeSecs: 0
-      retrieveQueueCacheMaxAgeSecs: 1
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
+
+    telemetry:
+      onInitFailure: warn
 
     logging:
       level: "INFO"
@@ -169,11 +167,8 @@ adminApi:
         - jwt
       jwt:
         expectedIssuer: "cta"
-        expectedAudience: "cta-admin"
-        revokedTokens:
-          - jti: a7d2099c-68f8-43fa-83c5-28a810f835fa
-            reason: just a revoked token which may come handy for testing
-            revokedAt: 2026-08-25T10:00:00Z
+        expectedAudience: "cta-admin-api"
+        revokedTokens: []
 
       kerberos:
         keytab: /etc/cta/cta-admin-api.krb5.keytab
@@ -208,22 +203,22 @@ workflowApi:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 1
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 120
+      failureThreshold: 30
     readiness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 2
-      timeoutSeconds: 2
+      periodSeconds: 5
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 2
+      failureThreshold: 3
     liveness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
       failureThreshold: 3
 
@@ -249,13 +244,13 @@ workflowApi:
       subPath: ca.crt.pem
     # Client identity accepted by the workflow API for mTLS health probes.
     probeClientCert:
-      secretName: ctaeos-self-signed-crt-pem
-      subPath: ctaeos-self-signed.crt.pem
-      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.crt.pem
+      secretName: "" # Required for mTLS probes.
+      subPath: tls.crt
+      mountPath: /etc/grpc-certs/client/client.crt.pem
     probeClientKey:
-      secretName: ctaeos-self-signed-key-pem
-      subPath: ctaeos-self-signed.key.pem
-      mountPath: /etc/grpc-certs/client/ctaeos-self-signed.key.pem
+      secretName: "" # Required for mTLS probes.
+      subPath: tls.key
+      mountPath: /etc/grpc-certs/client/client.key.pem
 
   jwks:
     secretName: jwks-json
@@ -263,15 +258,15 @@ workflowApi:
 
   config:
     grpc:
-      port: 10956
-      numberOfThreads: 512
+      port: 50051
+      numberOfThreads: 0 # Automatic sizing.
 
     catalogue:
       numberOfConnections: 10
 
     prepare:
-      # CI catalogue mount policy for verification requests; empty disables verification.
-      verificationMountPolicy: verification
+      # Empty disables verification requests.
+      verificationMountPolicy: ""
 
     archive:
       zeroLengthFilesForbidden: true
@@ -280,16 +275,19 @@ workflowApi:
     scheduler:
       numberOfConnections: 3
       numberOfThreads: 500
-      tapeCacheMaxAgeSecs: 0
-      retrieveQueueCacheMaxAgeSecs: 1
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
       # Experimental; PostgreSQL scheduler only.
       opportunisticBatching:
         enabled: false
         windowMs: 10
         maxBatchSize: 1000
 
+    telemetry:
+      onInitFailure: warn
+
     logging:
-      level: "DEBUG"
+      level: "INFO"
 
     tls:
       serverKey: /etc/grpc-certs/key/server-wfe.key.pem
@@ -300,15 +298,10 @@ workflowApi:
       method: jwt
       jwt:
         expectedIssuer: "cta"
-        expectedAudience: "cta-wfe"
+        expectedAudience: "cta-workflow-api"
         revokedTokens: []
       mtls:
-        aliases:
-          ctaeos:
-            - "eos-mgm.biglab"
-            - "eos-mgm.biglab.ch"
-          dcache:
-            - "dcache"
+        aliases: {}
 
   telemetryConfig: |
     file_format: "1.1"
@@ -332,32 +325,32 @@ taped:
 
   podSecurityContext:
     # Match the numeric group IDs of the host tape devices.
-    supplementalGroups: [33]
+    supplementalGroups: []
 
   pod:
     extraSpec:
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: 7200
 
   probes:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 1
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 120
+      failureThreshold: 30
     readiness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 2
-      timeoutSeconds: 2
+      periodSeconds: 5
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 2
+      failureThreshold: 3
     liveness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
       failureThreshold: 3
 
@@ -372,8 +365,8 @@ taped:
 
   # SSS keytab to communicate to the disk buffer
   keytab:
-    secretName: eos-keytab
-    subPath: eos.keytab
+    secretName: cta-sss-keytab
+    subPath: sss.keytab
 
   # Temporary single-host drive assignments. List order determines pod identity.
   # Example:
@@ -386,6 +379,9 @@ taped:
   drives: []
 
   config:
+    telemetry:
+      onInitFailure: warn
+
     logging:
       level: "INFO"
 
@@ -400,19 +396,19 @@ taped:
           autoUp: false
 
     scheduler:
-      tapeCacheMaxAgeSecs: 0
-      retrieveQueueCacheMaxAgeSecs: 1
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
       numberOfConnections: 3
 
     mounts:
-      minimumQueuedBytes: 2000000
-      minimumQueuedFiles: 100
+      minimumQueuedBytes: 500000000000
+      minimumQueuedFiles: 10000
       getNextMountTimeoutSecs: 900
-      idleSchedulingIntervalSecs: 1
-      driveStatePollIntervalSecs: 1
-      logicalLibraryPollIntervalSecs: 1
-      mountTimeoutSecs: 600
-      tapeLoadTimeoutSecs: 300
+      idleSchedulingIntervalSecs: 10
+      driveStatePollIntervalSecs: 5
+      logicalLibraryPollIntervalSecs: 5
+      mountTimeoutSecs: 900
+      tapeLoadTimeoutSecs: 900
       tapeUnloadTimeoutSecs: 900 # Liveness timeout only; does not interrupt unloading
       unmountTimeoutSecs: 900
       # Liveness timeouts for session preparation and finalization.
@@ -426,9 +422,9 @@ taped:
       requestAttempts: 10
 
     transfers:
-      bufferSizeBytes: 262144
-      bufferCount: 200
-      diskIoThreads: 4
+      bufferSizeBytes: 5000000
+      bufferCount: 5000
+      diskIoThreads: 10
       statsReportIntervalSecs: 15
       noBlockMoveTimeoutSecs: 1800
       archive:
@@ -445,7 +441,7 @@ taped:
         fetchMaxBytes: 100000000000
         fetchMaxFiles: 5000
         drainToDiskTimeoutSecs: 1800
-        externalFreeDiskSpaceScript: "/usr/bin/cta-eosdf.sh"
+        externalFreeDiskSpaceScript: ""
         rao:
           enabled: true
           ltoAlgorithm: "sltf"
@@ -478,22 +474,22 @@ maintd:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 1
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 120
+      failureThreshold: 30
     readiness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 2
-      timeoutSeconds: 2
+      periodSeconds: 5
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 2
+      failureThreshold: 3
     liveness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
       failureThreshold: 3
 
@@ -508,90 +504,93 @@ maintd:
 
   # SSS keytab to communicate to the disk buffer
   keytab:
-    secretName: eos-keytab
-    subPath: eos.keytab
+    secretName: cta-sss-keytab
+    subPath: sss.keytab
 
   # Routines for both scheduler backends are listed; only those matching scheduler.backend are deployed.
   routines:
     # Routine config keys map to snake_case TOML fields.
     # To disable a routine, set replicas to 0
     diskReportArchive:
-      replicas: 2
+      replicas: 1
       config:
-        sleepIntervalSecs: 1
+        sleepIntervalSecs: 10
         batchSize: 500
         softTimeoutSecs: 30
         iterSleepMs: 0
     diskReportRetrieve:
-      replicas: 2
+      replicas: 1
       config:
-        sleepIntervalSecs: 1
+        sleepIntervalSecs: 10
         batchSize: 500
         softTimeoutSecs: 30
         iterSleepMs: 0
     repackExpand:
       replicas: 1
       config:
-        sleepIntervalSecs: 1
+        sleepIntervalSecs: 10
         maxToExpand: 2
     repackReport:
       replicas: 1
       config:
-        sleepIntervalSecs: 1
-        softTimeoutSecs: 30
+        sleepIntervalSecs: 10
+        softTimeoutSecs: 900
     # Objectstore scheduler (vfs and ceph) only.
     garbageCollect:
       replicas: 1
       config:
-        sleepIntervalSecs: 1
+        sleepIntervalSecs: 10
     queueCleanup:
       replicas: 1
       config:
-        sleepIntervalSecs: 1
+        sleepIntervalSecs: 10
         batchSize: 500
     # PostgreSQL scheduler only.
     userActiveQueueCleanup:
       replicas: 1
       config:
-        sleepIntervalSecs: 900
-        batchSize: 1000
-        ageForCollectionSecs: 1800
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
     repackActiveQueueCleanup:
       replicas: 1
       config:
-        sleepIntervalSecs: 900
-        batchSize: 1000
-        ageForCollectionSecs: 1800
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
     userPendingQueueCleanup:
       replicas: 1
       config:
-        sleepIntervalSecs: 60
-        batchSize: 1000
-        ageForCollectionSecs: 120
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
     repackPendingQueueCleanup:
       replicas: 1
       config:
-        sleepIntervalSecs: 60
-        batchSize: 1000
-        ageForCollectionSecs: 120
+        sleepIntervalSecs: 10
+        batchSize: 500
+        ageForCollectionSecs: 900
     # Removes expired scheduler records, including disk-system sleep entries.
     schedulerMaintenanceCleanup:
       replicas: 1
       config:
-        sleepIntervalSecs: 86400
-        batchSize: 1000
+        sleepIntervalSecs: 10
+        batchSize: 500
         ageForDeletionSecs: 1209600
 
   config:
     routines:
       maxCycleDurationSecs: 900
 
+    telemetry:
+      onInitFailure: warn
+
     logging:
       level: "INFO"
 
     scheduler:
-      tapeCacheMaxAgeSecs: 0
-      retrieveQueueCacheMaxAgeSecs: 1
+      tapeCacheMaxAgeSecs: 600
+      retrieveQueueCacheMaxAgeSecs: 10
       numberOfConnections: 3
 
   telemetryConfig: |
@@ -616,7 +615,7 @@ rmcd:
 
   podSecurityContext:
     # Match the numeric group IDs of the host tape devices.
-    supplementalGroups: [33]
+    supplementalGroups: []
 
   pod:
     extraSpec:
@@ -626,22 +625,22 @@ rmcd:
     startup:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 1
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 120
+      failureThreshold: 30
     readiness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 2
-      timeoutSeconds: 2
+      periodSeconds: 5
+      timeoutSeconds: 3
       successThreshold: 1
-      failureThreshold: 2
+      failureThreshold: 3
     liveness:
       enabled: true
       initialDelaySeconds: 0
-      periodSeconds: 5
-      timeoutSeconds: 2
+      periodSeconds: 10
+      timeoutSeconds: 3
       successThreshold: 1
       failureThreshold: 3
 
@@ -661,12 +660,15 @@ rmcd:
     enabled: true # Set to false if relying on hostnetwork/localhost
 
   config:
+    telemetry:
+      onInitFailure: warn
+
     logging:
       level: "INFO"
 
     rmcServer:
       port: 5014
-      listenScope: any # any or localhost
+      listenScope: any # any or loopback; taped connects from another Pod.
 
   telemetryConfig: |
     file_format: "1.1"

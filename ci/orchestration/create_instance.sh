@@ -131,8 +131,8 @@ create_instance() {
   # Registry credentials are optional unless explicitly requested.
   local -A required_secrets=([reg-eoscta-operations]=false [reg-ctageneric]=false)
   local catalogue_secret="" scheduler_secret=""
-  # Chart defaults select the PostgreSQL catalogue and VFS scheduler connections.
-  cta_config=(--values presets/cta/base.yaml --values presets/cta/auth/workflow-api-jwt.yaml
+  # Apply CI/dev settings before backend, authentication and user overrides.
+  cta_config=(--values presets/cta/ci.yaml --values presets/cta/auth/workflow-api-jwt.yaml
               --values presets/cta/auth/admin-api-jwt.yaml)
   cta_overrides=()
   infra_config=()
@@ -338,7 +338,7 @@ create_instance() {
   infra_flags+=("${infra_config[@]}")
 
   # Wait in the background: the tools must mount the VFS PVC before infrastructure can become ready.
-  log_run helm install ci-infra helm/ci-infra \
+  log_run helm install ci helm/ci-infra \
                        --namespace "${namespace}" \
                        "${infra_flags[@]}" \
                        --wait --wait-for-jobs --timeout 4m &

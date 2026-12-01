@@ -5,14 +5,8 @@
 
 set -e
 
-# This could be improved by:
-# - Use a custom image to prevent doing installs here
-# - Do the db initialization in an init container
-# - Run the krb5kdc and kadmind in separate containers
-
-# See: https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/6/html/managing_smart_cards/configuring_a_kerberos_5_server
-# We only look in a single repo, as we want this script to run as fast as possible since the rest of the chart installations depend on this chart
-dnf install -y --disablerepo=* --enablerepo=baseos --setopt=install_weak_deps=0 --nodocs krb5-server
+# Restrict metadata downloads to the repository containing the KDC and its dependencies.
+dnf install -y --disablerepo='*' --enablerepo=baseos --setopt=install_weak_deps=0 --nodocs krb5-server openssl
 
 echo "Initialising key distribution center... "
 KRB5_DB_MASTER_KEY=$(openssl rand -base64 32)

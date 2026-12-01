@@ -40,8 +40,12 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | quote }}
 {{- end -}}
 
 {{- define "cta.adminApiPrincipal" -}}
-{{- default (printf "cta/%s@%s" (include "cta.fullname" .) (upper .values.kerberos.defaultRealm))
-            .values.config.auth.kerberos.servicePrincipal -}}
+{{- if .values.config.auth.kerberos.servicePrincipal -}}
+{{- .values.config.auth.kerberos.servicePrincipal -}}
+{{- else -}}
+{{- $realm := required "adminApi.kerberos.defaultRealm or config.auth.kerberos.servicePrincipal is required for Kerberos" .values.kerberos.defaultRealm -}}
+{{- printf "cta/%s@%s" (include "cta.fullname" .) (upper $realm) -}}
+{{- end -}}
 {{- end -}}
 
 {{/* Only dual output needs a shell; exec keeps the service as the container's main process. */}}
@@ -71,28 +75,12 @@ args:
 {{- end }}
 {{- end -}}
 
-{{/* Match systemd shutdown budgets unless the deployment explicitly selects another grace period. */}}
-{{- define "cta.podExtraSpec" -}}
-{{- $pod := .values.pod | default dict -}}
-{{- $grace := ternary 7200 60 (eq .component "taped") -}}
-{{- $spec := mergeOverwrite (dict "terminationGracePeriodSeconds" $grace) ($pod.extraSpec | default dict) -}}
-{{- include "common.podExtraSpec" $spec -}}
-{{- end -}}
-
 {{/* Keep health handlers fixed while allowing per-service timing and enablement overrides. */}}
 {{- define "cta.probes" -}}
 {{- $context := . -}}
-{{- $probes := .values.probes | default dict -}}
 {{- $api := has .component (list "api-admin" "api-workflow") -}}
 {{- range $kind := list "startup" "readiness" "liveness" -}}
-{{- $defaults := dict "enabled" true "initialDelaySeconds" 0 "periodSeconds" 10 "timeoutSeconds" 3
-    "successThreshold" 1 "failureThreshold" 3 -}}
-{{- if eq $kind "startup" -}}
-{{- $_ := set $defaults "failureThreshold" 30 -}}
-{{- else if eq $kind "readiness" -}}
-{{- $_ := set $defaults "periodSeconds" 5 -}}
-{{- end -}}
-{{- $probe := mergeOverwrite $defaults (index $probes $kind | default dict) -}}
+{{- $probe := index $context.values.probes $kind -}}
 {{- if $probe.enabled }}
 {{ $kind }}Probe:
   {{- if $api }}

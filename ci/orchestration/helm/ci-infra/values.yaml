@@ -3,13 +3,13 @@
 
 # Generates shared authentication credentials; secretFiles below supplies arbitrary files.
 credentialGeneration:
-  image: registry.cern.ch/docker.io/python:3.15.2-slim
+  image: gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:7002f355b8da9e81c9118bf247a2a02722c04e8ecb4c95a360d4be030463b3c2
   # Match the CTA API Service names when using a different release name or name overrides.
   adminApiHostname: cta-api-admin
   workflowApiHostname: cta-api-workflow
 
 kerberos:
-  image: gitlab-registry.cern.ch/linuxsupport/alma9-base:9.7
+  image: gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:7002f355b8da9e81c9118bf247a2a02722c04e8ecb4c95a360d4be030463b3c2
   resources: {}
   defaultRealm: TEST.CTA
   # Empty uses cta/<credentialGeneration.adminApiHostname>@<kerberos.defaultRealm>.
@@ -21,7 +21,7 @@ kerberos:
 
 # Each entry provisions a separate PostgreSQL server with one initial database and a credentials Secret.
 # Data uses emptyDir: it is lost when the database Pod is replaced.
-# The entry name is its Kubernetes Service/StatefulSet name. Database and username default to that name.
+# Services and StatefulSets use <release>-<entry>; database and username default to the entry name.
 postgres:
   image: docker.io/postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
   # Test-only default, overridable per instance.

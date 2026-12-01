@@ -38,7 +38,7 @@ spec:
     spec:
       imagePullSecrets:
         {{- include "common.images.pullSecrets" $image | nindent 8 }}
-      {{- include "cta.podExtraSpec" $context | nindent 6 }}
+      {{- include "common.podExtraSpec" $component.pod.extraSpec | nindent 6 }}
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" .Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}

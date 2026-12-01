@@ -3,7 +3,7 @@
 
 postgres:
   instances:
-    cta-scheduler-postgres-db:
+    scheduler-postgres:
       database: cta-scheduler-postgres
       username: cta
       secretName: cta-scheduler-connection-string

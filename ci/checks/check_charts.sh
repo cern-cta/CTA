@@ -58,10 +58,12 @@ render() {
   fi
 }
 
+render cta cta-production --set image.tag=chart-check
+
 # Two drives catch overlapping workload selectors.
 for backend in vfs postgres ceph; do
   render cta "cta-$backend" \
-    -f presets/cta/base.yaml \
+    -f presets/cta/ci.yaml \
     -f presets/cta/auth/admin-api-jwt.yaml \
     -f presets/cta/auth/workflow-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
@@ -71,7 +73,7 @@ for backend in vfs postgres ceph; do
     --set 'taped.drives[1].name=second-drive,taped.drives[1].device=/dev/nst1' \
     --set 'taped.drives[1].controlPath=/dev/sg1,taped.drives[1].logicalLibraryName=test-library'
   render cta-tools "tools-$backend" \
-    -f presets/cta/base.yaml \
+    -f presets/cta/ci.yaml \
     -f presets/cta/auth/admin-api-jwt.yaml \
     -f "presets/cta/scheduler/$backend.yaml" \
     --set backend.enabled=true,cli.enabled=true,reset.catalogue=true,reset.scheduler=true \
@@ -80,6 +82,7 @@ done
 
 # Authentication changes also affect principals, probes and API configuration references.
 render cta cta-kerberos-mtls \
+  -f presets/cta/ci.yaml \
   -f presets/cta/auth/admin-api-kerberos.yaml -f presets/cta/auth/workflow-api-mtls.yaml
 
 python3 "$source_dir/../checks/check_cta_values.py" helm/cta "$output"

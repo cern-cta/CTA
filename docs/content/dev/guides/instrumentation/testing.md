@@ -31,7 +31,7 @@ flowchart LR
 Run the relevant operation or [system test](../testing/system-tests.md), then forward Prometheus's port:
 
 ```bash
-kubectl --namespace dev port-forward svc/prometheus-server 9090:80
+kubectl --namespace dev port-forward svc/ci-infra-prometheus-server 9090:80
 ```
 
 If the development environment is on a remote machine, run this additional command on your workstation:

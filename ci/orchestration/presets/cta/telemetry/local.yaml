@@ -23,7 +23,7 @@ workflowApi: &telemetry
             timeout: 100
             exporter:
               otlp_http:
-                endpoint: http://otel-opentelemetry-collector:4318/v1/metrics
+                endpoint: http://ci-otel:4318/v1/metrics
                 timeout: 1000
                 encoding: protobuf
                 temporality_preference: cumulative
