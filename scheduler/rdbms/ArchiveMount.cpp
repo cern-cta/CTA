@@ -16,6 +16,7 @@
 #include "scheduler/rdbms/postgres/CommonQueueUtils.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
+#include <algorithm>
 #include <unordered_map>
 
 namespace cta::schedulerdb {
@@ -366,6 +367,46 @@ void ArchiveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Archive
   } catch (...) {
     txn.abort();
     throw;
+  }
+
+  // Remember (post-commit) which pending tables now hold rows pinned to this mount, so the
+  // end-of-session releaseSameMountRequeues() knows whether and where to act.
+  auto anyPinned = [](const std::vector<postgres::ArchiveJobQueueRow*>& rows) {
+    return std::ranges::any_of(rows,
+                               [](const auto* row) { return postgres::ArchiveJobQueueRow::keepsMountOnRequeue(*row); });
+  };
+  m_pinnedUserRequeues = m_pinnedUserRequeues || anyPinned(requeueUser);
+  m_pinnedRepackRequeues = m_pinnedRepackRequeues || anyPinned(requeueRepack);
+}
+
+void ArchiveMount::releaseSameMountRequeues(log::LogContext& lc) {
+  if (!m_pinnedUserRequeues && !m_pinnedRepackRequeues) {
+    return;
+  }
+  cta::schedulerdb::Transaction txn(m_connPool, lc);
+  try {
+    uint64_t released = 0;
+    if (m_pinnedUserRequeues) {
+      released +=
+        postgres::ArchiveJobQueueRow::releaseSameMountRequeues(txn, mountInfo.tapePool, mountInfo.mountId, false);
+    }
+    if (m_pinnedRepackRequeues) {
+      released +=
+        postgres::ArchiveJobQueueRow::releaseSameMountRequeues(txn, mountInfo.tapePool, mountInfo.mountId, true);
+    }
+    txn.commit();
+    m_pinnedUserRequeues = false;
+    m_pinnedRepackRequeues = false;
+    cta::log::ScopedParamContainer params(lc);
+    params.add("mountId", mountInfo.mountId).add("tapePool", mountInfo.tapePool).add("releasedJobs", released);
+    lc.log(cta::log::INFO, "In ArchiveMount::releaseSameMountRequeues(): released same-mount retries for requeuing.");
+  } catch (const exception::Exception& ex) {
+    txn.abort();
+    cta::log::ScopedParamContainer params(lc);
+    params.add(semconv::log::exceptionMessage, ex.getMessageValue());
+    lc.log(cta::log::ERR,
+           "In ArchiveMount::releaseSameMountRequeues(): failed to release pins; the dead-mount "
+           "pending-queue cleanup will release them once this mount is classified dead.");
   }
 }
 

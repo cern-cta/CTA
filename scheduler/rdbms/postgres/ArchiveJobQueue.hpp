@@ -1086,6 +1086,23 @@ VALUES )SQL";
   static uint64_t
   failTransferBatchRequeue(Transaction& txn, const std::vector<ArchiveJobQueueRow*>& jobs, bool isRepack);
 
+  /** True when failTransferBatchRequeue() keeps the row pinned to its current mount (the
+   * keepMountId it binds; keep both in sync). */
+  static bool keepsMountOnRequeue(const ArchiveJobQueueRow& row) {
+    return row.retriesWithinMount < row.maxRetriesWithinMount;
+  }
+
+  /**
+   * Clears MOUNT_ID on pending-queue rows still pinned to the given mount. A pin only exists so the
+   * running mount can re-pop the row for a within-mount retry; once that session ends the pin just
+   * hides the row from every other mount until the dead-mount pending-queue cleanup resets it. The
+   * TAPE_POOL qualifier (the claim path's key) lets its index narrow the scan.
+   *
+   * @return Number of rows released
+   */
+  static uint64_t
+  releaseSameMountRequeues(Transaction& txn, const std::string& tapePool, uint64_t mountId, bool isRepack);
+
   /**
    * Batch UPDATE of the active queue to ToReportToUser/RepackForFailure for jobs that
    * have exhausted their total retry limit.  Reads retry counters directly from each

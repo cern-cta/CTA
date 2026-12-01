@@ -205,6 +205,8 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerBadBadEnd) {
   ASSERT_EQ(1, job2completes);
 #ifdef CTA_PGSCHED
   ASSERT_EQ(1u, retrieveMount.failedJobsReported);
+  // The end-of-session-with-errors exit also releases the mount pins exactly once
+  ASSERT_EQ(1u, retrieveMount.sameMountRequeueReleases);
 #else
   ASSERT_EQ(1, job3failures);
 #endif
@@ -241,6 +243,7 @@ public:
   size_t lastBatchSize = 0;
   int successCount = 0;
   int failureCount = 0;
+  int flushesBeforeRelease = -1;
 
   explicit MockRetrieveMountWithBatch(cta::catalogue::Catalogue& catalogue) : cta::MockRetrieveMount(catalogue) {}
 
@@ -256,6 +259,11 @@ public:
     flushCount++;
     lastBatchSize = jobs.size();
     failureCount += static_cast<int>(jobs.size());
+  }
+
+  void releaseSameMountRequeues(cta::log::LogContext& lc) override {
+    cta::MockRetrieveMount::releaseSameMountRequeues(lc);
+    flushesBeforeRelease = flushCount;
   }
 };
 
@@ -287,6 +295,10 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedAccumula
   ASSERT_EQ(3, retrieveMount.failureCount);
   ASSERT_EQ(0, retrieveMount.successCount);
   ASSERT_EQ(1, retrieveMount.completes);
+  // The worker's exit path must release the mount pins of requeued retries exactly once,
+  // and only after the final flush: releasing first would leave the last batch pinned
+  ASSERT_EQ(1, retrieveMount.sameMountRequeueReleases);
+  ASSERT_EQ(1, retrieveMount.flushesBeforeRelease);
 }
 
 TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedBatchSizeFlush) {
@@ -408,6 +420,7 @@ class FakeSchedDbRetrieveMount : public cta::SchedulerDatabase::RetrieveMount {
 public:
   std::vector<cta::SchedulerDatabase::RetrieveJob*> lastFailTransferBatch;
   int failTransferBatchCalls = 0;
+  int releaseSameMountRequeuesCalls = 0;
 
   const MountInfo& getMountInfo() override { return mountInfo; }
 
@@ -438,6 +451,8 @@ public:
     failTransferBatchCalls++;
     lastFailTransferBatch = batch;
   }
+
+  void releaseSameMountRequeues(cta::log::LogContext&) override { releaseSameMountRequeuesCalls++; }
 };
 
 // Exposes cta::RetrieveMount's protected (catalogue, dbMount) constructor so the test can wrap a
