@@ -152,17 +152,8 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
 Values are applied in command-line order, after the defaults; later files take precedence.
 CTA values are shared by the services and administration tools.
-Shared settings such as `catalogue`, `scheduler`, `image`, `securityContext` and `extraVolumes` are root-level keys in both charts.
-Service-specific settings live under `adminApi`, `workflowApi`, `taped`, `maintd` and `rmcd` in `cta/values.yaml`; tool-specific settings live under `backend`, `cli`, `reset` and `liquibase` in `cta-tools/values.yaml`.
-Each service has `enabled`, `image`, `resources`, `securityContext`, `podSecurityContext`, `pod.extraSpec`, `extraEnv`, `extraVolumes`, `config` and `telemetryConfig` settings.
-Daemon settings live under `config`; maintenance routines keep deployment `replicas` alongside their own `config`.
-Service image fields override the shared `image` defaults.
-Service `securityContext` and `podSecurityContext` fields override their shared defaults, including explicit `false` values and empty lists.
-Extra volumes and mounts append to the shared entries; `pod.extraSpec` rejects fields already managed by the chart to avoid duplicate PodSpec keys.
-The admin API mounts an existing service keytab selected by `adminApi.kerberos.keytab.secretName` and `subPath`, alongside the Kerberos client ConfigMap selected by `adminApi.kerberos.clientConfig.configMap`.
-Its runtime keytab path and service principal live under `adminApi.config.auth.kerberos`; an empty principal uses the API Service name and `adminApi.kerberos.defaultRealm`.
-The CLI still provisions its own user principal using `cli.kerberos`, which must match the infrastructure KDC.
-Templated values, including `telemetryConfig` and `extraObjects`, use the containing chart's root context.
+Shared connection and runtime settings are root-level keys; service settings live under `adminApi`, `workflowApi`, `taped`, `maintd` and `rmcd`.
+See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for available settings and override semantics.
 Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
@@ -188,59 +179,26 @@ The dCache and local telemetry options add their own infrastructure presets.
 | `eos` | `eos` | EOS disk system. |
 | `store` | `dcache` | dCache disk system, using a database provisioned by `ci-infra`. |
 
-The `cta` chart contains all five service components, with templates grouped by component under `templates/`.
-The services and tools use the `common` library chart for shared template helpers.
-Each component keeps application configuration and telemetry configuration in separate ConfigMaps, with templates named `configmap.yaml` and `otel-configmap.yaml`.
-Their resource names use the suffixes `-config` and `-otel-config`, respectively.
-Maintd creates application configuration per routine and shares telemetry configuration across its routines.
+Chart-managed configuration changes trigger Pod replacement; externally managed Secrets and ConfigMaps require a manual restart.
+Credential files use `subPath` mounts and do not receive Secret updates in running Pods.
 
-Pod-template checksums cover the contents of these chart-managed ConfigMaps, so configuration changes trigger replacement through the workload's existing update strategy.
-A routine-specific configuration change affects only that routine's Deployment.
-Taped and rmcd use StatefulSet rolling updates; separate taped StatefulSets can update concurrently.
-The checksums do not track externally managed Secrets or ConfigMaps.
+`logging.destination` selects JSON output to `stdout`, `file` or `both` for all services.
+CI uses `both` because system tests inspect `/var/log/cta/cta-<service>.log`; forwarding to stdout is asynchronous and may omit final records at shutdown.
+File logs are ephemeral unless a component's `logging.existingClaim` selects a PVC.
+Persistent logs use per-Pod directories: replacement Deployment Pods leave their old logs behind.
+Choose a claim access mode compatible with replica placement and arrange retained-log cleanup.
 
-`logging.destination` selects `stdout`, `file` or `both` for all five services; the default is `both` for CI.
-The log format is always JSON; each component's `config.logging.level` still controls severity.
-File output uses `/var/log/cta/cta-<service>.log` on an `emptyDir` volume, which survives container restarts but is removed with the Pod.
-The `stdout` and `file` modes run the service directly.
-The `both` mode is intended for CI: an inline shell starts `tail -n +1 -F`, then replaces the shell with the service using `exec` so signals and exit status belong to the service.
-CTA creates the log file; the follower waits for it and reads from the beginning, including existing content after a container restart.
-The follower preserves CTA's file reopen behavior on `SIGHUP`, but forwarding is asynchronous and final records may not reach stdout before container termination; the file remains the source for CI log collection.
-File-based system tests require `file` or `both`.
+Probe and shutdown settings in `values.yaml` are tuned for CI.
+Omitting them uses more relaxed probe timings and the systemd shutdown budgets; `probes.<kind>.enabled: false` disables a probe.
 
-Each component exposes `probes.startup`, `probes.readiness`, and `probes.liveness`, with `enabled`, `initialDelaySeconds`, `periodSeconds`, `timeoutSeconds`, `successThreshold`, and `failureThreshold` settings.
-Partial settings retain the remaining defaults; `enabled: false` omits that probe.
-The chart owns the probe handlers: authenticated TLS gRPC checks for the APIs, and HTTP health checks for the other services.
-The chart's values explicitly select short CI intervals.
-When settings are omitted, probes allow five minutes for startup, check readiness every five seconds and liveness every ten seconds, and require three consecutive failures after startup.
-These checks use the services' existing health definitions and do not shorten application-level tape or maintenance timeouts.
+When changing API Service names, update client endpoints and the infrastructure's `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings together.
+The infrastructure provisions the admin API's Kerberos keytab without rotating existing keys on retry; the API only mounts it.
+An explicit `kerberos.adminApiPrincipal` must match the CTA `adminApi.config.auth.kerberos.servicePrincipal` override.
+Rebuilding the disposable KDC requires reprovisioning keytabs and restarting consumers.
 
-`<component>.pod.extraSpec.terminationGracePeriodSeconds` sets the shutdown budget, including shutdown triggered by a failed startup or liveness probe.
-The CI values select 60 seconds for all services.
-When omitted, the budget matches the systemd units: 7200 seconds for taped to drain tape work, and 60 seconds for the other services.
-
-Setting a service component's `enabled` to `false` omits all its workloads, Services and ConfigMaps.
-Keep `maintd.routines.<routine>.replicas: 0` to stop an individual maintenance routine.
-`rmcd.service.enabled` controls only its Service; if rmcd or its Service is disabled, configure `taped.config.rmcd.host` explicitly for active tape pods.
-The taped rmcd port defaults to `rmcd.config.rmcServer.port`, with `taped.config.rmcd.port` available for an external server.
-
-Both APIs run as Deployments with the `Recreate` update strategy to avoid overlapping revisions during upgrades.
-API Services are named `<release>-api-admin` and `<release>-api-workflow` by default.
-When overriding those names, match the client endpoints and `ci-infra`'s `credentialGeneration.adminApiHostname` and `credentialGeneration.workflowApiHostname` certificate settings.
-
-The infrastructure's `admin-keytab` Job provisions the admin API's Kerberos service principal and publishes `cta-admin-api-krb5-keytab`, containing `cta-admin-api.krb5.keytab`.
-The principal defaults to `cta/<credentialGeneration.adminApiHostname>@<kerberos.defaultRealm>`; set `kerberos.adminApiPrincipal` to match an explicit CTA `adminApi.config.auth.kerberos.servicePrincipal` override.
-Provisioning waits for the KDC, creates the principal if absent, and extracts its existing keys without rotating them on retry.
-The deployment script waits for infrastructure Jobs before starting CTA; API pod restarts only remount the Secret.
-The KDC remains disposable: rebuilding its database invalidates existing tickets and requires reprovisioning its keytabs and restarting consumers with mounted keytab files.
-
-Tape pods use list indices: for release `cta`, the first two are `cta-taped-0-0` and `cta-taped-1-0`.
-The `taped.drives` list supplies `DRIVE_NAME`, `DRIVE_DEVICE`, `DRIVE_CONTROL_PATH` and `LOGICAL_LIBRARY_NAME` to each pod.
-All tape pods mount the same configuration ConfigMap; the runtime expands those environment variables when loading TOML.
-Both taped and rmcd mount the host’s `/dev` directory at `/dev`; `rmcd.libraryDevice` selects the medium changer using its host path.
-The `/dev` mount does not grant device-cgroup access, so both components retain privileged mode until device access is provisioned separately.
-Drive assignments and device mounts currently assume a single host, and list order determines workload identity.
-Use `cta-dev deploy` to recreate the development deployment when changing workload kinds, names or assignments.
+Tape assignments currently assume a single host; list order in `taped.drives` determines Pod identity.
+Taped and rmcd mount host devices and require device-cgroup access, supplied by privileged mode in the CI values.
+Use `cta-dev deploy` to recreate the development deployment when changing workload kinds, names or drive assignments.
 
 Local PostgreSQL data is ephemeral: replacing its Pod loses the data.
 The local VFS preset requires the `local-path` StorageClass.
@@ -292,7 +250,7 @@ Run the checks without deploying:
 bash ci/checks/check_charts.sh
 ```
 
-This runs `helm lint` and `helm template`, then checks CTA selectors, ConfigMap references and mounted keys, telemetry separation, the shared taped configuration, component enable flags, value overrides, logging destinations, probe and shutdown settings, and configuration update checksums, as does the `lint-helm` CI job.
+This runs the same Helm rendering and chart regression checks as the `lint-helm` CI job.
 It requires Bash, Helm 3, Python 3 with PyYAML and access to the chart repositories.
 Rendered manifests go to `build/helm-checks/`; an optional argument changes that directory.
 

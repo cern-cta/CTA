@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
 {{- $loggingDestination := .Values.logging.destination }}
+{{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
 {{- $schedulerConfig := .Values.scheduler }}
 
 {{- range $index, $drive := $component.drives }}
@@ -24,14 +25,14 @@ metadata:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:
   serviceName: {{ include "cta.fullname" $context }}
-  replicas: 1 # One replica per manually assigned drive.
+  # For now we spawn 1 replica sfs per tape daemon. Once we get DRA this will be much cleaner
+  replicas: 1
   selector:
     matchLabels:
       {{- include "cta.selectorLabels" $context | nindent 6 }}
   podManagementPolicy: Parallel
   template:
     metadata:
-      # Replace pods when mounted configuration changes.
       annotations:
         checksum/config: {{ (include (print $.Template.BasePath "/taped/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/taped/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
@@ -55,6 +56,7 @@ spec:
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
         env:
+        {{- include "cta.logEnv" $logClaim | nindent 8 }}
         - name: DRIVE_NAME
           value: {{ $drive.name | quote }}
         - name: LOGICAL_LIBRARY_NAME
@@ -85,6 +87,9 @@ spec:
         {{- if ne $loggingDestination "stdout" }}
         - name: logs
           mountPath: /var/log/cta
+          {{- if $logClaim }}
+          subPathExpr: $(POD_NAME)
+          {{- end }}
         {{- end }}
         {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
@@ -102,13 +107,19 @@ spec:
         secret:
           secretName: {{ $component.keytab.secretName }}
           defaultMode: 0400
+      # We want to support hot replugs so we mount the entire dev directory instead of a single device
       - name: host-dev
         hostPath:
           path: /dev
           type: Directory
       {{- if ne $loggingDestination "stdout" }}
       - name: logs
+        {{- if $logClaim }}
+        persistentVolumeClaim:
+          claimName: {{ $logClaim | quote }}
+        {{- else }}
         emptyDir: {}
+        {{- end }}
       {{- end }}
       {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
 ---

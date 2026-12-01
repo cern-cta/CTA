@@ -11,6 +11,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "cta.fullname" $context }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:

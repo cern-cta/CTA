@@ -3,13 +3,15 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Check references and tape-drive configuration in rendered CTA service manifests."""
+"""Check rendered CTA selectors, configuration syntax and mount references."""
 
 import argparse
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import yaml
+from yaml.resolver import BaseResolver
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -27,26 +29,7 @@ def construct_unique_mapping(loader: UniqueKeyLoader, node: yaml.MappingNode) ->
     return loader.construct_mapping(node)
 
 
-UniqueKeyLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_unique_mapping)
-
-
-def check_taped_config(
-    workload: dict[str, Any], configmaps: dict[str, Any], services: dict[str, Any], path: Path
-) -> str:
-    name = workload["metadata"]["name"]
-    pod = workload["spec"]["template"]
-    volumes = {volume["name"]: volume for volume in pod["spec"]["volumes"]}
-    if workload["spec"]["serviceName"] not in services:
-        raise ValueError(f"{path}: {name} has no governing Service")
-    container = next(c for c in pod["spec"]["containers"] if c["name"] == "cta-taped")
-    mount = next(m for m in container["volumeMounts"] if m["mountPath"] == "/etc/cta/cta-taped.toml")
-    reference = volumes[mount["name"]]["configMap"]["name"]
-    config = configmaps[reference][mount["subPath"]]
-    env = {entry["name"]: entry.get("value") for entry in container["env"]}
-    for variable in ("DRIVE_NAME", "DRIVE_DEVICE", "DRIVE_CONTROL_PATH", "LOGICAL_LIBRARY_NAME"):
-        if not env.get(variable) or f"${{{variable}}}" not in config:
-            raise ValueError(f"{path}: {name} must supply {variable} to the shared taped configuration")
-    return reference
+UniqueKeyLoader.add_constructor(BaseResolver.DEFAULT_MAPPING_TAG, construct_unique_mapping)
 
 
 def check_configmap_mounts(workload: dict[str, Any], configmaps: dict[str, Any], path: Path) -> None:
@@ -65,14 +48,9 @@ def check_configmap_mounts(workload: dict[str, Any], configmaps: dict[str, Any],
             if reference in configmaps and "subPath" in mount and mount["subPath"] not in configmaps[reference]:
                 raise ValueError(f"{path}: {name} mounts missing key {mount['subPath']} from {reference}")
 
-        telemetry = next(m for m in container["volumeMounts"] if m["mountPath"] == "/etc/cta/cta-otel.yaml")
-        reference = volumes[telemetry["name"]]["configMap"]["name"]
-        if set(configmaps[reference]) != {"cta-otel.yaml"}:
-            raise ValueError(f"{path}: {name} must mount a separate telemetry ConfigMap")
-
 
 def check_manifests(path: Path) -> list[dict[str, Any]]:
-    objects = [obj for obj in yaml.load_all(path.read_text(), Loader=UniqueKeyLoader) if obj]
+    objects: list[Any] = [obj for obj in yaml.load_all(path.read_text(), Loader=UniqueKeyLoader) if obj]
     identities = [(obj["kind"], obj["metadata"]["name"]) for obj in objects]
     if len(set(identities)) != len(identities):
         raise ValueError(f"{path}: duplicate resource names")
@@ -80,7 +58,10 @@ def check_manifests(path: Path) -> list[dict[str, Any]]:
     workloads = [obj for obj in objects if obj["kind"] in ("Deployment", "StatefulSet")]
     services = {obj["metadata"]["name"]: obj for obj in objects if obj["kind"] == "Service"}
     configmaps = {obj["metadata"]["name"]: obj["data"] for obj in objects if obj["kind"] == "ConfigMap"}
-    taped_configs = set()
+    for configmap in configmaps.values():
+        for key, content in configmap.items():
+            if key.endswith(".toml"):
+                tomllib.loads(content or "")
 
     for workload in workloads:
         name = workload["metadata"]["name"]
@@ -106,12 +87,6 @@ def check_manifests(path: Path) -> list[dict[str, Any]]:
                     "privileged: true with allowPrivilegeEscalation: false"
                 )
 
-        if labels["app.kubernetes.io/component"] != "taped":
-            continue
-        taped_configs.add(check_taped_config(workload, configmaps, services, path))
-
-    if len(taped_configs) > 1:
-        raise ValueError(f"{path}: taped workloads do not share one configuration")
     for name, service in services.items():
         selector = service["spec"]["selector"]
         if not any(

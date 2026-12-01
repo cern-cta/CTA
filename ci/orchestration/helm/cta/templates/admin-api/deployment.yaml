@@ -12,6 +12,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
 {{- $loggingDestination := .Values.logging.destination }}
+{{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
 {{- $schedulerConfig := .Values.scheduler }}
 {{- $keytabPath := $config.auth.kerberos.keytab }}
 {{- $jwtRevokeListPath := "/etc/cta/jwt-revoke-list.toml" }}
@@ -25,7 +26,6 @@ metadata:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:
   replicas: {{ $component.replicas }}
-  # Avoid overlapping API revisions.
   strategy:
     type: Recreate
   selector:
@@ -33,7 +33,6 @@ spec:
       {{- include "cta.selectorLabels" $context | nindent 6 }}
   template:
     metadata:
-      # Replace pods when mounted configuration changes.
       annotations:
         checksum/config: {{ (include (print $.Template.BasePath "/admin-api/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/admin-api/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
@@ -56,9 +55,10 @@ spec:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
-        {{- with $component.extraEnv }}
+        {{- if or $component.extraEnv $logClaim }}
         env:
-        {{- include "common.extraEnv" . | nindent 8 }}
+        {{- include "cta.logEnv" $logClaim | nindent 8 }}
+        {{- include "common.extraEnv" $component.extraEnv | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: config
@@ -74,17 +74,26 @@ spec:
         {{- if has "jwt" $config.auth.methods }}
         - name: jwks-json
           mountPath: /etc/cta/jwks.json
-          subPath: jwks.json
+          subPath: {{ $component.jwks.subPath | quote }}
+          readOnly: true
         - name: config
           mountPath: {{ $jwtRevokeListPath }}
           subPath: {{ base $jwtRevokeListPath }}
         {{- end }}
         - name: grpc-server-crt
-          mountPath: /etc/grpc-certs/cert
+          mountPath: {{ $config.tls.serverCert | quote }}
+          subPath: {{ $component.tls.serverCert.subPath | quote }}
+          readOnly: true
         - name: grpc-server-key
-          mountPath: /etc/grpc-certs/key
+          mountPath: {{ $config.tls.serverKey | quote }}
+          subPath: {{ $component.tls.serverKey.subPath | quote }}
+          readOnly: true
+        {{- if $config.tls.caCert }}
         - name: grpc-ca-crt
-          mountPath: /etc/grpc-certs/ca
+          mountPath: {{ $config.tls.caCert | quote }}
+          subPath: {{ $component.tls.caCert.subPath | quote }}
+          readOnly: true
+        {{- end }}
         {{- if has "kerberos" $config.auth.methods }}
         - name: kerberos-keytab
           mountPath: {{ $keytabPath }}
@@ -97,6 +106,9 @@ spec:
         {{- if ne $loggingDestination "stdout" }}
         - name: logs
           mountPath: /var/log/cta
+          {{- if $logClaim }}
+          subPathExpr: $(POD_NAME)
+          {{- end }}
         {{- end }}
         {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
@@ -113,17 +125,19 @@ spec:
       {{- if has "jwt" $config.auth.methods }}
       - name: jwks-json
         secret:
-          secretName: jwks-json
+          secretName: {{ $component.jwks.secretName | quote }}
       {{- end }}
       - name: grpc-server-crt
         secret:
-          secretName: server-admin-crt-pem
+          secretName: {{ $component.tls.serverCert.secretName | quote }}
       - name: grpc-server-key
         secret:
-          secretName: server-admin-key-pem
+          secretName: {{ $component.tls.serverKey.secretName | quote }}
+      {{- if $config.tls.caCert }}
       - name: grpc-ca-crt
         secret:
-          secretName: ca-crt-pem
+          secretName: {{ $component.tls.caCert.secretName | quote }}
+      {{- end }}
       {{- if has "kerberos" $config.auth.methods }}
       - name: kerberos-keytab
         secret:
@@ -135,7 +149,12 @@ spec:
       {{- end }}
       {{- if ne $loggingDestination "stdout" }}
       - name: logs
+        {{- if $logClaim }}
+        persistentVolumeClaim:
+          claimName: {{ $logClaim | quote }}
+        {{- else }}
         emptyDir: {}
+        {{- end }}
       {{- end }}
       {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
 {{- end }}

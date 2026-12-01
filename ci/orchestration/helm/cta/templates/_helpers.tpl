@@ -102,13 +102,15 @@ args:
       - /usr/local/bin/grpc-health-probe
       - -addr=localhost:{{ $config.grpc.port }}
       - -tls
+      {{- if $config.tls.caCert }}
       - -tls-ca-cert={{ $config.tls.caCert }}
+      {{- end }}
       - -tls-server-name={{ include "cta.fullname" $context }}
       - -connect-timeout={{ $probe.timeoutSeconds }}s
       - -rpc-timeout={{ $probe.timeoutSeconds }}s
       {{- if and (eq $context.component "api-workflow") (eq $config.auth.method "mtls") }}
-      - -tls-client-cert=/etc/grpc-certs/client/ctaeos-self-signed.crt.pem
-      - -tls-client-key=/etc/grpc-certs/client/ctaeos-self-signed.key.pem
+      - -tls-client-cert={{ $context.values.tls.probeClientCert.mountPath }}
+      - -tls-client-key={{ $context.values.tls.probeClientKey.mountPath }}
       {{- end }}
   {{- else }}
   httpGet:
@@ -132,4 +134,14 @@ args:
 {{- omit .Values.maintd.routines "userActiveQueueCleanup" "repackActiveQueueCleanup"
     "userPendingQueueCleanup" "repackPendingQueueCleanup" "schedulerMaintenanceCleanup" | toYaml -}}
 {{- end -}}
+{{- end -}}
+
+{{/* Isolate persistent log files for replicas sharing a claim. */}}
+{{- define "cta.logEnv" -}}
+{{- if . }}
+- name: POD_NAME
+  valueFrom:
+    fieldRef:
+      fieldPath: metadata.name
+{{- end }}
 {{- end -}}

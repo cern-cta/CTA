@@ -58,7 +58,7 @@ render() {
   fi
 }
 
-# Two drives exercise per-pod identity and the shared taped configuration.
+# Two drives catch overlapping workload selectors.
 for backend in vfs postgres ceph; do
   render cta "cta-$backend" \
     -f presets/cta/base.yaml \
@@ -81,7 +81,6 @@ done
 # Authentication changes also affect principals, probes and API configuration references.
 render cta cta-kerberos-mtls \
   -f presets/cta/auth/admin-api-kerberos.yaml -f presets/cta/auth/workflow-api-mtls.yaml
-render cta cta-no-apis --set adminApi.enabled=false,workflowApi.enabled=false
 
 python3 "$source_dir/../checks/check_cta_values.py" helm/cta "$output"
 

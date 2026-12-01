@@ -9,6 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $securityContext := dict "shared" .Values.securityContext "local" $component.securityContext }}
 {{- $extraVolumes := dict "shared" .Values.extraVolumes "local" $component.extraVolumes }}
 {{- $loggingDestination := .Values.logging.destination }}
+{{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
 {{- $schedulerConfig := .Values.scheduler }}
 {{- $allRoutines := include "cta.maintd.routines" . | fromYaml }}
 
@@ -31,7 +32,6 @@ spec:
       {{- include "cta.selectorLabels" $context | nindent 6 }}
   template:
     metadata:
-      # Replace pods when mounted configuration changes.
       annotations:
         checksum/config: {{ (include "cta.maintd.configmap" (dict "root" $ "routineName" $routineName "routineConf" $routineConf) | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/maintd/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
@@ -54,9 +54,10 @@ spec:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
-        {{- with $component.extraEnv }}
+        {{- if or $component.extraEnv $logClaim }}
         env:
-        {{- include "common.extraEnv" . | nindent 8 }}
+        {{- include "cta.logEnv" $logClaim | nindent 8 }}
+        {{- include "common.extraEnv" $component.extraEnv | nindent 8 }}
         {{- end }}
         volumeMounts:
         - name: config
@@ -75,6 +76,9 @@ spec:
         {{- if ne $loggingDestination "stdout" }}
         - name: logs
           mountPath: /var/log/cta
+          {{- if $logClaim }}
+          subPathExpr: $(POD_NAME)
+          {{- end }}
         {{- end }}
         {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
       volumes:
@@ -94,7 +98,12 @@ spec:
           defaultMode: 0400
       {{- if ne $loggingDestination "stdout" }}
       - name: logs
+        {{- if $logClaim }}
+        persistentVolumeClaim:
+          claimName: {{ $logClaim | quote }}
+        {{- else }}
         emptyDir: {}
+        {{- end }}
       {{- end }}
       {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
 ---

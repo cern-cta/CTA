@@ -12,6 +12,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:

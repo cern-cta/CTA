@@ -17,6 +17,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "cta.fullname" (merge (dict "suffix" (printf "-%s-config" $routineNameSlug)) $context) }}
+  namespace: {{ .root.Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
@@ -61,7 +62,7 @@ data:
 
     [routines]
       cycle_sleep_interval_secs = {{ int64 $routineConfig.sleepIntervalSecs | toString }}
-      max_cycle_duration_secs = 900
+      max_cycle_duration_secs = {{ int64 $config.routines.maxCycleDurationSecs }}
       enabled_routines = [{{ include "common.toSnakeCase" $routineName | quote }}]
 
     {{- if ne $routineName "garbageCollect" }}

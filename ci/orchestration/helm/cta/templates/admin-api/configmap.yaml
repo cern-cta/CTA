@@ -14,6 +14,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
@@ -43,7 +44,7 @@ data:
       {{- end }}
 
     [policies]
-      admin_mode = "all"
+      admin_mode = {{ $config.policies.adminMode | quote }}
 
     [policies.tapes]
       # Allow time for additional tape copies before reporting missing copies.
@@ -54,7 +55,7 @@ data:
       max_file_size_gb = {{ $config.archive.maxFileSizeGb | int }}
 
     [defaults.repack]
-      max_files_to_select = 0
+      max_files_to_select = {{ int64 $config.repack.maxFilesToSelect }}
 
     [logging]
       level = {{ $config.logging.level | quote }}

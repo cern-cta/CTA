@@ -15,6 +15,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "cta.fullname" (merge (dict "suffix" "-config") $context) }}
+  namespace: {{ .Release.Namespace | quote }}
   labels:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
@@ -54,7 +55,7 @@ data:
       zero_length_vo_exceptions = {{ $config.archive.zeroLengthVoExceptions | toJson }}
 
     [requests.prepare]
-      verification_mount_policy = "verification"
+      verification_mount_policy = {{ $config.prepare.verificationMountPolicy | quote }}
 
     [logging]
       level = {{ $config.logging.level | quote }}

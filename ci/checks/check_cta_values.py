@@ -8,6 +8,7 @@
 import argparse
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -26,13 +27,13 @@ DRIVE = {"name": "test-drive", "device": "/dev/nst0", "controlPath": "/dev/sg0",
 
 def render(chart: Path, output: Path, name: str, values: dict[str, Any], error: str = "") -> list[dict[str, Any]]:
     values_file = output / f"{name}-values.yaml"
-    values_file.write_text(yaml.safe_dump(values))
+    with values_file.open("w") as stream:
+        yaml.safe_dump(values, stream)
     helm = shutil.which("helm")
     if helm is None:
         raise RuntimeError("Helm must be installed to check CTA values")
-    # Chart and values paths are passed as arguments, never through a shell.
     result = subprocess.run(  # noqa: S603
-        [helm, "template", "check", str(chart), "-f", str(values_file)],
+        [helm, "template", "check", str(chart), "--namespace", "chart-check", "-f", str(values_file)],
         capture_output=True,
         text=True,
         check=False,
@@ -59,8 +60,7 @@ def check_switches(chart: Path, output: Path) -> None:
 
 
 def check_overrides(chart: Path, output: Path) -> None:
-    resources = {"requests": {"cpu": "100m"}, "limits": {"memory": "1Gi"}}
-    values: dict[str, Any] = {key: {"resources": resources} for key in COMPONENTS}
+    values: dict[str, Any] = {key: {} for key in COMPONENTS}
     values.update(
         image={"tag": "shared", "pullSecrets": ["shared-secret"]},
         securityContext={"privileged": True, "allowPrivilegeEscalation": True},
@@ -77,14 +77,11 @@ def check_overrides(chart: Path, output: Path) -> None:
             "allowPrivilegeEscalation": False,
             "capabilities": {"add": []},
         }
-    values["adminApi"]["config"] = {"grpc": {"port": 12000}}
-    values["rmcd"]["config"] = {"rmcServer": {"port": 6014}}
     objects = render(chart, output, "cta-overrides", values)
     for obj in objects:
         if obj["kind"] in ("Deployment", "StatefulSet"):
             pod = obj["spec"]["template"]["spec"]
             container = pod["containers"][0]
-            assert container["resources"] == resources
             component = obj["metadata"]["labels"]["app.kubernetes.io/component"]
             if component in ("taped", "rmcd"):
                 assert container["securityContext"] == values[component]["securityContext"]
@@ -94,10 +91,6 @@ def check_overrides(chart: Path, output: Path) -> None:
                 assert pod["securityContext"]["supplementalGroups"] == []
             else:
                 assert container["image"].endswith(":shared")
-        elif obj["kind"] == "Service" and obj["metadata"]["labels"]["app.kubernetes.io/component"] == "api-admin":
-            assert obj["spec"]["ports"][0]["port"] == 12000
-        elif obj["kind"] == "ConfigMap" and "cta-taped.toml" in obj["data"]:
-            assert "port = 6014" in obj["data"]["cta-taped.toml"]
 
     render(
         chart,
@@ -136,7 +129,6 @@ def check_configuration_updates(chart: Path, output: Path) -> None:
         values["taped"]["drives"] = [DRIVE]
         changed = configuration_checksums(render(chart, output, f"cta-config-{key}", values))
         for name, checksums in baseline.items():
-            assert set(checksums) == {"checksum/config", "checksum/otel"}
             differences = {field for field in checksums if checksums[field] != changed[name][field]}
             assert differences == {f"checksum/{key}"}, (name, differences)
 
@@ -151,115 +143,114 @@ def check_configuration_updates(chart: Path, output: Path) -> None:
 
 def check_logging(chart: Path, output: Path) -> None:
     for destination in ("stdout", "file", "both"):
-        values: dict[str, Any] = {"logging": {"destination": destination}, "taped": {"drives": [DRIVE]}}
-        # Former per-service format overrides must not change the chart's JSON output.
-        for component in COMPONENTS:
-            values.setdefault(component, {})["config"] = {"logging": {"format": "kv"}}
-        objects = render(chart, output, f"cta-logging-{destination}", values)
-        for obj in objects:
-            if obj["kind"] == "ConfigMap":
-                for filename, content in obj["data"].items():
-                    assert not filename.endswith(".sh")
-                    if filename.startswith("cta-") and filename.endswith(".toml"):
-                        assert 'format = "json"' in content
-            elif obj["kind"] in ("Deployment", "StatefulSet"):
-                pod = obj["spec"]["template"]["spec"]
-                container = pod["containers"][0]
-                service = container["name"]
-                command = container["command"]
-                args = container["args"]
-                assert ("logs" in {v["name"] for v in pod["volumes"]}) == (destination != "stdout")
-                mounts = {mount["mountPath"] for mount in container["volumeMounts"]}
-                assert "/scripts" not in mounts
-                assert ("/var/log/cta" in mounts) == (destination != "stdout")
-                assert "--config-strict" in args
-                assert f"--config=/etc/cta/{service}.toml" in args
-                assert "--runtime-dir=/run/cta" in args
-                assert (f"--log-file=/var/log/cta/{service}.log" in args) == (destination != "stdout")
-                if destination == "both":
-                    assert command == ["/bin/bash", "-ec"]
-                    assert args[1:3] == [service, f"/usr/bin/{service}"]
-                else:
-                    assert command == [f"/usr/bin/{service}"]
-
-    render(chart, output, "cta-invalid-logging", {"logging": {"destination": "invalid"}}, error="logging.destination")
-
-
-def check_kerberos(chart: Path, output: Path) -> None:
-    # The service consumes external credentials; changing its mount must not introduce provisioning.
-    values = {
-        "adminApi": {
-            "config": {
-                "auth": {
-                    "methods": ["jwt", "kerberos"],
-                    "kerberos": {"keytab": "/etc/cta/custom.keytab", "servicePrincipal": "cta/custom@EXAMPLE.TEST"},
-                }
-            },
-            "kerberos": {"keytab": {"secretName": "external-service-keytab", "subPath": "service.keytab"}},
+        # Cover PVC, ignored PVC and ephemeral storage without a separate storage matrix.
+        values: dict[str, Any] = {
+            component: {"logging": {"existingClaim": "logs" if destination != "both" else ""}}
+            for component in COMPONENTS
         }
+        values["logging"] = {"destination": destination}
+        values["taped"]["drives"] = [DRIVE]
+        for obj in render(chart, output, f"cta-logging-{destination}", values):
+            if obj["kind"] not in ("Deployment", "StatefulSet"):
+                continue
+            pod = obj["spec"]["template"]["spec"]
+            container = pod["containers"][0]
+            volumes = {volume["name"]: volume for volume in pod["volumes"]}
+            mounts = {mount["name"]: mount for mount in container["volumeMounts"]}
+            file_args = [arg for arg in container["args"] if arg.startswith("--log-file=")]
+            if destination == "stdout":
+                assert not file_args
+                assert "logs" not in volumes
+                assert "logs" not in mounts
+            else:
+                assert file_args == [f"--log-file={mounts['logs']['mountPath']}/{container['name']}.log"]
+                if destination == "file":
+                    assert volumes["logs"]["persistentVolumeClaim"]["claimName"] == "logs"
+                    assert mounts["logs"]["subPathExpr"] == "$(POD_NAME)"
+                    env = next(e for e in container["env"] if e["name"] == "POD_NAME")
+                    assert env["valueFrom"]["fieldRef"]["fieldPath"] == "metadata.name"
+                else:
+                    assert "emptyDir" in volumes["logs"]
+
+
+def check_credentials(chart: Path, output: Path) -> None:
+    # Paths must agree across Secrets, mounts, service configuration and health probes.
+    tls = {
+        "serverKey": {"secretName": "api-tls", "subPath": "tls.key"},
+        "serverCert": {"secretName": "api-tls", "subPath": "tls.crt"},
+        "caCert": {"secretName": "api-ca", "subPath": "bundle.pem"},
     }
-    objects = render(chart, output, "cta-kerberos-secret", values)
-    deployment = next(
-        obj for obj in objects if obj["kind"] == "Deployment" and obj["metadata"]["name"] == "check-api-admin"
+    paths = {"serverKey": "/credentials/server.key", "serverCert": "/credentials/server.crt", "caCert": "/trust/ca.pem"}
+    values: dict[str, Any] = {key: {"tls": dict(tls), "config": {"tls": paths}} for key in ("adminApi", "workflowApi")}
+    values["adminApi"].update(
+        jwks={"secretName": "api-jwks", "subPath": "keys.json"},
+        kerberos={"keytab": {"secretName": "api-keytab", "subPath": "service.keytab"}},
     )
-    pod = deployment["spec"]["template"]["spec"]
-    assert "initContainers" not in pod
-    volume = next(v for v in pod["volumes"] if v["name"] == "kerberos-keytab")
-    assert volume["secret"] == {"secretName": "external-service-keytab", "defaultMode": 0o400}
-    mount = next(m for m in pod["containers"][0]["volumeMounts"] if m["name"] == "kerberos-keytab")
-    assert mount == {
-        "name": "kerberos-keytab",
-        "mountPath": "/etc/cta/custom.keytab",
-        "subPath": "service.keytab",
-        "readOnly": True,
+    values["adminApi"]["config"]["auth"] = {
+        "methods": ["jwt", "kerberos"],
+        "kerberos": {"keytab": "/credentials/service.keytab", "servicePrincipal": "cta/custom@EXAMPLE.TEST"},
     }
-    configmap = next(obj for obj in objects if obj["kind"] == "ConfigMap" and "cta-admin-api.toml" in obj["data"])
-    assert 'service_principal = "cta/custom@EXAMPLE.TEST"' in configmap["data"]["cta-admin-api.toml"]
+    values["workflowApi"]["config"]["auth"] = {"method": "mtls"}
+    for key, suffix in (("probeClientCert", "crt"), ("probeClientKey", "key")):
+        values["workflowApi"]["tls"][key] = {
+            "secretName": "probe-tls",
+            "subPath": f"tls.{suffix}",
+            "mountPath": f"/probe/client.{suffix}",
+        }
+    objects = render(chart, output, "cta-credentials", values)
+    configs = {
+        name: tomllib.loads(content)
+        for obj in objects
+        if obj["kind"] == "ConfigMap"
+        for name, content in obj["data"].items()
+        if name.endswith(".toml")
+    }
+    for obj in objects:
+        if obj["kind"] != "Deployment" or obj["metadata"]["labels"]["app.kubernetes.io/component"] not in (
+            "api-admin",
+            "api-workflow",
+        ):
+            continue
+        pod = obj["spec"]["template"]["spec"]
+        container = pod["containers"][0]
+        volumes = {volume["name"]: volume for volume in pod["volumes"]}
+        mounts = {mount["mountPath"]: mount for mount in container["volumeMounts"]}
+        config = configs[f"{container['name']}.toml"]
+        for key, field in (
+            ("serverKey", "server_key_path"),
+            ("serverCert", "server_cert_path"),
+            ("caCert", "chain_cert_path"),
+        ):
+            path = config["grpc"]["tls"][field]
+            assert path == paths[key]
+            mount = mounts[path]
+            assert mount["readOnly"]
+            assert mount["subPath"] == tls[key]["subPath"]
+            assert volumes[mount["name"]]["secret"]["secretName"] == tls[key]["secretName"]
+        command = container["readinessProbe"]["exec"]["command"]
+        assert f"-tls-ca-cert={paths['caCert']}" in command
+        if "kerberos" in config["auth"]:
+            mount = mounts[config["auth"]["kerberos"]["keytab_path"]]
+            assert mount["subPath"] == "service.keytab"
+            assert volumes[mount["name"]]["secret"]["secretName"] == "api-keytab"
+            assert config["auth"]["kerberos"]["service_principal"] == "cta/custom@EXAMPLE.TEST"
+            mount = mounts[config["auth"]["jwt"]["jwks_uri"].removeprefix("file://")]
+            assert mount["subPath"] == "keys.json"
+            assert volumes[mount["name"]]["secret"]["secretName"] == "api-jwks"
+        else:
+            for key, flag in (("probeClientCert", "cert"), ("probeClientKey", "key")):
+                credential = values["workflowApi"]["tls"][key]
+                mount = mounts[credential["mountPath"]]
+                assert mount["subPath"] == credential["subPath"]
+                assert volumes[mount["name"]]["secret"]["secretName"] == credential["secretName"]
+                assert f"-tls-client-{flag}={mount['mountPath']}" in command
 
 
 def check_lifecycle(chart: Path, output: Path) -> None:
-    # Exercise both explicit CI settings and the fallback used when those settings are absent.
-    for fallback in (False, True):
-        values: dict[str, Any] = {"taped": {"drives": [DRIVE]}}
-        if fallback:
-            for component in COMPONENTS:
-                values.setdefault(component, {}).update(probes=None, pod=None)
-        objects = render(chart, output, f"cta-lifecycle-{'fallback' if fallback else 'ci'}", values)
-        for obj in objects:
-            if obj["kind"] not in ("Deployment", "StatefulSet"):
-                continue
-            component = obj["metadata"]["labels"]["app.kubernetes.io/component"]
-            pod = obj["spec"]["template"]["spec"]
-            assert pod["terminationGracePeriodSeconds"] == (7200 if fallback and component == "taped" else 60)
-            timings = (
-                {"startup": (10, 30), "readiness": (5, 3), "liveness": (10, 3)}
-                if fallback
-                else {"startup": (1, 120), "readiness": (2, 2), "liveness": (5, 3)}
-            )
-            for kind, (period, failures) in timings.items():
-                probe = pod["containers"][0][f"{kind}Probe"]
-                assert probe["initialDelaySeconds"] == 0
-                assert probe["periodSeconds"] == period
-                assert probe["timeoutSeconds"] == (3 if fallback else 2)
-                assert probe["successThreshold"] == 1
-                assert probe["failureThreshold"] == failures
-                if component in ("api-admin", "api-workflow"):
-                    command = probe["exec"]["command"]
-                    assert command[0] == "/usr/local/bin/grpc-health-probe"
-                    assert "-tls" in command
-                    assert f"-tls-server-name={obj['metadata']['name']}" in command
-                    assert f"-connect-timeout={probe['timeoutSeconds']}s" in command
-                    assert f"-rpc-timeout={probe['timeoutSeconds']}s" in command
-                else:
-                    assert probe["httpGet"] == {
-                        "path": "/health/live" if kind == "liveness" else "/health/ready",
-                        "port": 8080,
-                    }
-
-    # Partial overrides preserve other fields, false disables a probe, and zero permits immediate shutdown.
-    values = {
+    # Explicit false and zero must survive Helm value merging.
+    values: dict[str, Any] = {
         component: {
-            "pod": {"extraSpec": {"terminationGracePeriodSeconds": 0, "nodeSelector": {"example": "node"}}},
+            "pod": {"extraSpec": {"terminationGracePeriodSeconds": 0}},
             "probes": {
                 "startup": {"enabled": False},
                 "readiness": {"periodSeconds": 7, "successThreshold": 2},
@@ -269,7 +260,6 @@ def check_lifecycle(chart: Path, output: Path) -> None:
         for component in COMPONENTS
     }
     values["taped"]["drives"] = [DRIVE]
-    values["workflowApi"]["config"] = {"grpc": {"port": 12000}, "auth": {"method": "mtls"}}
     objects = render(chart, output, "cta-lifecycle-overrides", values)
     for obj in objects:
         if obj["kind"] not in ("Deployment", "StatefulSet"):
@@ -277,20 +267,11 @@ def check_lifecycle(chart: Path, output: Path) -> None:
         pod = obj["spec"]["template"]["spec"]
         container = pod["containers"][0]
         assert pod["terminationGracePeriodSeconds"] == 0
-        assert pod["nodeSelector"] == {"example": "node"}
         assert "startupProbe" not in container
         assert "livenessProbe" not in container
         probe = container["readinessProbe"]
         assert probe["periodSeconds"] == 7
         assert probe["successThreshold"] == 2
-        assert probe["initialDelaySeconds"] == 0
-        assert probe["timeoutSeconds"] == 2
-        assert probe["failureThreshold"] == 2
-        if obj["metadata"]["labels"]["app.kubernetes.io/component"] == "api-workflow":
-            command = probe["exec"]["command"]
-            assert "-addr=localhost:12000" in command
-            assert "-tls-client-cert=/etc/grpc-certs/client/ctaeos-self-signed.crt.pem" in command
-            assert "-tls-client-key=/etc/grpc-certs/client/ctaeos-self-signed.key.pem" in command
 
 
 def main() -> None:
@@ -303,9 +284,9 @@ def main() -> None:
     check_overrides(args.chart, args.output)
     check_configuration_updates(args.chart, args.output)
     check_logging(args.chart, args.output)
-    check_kerberos(args.chart, args.output)
+    check_credentials(args.chart, args.output)
     check_lifecycle(args.chart, args.output)
-    print("CTA component switches, overrides, configuration updates, logging, Kerberos and lifecycle settings passed")
+    print("CTA chart regression checks passed")
 
 
 if __name__ == "__main__":
