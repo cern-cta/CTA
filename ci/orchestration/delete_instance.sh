@@ -80,7 +80,7 @@ save_logs() {
       fi
 
       # Init and ephemeral containers are not expected to hold the service's /var/log contents.
-      if [[ ("${instance}" == "cta" || "${instance}" == "eos") \
+      if [[ ("${instance}" == "cta" || "${instance}" == "cta-tools" || "${instance}" == "eos") \
         && "${phase}" == "Running" && "${container_type}" == "regular" ]]; then
         max_allowed_size=$((2 * 1024 * 1024 * 1024)) # 2 GB
         var_log_size=$(kubectl -n "${namespace}" exec "${pod}" -c "${container}" -- \
