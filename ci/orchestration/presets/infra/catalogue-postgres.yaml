@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2025 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+postgres:
+  instances:
+    cta-catalogue-postgres-db:
+      database: cta
+      username: cta
+      secretName: cta-catalogue-connection-string
+      extraSecretData:
+        cta-catalogue.conf: 'postgresql:{{ .connection.uri }}'

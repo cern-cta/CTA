@@ -1,0 +1,61 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+{{- if .Values.backend.enabled }}
+{{- $scheduler := .Values.global.scheduler }}
+{{- $context := dict "root" . "component" "backend" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-backend
+  labels:
+    {{- include "cta-tools.labels" $context | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "cta-tools.selectorLabels" $context | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "cta-tools.labels" $context | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        {{- include "cta-tools.imagePullSecrets" . | nindent 8 }}
+      containers:
+        - name: backend
+          image: {{ include "cta-tools.image" . }}
+          imagePullPolicy: {{ include "cta-tools.imagePullPolicy" . }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          # Schema operations run explicitly via exec, never during container startup.
+          command: [bash, -c, "trap 'exit 0' TERM INT; sleep infinity & wait"]
+          env:
+            - name: SCHEMA_VERSION
+              value: {{ .Values.reset.catalogueSchemaVersion | quote }}
+            - name: SCHEDULER_BACKEND
+              value: {{ $scheduler.backend | quote }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            - name: catalogue-config
+              mountPath: /etc/cta/cta-catalogue.conf
+              subPath: cta-catalogue.conf
+              readOnly: true
+            {{- include "common.scheduler.mounts" $scheduler | nindent 12 }}
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ .Release.Name }}-backend-scripts
+        - name: catalogue-config
+          secret:
+            secretName: {{ .Values.global.catalogue.existingSecret }}
+        {{- include "common.scheduler.volumes" $scheduler | nindent 8 }}
+{{- end }}

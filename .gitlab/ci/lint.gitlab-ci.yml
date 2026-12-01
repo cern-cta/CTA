@@ -190,6 +190,35 @@ lint-rust:
     reports:
       codequality: cargo-clippy.json
 
+lint-helm:
+  stage: lint
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: on_success
+    - changes:
+        - "ci/orchestration/helm/**/*"
+        - "ci/orchestration/presets/**/*"
+        - "ci/checks/check_charts.sh"
+        - "ci/utils/helm_utils.sh"
+        - ".gitlab-ci.yml"
+        - ".gitlab/ci/lint.gitlab-ci.yml"
+      when: on_success
+  image:
+    name: $IMAGE_HELM
+    entrypoint: [""]
+  variables:
+    GIT_SUBMODULE_STRATEGY: "none"
+  script:
+    - bash ci/checks/check_charts.sh artifacts/helm-lint
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/helm-lint/
+
 # check for security advisories, bans, licenses and package sources
 deny-rust:
   allow_failure: true

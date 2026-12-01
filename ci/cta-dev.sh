@@ -71,18 +71,22 @@ enable_debug_image=false
 
 # Deploy
 cta_image_registry=""
+catalogue_secret=""
+scheduler_secret=""
+reset_catalogue=false
+reset_scheduler=false
 dcache_enabled=false
 dcache_image_repository=""
+dcache_image_tag=""
+dcache_values=()
 eos_enabled=true
 local_telemetry=false
-publish_telemetry=false
 eos_image_repository=""
 eos_image_tag=""
-catalogue_config="presets/dev-catalogue-postgres-values.yaml"
-scheduler_config=""
-cta_config=""
-eos_config=""
-extra_spawn_options=()
+infra_config=()
+cta_overrides=()
+eos_values=()
+extra_deployment_options=()
 
 stage_names=()
 stage_durations=()
@@ -181,14 +185,14 @@ load_cta_dev_env() {
 global_options_help() {
   cat <<EOF
 Global options:
-  -h, --help                         Show this help.
-      --platform <platform>          Platform to build for. Defaults to project.json.
-      --scheduler-type <type>        Scheduler backend [objectstore, pgsched].
-      --enable-oracle-support        Build packages and images with Oracle support.
-      --cta-version <version>        Neutral CTA source version, defaults to '$cta_version'.
-                                     Build suffixes and native packaging revisions are added automatically.
-      --use-public-repos             Force public package repositories. By default, CERN internal
-                                     repos are used when they are reachable.
+  -h, --help                             Show this help.
+      --platform <platform>              Platform to build for. Defaults to project.json.
+      --scheduler-type <type>            Scheduler backend [objectstore, pgsched].
+      --enable-oracle-support            Build packages and images with Oracle support.
+      --cta-version <version>            Neutral CTA source version, defaults to '$cta_version'.
+                                         Build suffixes and native packaging revisions are added automatically.
+      --use-public-repos                 Force public package repositories. By default, CERN internal
+                                         repos are used when they are reachable.
 EOF
 }
 
@@ -256,19 +260,19 @@ Usage:
   $(basename "$0") build [options]
 
 Options:
-  -r, --reset                       Recreate the persistent build container
-                                    and clean build/<platform>/.
-      --refresh-build-container     Recreate the build container while preserving
-                                    build output, then rerun CMake.
-      --clean-build-dirs            Remove build/<platform>/.
-      --build-generator <generator> CMake generator
-                                    ["Unix Makefiles", "Ninja"].
-      --cmake-build-type <type>     Release, Debug, RelWithDebInfo,
-                                    or MinSizeRel.
-      --disable-sccache             Disable sccache.
-      --enable-unit-tests           Run compiled unit tests without packaging them.
-      --sanitizers <mode>           none, address, undefined, address,undefined, or thread.
-      --force-install               Force source package installation.
+  -r, --reset                            Recreate the persistent build container
+                                         and clean build/<platform>/.
+      --refresh-build-container          Recreate the build container while preserving
+                                         build output, then rerun CMake.
+      --clean-build-dirs                 Remove build/<platform>/.
+      --build-generator <generator>      CMake generator
+                                         ["Unix Makefiles", "Ninja"].
+      --cmake-build-type <type>          Release, Debug, RelWithDebInfo,
+                                         or MinSizeRel.
+      --disable-sccache                  Disable sccache.
+      --enable-unit-tests                Run compiled unit tests without packaging them.
+      --sanitizers <mode>                none, address, undefined, address,undefined, or thread.
+      --force-install                    Force source package installation.
 
 $(global_options_help)
 
@@ -334,28 +338,34 @@ Usage:
   $(basename "$0") deploy [options]
 
 Options:
-      --namespace <ns>              Kubernetes namespace.
-                                    Defaults to dev.
-      --catalogue-config <path>     Catalogue values file.
-      --scheduler-config <path>     Scheduler values file.
-      --cta-config <paths>          Additional CTA Helm values.
-                                    Comma-separated list.
-      --eos-config <path>           EOS Helm values.
-      --eos-image-repository <r>    EOS image repository.
-      --eos-image-tag <tag>         EOS image tag.
-      --cta-image-tag <tag>         Deploy the images with this tag instead of
-                                    the ones built locally for the CTA version,
-                                    for example an image tag built by the CI.
-                                    Cannot be combined with --cta-version.
-      --cta-image-registry <reg>    Registry to deploy the CTA images from.
-                                    Defaults to ${local_image_registry}, or to
-                                    ${ci_image_registry} when --cta-image-tag
-                                    is given.
-      --dcache-image-repository <r> dCache image repository.
-      --spawn-options <options>     Additional deployment options.
-      --with-dcache                 Deploy dCache instead of EOS.
-      --local-telemetry             Deploy a local telemetry stack.
-      --publish-telemetry           Publish telemetry to the configured backend.
+      --namespace <ns>                   Kubernetes namespace.
+                                         Defaults to dev.
+      --catalogue-secret <name>          Read catalogue connection settings from cta-catalogue.conf
+                                         in Kubernetes Secret <name>.
+      --scheduler-secret <name>          Read scheduler connection settings from cta-scheduler.conf
+                                         in Kubernetes Secret <name>.
+      --reset-catalogue                  Reset the catalogue even when a connection Secret is supplied.
+      --reset-scheduler                  Reset the scheduler even when a connection Secret is supplied.
+      --copy-secret <name>               Copy an additional Kubernetes Secret into the deployment
+                                         namespace (repeatable).
+      --infra-values <path>              Helm values for local infrastructure (repeatable).
+      --cta-values <path>                Helm values for CTA services and administration tools (repeatable).
+      --eos-values <path>                Helm values for EOS (repeatable).
+      --eos-image-repository <r>         EOS image repository.
+      --eos-image-tag <tag>              EOS image tag.
+      --cta-image-tag <tag>              Deploy the images with this tag instead of
+                                         the ones built locally for the CTA version,
+                                         for example an image tag built by the CI.
+                                         Cannot be combined with --cta-version.
+      --cta-image-registry <reg>         Registry to deploy the CTA images from.
+                                         Defaults to ${local_image_registry}, or to
+                                         ${ci_image_registry} when --cta-image-tag
+                                         is given.
+      --dcache-image-repository <r>      dCache image repository.
+      --dcache-image-tag <tag>           dCache image tag.
+      --dcache-values <path>             Helm values for dCache (repeatable).
+      --with-dcache                      Deploy dCache instead of EOS.
+      --local-telemetry                  Deploy a local collector and Prometheus.
 
 $(global_options_help)
 
@@ -394,12 +404,12 @@ Examples:
   $(basename "$0") test client --lf # Run only the failed tests again
   $(basename "$0") test client -k test_simple_archive_retrieve
 
-Setup, verification, and teardown tests are included by default.
+Setup, verification and teardown are included when running a test suite.
 Any additional arguments are passed directly to pytest.
 For additional pytest help, navigate to ci/system_tests and run pytest --help
 
 Options:
-      --namespace <ns>               Kubernetes namespace. Defaults to dev.
+      --namespace <ns>                   Kubernetes namespace. Defaults to dev.
 
 $(global_options_help)
 
@@ -440,7 +450,6 @@ require_command() {
 # Parse and validate command options, forwarding test arguments to pytest.
 parse_options() {
   local command="$1"
-  local -a spawn_options
   # Only needed to reject the mutually exclusive version and image tag options.
   local cta_version_provided=false
   local cta_image_tag_provided=false
@@ -585,10 +594,6 @@ parse_options() {
         require_command "$1" "$command" deploy up debug all
         local_telemetry=true
         ;;
-      --publish-telemetry)
-        require_command "$1" "$command" deploy up debug all
-        publish_telemetry=true
-        ;;
       --eos-image-repository)
         require_command "$1" "$command" deploy up debug all
         eos_image_repository="$2"
@@ -599,36 +604,56 @@ parse_options() {
         eos_image_tag="$2"
         shift
         ;;
+      --dcache-image-tag)
+        require_command "$1" "$command" deploy up debug all
+        dcache_image_tag="$2"
+        shift
+        ;;
+      --dcache-values)
+        require_command "$1" "$command" deploy up debug all
+        dcache_values+=(--dcache-values "$2")
+        shift
+        ;;
       --dcache-image-repository)
         require_command "$1" "$command" deploy up debug all
         dcache_image_repository="$2"
         shift
         ;;
-      --catalogue-config)
+      --catalogue-secret|--scheduler-secret)
         require_command "$1" "$command" deploy up debug all
-        catalogue_config="$2"
+        [[ -n ${2:-} && ${#2} -le 253 && $2 =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] ||
+          unsupported_argument "$1 requires a Kubernetes Secret name"
+        case "$1" in
+          --catalogue-secret) catalogue_secret=$2 ;;
+          --scheduler-secret) scheduler_secret=$2 ;;
+        esac
         shift
         ;;
-      --scheduler-config)
+      --reset-catalogue|--reset-scheduler)
         require_command "$1" "$command" deploy up debug all
-        scheduler_config="$2"
+        case "$1" in
+          --reset-catalogue) reset_catalogue=true ;;
+          --reset-scheduler) reset_scheduler=true ;;
+        esac
+        ;;
+      --copy-secret)
+        require_command "$1" "$command" deploy up debug all
+        extra_deployment_options+=(--copy-secret "$2")
         shift
         ;;
-      --cta-config)
+      --infra-values)
         require_command "$1" "$command" deploy up debug all
-        cta_config="$2"
+        infra_config+=(--infra-values "$2")
         shift
         ;;
-      --eos-config)
+      --cta-values)
         require_command "$1" "$command" deploy up debug all
-        eos_config="$2"
+        cta_overrides+=(--cta-values "$2")
         shift
         ;;
-      --spawn-options)
+      --eos-values)
         require_command "$1" "$command" deploy up debug all
-        spawn_options=()
-        read -ra spawn_options <<< "$2"
-        extra_spawn_options+=("${spawn_options[@]}")
+        eos_values+=(--eos-values "$2")
         shift
         ;;
       --namespace)
@@ -1077,7 +1102,7 @@ build_cta() {
 
   fi
 
-  log_task "Preparing CTA package build..."
+  print_header "BUILDING PACKAGES"
 
   local package_command=binary
   local build_package_flags=()
@@ -1129,7 +1154,6 @@ build_cta() {
   local package_version
   package_version=$(python3 "${project_root}/ci/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
 
-  print_header "BUILDING PACKAGES"
   # Forward terminal input, including Ctrl-C, while preserving Ninja's progress display.
   podman exec --interactive --tty "${build_container_name}" \
     .${mount_basedir}/ci/build/build_packages.sh "${package_command}" \
@@ -1268,35 +1292,50 @@ finish_namespace_deletion() {
 deploy_cta() {
   validate_deployment_environment
 
+  [[ -n $eos_image_repository ]] && extra_deployment_options+=(--eos-image-repository "$eos_image_repository")
+  [[ -n $eos_image_tag ]] && extra_deployment_options+=(--eos-image-tag "$eos_image_tag")
+  [[ -n $dcache_image_repository ]] && extra_deployment_options+=(--dcache-image-repository "$dcache_image_repository")
+  [[ -n $dcache_image_tag ]] && extra_deployment_options+=(--dcache-image-tag "$dcache_image_tag")
+  extra_deployment_options+=("${eos_values[@]}" "${dcache_values[@]}")
+  [[ $local_telemetry == true ]] && extra_deployment_options+=(--local-telemetry)
+  # Match the build-selected scheduler; explicit consumer overlays follow this default.
+  if [[ $scheduler_type == pgsched ]]; then
+    extra_deployment_options+=(--cta-values presets/cta/scheduler/postgres.yaml)
+  fi
+  # Provision only connections that were not supplied through Secrets.
+  if [[ ${#infra_config[@]} == 0 ]]; then
+    [[ -n $catalogue_secret ]] || infra_config+=(--infra-values presets/infra/catalogue-postgres.yaml)
+    if [[ -z $scheduler_secret ]]; then
+      if [[ $scheduler_type == pgsched ]]; then
+        infra_config+=(--infra-values presets/infra/scheduler-postgres.yaml)
+      else
+        infra_config+=(--infra-values presets/infra/scheduler-vfs.yaml)
+      fi
+    fi
+  fi
+  extra_deployment_options+=("${infra_config[@]}" "${cta_overrides[@]}")
+  [[ -z $catalogue_secret ]] || extra_deployment_options+=(--catalogue-secret "$catalogue_secret")
+  [[ -z $scheduler_secret ]] || extra_deployment_options+=(--scheduler-secret "$scheduler_secret")
+  # Connections without a Secret flag reset by default; Secret-selected connections require an explicit request.
+  if [[ -z $catalogue_secret || $reset_catalogue == true ]]; then
+    extra_deployment_options+=(--reset-catalogue)
+  fi
+  if [[ -z $scheduler_secret || $reset_scheduler == true ]]; then
+    extra_deployment_options+=(--reset-scheduler)
+  fi
+  local deployment_args=( --namespace "${namespace}" \
+    --cta-image-registry "${cta_image_registry}" \
+    --cta-image-tag "${cta_image_tag}" \
+    --eos-enabled "${eos_enabled}" \
+    --dcache-enabled "${dcache_enabled}" \
+    "${extra_deployment_options[@]}")
+
   finish_namespace_deletion
 
   print_header "DEPLOYING CTA"
   log_task "Deploying CTA images ${cta_image_registry}/cta/ctageneric/*:${cta_image_tag}"
   cd "${project_root}/ci/orchestration"
-  [[ -n $eos_image_repository ]] && extra_spawn_options+=(--eos-image-repository "$eos_image_repository")
-  [[ -n $eos_image_tag ]] && extra_spawn_options+=(--eos-image-tag "$eos_image_tag")
-  [[ -n $dcache_image_repository ]] && extra_spawn_options+=(--dcache-image-repository "$dcache_image_repository")
-  [[ -n $eos_config ]] && extra_spawn_options+=(--eos-config "$eos_config")
-  [[ -n $cta_config ]] && extra_spawn_options+=(--cta-config "$cta_config")
-  [[ $local_telemetry == true ]] && extra_spawn_options+=(--local-telemetry)
-  [[ $publish_telemetry == true ]] && extra_spawn_options+=(--publish-telemetry)
-
-  # Assign default config based on scheduler type if not already set
-  if [[ -z $scheduler_config ]]; then
-    [[ $scheduler_type == "pgsched" ]] && \
-      scheduler_config="presets/dev-scheduler-postgres-values.yaml" || \
-      scheduler_config="presets/dev-scheduler-vfs-values.yaml"
-  fi
-  ./create_instance.sh --namespace "${namespace}" \
-    --cta-image-registry "${cta_image_registry}" \
-    --cta-image-tag "${cta_image_tag}" \
-    --catalogue-config "${catalogue_config}" \
-    --scheduler-config "${scheduler_config}" \
-    --eos-enabled ${eos_enabled} \
-    --dcache-enabled ${dcache_enabled} \
-    --reset-catalogue \
-    --reset-scheduler \
-    "${extra_spawn_options[@]}"
+  ./create_instance.sh "${deployment_args[@]}"
 
   if [[ $local_telemetry == true ]]; then
     # Prometheus is exposed through a local port-forward, not a public endpoint.

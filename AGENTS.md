@@ -141,11 +141,15 @@ Do not use `git diff --check` as evidence that functionality works.
 
 Follow [Documentation Changes](docs/content/dev/contributing/documentation.md) and read nearby pages before editing.
 
+For prose-only edits, review the changed text and affected references; do not run the full documentation build routinely.
+Build when changing navigation, includes, templates, generation code, or markup whose rendering is uncertain, or when explicitly requested.
+After a successful build, repeat it only when subsequent changes affect those checks or a relevant failure remains unresolved.
+
 - Match the surrounding prose and established terminology.
 - A code change does not automatically require a documentation change. Update docs only when the reader’s workflow or understanding needs to change. Prefer removing obsolete text over adding explanatory notes.
 - Maintain one authoritative explanation; link rather than duplicate it.
 - Write documentation and code comments for someone encountering the final design without the conversation history.
-  Freely consolidate explanations introduced or substantially changed on the current branch as the design evolves, rather than appending answers to review questions.
+  Consolidate explanations introduced or substantially changed for the requested work as the design evolves, rather than appending answers to review questions.
   For pre-existing documentation, prefer targeted corrections needed by the task; broader rewrites require a concrete clarity or correctness problem relevant to the change.
 - Keep steady-state operation in deployment/configuration guides and version-specific migration in upgrade guides.
 - Keep CI Helm guidance in development/CI documentation, not operator deployment instructions.

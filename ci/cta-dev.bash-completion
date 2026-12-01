@@ -51,15 +51,19 @@ _ctadev() {
     local deploy_opts="
         --with-dcache
         --local-telemetry
-        --publish-telemetry
         --eos-image-repository
         --eos-image-tag
         --dcache-image-repository
-        --catalogue-config
-        --scheduler-config
-        --cta-config
-        --eos-config
-        --spawn-options
+        --dcache-image-tag
+        --dcache-values
+        --catalogue-secret
+        --scheduler-secret
+        --reset-catalogue
+        --reset-scheduler
+        --copy-secret
+        --infra-values
+        --cta-values
+        --eos-values
         --namespace
     "
 
@@ -91,7 +95,7 @@ _ctadev() {
             COMPREPLY=( $(compgen -W "$(jq -r '.platforms | keys[]' "${project_root}/project.json")" -- "$cur") )
             return
             ;;
-        --namespace)
+        --namespace|--copy-secret|--catalogue-secret|--scheduler-secret)
             return
             ;;
         --cta-image-registry)
@@ -100,10 +104,10 @@ _ctadev() {
                 -- "$cur") )
             return
             ;;
-        --cta-version|--cta-image-tag|--eos-image-tag|--eos-image-repository|--dcache-image-repository|--spawn-options)
+        --cta-version|--cta-image-tag|--eos-image-tag|--eos-image-repository|--dcache-image-repository|--dcache-image-tag)
             return
             ;;
-        --catalogue-config|--scheduler-config|--cta-config|--eos-config)
+        --infra-values|--cta-values|--eos-values|--dcache-values)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return
             ;;
@@ -132,6 +136,12 @@ _ctadev() {
                 break
             fi
         done
+
+        if [[ "$seen_test" == true && "$cur" == -* ]]; then
+            mapfile -t COMPREPLY < <(compgen -W \
+                "--setup --verification --teardown --teardown-first --lf --ff -k" -- "$cur")
+            return
+        fi
 
         if [[ "$seen_test" == false && "$cur" != -* ]]; then
             local tests=""

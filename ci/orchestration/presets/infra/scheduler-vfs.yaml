@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2025 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+secretFiles:
+  cta-scheduler-connection-string:
+    cta-scheduler.conf: /objectstore
+
+persistentVolumeClaims:
+  scheduler-vfs-pvc:
+    storageClass: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 10Gi

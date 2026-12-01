@@ -37,21 +37,23 @@ def test_general_settings(eos_mgm: EosMgmHost) -> None:
         throw_on_failure=False,
     )
 
-    print("Waiting for EOS to report free space on a writable filesystem")
+    print("Waiting for a booted, online, writable EOS filesystem with free space")
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
+        # Capacity can be reported before the MGM heartbeat marks the filesystem online.
         result = eos_mgm.exec(
-            "eos fs ls -m | grep 'configstatus=rw' | grep -Eq 'stat.statfs.freebytes=[1-9][0-9]*'",
+            "eos fs ls -m | grep -Fw 'configstatus=rw' | grep -Fw 'stat.boot=booted' "
+            "| grep -Fw 'stat.active=online' | grep -Eq 'stat.statfs.freebytes=[1-9][0-9]*'",
             throw_on_failure=False,
         )
         if result.success:
-            print("EOS filesystem capacity:")
+            print("EOS filesystem status:")
             eos_mgm.exec("eos fs ls -m")
             return
         time.sleep(1)
 
     eos_mgm.exec("eos fs ls -m")
-    raise TimeoutError("EOS did not report free space on a writable filesystem within 60 seconds")
+    raise TimeoutError("EOS did not report a booted, online, writable filesystem with free space within 60 seconds")
 
 
 # This function sets the SciToken add-on convenience in EOS, allowing our test scripts to acquire test WLCG tokens

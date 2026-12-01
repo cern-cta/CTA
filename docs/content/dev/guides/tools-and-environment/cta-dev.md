@@ -124,7 +124,7 @@ Run `--sanitizers thread --enable-unit-tests` separately; ThreadSanitizer cannot
 Run commands from your CTA checkout. The default namespace is `dev`; use `--namespace` to select another instance. These deployments are for development and testing. For a site deployment, see [Operations](../../../ops/index.md).
 
 !!! warning "Replacing an instance"
-    `cta-dev deploy`, `up`, and `all` replace the managed deployment and reset its catalogue and scheduler. Combined commands start deleting the old deployment while the build runs, before the build has succeeded. Preserve logs, core dumps, and other evidence before invoking them.
+    `cta-dev deploy`, `up`, and `all` replace the managed deployment. Combined commands start deleting the old deployment while the build runs, before the build has succeeded. Preserve logs, core dumps, and other evidence before invoking them.
 
 ### Deploy existing images
 
@@ -132,8 +132,8 @@ Run commands from your CTA checkout. The default namespace is `dev`; use `--name
 cta-dev deploy
 ```
 
-This does not build RPMs or images. The current deployment in the selected namespace is replaced only if the namespace
-is managed by CTA tooling.
+This does not build RPMs or images.
+The current deployment in the selected namespace is replaced only if the namespace is managed by CTA tooling.
 
 ### Deploy images built by CI
 
@@ -149,21 +149,94 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 
 ### Custom Helm values
 
-Relative values-file paths are resolved from `ci/orchestration/`, where the deployment scripts run. Use absolute paths for files elsewhere, for example:
+Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
+Values are applied in command-line order, after the defaults; later files take precedence.
+CTA values are shared by the services and administration tools.
+Explicit EOS/dCache image options take precedence over values files.
+Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
 ```bash
 cta-dev deploy \
-  --catalogue-config /path/to/catalogue-values.yaml \
-  --scheduler-config /path/to/scheduler-values.yaml \
-  --cta-config /path/to/base-values.yaml,/path/to/feature-values.yaml
+  --infra-values /path/to/infrastructure-values.yaml \
+  --cta-values /path/to/cta-values.yaml
 ```
+
+`--infra-values` replaces the default local database and scheduler-storage provisioning.
+Repeat it to combine infrastructure presets.
+Selecting an external connection in CTA values does not disable local provisioning by itself.
+Use the [connection Secret options](#connect-to-an-external-database) to omit default local provisioning and automatic resets for external connections.
+The dCache and local telemetry options add their own infrastructure presets.
+
+### CI chart responsibilities
+
+| Release | Chart | Responsibility |
+| --- | --- | --- |
+| `ci-infra` | `ci-infra` | Disposable PostgreSQL instances, KDC, credentials, connection Secrets, VFS storage, and optional telemetry. |
+| `cta-tools` | `cta-tools` | Persistent administration tools, API client, and bootstrap reset Jobs. |
+| `cta` | `cta` | Long-running CTA services. |
+| `eos` | `eos` | EOS disk system. |
+| `store` | `dcache` | dCache disk system, using a database provisioned by `ci-infra`. |
+
+Local PostgreSQL data is ephemeral: replacing its Pod loses the data.
+The local VFS preset requires the `local-path` StorageClass.
+See `ci/orchestration/helm/ci-infra/values.yaml` for infrastructure configuration.
+
+### Connect to an external database
+
+Use `--catalogue-secret <name>` or `--scheduler-secret <name>` with `deploy`, `up`, `debug`, or `all`.
+The Secrets must exist in the `default` namespace; they are copied into the deployment namespace.
+These options select the connection and omit its default local provisioning and automatic reset.
+Connections without a Secret option are reset automatically; use `--reset-catalogue` or `--reset-scheduler` to explicitly reset a Secret-selected connection too.
+Explicit `--infra-values` files control provisioning independently; they do not change this reset policy.
+The scheduler backend follows `--scheduler-type`.
+
+```bash
+# Use an existing catalogue and initialize a local PostgreSQL scheduler.
+cta-dev deploy --scheduler-type pgsched --catalogue-secret external-catalogue
+
+# Explicitly reset both external connections for a disposable test instance.
+cta-dev deploy --scheduler-type pgsched \
+  --catalogue-secret ci-catalogue --scheduler-secret ci-scheduler \
+  --reset-catalogue --reset-scheduler
+```
+
+Use repeatable `--copy-secret <name>` options for additional Secrets that do not select a connection.
+The deployment namespace cannot be `default` when copying Secrets.
+
+For a walkthrough using your own catalogue and PostgreSQL scheduler databases, see [Testing with External Databases](external-databases.md).
+
+### Runner connection Secrets
+
+Runner-provided connection Secrets are selected explicitly when invoking `create_instance.sh`:
+
+| Connection | Option | Required files |
+| --- | --- | --- |
+| Oracle catalogue | `--catalogue-secret cta-oracle-catalogue-connection-string` | `cta-catalogue.conf` |
+| External PostgreSQL scheduler | `--scheduler-secret cta-stress-scheduler-connection-string` | `cta-scheduler.conf` |
+| Ceph scheduler | `--scheduler-secret cta-ceph-scheduler-connection-string` | `cta-scheduler.conf`, `ceph.conf`, `ceph.client.<id>.keyring` |
+
+Ceph uses `rados://<client>@<pool>:<namespace>`; the client must match the keyring identity.
+Select the scheduler backend with `--cta-values presets/cta/scheduler/postgres.yaml` or `--cta-values presets/cta/scheduler/ceph.yaml`.
+CI requests `--reset-catalogue --reset-scheduler` to initialize both selected connections.
+
+### Validate chart changes
+
+Run the checks without deploying:
+
+```bash
+bash ci/checks/check_charts.sh
+```
+
+This runs `helm lint` and `helm template`, as does the `lint-helm` CI job.
+It requires Bash, Helm 3 and access to the chart repositories.
+Rendered manifests go to `build/helm-checks/`; an optional argument changes that directory.
 
 ### EOS
 
 Override the EOS configuration or image for an EOS-backed test deployment:
 
 ```bash
-cta-dev deploy --eos-config /path/to/eos-values.yaml
+cta-dev deploy --eos-values /path/to/eos-values.yaml
 cta-dev deploy --eos-image-repository example/eos --eos-image-tag my-tag
 ```
 
@@ -173,6 +246,8 @@ Select the dCache test deployment:
 
 ```bash
 cta-dev deploy --with-dcache
+cta-dev deploy --with-dcache --dcache-values /path/to/dcache-values.yaml
+cta-dev deploy --with-dcache --dcache-image-repository example/dcache --dcache-image-tag my-tag
 ```
 
 ### Other deployment options
@@ -181,12 +256,15 @@ cta-dev deploy --with-dcache
 # Deploy the local telemetry stack.
 cta-dev deploy --local-telemetry
 
-# Publish telemetry to the configured backend.
-cta-dev deploy --publish-telemetry
-
+# Publish telemetry to the CTA CI tenant in CERN MONIT.
+cta-dev deploy \
+  --cta-values presets/cta/telemetry/cern-monit-ci.yaml \
+  --copy-secret monit-it-sd-tab-ci-credentials
 ```
 
-`--spawn-options` forwards additional options to `create_instance.sh` when a dedicated `cta-dev` option is unavailable.
+For external telemetry, supply a values file configuring the endpoint and authentication, together with any required Secrets.
+
+For deployment options beyond those exposed by `cta-dev`, invoke `ci/orchestration/create_instance.sh` directly from `ci/orchestration/`.
 
 Use `--namespace` with deployment commands, including combined commands, to select another instance:
 

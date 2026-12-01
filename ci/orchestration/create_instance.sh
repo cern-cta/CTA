@@ -5,36 +5,66 @@
 
 set -eo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
 
 usage() {
-  echo "Spawns a CTA system using Helm and Kubernetes. Requires access to a kubernetes cluster setup with one or more nodes that have mhvtl installed."
-  echo ""
-  echo "Usage: $0 -n <namespace> -i <image tag> [options]"
-  echo
-  echo "options:"
-  echo "  -h, --help:                         Shows help output."
-  echo "  -n, --namespace <namespace>:        Specify the Kubernetes namespace."
-  echo "  -o, --scheduler-config <file>:      Path to the scheduler configuration values file. Defaults to the VFS preset."
-  echo "  -d, --catalogue-config <file>:      Path to the catalogue configuration values file. Defaults to the Postgres preset"
-  echo "  -r, --cta-image-registry <repo>:    Registry to find the CTA images in. Defaults to \"gitlab-registry.cern.ch\"."
-  echo "  -i, --cta-image-tag <tag>:          Docker image tag for the CTA chart."
-  echo "  -c, --catalogue-version <version>:  Set the catalogue schema version. Defaults to the latest version."
-  echo "  -O, --reset-scheduler:              Reset scheduler content during initialization phase. Defaults to false."
-  echo "  -D, --reset-catalogue:              Reset catalogue content during initialization phase. Defaults to false."
-  echo "      --max-drives <n>:               If no tapeservers-config is provided, this will specifiy how many drives to use in the deployment."
-  echo "      --eos-image-tag <tag>:          Docker image tag for the EOS chart."
-  echo "      --eos-image-repository <repo>:  Docker image for EOS chart. Should be the full image name, e.g. \"gitlab-registry.cern.ch/dss/eos/eos-ci\"."
-  echo "      --eos-config <file>:            Values file to use for the EOS chart."
-  echo "      --eos-enabled <true|false>:     Whether to spawn an EOS instance or not. Defaults to true."
-  echo "      --dcache-image-repository <repo>: Docker image repository for the dCache chart."
-  echo "      --dcache-enabled <true|false>:  Whether to spawn a dCache instance or not. Defaults to false."
-  echo "      --cta-config <files>:           Values file(s) to use for the CTA chart. Comma-separated for composition."
-  echo "      --chart-install-timeout <min>:  CTA Helm chart installation timeout in minutes."
-  echo "      --one-logical-library           Will use only one logical library name for all drives except the default creating one library name for each drive."
-  echo "      --local-telemetry:              Spawns an OpenTelemetry and Collector and Prometheus scraper. Changes the default cta-config to presets/dev-cta-telemetry-values.yaml"
-  echo "      --publish-telemetry:            Publishes telemetry to a pre-configured central observability backend. See presets/ci-cta-telemetry-values.yaml"
-  echo "      --extra-cta-values:             Extra verbatim values for the CTA chart. These will override any previous values from files."
-  exit 1
+  cat <<EOF
+Deploy a CTA system using Helm and Kubernetes.
+Requires a Kubernetes cluster and tape hardware or mhvtl.
+
+Usage: $0 --namespace <namespace> --cta-image-tag <tag> [options]
+
+General:
+  -h, --help                             Show this help.
+  -n, --namespace <namespace>            Kubernetes namespace (required).
+      --chart-install-timeout <min>      CTA installation timeout (default: 5 minutes).
+
+CTA and infrastructure:
+  -r, --cta-image-registry <registry>    CTA image registry (default: dev.ctaImageRegistry).
+  -i, --cta-image-tag <tag>              CTA image tag (required).
+      --cta-values <file>                Helm values for CTA services and administration tools (repeatable).
+      --catalogue-secret <name>          Read catalogue connection settings from cta-catalogue.conf
+                                         in Kubernetes Secret <name>.
+      --scheduler-secret <name>          Read scheduler connection settings from cta-scheduler.conf
+                                         in Kubernetes Secret <name>.
+      --copy-secret <name>               Copy an additional Kubernetes Secret into the deployment
+                                         namespace (repeatable).
+      --infra-values <file>              Helm values for local infrastructure, replacing the
+                                         default presets (repeatable).
+      --local-telemetry                  Deploy a local collector and Prometheus.
+
+Database initialization:
+  -c, --catalogue-version <version>      Catalogue schema version to create on reset (default: latest).
+      --reset-catalogue                  Initialize/reset the selected catalogue.
+      --reset-scheduler                  Initialize/reset the selected scheduler.
+
+  No connections are reset unless a reset option is supplied.
+  Resets delete existing data and reinitialize the selected catalogue or scheduler.
+
+Tape configuration:
+      --max-drives <n>                   Maximum number of discovered drives to use (default: 2).
+      --one-logical-library              Use one logical library for all drives.
+
+EOS:
+      --eos-enabled <true|false>         Deploy EOS (default: true).
+      --eos-image-repository <repo>      Full EOS image repository (default: dev.eosImageRepository).
+      --eos-image-tag <tag>              EOS image tag (default: dev.eosImageTag).
+      --eos-values <file>                Helm values for EOS (repeatable).
+
+dCache:
+      --dcache-enabled <true|false>      Deploy dCache (default: false).
+      --dcache-image-repository <repo>   Full dCache image repository (default: dev.dCacheImageRepository).
+      --dcache-image-tag <tag>           dCache image tag (default: dev.dCacheImageTag).
+      --dcache-values <file>             Helm values for dCache (repeatable).
+
+Connection Secrets:
+  Secrets named by --catalogue-secret, --scheduler-secret and --copy-secret must
+  already exist in the Kubernetes namespace 'default'; they are copied into the deployment namespace.
+  For example, create a catalogue Secret from your connection file:
+    kubectl -n default create secret generic my-catalogue --from-file=cta-catalogue.conf=/path/to/cta-catalogue.conf
+  Then pass --catalogue-secret my-catalogue when deploying.
+EOF
+  exit "${1:-1}"
 }
 
 check_deploy_commands() {
@@ -96,75 +126,37 @@ EOF
   echo
 }
 
-update_local_cta_chart_dependencies() {
-  # Local dependencies need no remote repositories; skip both index loading and refreshes.
-
-  log_task "Updating Helm chart dependencies..."
-  charts=(
-    "common"
-    "auth"
-    "catalogue"
-    "scheduler"
-    "cli"
-    "frontend-wfe"
-    "frontend-admin"
-    "taped"
-    "rmcd"
-    "maintd"
-    "cta"
-  )
-  for chart in "${charts[@]}"; do
-    helm dependency update helm/"$chart" --skip-refresh --repository-config /dev/null > /dev/null
-  done
-}
-
 create_instance() {
-  check_deploy_commands
-
-  project_json_path="../../project.json"
   # Argument defaults
-  # Not that some arguments below intentionally use false and not 0/1 as they are directly passed as a helm option
-  # Note that it is fine for not all of these secrets to exist
-  secrets="reg-eoscta-operations reg-ctageneric monit-it-sd-tab-ci-pwd monit-it-sd-tab-ci-credentials" # Secrets to be copied to the namespace (space separated)
-  catalogue_config=presets/dev-catalogue-postgres-values.yaml
-  scheduler_config=presets/dev-scheduler-vfs-values.yaml
-  cta_config="-f presets/dev-cta-common.yaml -f presets/frontend-wfe/auth-jwt.yaml -f presets/frontend-admin/auth-jwt.yaml"
-  prometheus_config="presets/dev-prometheus-values.yaml"
-  opentelemetry_collector_config="presets/dev-otel-collector-values.yaml"
-  # By default keep the catalogue and keep the scheduler
-  # default should not make user loose data if he forgot the option
+  # Registry credentials are optional unless explicitly requested.
+  local -A required_secrets=([reg-eoscta-operations]=false [reg-ctageneric]=false)
+  local catalogue_secret="" scheduler_secret=""
+  # Chart defaults select the PostgreSQL catalogue and VFS scheduler connections.
+  cta_config=(--values presets/cta/base.yaml --values presets/cta/auth/frontend-wfe-jwt.yaml
+              --values presets/cta/auth/frontend-admin-jwt.yaml)
+  cta_overrides=()
+  infra_config=()
+  infra_config_explicit=false
+  # Reset database content only when explicitly requested.
   reset_catalogue=false
   reset_scheduler=false
-  cta_image_registry=$(jq -r .dev.ctaImageRegistry ${project_json_path})
   max_drives=2
   # EOS related
-  eos_image_tag=$(jq -r .dev.eosImageTag ${project_json_path})
-  eos_image_repository=$(jq -r .dev.eosImageRepository ${project_json_path})
-  eos_config=presets/eos/auth-jwt.yaml
+  eos_values=()
   eos_enabled=true
   # dCache
-  dcache_image_repository=$(jq -r .dev.dCacheImageRepository ${project_json_path})
-  dcache_image_tag=$(jq -r .dev.dCacheImageTag ${project_json_path})
   dcache_enabled=false
+  dcache_values=()
   # CTA chart timeout
   chart_install_timeout=5
   # Telemetry
   local_telemetry=false
-  publish_telemetry=false
   one_logical_library=false
 
   # Parse command line arguments
   while [[ "$#" -gt 0 ]]; do
     case "$1" in
-      -h | --help) usage ;;
-      -o|--scheduler-config)
-        scheduler_config="$2"
-        [[ -f "${scheduler_config}" ]] || die "Scheduler config file ${scheduler_config} does not exist"
-        shift ;;
-      -d|--catalogue-config)
-        catalogue_config="$2"
-        [[ -f "${catalogue_config}" ]] || die "catalogue config file ${catalogue_config} does not exist"
-        shift ;;
+      -h | --help) usage 0 ;;
       -n|--namespace)
         namespace="$2"
         shift ;;
@@ -180,12 +172,12 @@ create_instance() {
       --max-drives)
         max_drives="$2"
         shift ;;
-      -O|--reset-scheduler) reset_scheduler=true ;;
-      -D|--reset-catalogue) reset_catalogue=true ;;
+      --reset-scheduler) reset_scheduler=true ;;
+      --reset-catalogue) reset_catalogue=true ;;
       --local-telemetry) local_telemetry=true ;;
-      --eos-config)
-        eos_config="$2"
-        [[ -f "${eos_config}" ]] || die "EOS config file ${eos_config} does not exist"
+      --eos-values)
+        [[ -f "$2" ]] || die "EOS values file $2 does not exist"
+        eos_values+=(--eos-values "$2")
         shift ;;
       --eos-image-repository)
         eos_image_repository="$2"
@@ -199,26 +191,37 @@ create_instance() {
       --dcache-enabled)
         dcache_enabled="$2"
         shift ;;
+      --dcache-values)
+        [[ -f "$2" ]] || die "dCache values file $2 does not exist"
+        dcache_values+=(--dcache-values "$2")
+        shift ;;
+      --dcache-image-tag)
+        dcache_image_tag="$2"
+        shift ;;
       --dcache-image-repository)
         dcache_image_repository="$2"
         shift ;;
-      --cta-config)
-        cta_config=""
-        IFS=',' read -ra configs <<< "$2"
-        for config in "${configs[@]}"; do
-          # Trim whitespace from config path
-          config="${config#"${config%%[![:space:]]*}"}"
-          config="${config%"${config##*[![:space:]]}"}"
-          cta_config+=" -f ${config}"
-        done
+      --cta-values)
+        [[ -f "$2" ]] || die "CTA values file $2 does not exist"
+        cta_overrides+=(--values "$2")
         shift ;;
-      --extra-cta-values)
-        extra_cta_values="$2"
+      --copy-secret|--catalogue-secret|--scheduler-secret)
+        [[ -n ${2:-} && ${#2} -le 253 && $2 =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] ||
+          die "$1 requires a Kubernetes Secret name"
+        case "$1" in
+          --copy-secret) required_secrets["$2"]=true ;;
+          --catalogue-secret) catalogue_secret="$2" ;;
+          --scheduler-secret) scheduler_secret="$2" ;;
+        esac
+        shift ;;
+      --infra-values)
+        [[ -f "$2" ]] || die "Infrastructure values file $2 does not exist"
+        infra_config_explicit=true
+        infra_config+=(--values "$2")
         shift ;;
       --chart-install-timeout)
         chart_install_timeout="$2"
         shift ;;
-      --publish-telemetry) publish_telemetry=true ;;
       --one-logical-library) one_logical_library=true ;;
       *)
         die_usage "Unsupported argument: $1"
@@ -237,180 +240,155 @@ create_instance() {
   if [[ -z "${catalogue_schema_version}" ]]; then
     catalogue_schema_version="latest"
   fi
+
+  # Explicit connection flags win over values overlays, regardless of argument order.
+  if [[ -n $catalogue_secret ]]; then
+    required_secrets["$catalogue_secret"]=true
+    cta_overrides+=(--set-string "global.catalogue.existingSecret=$catalogue_secret")
+  elif [[ $infra_config_explicit == false ]]; then
+    infra_config+=(--values presets/infra/catalogue-postgres.yaml)
+  fi
+  if [[ -n $scheduler_secret ]]; then
+    required_secrets["$scheduler_secret"]=true
+    cta_overrides+=(--set-string "global.scheduler.existingSecret=$scheduler_secret")
+  elif [[ $infra_config_explicit == false ]]; then
+    infra_config+=(--values presets/infra/scheduler-vfs.yaml)
+  fi
+
+  # Check requested Secrets before creating deployment resources.
+  local secret_name
+  for secret_name in "${!required_secrets[@]}"; do
+    [[ ${required_secrets[$secret_name]} == true ]] || continue
+    [[ $namespace != default ]] || die "Cannot copy Secrets from default into a deployment replacing default"
+    kubectl --namespace default get secret "$secret_name" -o name >/dev/null ||
+      die "Cannot read requested Secret '$secret_name' in namespace 'default'; create it before deploying"
+  done
+
+  # Only explicit CLI requests enable reset Jobs, including when values overlays request them.
+  reset_flags=(--set "reset.catalogue=$reset_catalogue" --set "reset.scheduler=$reset_scheduler")
+  check_deploy_commands
+  update_local_cta_chart_dependencies >&2
+  project_json_path="../../project.json"
+  cta_image_registry=${cta_image_registry:-$(jq -r .dev.ctaImageRegistry "${project_json_path}")}
+  eos_image_tag=${eos_image_tag:-$(jq -r .dev.eosImageTag "${project_json_path}")}
+  eos_image_repository=${eos_image_repository:-$(jq -r .dev.eosImageRepository "${project_json_path}")}
+  dcache_image_repository=${dcache_image_repository:-$(jq -r .dev.dCacheImageRepository "${project_json_path}")}
+  dcache_image_tag=${dcache_image_tag:-$(jq -r .dev.dCacheImageTag "${project_json_path}")}
+
   echo "Catalogue schema version: ${catalogue_schema_version}"
 
-  if [[ "$local_telemetry" == "true" ]] && [[ "$publish_telemetry" == "true" ]]; then
-    die "--local-telemetry and --publish-telemetry cannot be active at the same time"
-  fi
-
-  if [[ "$reset_catalogue" == "true" ]]; then
+  if [[ $reset_catalogue == true ]]; then
     log_warn "Catalogue content will be reset."
   else
-    echo "Catalogue content will be kept."
+    echo "Catalogue will be left unchanged."
   fi
-
-  if [[ "$reset_scheduler" == "true" ]]; then
+  if [[ $reset_scheduler == true ]]; then
     log_warn "Scheduler content will be reset."
   else
-    echo "Scheduler content will be kept."
+    echo "Scheduler will be left unchanged."
   fi
 
   SECONDS=0
-
-  # This is where the actual scripting starts. All of the above is just initializing some variables, error checking and producing debug output
 
   # As we have no nice way of locking resources, just fail if another CTA release already exists
   if [[ $(helm list --all-namespaces | grep cta | wc -l) -ge 1 ]]; then
     die "Another CTA release was found. Currently, installing multiple CTA releases on the same machine is not supported."
   fi
 
-  # Determine the library config to use
-  if [[ -z "${tapeservers_config}" ]]; then
-    generate_tape_values_files
-  fi
+  generate_tape_values_files
 
-  if [[ "$scheduler_config" == "presets/dev-scheduler-vfs-values.yaml" ]]; then
-    if kubectl get sc local-path >/dev/null 2>&1; then
-      echo "Local path provisioning is enabled; using the VFS scheduler."
-    else
-      echo "==============================================================================="
-      log_warn "Local path provisioning is not enabled. Support for this configuration will be removed soon."
-      echo "==============================================================================="
-      echo
-      echo "Please follow these instructions to enable local path provisioning."
-      echo " 1. ssh into your machine as root"
-      echo " 2. navigate to the minikube_cta_ci repo you used to instantiate your dev machine"
-      echo " 3. Run: git pull"
-      echo " 4. Run: ./01_bootstrap_minikube.sh"
-      echo " 5. Reboot the machine"
-      echo "The storage-provisioner-rancher addon should now be enabled."
-      echo "This addon provides dynamic local path provisioning"
-      echo
-      echo "Alternatively if you prefer to do it manually:"
-      echo " 1. Run: minikube addons enable storage-provisioner-rancher"
-      echo " 2. Add this same line to /usr/local/bin/start_minikube.sh to ensure it persists over restarts"
-      echo
-      log_warn "Falling back to presets/dev-scheduler-vfs-deprecated-values.yaml."
-      echo "==============================================================================="
-      echo
-      echo
-      scheduler_config=presets/dev-scheduler-vfs-deprecated-values.yaml
-    fi
+  if [[ " ${infra_config[*]} " == *" presets/infra/scheduler-vfs.yaml "* ]]; then
+    kubectl get sc local-path >/dev/null 2>&1 ||
+      die "The VFS infrastructure preset requires the local-path StorageClass."
   fi
-
 
   # Create the namespace
   log_task "Creating namespace ${namespace}..."
   kubectl create namespace "${namespace}"
   kubectl label namespace "$namespace" "app.kubernetes.io/managed-by=cta-create-instance"
   log_task "Copying secrets into namespace ${namespace}..."
-  for secret_name in ${secrets}; do
-    # If the secret exists...
-    if kubectl get secret "${secret_name}" &> /dev/null; then
-      kubectl get secret "${secret_name}" -o yaml | grep -v '^ *namespace:' | kubectl --namespace "${namespace}" create -f -
+  for secret_name in "${!required_secrets[@]}"; do
+    # Explicit requests must still exist; only the built-in runner Secrets are optional.
+    if [[ ${required_secrets[$secret_name]} == true ]] ||
+       kubectl --namespace default get secret "${secret_name}" &> /dev/null; then
+      kubectl --namespace default get secret "${secret_name}" -o json |
+        jq --arg namespace "$namespace" \
+          '{apiVersion, kind, type, data, metadata: {name: .metadata.name, namespace: $namespace}}' |
+        kubectl --namespace "${namespace}" create -f -
     fi
   done
 
-  update_local_cta_chart_dependencies
+  # Infrastructure has remote dependencies; consumer charts use local sources.
+  # Downloading the remote telemetry charts takes seconds; skip it while every archive is current.
+  if helm dependency list helm/ci-infra | awk 'NR > 1 && NF && $NF != "ok" {stale = 1} END {exit !stale}'; then
+    log_task "Updating infrastructure chart dependencies..."
+    helm dependency update helm/ci-infra --repository-config /dev/null > /dev/null
+  fi
 
   log_task "Starting deployment..."
 
-  if [[ "$local_telemetry" == "true" ]]; then
-    log_task "Installing telemetry and Prometheus charts..."
-    helm repo add open-telemetry https://open-telemetry.github.io/opentelemetry-helm-charts
-    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-    # Keep the chart compatible with the collector image pinned in the default values.
-    helm install otel open-telemetry/opentelemetry-collector \
-          --version 0.128.0 \
-          --namespace "${namespace}" \
-          --values "${opentelemetry_collector_config}" \
-          --wait --timeout 2m
-    helm install prometheus prometheus-community/prometheus \
-          --namespace "${namespace}" \
-          --values "${prometheus_config}" \
-          --wait --timeout 2m
+  # Presets request infrastructure resources; the chart itself does not select application backends.
+  infra_flags=()
+  if [[ $local_telemetry == true ]]; then
+    infra_flags+=(--values presets/infra/telemetry.yaml)
   fi
+  if [[ "$dcache_enabled" == true ]]; then
+    infra_flags+=(--values presets/infra/dcache.yaml)
+  fi
+  infra_flags+=("${infra_config[@]}")
 
-  # Note that some of these charts are installed in parallel
-  log_run helm upgrade --install auth helm/auth \
-                                --namespace "${namespace}" \
-                                --wait --wait-for-jobs --timeout 2m &
-  auth_pid=$!
+  # Wait in the background: the tools must mount the VFS PVC before infrastructure can become ready.
+  log_run helm install ci-infra helm/ci-infra \
+                       --namespace "${namespace}" \
+                       "${infra_flags[@]}" \
+                       --wait --wait-for-jobs --timeout 4m &
+  infra_pid=$!
 
-  log_run helm upgrade --install cta-catalogue helm/catalogue \
-                                --namespace "${namespace}" \
-                                --set resetImage.registry="${cta_image_registry}" \
-                                --set resetImage.tag="${cta_image_tag}" \
-                                --set schemaVersion="${catalogue_schema_version}" \
-                                --set resetCatalogue="${reset_catalogue}" \
-                                --set-file configuration="${catalogue_config}" \
-                                --wait --wait-for-jobs --timeout 4m &
-  catalogue_pid=$!
-
-  log_run helm upgrade --install cta-scheduler helm/scheduler \
-                                --namespace "${namespace}" \
-                                --set resetImage.registry="${cta_image_registry}" \
-                                --set resetImage.tag="${cta_image_tag}" \
-                                --set resetScheduler="${reset_scheduler}" \
-                                --set-file configuration="${scheduler_config}" \
-                                --wait --wait-for-jobs --timeout 4m &
-  scheduler_pid=$!
-
-  # The disk-buffer init containers need both the auth secrets and a responsive KDC.
-  # Waiting only for the secrets can make their first kadmin call race KDC startup.
-  wait $auth_pid || exit 1
-
+  # EOS needs shared credentials, but can initialize alongside the CTA reset Jobs.
   if [[ $eos_enabled == "true" ]]; then
     ./deploy_eos.sh --namespace "${namespace}" \
-                    --eos-config "${eos_config}" \
+                    "${eos_values[@]}" \
                     --eos-image-repository "${eos_image_repository}" \
                     --eos-image-tag "${eos_image_tag}" &
     eos_pid=$!
   fi
 
+  # Both consumer releases use the same public connection settings and overrides.
+  shared_flags=("${cta_config[@]}"
+                --set-string "global.image.registry=$cta_image_registry" --set-string "global.image.tag=$cta_image_tag")
+  if [[ "$dcache_enabled" == true ]]; then
+    # The dCache CTA nearline-storage driver only supports mTLS.
+    shared_flags+=(--values presets/cta/auth/frontend-wfe-mtls.yaml)
+  fi
+  if [[ $local_telemetry == true ]]; then
+    shared_flags+=(--values presets/cta/telemetry/local.yaml)
+  fi
+
+  # The client waits for credentials and the KDC; it does not need running CTA services.
+  log_run helm install cta-tools helm/cta-tools \
+                       --namespace "${namespace}" \
+                       "${shared_flags[@]}" \
+                       --set backend.enabled=true --set cli.enabled=true \
+                       "${reset_flags[@]}" \
+                       --set-string "reset.catalogueSchemaVersion=$catalogue_schema_version" \
+                       --wait --wait-for-jobs --timeout 5m "${cta_overrides[@]}"
+
+  wait "$infra_pid" || die "Infrastructure installation failed."
+
   if [[ $dcache_enabled == "true" ]]; then
     ./deploy_dcache.sh --namespace "${namespace}" \
+                       "${dcache_values[@]}" \
                        --dcache-image-repository "${dcache_image_repository}" \
                        --dcache-image-tag "${dcache_image_tag}" &
     dcache_pid=$!
   fi
 
-
-  # Wait for the scheduler and catalogue charts to be installed (and exit if 1 failed)
-  wait $catalogue_pid || exit 1
-  wait $scheduler_pid || exit 1
-
-  extra_cta_chart_flags=""
-  if [[ "$dcache_enabled" == "true" ]]; then
-    # The dCache CTA nearline-storage driver only supports mTLS.
-    extra_cta_chart_flags+=" --values presets/frontend-wfe/auth-mtls.yaml"
-  fi
-  if [[ "$local_telemetry" == "true" ]]; then
-    extra_cta_chart_flags+=" --values presets/dev-cta-telemetry-values.yaml"
-  fi
-  if [[ "$publish_telemetry" == "true" ]]; then
-    extra_cta_chart_flags+=" --values presets/ci-cta-telemetry-values.yaml"
-  fi
-  # This is a bit hacky, but will be removed when either the objectstore is gone or when I get around to cleaning up all the values files (hopefully soon TM)
-  if grep -q "postgres" "$scheduler_config"; then
-    extra_cta_chart_flags+=" --values presets/dev-cta-maintd-postgres-values.yaml"
-  else
-    extra_cta_chart_flags+=" --values presets/dev-cta-maintd-objectstore-values.yaml"
-  fi
-  if [[ "$extra_cta_values" ]]; then
-    extra_cta_chart_flags+=" ${extra_cta_values} "
-  fi
-
-
-  log_run helm upgrade --install cta helm/cta \
-                                --namespace "${namespace}" \
-                                ${cta_config} \
-                                --set global.image.registry="${cta_image_registry}" \
-                                --set global.image.tag="${cta_image_tag}" \
-                                --set-file global.configuration.scheduler="${scheduler_config}" \
-                                -f "${taped_config}" \
-                                -f "${rmcd_config}" \
-                                --wait --timeout "${chart_install_timeout}"m ${extra_cta_chart_flags}
+  log_run helm install cta helm/cta \
+                       --namespace "${namespace}" \
+                       "${shared_flags[@]}" \
+                       -f "${taped_config}" \
+                       -f "${rmcd_config}" \
+                       --wait --timeout "${chart_install_timeout}"m "${cta_overrides[@]}"
   log_success "Deployed CTA in namespace ${namespace}."
 
   # At this point the disk buffer(s) should also be ready
