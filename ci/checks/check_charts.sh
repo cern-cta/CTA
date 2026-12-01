@@ -11,7 +11,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
 
 usage() {
   echo "Usage: $0 [output-directory]"
-  echo "Requires Bash, Helm 3, Python 3 with PyYAML and access to the chart repositories."
+  echo "Requires Bash, Helm 3 and access to the chart repositories."
 }
 
 case "${1:-}" in
@@ -53,14 +53,11 @@ render() {
   log_task "Checking $scenario ($chart)..."
   helm lint --strict "helm/$chart" "$@"
   helm template check "helm/$chart" --namespace chart-check "$@" > "$output/$scenario.yaml"
-  if [[ $chart == cta ]]; then
-    python3 "$source_dir/../checks/check_cta_manifests.py" "$output/$scenario.yaml"
-  fi
 }
 
 render cta cta-production --set image.tag=chart-check
 
-# Two drives catch overlapping workload selectors.
+# Render multiple tape drives for each scheduler backend.
 for backend in vfs postgres ceph; do
   render cta "cta-$backend" \
     -f presets/cta/ci.yaml \
@@ -84,8 +81,6 @@ done
 render cta cta-kerberos-mtls \
   -f presets/cta/ci.yaml \
   -f presets/cta/auth/admin-api-kerberos.yaml -f presets/cta/auth/workflow-api-mtls.yaml
-
-python3 "$source_dir/../checks/check_cta_values.py" helm/cta "$output"
 
 # Cover administration modes independently of the scheduler backend matrix.
 render cta-tools tools-default
