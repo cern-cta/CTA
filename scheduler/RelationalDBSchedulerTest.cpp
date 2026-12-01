@@ -2218,7 +2218,7 @@ TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
   using namespace cta;
 
   // A failure in a session's final batch is always requeued after the mount's last fetch, so the
-  // requeued retry must not depend on that mount in any way: it carries no mount pin (retrieve
+  // requeued retry must not depend on that mount: its MOUNT_ID is bookkeeping only (retrieve
   // claims are governed by the VID), and the next mount of the tape claims it immediately.
   Scheduler& scheduler = getScheduler();
   auto& catalogue = getCatalogue();

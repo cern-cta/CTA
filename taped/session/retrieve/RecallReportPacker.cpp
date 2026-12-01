@@ -383,9 +383,9 @@ void RecallReportPacker::WorkerThread::run() {
                       "failed jobs will be rescued by GC.");
   }
 
-  // No pin release here, unlike MigrationReportPacker: retrieve requeues are never pinned to a
-  // mount - claims are governed by the VID, so the next mount of this tape picks up whatever the
-  // flush above requeued.
+  // No pin release here, unlike MigrationReportPacker: a retrieve requeue records its mount only
+  // as bookkeeping, and claims are governed by the VID, so the next mount of this tape picks up
+  // whatever the flush above requeued.
 #endif
 
   // Drain the fifo in case we got an exception

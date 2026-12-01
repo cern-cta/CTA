@@ -73,11 +73,13 @@ then the queue was empty (that is what made the batch final) and the batched flu
 session. For retrieve the failure itself can even surface that late, at file close, after the tape
 thread has stopped fetching. The two directions handle the stranded requeue differently:
 
-- **Retrieve requeues carry no mount pin.** Claims on `(REPACK_)RETRIEVE_PENDING_QUEUE` are
-  governed by the VID alone (the table has no `MOUNT_ID` column): a tape is in at most one drive,
-  so mid-session the still-running mount is the only fetcher able to re-pop its own retries, and a
-  retry left behind at end of session is visible to the mount scheduler and claimable by the next
-  mount of that VID immediately.
+- **Retrieve requeues record their mount as bookkeeping only.** A within-mount retry keeps the
+  requeueing mount in `MOUNT_ID` (ownership information for operators and the dead-mount pending
+  cleanup), but claims and summaries on `(REPACK_)RETRIEVE_PENDING_QUEUE` never filter on it: they
+  are governed by the VID alone. A tape is in at most one drive, so mid-session the still-running
+  mount is the only fetcher able to re-pop its own retries, and a retry left behind at end of
+  session is visible to the mount scheduler and claimable by the next mount of that VID
+  immediately.
 - **Archive requeues with within-mount retries left keep their `MOUNT_ID`.** A tape pool is served
   by many concurrent mounts, so the pin is what routes the retry back to the same still-running
   mount: the pending-queue summaries and other mounts' claim queries skip pinned rows. Left pinned
