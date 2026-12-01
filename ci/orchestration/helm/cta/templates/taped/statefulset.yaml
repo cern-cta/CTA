@@ -13,7 +13,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $schedulerConfig := .Values.scheduler }}
 
 {{- range $index, $drive := $component.drives }}
-{{- $context := dict "root" $ "component" "taped" "values" $component "index" $index }}
+{{- $healthPort := default $component.config.healthServer.port $drive.healthServerPort }}
+{{- $context := dict "root" $ "component" "taped" "values" $component "index" $index "healthPort" $healthPort }}
 {{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
 
 apiVersion: apps/v1
@@ -34,6 +35,9 @@ spec:
   template:
     metadata:
       annotations:
+        {{- with $component.pod.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         checksum/config: {{ (include (print $.Template.BasePath "/taped/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/taped/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:
@@ -51,12 +55,17 @@ spec:
         imagePullPolicy: {{ include "common.images.pullPolicy" $image }}
         {{- include "cta.serviceCommand" (dict "service" "cta-taped" "destination" $loggingDestination) | nindent 8 }}
         {{- include "cta.probes" $context | nindent 8 }}
+        ports:
+        - name: health
+          containerPort: {{ $healthPort }}
         resources:
           {{- toYaml $component.resources | nindent 10 }}
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
         env:
         {{- include "cta.logEnv" $logClaim | nindent 8 }}
+        - name: HEALTH_PORT
+          value: {{ $healthPort | quote }}
         - name: DRIVE_NAME
           value: {{ $drive.name | quote }}
         - name: LOGICAL_LIBRARY_NAME

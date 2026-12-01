@@ -33,6 +33,9 @@ spec:
   template:
     metadata:
       annotations:
+        {{- with $component.pod.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         checksum/config: {{ (include "cta.maintd.configmap" (dict "root" $ "routineName" $routineName "routineConf" $routineConf) | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/maintd/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:

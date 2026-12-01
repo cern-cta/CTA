@@ -20,7 +20,8 @@ spec:
     {{- include "cta.selectorLabels" $context | nindent 4 }}
   ports:
     - name: health
-      port: 8080
+      port: {{ $component.config.healthServer.port }}
+      targetPort: health
       protocol: TCP
 {{- end }}
 

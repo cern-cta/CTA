@@ -103,7 +103,7 @@ args:
   {{- else }}
   httpGet:
     path: {{ ternary "/health/live" "/health/ready" (eq $kind "liveness") }}
-    port: 8080
+    port: {{ default $context.values.config.healthServer.port $context.healthPort }}
   {{- end }}
   initialDelaySeconds: {{ $probe.initialDelaySeconds }}
   periodSeconds: {{ $probe.periodSeconds }}

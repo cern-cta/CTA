@@ -6,6 +6,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $component := .Values.workflowApi }}
 {{- if $component.enabled }}
 {{- $config := $component.config }}
+{{- $mtlsProbes := and (eq $config.auth.method "mtls")
+    (or $component.probes.startup.enabled $component.probes.readiness.enabled $component.probes.liveness.enabled) }}
 {{- $context := dict "root" . "component" "api-workflow" "values" $component }}
 {{- $name := include "cta.fullname" $context }}
 {{- $image := dict "imageRoot" $component.image "shared" .Values.image }}
@@ -34,6 +36,9 @@ spec:
   template:
     metadata:
       annotations:
+        {{- with $component.pod.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         checksum/config: {{ (include (print $.Template.BasePath "/workflow-api/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/workflow-api/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:
@@ -96,7 +101,7 @@ spec:
           subPath: {{ $component.tls.caCert.subPath | quote }}
           readOnly: true
         {{- end }}
-        {{- if eq $config.auth.method "mtls" }}
+        {{- if $mtlsProbes }}
         - name: grpc-client-crt
           mountPath: {{ $component.tls.probeClientCert.mountPath | quote }}
           subPath: {{ $component.tls.probeClientCert.subPath | quote }}
@@ -141,7 +146,7 @@ spec:
         secret:
           secretName: {{ $component.tls.caCert.secretName | quote }}
       {{- end }}
-      {{- if eq $config.auth.method "mtls" }}
+      {{- if $mtlsProbes }}
       - name: grpc-client-crt
         secret:
           secretName: {{ required "workflowApi.tls.probeClientCert.secretName is required for mTLS probes" $component.tls.probeClientCert.secretName | quote }}

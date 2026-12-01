@@ -55,7 +55,7 @@ data:
 
     [health_server.tcp]
       host = "0.0.0.0"
-      port = 8080
+      port = ${HEALTH_PORT}
 
     [xrootd]
       security_protocol = "sss"

@@ -27,13 +27,19 @@ metadata:
 spec:
   replicas: {{ $component.replicas }}
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       {{- include "cta.selectorLabels" $context | nindent 6 }}
   template:
     metadata:
       annotations:
+        {{- with $component.pod.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
         checksum/config: {{ (include (print $.Template.BasePath "/admin-api/configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
         checksum/otel: {{ (include (print $.Template.BasePath "/admin-api/otel-configmap.yaml") $ | fromYaml).data | toJson | sha256sum }}
       labels:

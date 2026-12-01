@@ -82,6 +82,11 @@ render cta cta-kerberos-mtls \
   -f presets/cta/ci.yaml \
   -f presets/cta/auth/admin-api-kerberos.yaml -f presets/cta/auth/workflow-api-mtls.yaml
 
+# Disabled mTLS probes must not require a client identity.
+render cta cta-mtls-without-probes \
+  --set image.tag=chart-check,workflowApi.config.auth.method=mtls \
+  --set workflowApi.probes.startup.enabled=false,workflowApi.probes.readiness.enabled=false,workflowApi.probes.liveness.enabled=false
+
 # Cover administration modes independently of the scheduler backend matrix.
 render cta-tools tools-default
 render cta-tools tools-liquibase \

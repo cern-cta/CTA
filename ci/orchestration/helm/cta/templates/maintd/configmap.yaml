@@ -54,7 +54,7 @@ data:
 
     [health_server.tcp]
       host = "0.0.0.0"
-      port = 8080
+      port = {{ $config.healthServer.port }}
 
     [xrootd]
       security_protocol = "sss"

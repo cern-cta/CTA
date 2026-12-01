@@ -210,6 +210,21 @@ maintd:
     queueCleanup:
       config:
         sleepIntervalSecs: 1
+    # Preserve CI cleanup cadence and retention, including during stress tests.
+    userActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    repackActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 900
+        batchSize: 1000
+        ageForCollectionSecs: 1800
+    schedulerMaintenanceCleanup:
+      config:
+        sleepIntervalSecs: 86400
+        batchSize: 1000
     # Collect abandoned pending work sooner than the production retention window.
     userPendingQueueCleanup:
       config:

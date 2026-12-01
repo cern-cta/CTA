@@ -73,6 +73,13 @@ adminApi:
   podSecurityContext: {}
 
   pod:
+    # Applied to the Pod template; checksum/config and checksum/otel are reserved by the chart.
+    # Secrets mounted through subPath require a restart after rotation.
+    # Bump this annotation on each affected component and run helm upgrade after updating its Secrets:
+    # annotations:
+    #   cta.cern.ch/credentials-revision: "2"
+    # This triggers a rollout; it does not automatically watch Secret changes.
+    annotations: {}
     # Additional PodSpec fields, e.g. nodeSelector, tolerations or affinity.
     # Use the dedicated values for securityContext, imagePullSecrets and volumes.
     extraSpec:
@@ -202,7 +209,7 @@ workflowApi:
   image:
     repository: cta/ctageneric/cta-workflow-api
 
-  # Multiple workflow API replicas are not supported.
+  # Reserved for future HA support; keep this at 1 until multiple workflow API replicas are supported.
   replicas: 1
 
   resources: {}
@@ -212,6 +219,7 @@ workflowApi:
   podSecurityContext: {}
 
   pod:
+    annotations: {}
     extraSpec:
       terminationGracePeriodSeconds: 60
 
@@ -346,6 +354,7 @@ taped:
     supplementalGroups: [33] # tape
 
   pod:
+    annotations: {}
     extraSpec:
       # Allow active tape sessions to finish before Kubernetes forcibly stops the container.
       terminationGracePeriodSeconds: 7200
@@ -389,15 +398,21 @@ taped:
 
   # One StatefulSet per drive; list order determines its name, so reordering changes drive assignments.
   # Use taped.pod.extraSpec scheduling fields to place Pods on the host exposing these devices.
+  # With hostNetwork, assign each drive a distinct healthServerPort, separate from rmcd.config.healthServer.port.
   # Empty deploys no tape daemons. Example:
   # drives:
   #   - name: "VDSTK01"
   #     device: "/dev/nst2"
   #     logicalLibraryName: lib1
   #     controlPath: smc0
+  #     healthServerPort: 8081 # Optional; defaults to taped.config.healthServer.port.
   drives: []
 
   config:
+    healthServer:
+      # Must be unique among services sharing a host network.
+      port: 8080
+
     telemetry:
       onInitFailure: warn
 
@@ -487,6 +502,7 @@ maintd:
   podSecurityContext: {}
 
   pod:
+    annotations: {}
     extraSpec:
       terminationGracePeriodSeconds: 60
 
@@ -598,6 +614,10 @@ maintd:
         ageForDeletionSecs: 1209600
 
   config:
+    healthServer:
+      # Use pod networking when multiple routines or replicas share a host.
+      port: 8080
+
     routines:
       maxCycleDurationSecs: 900
 
@@ -637,6 +657,7 @@ rmcd:
     supplementalGroups: [33] # tape
 
   pod:
+    annotations: {}
     extraSpec:
       terminationGracePeriodSeconds: 60
 
@@ -679,6 +700,10 @@ rmcd:
     enabled: true # Disable when taped reaches rmcd through host networking and localhost.
 
   config:
+    healthServer:
+      # Must be unique among services sharing a host network.
+      port: 8080
+
     telemetry:
       onInitFailure: warn
 
