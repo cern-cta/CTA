@@ -10,6 +10,10 @@ Configure background reporting, repack, and scheduler cleanup. See [Maintenance 
 
 Available routines depend on the compiled scheduler backend; use the matching [annotated example](#example-configuration) for routine names, descriptions and defaults.
 
+All routines are enabled by default.
+Keep the [garbage collection](../../../concepts/data-management/garbage-collection.md) routines enabled in at least one running instance: without them, work held by a crashed service is never released.
+With the PostgreSQL scheduler, avoid enabling the same cleanup group in several instances, because they then contend on the same cleanup lock.
+
 TODO: Document the required routines for each scheduler backend and how to avoid gaps or unintended duplication.
 
 ## Intervals and batch sizes

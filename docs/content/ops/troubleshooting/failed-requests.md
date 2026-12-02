@@ -8,6 +8,9 @@ Diagnose failed or stalled archive and retrieve work. For routine inspection and
 
 ## Identify the failure
 
+Work that makes no progress after a tape server or daemon crash may still be claimed by the dead session.
+It is released only after the maintenance daemon's [garbage collection](../../concepts/data-management/garbage-collection.md) declares the owner dead, which with the PostgreSQL scheduler can take up to the [configured limit](../deploy-and-configure/configuration/maintenance-daemon.md#example-configuration).
+
 TODO: Document how to distinguish pending work, repeated transfer attempts, exhausted retries, and failed queues. Correlate archive/retrieve identifiers with logs and disk-system request state.
 
 ## Decide on intervention
