@@ -12,7 +12,7 @@ endif()
 
 # Unit tests for the service resources library
 add_library(cta-service-resources-unit-tests SHARED test/ServiceResourcesTest.cpp)
-target_link_libraries(cta-service-resources-unit-tests cta-service-resources ctacommon ctaruntime gtest)
+target_link_libraries(cta-service-resources-unit-tests cta-service-resources ctacommon ctaruntime)
 set_property(TARGET cta-service-resources-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-service-resources-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
 if(CTA_BUILD_TEST_PACKAGES)

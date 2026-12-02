@@ -30,7 +30,7 @@ else()
 
   # Pass package selection to dpkg as well as debhelper, preserving caller-supplied profiles.
   set(build_profiles "$ENV{DEB_BUILD_PROFILES}")
-  if(NOT @CTA_BUILD_TEST_PACKAGES@)
+  if(@PACKAGE_BUILD_TEST_PACKAGES@ EQUAL 0)
     string(APPEND build_profiles " pkg.cta.notests")
   endif()
   string(STRIP "${build_profiles}" build_profiles)
