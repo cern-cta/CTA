@@ -61,6 +61,7 @@ These allow CTA adopters to use their existing tapes, without having to re-write
 - OSM
 - Enstore
 - Enstore Large
+- GNU tar
 
 !!! note "Additional tape formats"
     CTA can be extended to read other tape formats when their layout is known. To discuss support for a format you use, ask on the [CTA community forum](https://cta-community.web.cern.ch/), or contribute a reader implementation yourself.
