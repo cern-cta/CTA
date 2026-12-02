@@ -491,6 +491,7 @@ If initial cleanup is disabled, a remaining cartridge prevents the emptiness pro
 A handled fatal failure or requested shutdown can instead record desired `Down` before exiting.
 A specific failure reason is preserved; the daemon-shutdown reason can permit automatic Up when configured.
 Recovering the drive does not establish that interrupted file transfers completed successfully.
+The crashed session's unfinished jobs are released separately, by [garbage collection](../data-management/garbage-collection.md) in the maintenance daemon.
 
 The settings and defaults are described in [Drive startup and preparation](../../ops/deploy-and-configure/configuration/tape-daemon.md#drive-startup-and-preparation).
 

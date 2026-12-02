@@ -17,7 +17,7 @@ The daemon expands [Repack](../data-management/repack.md) requests into per-file
 
 ## Scheduler recovery and cleanup
 
-Recovery and cleanup routines depend on the scheduler backend. They recover work left by failed agents or inactive mounts, handle abandoned reporting work, and remove stale coordination state.
+When a service dies while it holds queued work, the daemon detects the missing heartbeat and returns that work to the queues so that another service can complete it. It also removes stale coordination state. See [Scheduler Garbage Collection](../data-management/garbage-collection.md).
 
 For the objectstore backend, queue cleanup also supports tape-state transitions: queued retrievals may need to be reassigned to another tape copy or reported as failed before the transition finishes. See [Tape Lifecycle](../tape/lifecycle.md).
 
