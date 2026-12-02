@@ -31,14 +31,15 @@ def test_companions_belong_to_the_selected_drive(
     assert [d.device_node for d in (selected.nst, selected.st, selected.sg)] == ["/dev/nst7", "/dev/st7", "/dev/sg7"]
 
     extra = device_factory(sys_name="sg9", subsystem="scsi_generic", parent=drives[1].parent)
-    with pytest.raises(ValueError, match="ambiguous"):
+    with pytest.raises(ValueError, match="Ambiguous"):
         resolve_drive_devices(make_context([*nodes, extra]), drives[1])
     with pytest.raises(ValueError, match="Missing"):
         resolve_drive_devices(make_context([drives[1]]), drives[1])
 
 
 def test_sibling_changer_requires_a_parent_and_consistent_identified_serials(
-    device_factory: Callable[..., MagicMock], make_context: Callable[[list[MagicMock]], MagicMock]
+    device_factory: Callable[..., MagicMock],
+    make_context: Callable[[list[MagicMock]], MagicMock],
 ) -> None:
     target = object()
     drive = device_factory(parent=target)

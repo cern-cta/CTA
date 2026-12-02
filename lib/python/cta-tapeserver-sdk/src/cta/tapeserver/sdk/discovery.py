@@ -7,10 +7,13 @@ These functions do not open devices or execute SCSI commands.
 Callers must serialize access when sharing a Context between threads.
 """
 
+import logging
 import re
 from dataclasses import dataclass
 
 from pyudev import Context, Device
+
+LOGGER = logging.getLogger("cta.tapeserver.sdk")
 
 
 def list_tape_drives(context: Context) -> list[Device]:
@@ -32,6 +35,7 @@ def find_sibling_changer_serial(context: Context, drive: Device) -> str | None:
 
     Multiple nodes with the same serial identify one library, not an ambiguous association.
     Missing parents, no identified changers or conflicting serials return None.
+    Conflicting serials are logged as a warning.
     Other SCSI layouts require external inventory metadata.
     """
     target = drive.find_parent(subsystem="scsi", device_type="scsi_target")
@@ -42,6 +46,12 @@ def find_sibling_changer_serial(context: Context, drive: Device) -> str | None:
         for device in context.list_devices(subsystem="scsi_generic", SCSI_TYPE="medium changer", parent=target)
         if re.fullmatch(r"sg\d+", device.sys_name) and (serial := device.properties.get("ID_SCSI_SERIAL"))
     }
+    if len(serials) > 1:
+        LOGGER.warning(
+            "Cannot associate drive %s with a library: sibling changers have conflicting serials %s",
+            drive.device_node or drive.sys_name,
+            ", ".join(sorted(serials)),
+        )
     return next(iter(serials)) if len(serials) == 1 else None
 
 
@@ -63,6 +73,10 @@ def resolve_drive_devices(context: Context, drive: Device) -> DriveDevices:
         raise ValueError(f"Cannot find SCSI device for {drive.device_node}")
     st = [d for d in context.list_devices(subsystem="scsi_tape", parent=parent) if re.fullmatch(r"st\d+", d.sys_name)]
     sg = list(context.list_devices(subsystem="scsi_generic", parent=parent))
-    if len(st) != 1 or len(sg) != 1 or not all(d.device_node for d in (drive, st[0], sg[0])):
-        raise ValueError(f"Missing or ambiguous st/sg companions for {drive.device_node}")
+    if len(st) > 1 or len(sg) > 1:
+        raise ValueError(
+            f"Ambiguous st/sg device nodes for {drive.device_node}: found {len(st)} st and {len(sg)} sg nodes"
+        )
+    if not st or not sg or not all(d.device_node for d in (drive, st[0], sg[0])):
+        raise ValueError(f"Missing st/sg device nodes or device paths for {drive.device_node or drive.sys_name}")
     return DriveDevices(drive, st[0], sg[0])
