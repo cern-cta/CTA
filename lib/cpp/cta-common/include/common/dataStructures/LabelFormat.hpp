@@ -16,7 +16,13 @@
 namespace cta::common::dataStructures {
 
 struct Label {
-  enum class Format : std::uint8_t { CTA = 0x00, OSM = 0x01, Enstore = 0x02, EnstoreLarge = 0x03 };
+  enum class Format : std::uint8_t {
+    CTA = 0x00,
+    OSM = 0x01,
+    Enstore = 0x02,
+    EnstoreLarge = 0x03,
+    GNUTar = 0x04
+  };
 
   static Format validateFormat(const std::optional<std::uint8_t>& ouiFormat, const std::string& strContext) {
     return validateFormat(ouiFormat.value_or(static_cast<uint8_t>(Format::CTA)), strContext);
@@ -29,6 +35,7 @@ struct Label {
       case Format::OSM:
       case Format::Enstore:
       case Format::EnstoreLarge:
+      case Format::GNUTar:
         return format;
       default: {
         std::ostringstream ex_str;

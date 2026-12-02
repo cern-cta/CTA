@@ -479,8 +479,8 @@ std::unique_ptr<drive::DriveInterface> TapeSession::findDrive(log::LogContext& l
 
 void TapeSession::configureRAO(log::LogContext& logContext, RecallTaskInjector& taskInjector) {
   using LabelFormat = common::dataStructures::Label::Format;
-  // No RAO for Enstore
-  constexpr std::array formatsWithoutRAO {LabelFormat::Enstore, LabelFormat::EnstoreLarge};
+  // No RAO for Enstore or GNU tar
+  constexpr std::array formatsWithoutRAO {LabelFormat::Enstore, LabelFormat::EnstoreLarge, LabelFormat::GNUTar};
 
   if (std::ranges::find(formatsWithoutRAO, m_volInfo.labelFormat) != formatsWithoutRAO.end()) {
     LabelFormat format = static_cast<LabelFormat>(m_volInfo.labelFormat);

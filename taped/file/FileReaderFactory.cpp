@@ -5,6 +5,7 @@
 
 #include "FileReaderFactory.hpp"
 
+#include "GnuTarFileReader.hpp"
 #include "ReadSession.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "taped/file/cta/CtaFileReader.hpp"
@@ -36,6 +37,10 @@ std::unique_ptr<FileReader> FileReaderFactory::create(ReadSession& readSession, 
     }
     case LabelFormat::EnstoreLarge: {
       reader = std::make_unique<EnstoreLargeFileReader>(readSession, fileToRecall);
+      break;
+    }
+    case LabelFormat::GNUTar: {
+      reader = std::make_unique<GnuTarFileReader>(readSession, fileToRecall);
       break;
     }
     default: {
