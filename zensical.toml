@@ -59,6 +59,7 @@
         { "Repack" = "concepts/data-management/repack.md" },
         { "Recycle Bin" = "concepts/data-management/recycle-bin.md" },
         { "Data Integrity" = "concepts/data-management/data-integrity.md" },
+        { "Garbage Collection" = "concepts/data-management/garbage-collection.md" },
       ] },
       { "Tape Infrastructure" = [
         { "Tape Media" = "concepts/tape/media/index.md" },
