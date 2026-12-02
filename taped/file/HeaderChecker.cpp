@@ -6,6 +6,7 @@
 #include "HeaderChecker.hpp"
 
 #include "Exceptions.hpp"
+#include "GnuTarFileHeaderStructure.hpp"
 #include "OsmFileStructure.hpp"
 #include "Structures.hpp"
 #include "scheduler/RetrieveJob.hpp"
@@ -15,6 +16,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace cta::tape::tapeFile {
 
@@ -146,6 +148,21 @@ std::string HeaderChecker::checkVolumeLabel(drive::DriveInterface& drive, LabelF
     return vol1.getVSN();
   };
 
+  // GNU tar has no mandatory volume label. If the archive was created with "tar -V <label>", the first header is a
+  // GNU volume header carrying the label; otherwise an empty VSN is returned and the caller must skip the VSN check.
+  auto gnuTarLabel = [](drive::DriveInterface& drive) {
+    std::vector<uint8_t> data(GnuTarHeader::MAX_TAPE_BLOCK_SIZE);
+    const auto bytesRead = drive.readBlock(data.data(), data.size());
+    if (bytesRead < static_cast<ssize_t>(GnuTarHeader::BLOCKSIZE)) {
+      throw cta::exception::Exception("Too few bytes read from GNU tar header");
+    }
+    GnuTarHeader header;
+    if (header.decode(data.data(), static_cast<size_t>(bytesRead)) == 0) {
+      throw TapeFormatError("GNU tar tape starts with an empty archive");
+    }
+    return header.isVolume() ? header.m_strName : std::string();
+  };
+
   try {
     switch (labelFormat) {
       case LabelFormat::CTA:
@@ -157,6 +174,9 @@ std::string HeaderChecker::checkVolumeLabel(drive::DriveInterface& drive, LabelF
       case LabelFormat::Enstore:  // Same conditions for Enstore and EnstoreLarge
       case LabelFormat::EnstoreLarge:
         volumeLabelVSN = enstoreLabel(drive);
+        break;
+      case LabelFormat::GNUTar:
+        volumeLabelVSN = gnuTarLabel(drive);
         break;
       default: {
         cta::exception::Exception ex;

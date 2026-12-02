@@ -19,6 +19,9 @@ set(CTATAPEDFILE_LIBRARY_SRCS
   EnstoreLargeReadSession.cpp
   OsmFileStructure.cpp
   CpioFileHeaderStructure.cpp
+  GnuTarFileHeaderStructure.cpp
+  GnuTarReadSession.cpp
+  GnuTarFileReader.cpp
   ReadSession.cpp
   ReadSessionFactory.cpp
   Structures.cpp
@@ -52,6 +55,7 @@ add_library(ctatapedfileunittests SHARED
   FileTest.cpp
   OSMFileTest.cpp
   EnstoreFileTest.cpp
+  GnuTarFileTest.cpp
 )
 
 target_include_directories(ctatapedfileunittests PRIVATE ${XROOTD_INCLUDE_DIR})
@@ -95,7 +99,21 @@ target_link_libraries(cta-test-enstore-large-reader
   gtest
 )
 
+add_executable(cta-test-gnutar-reader
+  GnuTarReaderTest.cpp)
+
+target_link_libraries(cta-test-gnutar-reader
+  ctacommon
+  ctatapedsession
+  ctatapedfile
+  ctatapeddrive
+  ctatapedsystem
+  gmock
+  gtest
+)
+
 # RPMs retain a separate reader package; Debian includes these in the optional tests package.
 if(CTA_BUILD_TEST_PACKAGES OR CTA_PACKAGE_FORMAT STREQUAL "rpm")
-  install(TARGETS cta-test-osm-reader cta-test-enstore-large-reader DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(TARGETS cta-test-osm-reader cta-test-enstore-large-reader cta-test-gnutar-reader
+          DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()

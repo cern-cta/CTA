@@ -4,3 +4,4 @@
 # These specialised test utilities have no standalone manuals.
 cta-tests: no-manual-page [usr/bin/cta-test-osm-reader]
 cta-tests: no-manual-page [usr/bin/cta-test-enstore-large-reader]
+cta-tests: no-manual-page [usr/bin/cta-test-gnutar-reader]

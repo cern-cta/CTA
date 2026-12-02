@@ -8,6 +8,7 @@
 #include "CtaReadSession.hpp"
 #include "EnstoreLargeReadSession.hpp"
 #include "EnstoreReadSession.hpp"
+#include "GnuTarReadSession.hpp"
 #include "OsmReadSession.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 
@@ -29,6 +30,8 @@ ReadSessionFactory::create(drive::DriveInterface& drive, const daemon::VolumeInf
       return std::make_unique<EnstoreReadSession>(drive, volInfo, useLbp);
     case LabelFormat::EnstoreLarge:
       return std::make_unique<EnstoreLargeReadSession>(drive, volInfo, useLbp);
+    case LabelFormat::GNUTar:
+      return std::make_unique<GnuTarReadSession>(drive, volInfo, useLbp);
     default: {
       std::ostringstream ossLabelFormat;
       ossLabelFormat << std::showbase << std::internal << std::setfill('0') << std::hex << std::setw(4)

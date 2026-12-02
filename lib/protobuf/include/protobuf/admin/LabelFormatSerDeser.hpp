@@ -25,6 +25,8 @@ inline LabelFormat ProtobufToLabelFormat(TapeLsItem::LabelFormat labelFormat) {
       return LabelFormat::Enstore;
     case TapeLsItem::EnstoreLarge:
       return LabelFormat::EnstoreLarge;
+    case TapeLsItem::GNUTar:
+      return LabelFormat::GNUTar;
     default:
       return LabelFormat::CTA;
   }
@@ -42,6 +44,8 @@ inline TapeLsItem::LabelFormat LabelFormatToProtobuf(LabelFormat labelFormat) {
       return TapeLsItem::Enstore;
     case LabelFormat::EnstoreLarge:
       return TapeLsItem::EnstoreLarge;
+    case LabelFormat::GNUTar:
+      return TapeLsItem::GNUTar;
   }
   return TapeLsItem::CTA;
 }

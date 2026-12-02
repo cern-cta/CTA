@@ -366,6 +366,11 @@ std::optional<std::string> DriveCleaner::readVolumeLabel(drive::DriveInterface& 
     using LabelFormat = common::dataStructures::Label::Format;
     const LabelFormat labelFormat = m_catalogue.Tape()->getTapeLabelFormat(m_vid);
     const std::string volumeLabelVSN = tapeFile::HeaderChecker::checkVolumeLabel(drive, labelFormat);
+    if (labelFormat == LabelFormat::GNUTar && volumeLabelVSN.empty()) {
+      m_lc.log(log::DEBUG,
+               "Cleaner found no GNU tar volume header on the tape; the robotic dismount will use the provided VID");
+      return std::nullopt;
+    }
     params.add("volumeLabelVSN", volumeLabelVSN);
     m_lc.log(log::DEBUG, "Cleaner read the VSN from the volume label");
     return volumeLabelVSN;

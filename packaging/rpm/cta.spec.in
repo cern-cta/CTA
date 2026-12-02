@@ -675,6 +675,7 @@ Provides command-line tools for testing tapes written in external formats.
 %license COPYING
 %{_bindir}/cta-test-osm-reader
 %{_bindir}/cta-test-enstore-large-reader
+%{_bindir}/cta-test-gnutar-reader
 
 # =========================================================================
 #  Development
