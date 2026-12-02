@@ -68,7 +68,7 @@ add_library(cta-admin-api-unit-tests SHARED
   test/StreamConvertersTest.cpp
   test/SyncCmdRegistryTest.cpp)
 target_include_directories(cta-admin-api-unit-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(cta-admin-api-unit-tests cta-admin-api-lib cta-grpc-server-config ctacommon ctaruntime gtest)
+target_link_libraries(cta-admin-api-unit-tests cta-admin-api-lib cta-grpc-server-config ctacommon ctaruntime)
 set_property(TARGET cta-admin-api-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-admin-api-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
 

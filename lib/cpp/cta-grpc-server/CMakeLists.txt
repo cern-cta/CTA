@@ -40,7 +40,7 @@ add_library(cta-grpc-server-unit-tests SHARED
   test/auth/jwt/JwkCacheTest.cpp
   test/auth/jwt/JwtValidationTest.cpp
   test/server/RequestLoggerTest.cpp)
-target_link_libraries(cta-grpc-server-unit-tests cta-grpc-server-config cta-grpc-server-auth cta-grpc-server ctacommon ctaruntime gtest)
+target_link_libraries(cta-grpc-server-unit-tests cta-grpc-server-config cta-grpc-server-auth cta-grpc-server ctacommon ctaruntime)
 set_property(TARGET cta-grpc-server-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-grpc-server-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
 
