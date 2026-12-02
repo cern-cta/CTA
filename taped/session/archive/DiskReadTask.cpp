@@ -82,7 +82,11 @@ void DiskReadTask::execute(cta::log::LogContext& lc,
     while (migratingFileSize > 0) {
       checkMigrationFailing();
 
+      // Isolate queue acquisition from the surrounding file-processing work.
+      cta::utils::Timer bufferWaitTimer;
       mb = m_nextTask.getFreeBlock();
+      const double bufferWaitSeconds = bufferWaitTimer.secs();
+      cta::telemetry::metrics::ctaTapedArchiveBufferWaitDuration->Add(bufferWaitSeconds);
       m_stats.waitFreeMemoryTime += localTime.secs(cta::utils::Timer::resetCounter);
 
       //set metadata and read the data

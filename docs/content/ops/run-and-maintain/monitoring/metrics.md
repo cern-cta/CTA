@@ -53,12 +53,31 @@ Resource attributes describe the entity that produced the telemetry (service/pro
 | `cta.taped.transfer.active`             | UpDownCounter | 1    | Number of threads actively transferring using the io medium in the given io direction.      | `cta.io.direction` <br> `cta.io.medium`                             |
 | `cta.taped.buffer.usage`                | Gauge         | by   | Bytes in use by the memory buffer in cta-taped.                                             |                                                                     |
 | `cta.taped.buffer.limit`                | Gauge         | by   | Total bytes available for the memory buffer in cta-taped.                                   |                                                                     |
+| `cta.taped.archive.buffer.wait.duration` | Counter | s | Cumulative time archive disk readers spend acquiring free memory blocks. | |
+| `cta.taped.archive.data.wait.duration` | Counter | s | Cumulative time the archive tape writer spends waiting for data blocks. | |
 | `cta.taped.mount.duration`              | Histogram     | s    | Duration to mount a tape.                                                                   | `cta.io.direction`                                                  |
 | `cta.taped.mount.type`                  | UpDownCounter | 1    | Number of drive sessions with the given mount type.                                         | `cta.taped.mount.type`                                              |
 | `cta.taped.drive.status`                | UpDownCounter | 1    | Number of drives in a given state.                                                          | `cta.taped.drive.state`                                             |
 | `cta.maintd.routine.duration`           | Histogram     | ms   | Duration to execute a routine of the given type.                                            | `cta.routine.name`                                                  |
 | `cta.rmcd.request.duration` | Histogram | s | Duration of an RMC request handler, including internal retries. | `rpc.method` <br> (`error.type`) |
 | `cta.rmcd.scsi.command.duration` | Histogram | s | Duration of one SCSI command attempt, including device setup, recorded for each successful or failed attempt. | `cta.rmcd.scsi.command.name` <br> (`error.type`) |
+
+### Archive memory buffer sizing
+
+Compare `cta.taped.buffer.usage` with `cta.taped.buffer.limit` alongside the rates of the two archive wait counters.
+Archive buffer usage measures the capacity of blocks acquired by readers and not yet released by the tape writer; empty blocks prefetched into file pipelines are excluded.
+It does not measure payload bytes or data ready for the next tape write.
+
+`cta.taped.archive.buffer.wait.duration` sums free-block acquisition time across disk readers during normal reading, so its rate can exceed one second per second.
+`cta.taped.archive.data.wait.duration` measures the tape writer's data-block acquisition time during file processing.
+Both counters include queue-operation overhead and record only when an acquisition returns, including acquisitions for transfers that subsequently fail.
+The tape counter includes receipt of failure or cancellation markers; neither counter includes block circulation during error cleanup.
+An ongoing stall is not reflected until its acquisition returns.
+
+A full buffer with little tape-writer waiting suggests that additional memory is unlikely to improve throughput.
+Repeated filling and draining accompanied by tape-writer waiting can indicate insufficient buffering to absorb disk variability.
+Interpret these signals alongside disk throughput and file ordering: blocks reserved or filled for later files may not help the current tape write.
+Compare representative workloads at different buffer sizes to establish whether more memory reduces tape-writer waiting and improves throughput.
 
 ### Resource Attributes
 

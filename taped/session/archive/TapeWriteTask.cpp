@@ -99,7 +99,11 @@ void TapeWriteTask::execute(cta::tape::tapeFile::WriteSession& session,
     currentErrorToCount.reset();
     bool firstBlock = true;
     while (!m_fifo.finished()) {
+      // Record each completed wait, including receipt of failure or cancellation markers.
+      cta::utils::Timer dataWaitTimer;
       MemBlock* const mb = m_fifo.popDataBlock();
+      const double dataWaitSeconds = dataWaitTimer.secs();
+      cta::telemetry::metrics::ctaTapedArchiveDataWaitDuration->Add(dataWaitSeconds);
       m_taskStats.waitDataTime += timer.secs(cta::utils::Timer::resetCounter);
       AutoReleaseBlock<MigrationMemoryManager> releaser(mb, m_memManager);
       // Preserve the receipt for this file before releasing the failed block.

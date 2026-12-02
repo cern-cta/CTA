@@ -34,6 +34,8 @@ extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaTapedTransf
 extern std::unique_ptr<opentelemetry::metrics::UpDownCounter<int64_t>> ctaTapedTransferActive;
 extern std::shared_ptr<opentelemetry::metrics::ObservableInstrument> ctaTapedBufferUsage;
 extern std::shared_ptr<opentelemetry::metrics::ObservableInstrument> ctaTapedBufferLimit;
+extern std::unique_ptr<opentelemetry::metrics::Counter<double>> ctaTapedArchiveBufferWaitDuration;
+extern std::unique_ptr<opentelemetry::metrics::Counter<double>> ctaTapedArchiveDataWaitDuration;
 extern std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaTapedMountDuration;
 extern std::shared_ptr<opentelemetry::metrics::ObservableInstrument> ctaTapedMountType;
 extern std::shared_ptr<opentelemetry::metrics::ObservableInstrument> CtaTapedDriveStatus;

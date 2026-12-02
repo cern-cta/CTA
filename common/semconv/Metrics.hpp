@@ -130,6 +130,16 @@ static constexpr const char* kMetricCtaTapedBufferLimit = "cta.taped.buffer.limi
 static constexpr const char* descrCtaTapedBufferLimit = "Total bytes available for the memory buffer in cta-taped";
 static constexpr const char* unitCtaTapedBufferLimit = "by";
 
+static constexpr const char* kMetricCtaTapedArchiveBufferWaitDuration = "cta.taped.archive.buffer.wait.duration";
+static constexpr const char* descrCtaTapedArchiveBufferWaitDuration =
+  "Cumulative time archive disk readers spend acquiring free memory blocks";
+static constexpr const char* unitCtaTapedArchiveBufferWaitDuration = "s";
+
+static constexpr const char* kMetricCtaTapedArchiveDataWaitDuration = "cta.taped.archive.data.wait.duration";
+static constexpr const char* descrCtaTapedArchiveDataWaitDuration =
+  "Cumulative time the archive tape writer spends waiting for data blocks";
+static constexpr const char* unitCtaTapedArchiveDataWaitDuration = "s";
+
 static constexpr const char* kMetricCtaTapedMountDuration = "cta.taped.mount.duration";
 static constexpr const char* descrCtaTapedMountDuration = "Duration to mount a tape";
 static constexpr const char* unitCtaTapedMountDuration = "s";
