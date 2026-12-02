@@ -29,7 +29,18 @@ class EosMgmHost(DiskInstanceHost):
     # Cache the remote lookup behind the shared property interface.
     @cached_property
     def _instance_name(self) -> str:
-        return self.exec_with_output("eos --json version | jq -r '.version[0].EOS_INSTANCE'")
+        return self._version_field("EOS_INSTANCE")
+
+    def _version_field(self, field: str) -> str:
+        # Read directly so a failed EOS command cannot be hidden by a successful jq process.
+        output = self.exec_with_output("eos --json version")
+        entries = json.loads(output)["version"]
+        value = next((entry[field] for entry in entries if field in entry), None)
+        if not isinstance(value, str) or not value.strip():
+            raise RuntimeError(
+                f"Expected a nonempty {field} in 'eos --json version' on {self.name}. Response: {output}"
+            )
+        return value
 
     @property
     @override
@@ -53,9 +64,7 @@ class EosMgmHost(DiskInstanceHost):
 
     @cached_property
     def eos_version(self) -> Version:
-        version_entries = json.loads(self.exec_with_output("eos --json version"))["version"]
-        version_info = next(entry for entry in version_entries if "EOS_SERVER_VERSION" in entry)
-        return Version(version_info["EOS_SERVER_VERSION"])
+        return Version(self._version_field("EOS_SERVER_VERSION"))
 
     def generate_wlcg_token(
         self,
