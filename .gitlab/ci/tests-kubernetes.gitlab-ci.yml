@@ -314,7 +314,8 @@ test-dcache:
       allow_failure: true
   variables:
     PYTESTS: "tests/dcache_test.py"
-    EXTRA_SPAWN_ARGS: "--dcache-enabled true --eos-enabled false"
+    # Match the dCache client's mTLS authentication, overriding the generic workflow API preset.
+    EXTRA_SPAWN_ARGS: "--dcache-enabled true --eos-enabled false --cta-values presets/cta/auth/workflow-api-mtls.yaml"
 
 # =========================================================================
 #  Stress Test
