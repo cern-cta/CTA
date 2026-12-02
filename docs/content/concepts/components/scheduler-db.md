@@ -15,7 +15,7 @@ See [Scheduling](../data-management/scheduling.md) for batching, priorities and 
 - **Repack state**: the progress of repack requests and the jobs they generate.
 - **Coordination state**: what services need to avoid conflicting decisions, such as scheduling locks or, with the PostgreSQL backend, mount reservations.
 
-Request state is shorter-lived than archive metadata, but it is not disposable. It persists across service restarts, and losing it means losing the work it tracks, even if the catalogue and recorded tape copies remain intact.
+Request state is shorter-lived than archive metadata, but it is not disposable. It persists across service restarts, and losing it means losing the work it tracks, even if the catalogue and recorded tape copies remain intact. Work held by a service that dies stays in the scheduler DB and is returned to the queues by [garbage collection](../data-management/garbage-collection.md).
 
 ## Use by services
 
