@@ -8,12 +8,12 @@ for the public contracts. The classes in this module enumerate
 locally-attached SCSI medium changers via pyudev.
 """
 
-import re
 from abc import ABC, abstractmethod
 from collections.abc import Container
 from logging import getLogger
 from typing import override
 
+from cta.tapeserver.sdk.discovery import list_media_changers
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from cta.tapeserver.sdk.repositories.protocols.library import (
     Library,
@@ -33,11 +33,7 @@ class _LocalAbstractLibraryRepository(ABC):
     def _list_media_changer_sg_devices(self) -> set[Device]:
         """Return the set of `sgN` medium-changer devices visible locally."""
         LOGGER.debug("Listing local sgN medium-changer devices")
-        return {
-            device
-            for device in self._context.list_devices(subsystem="scsi_generic", SCSI_TYPE="medium changer")
-            if re.match(r"^sg[0-9]+$", device.sys_name)
-        }
+        return set(list_media_changers(self._context))
 
     @abstractmethod
     def list_libraries(self) -> Container[Library]:

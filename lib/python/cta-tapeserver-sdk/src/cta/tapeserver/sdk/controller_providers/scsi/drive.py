@@ -11,11 +11,11 @@ instances sharing a single pyudev `Context`.
 """
 
 import logging
-import re
 from typing import override
 
 from cta.tapeserver.sdk.controller_providers.protocols.drive import DriveControllerProvider
 from cta.tapeserver.sdk.controllers.scsi.drive import ScsiDriveController
+from cta.tapeserver.sdk.discovery import list_tape_drives
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from pyudev import Context, Device
 
@@ -52,11 +52,7 @@ class ScsiDriveControllerProvider(DriveControllerProvider):
 
     def _list_drive_nst_devices(self) -> set[Device]:
         """Return the set of `nstN` `scsi_tape` devices visible locally."""
-        return {
-            device
-            for device in self._context.list_devices(subsystem="scsi_tape")
-            if re.match(r"^nst[0-9]+$", device.sys_name)
-        }
+        return set(list_tape_drives(self._context))
 
     @override
     def find_drive_controller(

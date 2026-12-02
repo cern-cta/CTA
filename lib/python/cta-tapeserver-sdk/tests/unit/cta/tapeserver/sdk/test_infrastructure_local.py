@@ -362,3 +362,23 @@ def test_located_named_drive_repo_skips_drives_without_changer_sibling(
     repo = LocalLocatedNamedDriveRepository(make_context([drive]))
 
     assert repo.list_drives() == set()
+
+
+@pytest.mark.parametrize("repository", [LocalLocatedDriveRepository, LocalLocatedNamedDriveRepository])
+def test_located_drives_require_consistent_sibling_library_serials(
+    repository: type[LocalLocatedDriveRepository] | type[LocalLocatedNamedDriveRepository],
+    device_factory: Callable[..., MagicMock],
+    make_context: Callable[[list[MagicMock]], MagicMock],
+) -> None:
+    target = MagicMock()
+    drive = _drive_device(device_factory, sys_name="nst0", serial="DRIVE", parent=target)
+    changers = [_library_device(device_factory, sys_name=f"sg{i}", serial="LIB") for i in (1, 2)]
+    for changer in changers:
+        changer.parent = target
+    repo = repository(make_context([drive, *changers]))
+    assert {d.serial_number for d in repo.list_drives(lib_serial_number="LIB")} == {"DRIVE"}
+
+    changers[1]._properties_dict["ID_SCSI_SERIAL"] = "OTHER"
+    assert not repo.list_drives()
+    with pytest.raises(ResourceNotFoundError):
+        repo.get_drive("DRIVE")

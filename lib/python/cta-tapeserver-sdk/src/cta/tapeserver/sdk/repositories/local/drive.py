@@ -10,12 +10,12 @@ variants) walk the SCSI topology to bind each drive to its parent medium
 changer.
 """
 
-import re
 from abc import ABC, abstractmethod
 from collections.abc import Container
 from logging import getLogger
 from typing import override
 
+from cta.tapeserver.sdk.discovery import find_sibling_changer_serial, list_tape_drives
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from cta.tapeserver.sdk.repositories.protocols.drive import (
     Drive,
@@ -40,35 +40,15 @@ class _LocalAbstractDriveRepository(ABC):
     def _list_drive_nst_devices(self) -> set[Device]:
         """Return the set of `nstN` `scsi_tape` devices visible locally."""
         LOGGER.debug("Listing local nstN devices")
-        return {
-            device
-            for device in self._context.list_devices(subsystem="scsi_tape")
-            if re.match(r"^nst[0-9]+$", device.sys_name)
-        }
+        return set(list_tape_drives(self._context))
 
     def _find_media_changer_serial_number(
         self,
         nst_device: Device,
     ) -> str | None:
-        """Locate the SCSI serial of the changer that is the drive's sibling.
-
-        Walks up to the drive's `scsi_target` parent and looks for a
-        sibling `sgN` medium-changer that matches the requested
-        filter, if any.
-        """
+        """Return the common serial of identified sibling changers, or None."""
         LOGGER.debug("Finding media changer serial number for device %s", nst_device.sys_name)
-        return next(
-            (
-                device.properties.get("ID_SCSI_SERIAL")
-                for device in self._context.list_devices(
-                    subsystem="scsi_generic",
-                    SCSI_TYPE="medium changer",
-                    parent=nst_device.find_parent(subsystem="scsi", device_type="scsi_target"),
-                )
-                if re.match(r"^sg[0-9]+$", device.sys_name) and "ID_SCSI_SERIAL" in device.properties
-            ),
-            None,
-        )
+        return find_sibling_changer_serial(self._context, nst_device)
 
     @abstractmethod
     def list_drives(self) -> Container[Drive]:
@@ -170,7 +150,8 @@ class LocalLocatedDriveRepository(_LocalAbstractDriveRepository, LocatedDriveRep
 
     Each drive is bound to its parent library by walking up to the drive's
     `scsi_target` parent and finding the sibling `sgN` medium changer
-    that carries `ID_SCSI_SERIAL`. Drives without a sibling changer, or
+    that carries `ID_SCSI_SERIAL`. Multiple nodes must agree on that serial.
+    Drives with conflicting library serials, without a sibling changer, or
     without the `CTA_LIBRARY_ADDRESS` / `CTA_LIBRARY_ORDINAL`
     properties, are skipped.
     """

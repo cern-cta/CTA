@@ -21,6 +21,7 @@ from typing import override
 from zlib import adler32
 
 from cta.tapeserver.sdk.controllers.protocols.drive import DriveController, MountedDriveController
+from cta.tapeserver.sdk.discovery import resolve_drive_devices
 from cta.tapeserver.sdk.exceptions import DriveOperationError, DriveStateError, EODError, EOTError
 from pyudev import Context, Device
 
@@ -46,24 +47,16 @@ class ScsiDriveController(DriveController):
             controllers should share a single udev snapshot.
 
     Raises:
-        ValueError: If `nst_device` is not an `nstN` `scsi_tape` device.
+        ValueError: If the drive is invalid or its companion nodes are missing or ambiguous.
     """
 
     def __init__(self, nst_device: Device, context: Context | None = None):
         LOGGER.debug("Initializing ScsiDriveController for device %s", nst_device)
-        if nst_device.subsystem != "scsi_tape" or not re.match(r"^nst[0-9]+$", nst_device.sys_name):
-            raise ValueError(f"Device {nst_device} is not a valid tape drive nst device")
-
         self._context = Context() if context is None else context
-        self._nst_device = nst_device
-        self._sg_device = next(
-            iter(self._context.list_devices(subsystem="scsi_generic", parent=self._nst_device.parent))
-        )
-        self._st_device = next(
-            device
-            for device in iter(self._context.list_devices(subsystem="scsi_tape", parent=self._nst_device.parent))
-            if re.match(r"^st[0-9]+$", device.sys_name)
-        )
+        nodes = resolve_drive_devices(self._context, nst_device)
+        self._nst_device = nodes.nst
+        self._sg_device = nodes.sg
+        self._st_device = nodes.st
 
     @override
     def __hash__(self) -> int:

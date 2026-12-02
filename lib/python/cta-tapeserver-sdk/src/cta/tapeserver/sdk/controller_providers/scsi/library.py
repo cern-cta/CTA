@@ -21,7 +21,6 @@ exposed:
 """
 
 import logging
-import re
 from typing import override
 
 from cta.tapeserver.sdk.controller_providers.protocols.library import (
@@ -29,6 +28,7 @@ from cta.tapeserver.sdk.controller_providers.protocols.library import (
     ManagedLibraryControllerProvider,
 )
 from cta.tapeserver.sdk.controllers.scsi.library import ScsiLibraryController, ScsiManagedLibraryController
+from cta.tapeserver.sdk.discovery import list_media_changers
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from cta.tapeserver.sdk.repositories.local.drive import LocalLocatedNamedDriveRepository
 from pyudev import Context, Device
@@ -79,11 +79,7 @@ class ScsiLibraryControllerProvider(LibraryControllerProvider):
 
     def _list_media_changer_sg_devices(self) -> set[Device]:
         """Return the set of medium-changer `sgN` devices visible locally."""
-        return {
-            device
-            for device in self._context.list_devices(subsystem="scsi_generic", SCSI_TYPE="medium changer")
-            if re.match(r"^sg[0-9]+$", device.sys_name)
-        }
+        return set(list_media_changers(self._context))
 
     @override
     def find_library_controller(
@@ -185,15 +181,6 @@ class ScsiManagedLibraryControllerProvider(ScsiLibraryControllerProvider, Manage
         self._drive_repo = LocalLocatedNamedDriveRepository(
             self._context, drive_name_key, drive_library_address_key, drive_library_ordinal_key
         )
-
-    @override
-    def _list_media_changer_sg_devices(self) -> set[Device]:
-        """Return the set of medium-changer `sgN` devices visible locally."""
-        return {
-            device
-            for device in self._context.list_devices(subsystem="scsi_generic", SCSI_TYPE="medium changer")
-            if re.match(r"^sg[0-9]+$", device.sys_name)
-        }
 
     @override
     def find_library_controller(
