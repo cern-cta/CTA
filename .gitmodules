@@ -11,3 +11,6 @@
 	path = common/jwt-cpp
 	url = https://github.com/Thalhammer/jwt-cpp.git
 
+[submodule "lib/protobuf/external/cta-proto"]
+	path = lib/protobuf/external/cta-proto
+	url = https://gitlab.cern.ch/cta/cta-proto.git
