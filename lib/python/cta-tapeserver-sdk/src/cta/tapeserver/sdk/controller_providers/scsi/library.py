@@ -28,9 +28,9 @@ from cta.tapeserver.sdk.controller_providers.protocols.library import (
     ManagedLibraryControllerProvider,
 )
 from cta.tapeserver.sdk.controllers.scsi.library import ScsiLibraryController, ScsiManagedLibraryController
-from cta.tapeserver.sdk.discovery import list_media_changers
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from cta.tapeserver.sdk.repositories.local.drive import LocalLocatedNamedDriveRepository
+from cta.tapeserver.sdk.scsi_discovery import list_media_changers
 from pyudev import Context, Device
 
 LOGGER = logging.getLogger("cta.tapeserver.sdk")

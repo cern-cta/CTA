@@ -5,7 +5,7 @@ from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
-from cta.tapeserver.sdk.discovery import find_sibling_changer_serial, list_tape_drives, resolve_drive_devices
+from cta.tapeserver.sdk.scsi_discovery import find_sibling_changer_serial, list_tape_drives, resolve_drive_devices
 
 
 def test_companions_belong_to_the_selected_drive(

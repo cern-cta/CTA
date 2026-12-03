@@ -15,7 +15,6 @@ from collections.abc import Container
 from logging import getLogger
 from typing import override
 
-from cta.tapeserver.sdk.discovery import find_sibling_changer_serial, list_tape_drives
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from cta.tapeserver.sdk.repositories.protocols.drive import (
     Drive,
@@ -28,6 +27,7 @@ from cta.tapeserver.sdk.repositories.protocols.drive import (
     NamedDrive,
     NamedDriveRepository,
 )
+from cta.tapeserver.sdk.scsi_discovery import find_sibling_changer_serial, list_tape_drives
 from pyudev import Context, Device
 
 LOGGER = getLogger("cta.tapeserver.sdk")

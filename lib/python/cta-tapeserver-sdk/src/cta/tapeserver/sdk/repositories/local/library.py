@@ -13,7 +13,6 @@ from collections.abc import Container
 from logging import getLogger
 from typing import override
 
-from cta.tapeserver.sdk.discovery import list_media_changers
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
 from cta.tapeserver.sdk.repositories.protocols.library import (
     Library,
@@ -21,6 +20,7 @@ from cta.tapeserver.sdk.repositories.protocols.library import (
     NamedLibrary,
     NamedLibraryRepository,
 )
+from cta.tapeserver.sdk.scsi_discovery import list_media_changers
 from pyudev import Context, Device
 
 LOGGER = getLogger("cta.tapeserver.sdk")

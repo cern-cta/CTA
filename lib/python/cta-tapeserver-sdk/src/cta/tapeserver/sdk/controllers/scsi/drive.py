@@ -21,8 +21,8 @@ from typing import override
 from zlib import adler32
 
 from cta.tapeserver.sdk.controllers.protocols.drive import DriveController, MountedDriveController
-from cta.tapeserver.sdk.discovery import resolve_drive_devices
 from cta.tapeserver.sdk.exceptions import DriveOperationError, DriveStateError, EODError, EOTError
+from cta.tapeserver.sdk.scsi_discovery import resolve_drive_devices
 from pyudev import Context, Device
 
 LOGGER = logging.getLogger("cta.tapeserver.sdk")

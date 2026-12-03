@@ -15,8 +15,8 @@ from typing import override
 
 from cta.tapeserver.sdk.controller_providers.protocols.drive import DriveControllerProvider
 from cta.tapeserver.sdk.controllers.scsi.drive import ScsiDriveController
-from cta.tapeserver.sdk.discovery import list_tape_drives
 from cta.tapeserver.sdk.exceptions import ResourceNotFoundError
+from cta.tapeserver.sdk.scsi_discovery import list_tape_drives
 from pyudev import Context, Device
 
 LOGGER = logging.getLogger("cta.tapeserver.sdk")
