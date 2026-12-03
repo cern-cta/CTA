@@ -85,14 +85,25 @@ def _archive_info(
     token: str,
     certificate_options: str,
     expect_error: bool = False,
-) -> dict[str, Any]:
+) -> dict[str, Any] | None:
     print(f"Querying archive locality for {file_path}")
-    response = disk_client.http_request(
-        f"{rest_api_endpoint}/archiveinfo",
-        token=token,
-        certificate_options=certificate_options,
-        data={"paths": [str(file_path)]},
-    )
+    if expect_error:
+        response = _request_expecting_denial(
+            disk_client,
+            f"{rest_api_endpoint}/archiveinfo",
+            {"paths": [str(file_path)]},
+            token,
+            certificate_options,
+        )
+        if response is None:
+            return None
+    else:
+        response = disk_client.http_request(
+            f"{rest_api_endpoint}/archiveinfo",
+            token=token,
+            certificate_options=certificate_options,
+            data={"paths": [str(file_path)]},
+        )
     archive_infos = json.loads(response)
     assert isinstance(archive_infos, list), f"Expected an archiveinfo array, got: {archive_infos!r}"
     assert len(archive_infos) == 1, f"Expected one archiveinfo result, got: {archive_infos}"
@@ -133,21 +144,21 @@ def _stage_request(
     return _request_id(response)
 
 
-def _stage_request_expecting_denial(
+def _request_expecting_denial(
     disk_client: DiskClientHost,
-    rest_api_endpoint: str,
-    file_path: Path,
+    url: str,
+    data: dict[str, Any],
     token: str,
     certificate_options: str,
 ) -> str | None:
-    # EOS may reject all-unauthorized requests immediately instead of creating a request with per-file errors.
-    payload = json.dumps({"files": [{"path": str(file_path)}]})
+    # EOS may reject all-unauthorized requests immediately instead of returning per-file errors.
+    payload = json.dumps(data)
     response = disk_client.exec_with_output(
         f"curl --silent --show-error -L {certificate_options} "
         f"-H {shlex.quote('Authorization: Bearer ' + token)} "
         '-H "Accept: application/json" -H "Content-Type: application/json" '
         f"--data {shlex.quote(payload)} --write-out '\n%{{http_code}}' "
-        f"{shlex.quote(rest_api_endpoint + '/stage')}"
+        f"{shlex.quote(url)}"
     )
     body, status = response.rsplit("\n", 1)
     if status == "403":
@@ -158,9 +169,10 @@ def _stage_request_expecting_denial(
         assert isinstance(error.get("detail"), str), body
         assert error["detail"].strip(), body
         assert "requestId" not in error, f"Rejected stage request returned a request ID: {body}"
+        assert "locality" not in error, f"Rejected request leaked locality: {body}"
         return None
-    assert 200 <= int(status) < 300, f"Unexpected stage submission HTTP {status}: {body}"
-    return _request_id(body)
+    assert 200 <= int(status) < 300, f"Unexpected HTTP {status} from {url}: {body}"
+    return body
 
 
 def _delete_stage_request(
@@ -369,6 +381,7 @@ def test_archive_file_and_track_archiveinfo(
             rest_api_poweruser_token,
             rest_api_certificate_options,
         )
+        assert archive_info is not None
         assert archive_info["locality"] == "DISK"
         print("The uploaded file is on disk and has not yet been archived")
         cta_cli.set_all_drives_up()
@@ -735,15 +748,16 @@ def test_wlcg_token_stage_denied(
     file_path = test_dir / "test_http-rest-api"
     rest_api_endpoint = _get_rest_api_endpoint(disk_client, eos_mgm)
     stage_token = eos_mgm.generate_wlcg_token(subject, scope.format(test_dir=test_dir))
-    request_id = _stage_request_expecting_denial(
+    response = _request_expecting_denial(
         disk_client,
-        rest_api_endpoint,
-        file_path,
+        f"{rest_api_endpoint}/stage",
+        {"files": [{"path": str(file_path)}]},
         stage_token,
         rest_api_certificate_options,
     )
-    if request_id is None:
+    if response is None:
         return
+    request_id = _request_id(response)
 
     try:
         status_response = disk_client.http_request(
@@ -785,17 +799,14 @@ def test_wlcg_token_archiveinfo_with_poll_scope(
         valid_poll_token,
         rest_api_certificate_options,
     )
+    assert archive_info is not None
     assert archive_info["path"] == str(file_path)
 
-    invalid_archive_info = _archive_info(
+    _archive_info(
         disk_client,
         rest_api_endpoint,
         file_path,
         invalid_poll_token,
         rest_api_certificate_options,
         expect_error=True,
-    )
-
-    assert "error" in invalid_archive_info, (
-        f"storage.poll request with invalid path did not report an error: {invalid_archive_info}"
     )
