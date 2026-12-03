@@ -8,7 +8,7 @@ import shlex
 import uuid
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, overload
 
 import pytest
 from packaging.version import Version
@@ -76,6 +76,28 @@ def skip_if_staging_tokens_unsupported(test_function: Any) -> Any:
         return test_function(*args, **kwargs)
 
     return wrapper
+
+
+@overload
+def _archive_info(
+    disk_client: DiskClientHost,
+    rest_api_endpoint: str,
+    file_path: Path,
+    token: str,
+    certificate_options: str,
+    expect_error: Literal[False] = False,
+) -> dict[str, Any]: ...
+
+
+@overload
+def _archive_info(
+    disk_client: DiskClientHost,
+    rest_api_endpoint: str,
+    file_path: Path,
+    token: str,
+    certificate_options: str,
+    expect_error: Literal[True],
+) -> dict[str, Any] | None: ...
 
 
 def _archive_info(
@@ -381,7 +403,6 @@ def test_archive_file_and_track_archiveinfo(
             rest_api_poweruser_token,
             rest_api_certificate_options,
         )
-        assert archive_info is not None
         assert archive_info["locality"] == "DISK"
         print("The uploaded file is on disk and has not yet been archived")
         cta_cli.set_all_drives_up()
@@ -799,7 +820,6 @@ def test_wlcg_token_archiveinfo_with_poll_scope(
         valid_poll_token,
         rest_api_certificate_options,
     )
-    assert archive_info is not None
     assert archive_info["path"] == str(file_path)
 
     _archive_info(
