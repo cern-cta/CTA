@@ -4,6 +4,7 @@
 import base64
 import functools
 import json
+import shlex
 import uuid
 from contextlib import suppress
 from pathlib import Path
@@ -130,6 +131,36 @@ def _stage_request(
         data={"files": [{"path": str(file_path)}]},
     )
     return _request_id(response)
+
+
+def _stage_request_expecting_denial(
+    disk_client: DiskClientHost,
+    rest_api_endpoint: str,
+    file_path: Path,
+    token: str,
+    certificate_options: str,
+) -> str | None:
+    # EOS may reject all-unauthorized requests immediately instead of creating a request with per-file errors.
+    payload = json.dumps({"files": [{"path": str(file_path)}]})
+    response = disk_client.exec_with_output(
+        f"curl --silent --show-error -L {certificate_options} "
+        f"-H {shlex.quote('Authorization: Bearer ' + token)} "
+        '-H "Accept: application/json" -H "Content-Type: application/json" '
+        f"--data {shlex.quote(payload)} --write-out '\n%{{http_code}}' "
+        f"{shlex.quote(rest_api_endpoint + '/stage')}"
+    )
+    body, status = response.rsplit("\n", 1)
+    if status == "403":
+        error = json.loads(body)
+        assert isinstance(error, dict), f"Expected an authorization error object: {body}"
+        assert error.get("status") == 403, body
+        assert error.get("title") == "Forbidden", body
+        assert isinstance(error.get("detail"), str), body
+        assert error["detail"].strip(), body
+        assert "requestId" not in error, f"Rejected stage request returned a request ID: {body}"
+        return None
+    assert 200 <= int(status) < 300, f"Unexpected stage submission HTTP {status}: {body}"
+    return _request_id(body)
 
 
 def _delete_stage_request(
@@ -682,78 +713,56 @@ def test_wlcg_token_stage_with_stricter_dir_scope(
     )
 
 
+@pytest.mark.parametrize(
+    ("subject", "scope", "hidden_fields"),
+    [
+        pytest.param("poweruser1", "storage.stage:/path/does/not/exist", ("onDisk", "state"), id="invalid-path"),
+        pytest.param("poweruser1", "storage.poll:{test_dir}", (), id="poll-only"),
+        pytest.param("fakeuser1", "storage.stage:{test_dir}", ("onDisk", "state"), id="unmapped-subject"),
+    ],
+)
 @skip_if_staging_tokens_unsupported
-def test_wlcg_token_stage_with_invalid_scope_fails(
+def test_wlcg_token_stage_denied(
     disk_client: DiskClientHost,
     eos_mgm: EosMgmHost,
     test_dir: Path,
     rest_api_poweruser_token: str,
     rest_api_certificate_options: str,
+    subject: str,
+    scope: str,
+    hidden_fields: tuple[str, ...],
 ) -> None:
     file_path = test_dir / "test_http-rest-api"
-    print(f"Checking that staging {file_path} fails with a wrong WLCG scope")
     rest_api_endpoint = _get_rest_api_endpoint(disk_client, eos_mgm)
-    stage_token = eos_mgm.generate_wlcg_token("poweruser1", "storage.stage:/path/does/not/exist")
-
-    request_id = _stage_request(
+    stage_token = eos_mgm.generate_wlcg_token(subject, scope.format(test_dir=test_dir))
+    request_id = _stage_request_expecting_denial(
         disk_client,
         rest_api_endpoint,
         file_path,
         stage_token,
         rest_api_certificate_options,
     )
-    status_response = disk_client.http_request(
-        f"{rest_api_endpoint}/stage/{request_id}",
-        token=stage_token,
-        certificate_options=rest_api_certificate_options,
-    )
-    file_status = _assert_stage_status(status_response, request_id, file_path)
-    assert "error" in file_status, f"Invalid WLCG token request did not report an error: {file_status}"
-    assert "onDisk" not in file_status, f"Invalid WLCG token request leaked disk locality: {file_status}"
-    assert "state" not in file_status, f"Invalid WLCG token request leaked stage state: {file_status}"
-    _delete_stage_request(
-        disk_client,
-        rest_api_endpoint,
-        request_id,
-        rest_api_poweruser_token,
-        rest_api_certificate_options,
-    )
+    if request_id is None:
+        return
 
-
-@skip_if_staging_tokens_unsupported
-def test_wlcg_token_stage_request_with_poll_scope_fails(
-    disk_client: DiskClientHost,
-    eos_mgm: EosMgmHost,
-    test_dir: Path,
-    rest_api_poweruser_token: str,
-    rest_api_certificate_options: str,
-) -> None:
-    file_path = test_dir / "test_http-rest-api"
-    print(f"Checking that a storage.poll WLCG token cannot stage {file_path}")
-    rest_api_endpoint = _get_rest_api_endpoint(disk_client, eos_mgm)
-    poll_token = eos_mgm.generate_wlcg_token("poweruser1", f"storage.poll:{test_dir}")
-
-    request_id = _stage_request(
-        disk_client,
-        rest_api_endpoint,
-        file_path,
-        poll_token,
-        rest_api_certificate_options,
-    )
-    status_response = disk_client.http_request(
-        f"{rest_api_endpoint}/stage/{request_id}",
-        token=poll_token,
-        certificate_options=rest_api_certificate_options,
-    )
-    file_status = _assert_stage_status(status_response, request_id, file_path)
-    assert "error" in file_status, f"Request with WLCG token and storage.poll did not report an error: {file_status}"
-    _delete_stage_request(
-        disk_client,
-        rest_api_endpoint,
-        request_id,
-        rest_api_poweruser_token,
-        rest_api_certificate_options,
-    )
+    try:
+        status_response = disk_client.http_request(
+            f"{rest_api_endpoint}/stage/{request_id}",
+            token=stage_token,
+            certificate_options=rest_api_certificate_options,
+        )
+        file_status = _assert_stage_status(status_response, request_id, file_path)
+        assert "error" in file_status, f"Unauthorized stage request did not report an error: {file_status}"
+        for field in hidden_fields:
+            assert field not in file_status, f"Unauthorized stage request leaked {field}: {file_status}"
+    finally:
+        _delete_stage_request(
+            disk_client,
+            rest_api_endpoint,
+            request_id,
+            rest_api_poweruser_token,
+            rest_api_certificate_options,
+        )
 
 
 @skip_if_staging_tokens_unsupported
@@ -789,42 +798,4 @@ def test_wlcg_token_archiveinfo_with_poll_scope(
 
     assert "error" in invalid_archive_info, (
         f"storage.poll request with invalid path did not report an error: {invalid_archive_info}"
-    )
-
-
-@skip_if_staging_tokens_unsupported
-def test_wlcg_scitoken_stage_with_unmapped_subject_fails(
-    disk_client: DiskClientHost,
-    eos_mgm: EosMgmHost,
-    test_dir: Path,
-    rest_api_poweruser_token: str,
-    rest_api_certificate_options: str,
-) -> None:
-    file_path = test_dir / "test_http-rest-api"
-    print(f"Checking that staging {file_path} fails with an unmapped WLCG token subject")
-    rest_api_endpoint = _get_rest_api_endpoint(disk_client, eos_mgm)
-    stage_token = eos_mgm.generate_wlcg_token("fakeuser1", f"storage.stage:{test_dir}")
-
-    request_id = _stage_request(
-        disk_client,
-        rest_api_endpoint,
-        file_path,
-        stage_token,
-        rest_api_certificate_options,
-    )
-    status_response = disk_client.http_request(
-        f"{rest_api_endpoint}/stage/{request_id}",
-        token=stage_token,
-        certificate_options=rest_api_certificate_options,
-    )
-    file_status = _assert_stage_status(status_response, request_id, file_path)
-    assert "error" in file_status, f"Unmapped WLCG token subject did not report an error: {file_status}"
-    assert "onDisk" not in file_status, f"Unmapped WLCG token subject leaked disk locality: {file_status}"
-    assert "state" not in file_status, f"Unmapped WLCG token subject leaked stage state: {file_status}"
-    _delete_stage_request(
-        disk_client,
-        rest_api_endpoint,
-        request_id,
-        rest_api_poweruser_token,
-        rest_api_certificate_options,
     )
