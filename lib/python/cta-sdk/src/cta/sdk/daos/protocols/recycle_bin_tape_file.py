@@ -84,7 +84,7 @@ class RecycleBinTapeFileDao(Protocol):
     def list(
         self,
         *,
-        fids_file: str,
+        disk_file_ids_file: str,
         disk_instance_name: str,
         virtual_organisation_name: str | None = None,
         min_deletion_time: datetime | int | None = None,
@@ -105,12 +105,12 @@ class RecycleBinTapeFileDao(Protocol):
 
         This method supports three calling conventions:
         1. By VID: list(vid=vid, virtual_organisation_name=name, min_deletion_time=t1, max_deletion_time=t2)
-        2. By file list: list(fids_file=path, disk_instance_name=name, virtual_organisation_name=name, ...)
+        2. By file list: list(disk_file_ids_file=path, disk_instance_name=name, virtual_organisation_name=name, ...)
         3. By virtual organisation: list(virtual_organisation_name=name, min_deletion_time=t1, max_deletion_time=t2)
 
         Args:
             vid: Filter by tape volume ID (overload 1).
-            fids_file: Path to a file containing file IDs (overload 2).
+            disk_file_ids_file: Path to a file containing file IDs (overload 2).
             disk_instance_name: The disk instance name (overload 2).
             virtual_organisation_name: Filter by virtual organisation name (optional, overloads 1 & 2;
                                        required for overload 3).

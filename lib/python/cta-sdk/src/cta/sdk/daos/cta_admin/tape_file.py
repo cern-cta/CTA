@@ -64,7 +64,9 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
         filters = {}
         filters |= {"vid": kwargs["vid"]} if "vid" in kwargs else {}
         filters |= (
-            {"fxidfile": kwargs["fids_file"], "instance": kwargs["disk_instance_name"]} if "fids_file" in kwargs else {}
+            {"fxidfile": kwargs["disk_file_ids_file"], "instance": kwargs["disk_instance_name"]}
+            if "disk_file_ids_file" in kwargs
+            else {}
         )
 
         yield from (

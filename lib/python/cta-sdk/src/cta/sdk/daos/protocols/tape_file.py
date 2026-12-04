@@ -73,18 +73,18 @@ class TapeFileDao(Protocol):
     def list(self, *, vid: str) -> Iterator[TapeFile]: ...
 
     @overload
-    def list(self, *, fids_file: str, disk_instance_name: str) -> Iterator[TapeFile]: ...
+    def list(self, *, disk_file_ids_file: str, disk_instance_name: str) -> Iterator[TapeFile]: ...
 
     def list(self, **kwargs) -> Iterator[TapeFile]:
         """List tape files using various filter criteria.
 
         This method supports two calling conventions:
         1. By VID: list(vid=vid)
-        2. By file list: list(fids_file=file_path, disk_instance_name=instance_name)
+        2. By file list: list(disk_file_ids_file=file_path, disk_instance_name=instance_name)
 
         Args:
             vid: Filter by tape volume ID (overload 1).
-            fids_file: Path to a file containing file IDs (overload 2).
+            disk_file_ids_file: Path to a file containing file IDs (overload 2).
             disk_instance_name: The disk instance name (overload 2).
 
         Yields:

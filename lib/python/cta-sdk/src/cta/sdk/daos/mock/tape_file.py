@@ -31,9 +31,9 @@ def file_identity(*args: Any) -> tuple[Callable[[TapeFile], bool], dict[str, Any
     raise TypeError(f"Expected (archive_id) or (disk_file_id, disk_instance_name), got {args!r}")
 
 
-def read_fids_file(fids_file: str) -> set[str]:
-    """Read the disk file ids listed (line separated) in `fids_file`."""
-    return set(Path(fids_file).read_text().split("\n"))
+def read_disk_file_ids_file(disk_file_ids_file: str) -> set[str]:
+    """Read the disk file ids listed (line separated) in `disk_file_ids_file`."""
+    return set(Path(disk_file_ids_file).read_text().split("\n"))
 
 
 class TapeFileDaoMock(TapeFileDao):
@@ -74,8 +74,8 @@ class TapeFileDaoMock(TapeFileDao):
         if "vid" in kwargs:
             vid = kwargs["vid"]
             yield from (tape_file for tape_file in self._handler.iter(self.resource_type) if tape_file.vid == vid)
-        elif "fids_file" in kwargs and "disk_instance_name" in kwargs:
-            disk_file_ids = read_fids_file(kwargs["fids_file"])
+        elif "disk_file_ids_file" in kwargs and "disk_instance_name" in kwargs:
+            disk_file_ids = read_disk_file_ids_file(kwargs["disk_file_ids_file"])
             disk_instance_name = kwargs["disk_instance_name"]
             yield from (
                 tape_file
@@ -84,7 +84,7 @@ class TapeFileDaoMock(TapeFileDao):
                 and tape_file.disk_file.id in disk_file_ids
             )
         else:
-            raise TypeError(f"Expected 'vid' or ('fids_file', 'disk_instance_name'), got {sorted(kwargs)}")
+            raise TypeError(f"Expected 'vid' or ('disk_file_ids_file', 'disk_instance_name'), got {sorted(kwargs)}")
 
     @override
     def delete(self, *args: Any, vid: str, reason: str) -> None:

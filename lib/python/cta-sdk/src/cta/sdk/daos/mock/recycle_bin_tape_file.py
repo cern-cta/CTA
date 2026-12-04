@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any, override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.daos.mock.tape_file import file_identity, read_fids_file
+from cta.sdk.daos.mock.tape_file import file_identity, read_disk_file_ids_file
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
 from cta.sdk.models import RecycleBinTapeFile
@@ -50,21 +50,21 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
     @override
     def list(self, **kwargs: Any) -> Iterator[RecycleBinTapeFile]:
         vid = kwargs.get("vid")
-        fids_file = kwargs.get("fids_file")
+        disk_file_ids_file = kwargs.get("disk_file_ids_file")
         disk_instance_name = kwargs.get("disk_instance_name")
         virtual_organisation_name = kwargs.get("virtual_organisation_name")
         min_deletion_time = kwargs.get("min_deletion_time")
         max_deletion_time = kwargs.get("max_deletion_time")
 
-        if vid is None and virtual_organisation_name is None and fids_file is None:
+        if vid is None and virtual_organisation_name is None and disk_file_ids_file is None:
             raise TypeError(
-                f"Expected 'vid', 'virtual_organisation_name' or ('fids_file', 'disk_instance_name'), "
+                f"Expected 'vid', 'virtual_organisation_name' or ('disk_file_ids_file', 'disk_instance_name'), "
                 f"got {sorted(kwargs)}"
             )
-        if (fids_file is None) != (disk_instance_name is None):
-            raise TypeError("'fids_file' and 'disk_instance_name' go together")
+        if (disk_file_ids_file is None) != (disk_instance_name is None):
+            raise TypeError("'disk_file_ids_file' and 'disk_instance_name' go together")
 
-        disk_file_ids = None if fids_file is None else read_fids_file(fids_file)
+        disk_file_ids = None if disk_file_ids_file is None else read_disk_file_ids_file(disk_file_ids_file)
         min_time = None if min_deletion_time is None else _as_datetime(min_deletion_time)
         max_time = None if max_deletion_time is None else _as_datetime(max_deletion_time)
 

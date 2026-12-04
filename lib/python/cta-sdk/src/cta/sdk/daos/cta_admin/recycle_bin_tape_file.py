@@ -65,8 +65,8 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
         filters = {}
         filters |= {} if kwargs.get("vid") is None else {"vid": kwargs["vid"]}
         filters |= (
-            {"fxidfile": kwargs["fids_file"], "instance": kwargs["disk_instance_name"]}
-            if "fids_file" in kwargs and "disk_instance_name" in kwargs
+            {"fxidfile": kwargs["disk_file_ids_file"], "instance": kwargs["disk_instance_name"]}
+            if "disk_file_ids_file" in kwargs and "disk_instance_name" in kwargs
             else {}
         )
         filters |= (

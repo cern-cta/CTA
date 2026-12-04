@@ -48,10 +48,10 @@ class TestList:
         # archive 100 (copy) and 101 (single) both sit on V00001.
         assert vids == {100, 101}
 
-    def test_list_by_fids_file(self, dao: TapeFileDaoMock, tmp_path: Path):
+    def test_list_by_disk_file_ids_file(self, dao: TapeFileDaoMock, tmp_path: Path):
         fids = tmp_path / "fids.txt"
         fids.write_text("df100\n")
-        results = list(dao.list(fids_file=str(fids), disk_instance_name="instance_ci"))
+        results = list(dao.list(disk_file_ids_file=str(fids), disk_instance_name="instance_ci"))
         assert {tf.archive_id for tf in results} == {100}
 
     def test_list_bad_kwargs_raises(self, dao: TapeFileDaoMock):

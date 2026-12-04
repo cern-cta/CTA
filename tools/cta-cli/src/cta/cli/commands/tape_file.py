@@ -42,7 +42,7 @@ def list_command(
     if vid:
         data = obj.cta_client.tape_file.list(vid=vid)
     elif fid_file and disk_instance:
-        data = obj.cta_client.tape_file.list(fids_file=fid_file, disk_instance_name=disk_instance)
+        data = obj.cta_client.tape_file.list(disk_file_ids_file=fid_file, disk_instance_name=disk_instance)
     elif archive_id:
         data = (
             [obj.cta_client.tape_file.get(archive_id, vid=vid)]
