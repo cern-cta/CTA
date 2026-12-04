@@ -278,7 +278,7 @@ mod logical {
     }
 
     #[tokio::test]
-    async fn create_disabled_by_default() {
+    async fn create_enabled_by_default() {
         let (client, calls) = serve(Reply::success()).await;
 
         client
@@ -291,7 +291,7 @@ mod logical {
             .unwrap();
 
         let cmd = single_call(&calls).cmd;
-        assert_eq!(bool_options(&cmd), [(BoolKey::Disabled, true)]);
+        assert_eq!(bool_options(&cmd), [(BoolKey::Disabled, false)]);
     }
 
     #[tokio::test]
