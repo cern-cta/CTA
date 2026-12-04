@@ -33,10 +33,11 @@ generate_sss_key() {
     "$user" "$group" "$name" "$id" "$(date +%s)" "$key"
 }
 
+# Arguments are user:group pairs supplied by credentialGeneration.sssUsers.
 # Each EOS test identity has a distinct key, also accepted by the EOS servers.
 : > "$SECRETS_DIR/eos.keytab"
 sss_key_id=100
-for identity in user1:eosusers poweruser1:powerusers eosadmin1:eosadmins ctaadmin2:ctaadmins; do
+for identity in "$@"; do
   sss_user=${identity%%:*}
   sss_group=${identity#*:}
   generate_sss_key "$sss_user" "$sss_group" "eos-$sss_user" "$sss_key_id" > "$SECRETS_DIR/eos-$sss_user.keytab"
