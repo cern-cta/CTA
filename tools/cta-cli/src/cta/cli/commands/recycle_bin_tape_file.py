@@ -42,7 +42,7 @@ def list_command(
     kwargs |= {"virtual_organisation_name": virtual_organisation} if virtual_organisation else {}
     kwargs |= {"min_deletion_time": min_deletion_time} if min_deletion_time else {}
     kwargs |= {"max_deletion_time": max_deletion_time} if max_deletion_time else {}
-    kwargs |= {"fids_file": fids_file} if fids_file else {}
+    kwargs |= {"disk_file_ids_file": fids_file} if fids_file else {}
     kwargs |= {"disk_instance_name": disk_instance} if disk_instance else {}
 
     print_dataclasses(obj.cta_client.recycle_bin_tape_file.list(**kwargs), display_config=obj.config.display)
