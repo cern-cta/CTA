@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeDao
 from cta.sdk.models import Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
@@ -56,12 +57,8 @@ class TapeDaoCtaAdmin(TapeDao):
                 file_count=int(raw_data["nbMasterFiles"]),
             ),
             metadata=TapeMetadata(
-                raw_data["creationLog"]["username"],
-                raw_data["creationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["creationLog"]["time"]), tz=UTC),
-                raw_data["lastModificationLog"]["username"],
-                raw_data["lastModificationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["lastModificationLog"]["time"]), tz=UTC),
+                entry_log(raw_data["creationLog"]),
+                entry_log(raw_data["lastModificationLog"]),
                 raw_data["comment"],
                 label_drive_name=raw_data.get("labelLog", {}).get("drive"),
                 label_time=(

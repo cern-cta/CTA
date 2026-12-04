@@ -24,6 +24,7 @@ from cta.sdk.models import (
     DriveConfig,
     DriveMetadata,
     DriveOperatingState,
+    EntryLog,
     Metadata,
     MountType,
     Tape,
@@ -44,12 +45,8 @@ UPDATE_TIME = datetime(2024, 6, 1, 12, 0, 0)
 def make_metadata(comment: str = "a comment") -> Metadata:
     """Build a [Metadata][cta.sdk.models.metadata.Metadata] with fixed timestamps."""
     return Metadata(
-        creation_user_name="ctaops",
-        creation_host_name="tpsrv001",
-        creation_time=CREATION_TIME,
-        update_user_name="ctaops",
-        update_host_name="tpsrv001",
-        update_time=UPDATE_TIME,
+        creation=EntryLog("ctaops", "tpsrv001", CREATION_TIME),
+        update=EntryLog("ctaops", "tpsrv001", UPDATE_TIME),
         comment=comment,
     )
 

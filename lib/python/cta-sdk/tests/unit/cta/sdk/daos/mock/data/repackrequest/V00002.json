@@ -11,9 +11,11 @@
   "start_info": {
     "file_count": 3,
     "byte_count": 800,
-    "creation_user_name": "cta_ci",
-    "creation_host_name": "ci-host",
-    "creation_time": "2024-01-01T09:00:00+00:00",
+    "creation": {
+      "user_name": "cta_ci",
+      "host_name": "ci-host",
+      "time": "2024-01-01T09:00:00+00:00"
+    },
     "is_all_files_selected_at_start": true
   },
   "retrieve_statistics": {

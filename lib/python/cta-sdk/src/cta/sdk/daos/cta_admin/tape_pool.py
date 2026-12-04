@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Iterable, Iterator
-from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import TapePoolDao
 from cta.sdk.models import Metadata, TapePool, TapePoolStatistics
@@ -33,12 +33,8 @@ class TapePoolDaoCtaAdmin(TapePoolDao):
                 usage=int(raw_data["dataBytes"]),
             ),
             metadata=Metadata(
-                raw_data["created"]["username"],
-                raw_data["created"]["host"],
-                datetime.fromtimestamp(int(raw_data["created"]["time"]), tz=UTC),
-                raw_data["modified"]["username"],
-                raw_data["modified"]["host"],
-                datetime.fromtimestamp(int(raw_data["modified"]["time"]), tz=UTC),
+                entry_log(raw_data["created"]),
+                entry_log(raw_data["modified"]),
                 raw_data["comment"],
             ),
         )

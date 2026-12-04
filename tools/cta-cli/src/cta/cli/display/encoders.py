@@ -229,7 +229,7 @@ def encode_table_field(value: Any, *col_types: type) -> Text:
 
 ENCODE_TABLE_HEADER_RULES = [
     (re.compile(r"^tape_session.file_transferred_count$"), "files"),
-    (re.compile(r"^start_info.creation_time$"), "start_time"),
+    (re.compile(r"^start_info.creation.time$"), "start_time"),
     (re.compile(r"^state_change_age$"), "duration"),
     (re.compile(r"^metadata.last_refresh_age$"), "age"),
     (re.compile(r"virtual_organization_name"), "vo"),

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import TapePoolDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, TapePool, TapePoolStatistics
+from cta.sdk.models import EntryLog, Metadata, TapePool, TapePoolStatistics
 
 Dao = tuple[TapePoolDaoCtaAdmin, MagicMock]
 
@@ -29,12 +29,8 @@ def ref_obj() -> TapePool:
         supply_tape_pool_names=["supply_alltypes"],
         statistics=TapePoolStatistics(tape_count=1, file_count=864, capacity=18000000000000, usage=1586358122465),
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="eosctafst0017.cern.ch",
-            creation_time=datetime(2020, 6, 29, 20, 58, 6, tzinfo=UTC),
-            update_user_name="vlado",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 5, 7, 10, 3, 11, tzinfo=UTC),
+            creation=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 58, 6, tzinfo=UTC)),
+            update=EntryLog("vlado", "ctapreproductionfrontend11", datetime(2025, 5, 7, 10, 3, 11, tzinfo=UTC)),
             comment="tape pool for atlaspps",
         ),
     )

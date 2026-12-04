@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import DiskInstanceSpaceDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import DiskInstanceSpace, Metadata
+from cta.sdk.models import DiskInstanceSpace, EntryLog, Metadata
 
 Dao = tuple[DiskInstanceSpaceDaoCtaAdmin, MagicMock]
 
@@ -28,12 +28,8 @@ def ref_obj() -> DiskInstanceSpace:
         refresh_interval=timedelta(seconds=10),
         free_space=145448985042944,
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2022, 4, 26, 9, 48, 25, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="cta-frontend01",
-            update_time=datetime(2022, 4, 26, 9, 48, 25, tzinfo=UTC),
+            creation=EntryLog("jleduc", "cta-frontend01", datetime(2022, 4, 26, 9, 48, 25, tzinfo=UTC)),
+            update=EntryLog("jleduc", "cta-frontend01", datetime(2022, 4, 26, 9, 48, 25, tzinfo=UTC)),
             comment="eosctarepack repack target space",
         ),
     )

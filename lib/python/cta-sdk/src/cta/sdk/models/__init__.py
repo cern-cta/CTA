@@ -32,7 +32,7 @@ from .failed_request import FailedRequest, FailedRequestSummary
 from .group_mount_rule import GroupMountRule
 from .logical_library import LogicalLibrary, LogicalLibraryState
 from .media_type import MediaType
-from .metadata import Metadata
+from .metadata import EntryLog, Metadata
 from .mount_policy import MountPolicy
 from .mount_type import MountType
 from .physical_library import PhysicalLibrary, PhysicalLibraryState
@@ -71,6 +71,7 @@ __all__ = [
     "DriveConfig",
     "DriveMetadata",
     "DriveOperatingState",
+    "EntryLog",
     "FailedRequest",
     "FailedRequestSummary",
     "GroupMountRule",

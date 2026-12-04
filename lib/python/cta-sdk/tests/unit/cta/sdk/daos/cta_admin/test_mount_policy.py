@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import MountPolicyDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, MountPolicy
+from cta.sdk.models import EntryLog, Metadata, MountPolicy
 
 Dao = tuple[MountPolicyDaoCtaAdmin, MagicMock]
 
@@ -28,12 +28,8 @@ def ref_obj() -> MountPolicy:
         retrieve_priority=10,
         min_retrieve_age=timedelta(seconds=1200),
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="eosctafst0017.cern.ch",
-            creation_time=datetime(2020, 6, 29, 21, 1, 7, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="cta-frontend01",
-            update_time=datetime(2023, 2, 28, 14, 40, 24, tzinfo=UTC),
+            creation=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 21, 1, 7, tzinfo=UTC)),
+            update=EntryLog("jleduc", "cta-frontend01", datetime(2023, 2, 28, 14, 40, 24, tzinfo=UTC)),
             comment="Mount policy for Atlas",
         ),
     )

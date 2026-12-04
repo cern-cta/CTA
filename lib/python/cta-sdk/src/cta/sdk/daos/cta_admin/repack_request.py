@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import RepackRequestDao
 from cta.sdk.models import (
@@ -42,9 +43,7 @@ class RepackRequestDaoCtaAdmin(RepackRequestDao):
             start_info=RepackStartInfo(
                 file_count=int(raw_data["totalFilesOnTapeAtStart"]),
                 byte_count=int(raw_data["totalBytesOnTapeAtStart"]),
-                creation_user_name=raw_data["creationLog"]["username"],
-                creation_host_name=raw_data["creationLog"]["host"],
-                creation_time=datetime.fromtimestamp(int(raw_data["creationLog"]["time"]), tz=UTC),
+                creation=entry_log(raw_data["creationLog"]),
                 is_all_files_selected_at_start=raw_data["allFilesSelectedAtStart"],
             ),
             archive_statistics=RepackStatistics(

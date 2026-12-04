@@ -25,7 +25,7 @@ from typing import (
 
 from cattrs.preconf.json import make_converter
 from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
-from cta.sdk.models import Metadata
+from cta.sdk.models import EntryLog, Metadata
 
 
 class DataClassProtocol(Protocol):
@@ -141,36 +141,24 @@ class CtaMockHandler:
         return self.root_dir / self.class_to_dir_name(resource_type) / (self.resource_id(*primary_keys) + ".json")
 
     @staticmethod
-    def gen_creation_metadata() -> dict[str, Any]:
-        return {
-            "creation_user_name": getuser(),
-            "creation_host_name": gethostname(),
-            "creation_time": datetime.now(tz=UTC),
-        }
-
-    @staticmethod
-    def gen_update_metadata() -> dict[str, Any]:
-        return {
-            "update_user_name": getuser(),
-            "update_host_name": gethostname(),
-            "update_time": datetime.now(tz=UTC),
-        }
+    def generate_entry_log() -> EntryLog:
+        """Log an action of the current user, from this host, now."""
+        return EntryLog(getuser(), gethostname(), datetime.now(tz=UTC))
 
     @staticmethod
     def generate_metadata(comment: str = "From python cta-sdk") -> Metadata:
-        return Metadata(
-            **CtaMockHandler.gen_creation_metadata(), **CtaMockHandler.gen_update_metadata(), comment=comment
-        )
+        log = CtaMockHandler.generate_entry_log()
+        return Metadata(creation=log, update=log, comment=comment)
 
     @staticmethod
     def refresh_metadata(metadata: M, /, *, comment: str | None = None) -> M:
-        """Return `metadata` with the update fields regenerated, creation fields untouched.
+        """Return `metadata` with the update log regenerated and the creation log untouched.
 
         Uses `replace` so that subclasses (e.g. `TapeMetadata`) keep their own type and extra fields.
         """
         return replace(
             metadata,
-            **CtaMockHandler.gen_update_metadata(),
+            update=CtaMockHandler.generate_entry_log(),
             **({} if comment is None else {"comment": comment}),
         )
 
