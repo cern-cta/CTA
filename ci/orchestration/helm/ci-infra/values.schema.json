@@ -21,6 +21,8 @@
           "minLength": 1
         },
         "sssUsers": {
+          "description":
+            "Maps SSS usernames to group names; each entry generates a user keytab and a shared EOS keytab entry.",
           "type": "object",
           "propertyNames": {
             "maxLength": 52,

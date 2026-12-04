@@ -7,6 +7,7 @@ credentialGeneration:
   # Match the CTA API Service names when using a different release name or name overrides.
   adminApiHostname: cta-api-admin
   workflowApiHostname: cta-api-workflow
+  # Map of SSS username: group. Set a default username to null in overrides to remove it.
   # Each identity gets an eos-<user>-keytab Secret and a key in the shared EOS keytab.
   # Keep these users aligned with eos.client.users and the EOS test identity mappings.
   sssUsers:
