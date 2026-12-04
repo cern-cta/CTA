@@ -15,8 +15,6 @@ metadata:
     app.kubernetes.io/component: eos-client
     app.kubernetes.io/part-of: eos
 spec:
-  strategy:
-    type: Recreate
   replicas: {{ $client.replicas }}
   selector:
     matchLabels:
@@ -53,12 +51,6 @@ spec:
           {{- toYaml . | nindent 10 }}
         {{- end }}
         env:
-        - name: MY_NAME
-          value: {{ $name }}
-        - name: MY_NAMESPACE
-          value: {{ .Release.Namespace | quote }}
-        - name: INSTANCE_NAME
-          value: {{ .Release.Namespace | quote }}
         - name: XrdSecPROTOCOL
           value: sss
         - name: XrdSecsssKT

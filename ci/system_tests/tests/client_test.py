@@ -1041,7 +1041,7 @@ def test_eos_immutable_file(
     script = Path("/tmp/xrootd_immutable_file.py")
     eos_client.copy_to(remote_scripts_dir / "eos_client" / script.name, script)
     file_url = f"root://{disk_instance_name}/{test_dir}/immutable_file_{uuid.uuid4().hex}"
-    # Select the writer, leaving XRootD protocol negotiation enabled for the MGM-to-FST redirect.
+    # Use user1's SSS key for both MGM and FST connections.
     eos_client.exec(f"XrdSecsssKT=/etc/eos/client/user1.keytab python3 {script} {shlex.quote(file_url)}")
 
 
