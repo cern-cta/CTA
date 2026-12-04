@@ -55,10 +55,10 @@ impl TryFrom<tape_file_ls_item::ArchiveFile> for ArchiveFile {
 
 impl ArchiveFile {
     /// The archive file of a `cta.common.ArchiveFile`, whose checksums are a blob.
-    pub(crate) fn from_common(af: common::ArchiveFile) -> Result<Self, ConversionError> {
+    pub(crate) fn from_common(af: &common::ArchiveFile) -> Result<Self, ConversionError> {
         Ok(ArchiveFile {
             archive_id: af.archive_id,
-            storage_class_name: af.storage_class,
+            storage_class_name: af.storage_class.clone(),
             creation_time: timestamp("af.creation_time", af.creation_time)?,
             size: af.size,
             checksums: checksums("af.csb", af.csb.as_ref().map_or(&[][..], |csb| &csb.cs))?,

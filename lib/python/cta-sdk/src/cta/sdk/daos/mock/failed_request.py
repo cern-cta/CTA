@@ -38,7 +38,7 @@ class FailedRequestDaoMock(FailedRequestDao):
                 continue
             if tape_pool_name is not None and failed_request.tape_pool_name != tape_pool_name:
                 continue
-            if vid is not None and failed_request.tape_file.vid != vid:
+            if vid is not None and (failed_request.tape_file is None or failed_request.tape_file.vid != vid):
                 continue
 
             # The CLI only returns failure logs when asked for them.
@@ -65,6 +65,6 @@ class FailedRequestDaoMock(FailedRequestDao):
                 ),
             )
             summary.total_file_count += 1
-            summary.total_byte_count += failed_request.tape_file.size
+            summary.total_byte_count += failed_request.size
 
         return list(summaries.values())

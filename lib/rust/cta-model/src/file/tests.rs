@@ -42,8 +42,7 @@ fn converts_the_records() {
                 disk_instance_name: "eosctapublicpps".into(),
                 id: "4296353178".into(),
                 path: String::new(),
-                id_when_deleted: None,
-                owner: Some(Owner(104_039, 2766)),
+                owner: Owner(104_039, 2766),
             },
         }
     );
@@ -69,6 +68,26 @@ fn rejects_incomplete_record() {
         ConversionError::MissingField {
             record: "TapeFileLsItem",
             field: "tf"
+        }
+    ));
+}
+
+#[test]
+fn rejects_disk_file_without_owner() {
+    let item = TapeFileLsItem {
+        af: Some(Default::default()),
+        df: Some(Default::default()),
+        tf: Some(Default::default()),
+        ..Default::default()
+    };
+
+    let error = File::try_from(item).unwrap_err();
+
+    assert!(matches!(
+        error,
+        ConversionError::MissingField {
+            record: "TapeFileLsItem.df",
+            field: "owner_id"
         }
     ));
 }
@@ -142,10 +161,10 @@ mod recycle_bin {
                         disk_instance_name: "eosctaatlaspps".into(),
                         id: "4301523000".into(),
                         path: "/eos/ctaatlaspps/ftstest/IBM1L9/ftstest1/1/test01000001".into(),
-                        id_when_deleted: Some("4301523000".into()),
-                        owner: Some(Owner(89_952, 2766)),
+                        owner: Owner(89_952, 2766),
                     },
                 },
+                disk_file_id_when_deleted: "4301523000".into(),
                 deletion_time: ts(1_679_864_202),
                 deletion_reason: "File deleted by fts3ops from the eosctaatlaspps instance".into(),
                 virtual_organization_name: "IT".into(),
