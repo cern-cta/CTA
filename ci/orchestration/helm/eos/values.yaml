@@ -123,7 +123,7 @@ client:
     tag: ""
     pullPolicy: IfNotPresent
     pullSecrets: []
-  # Keys are provisioned by the auth chart; identities are defined in setup_eos_test.py.
+  # Keys are provisioned by the ci-infra chart; identities are defined in setup_eos_test.py.
   users:
     - user1
     - eosadmin1
