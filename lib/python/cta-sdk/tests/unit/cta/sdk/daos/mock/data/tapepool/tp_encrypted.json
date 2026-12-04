@@ -1,6 +1,6 @@
 {
   "name": "tp_encrypted",
-  "virtual_organisation_name": "vo_ci",
+  "virtual_organization_name": "vo_ci",
   "min_writable_tape_count": 1,
   "encryption_key_name": "key_ci",
   "supply_tape_pool_names": [

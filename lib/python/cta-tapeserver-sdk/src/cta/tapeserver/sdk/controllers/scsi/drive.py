@@ -99,7 +99,7 @@ class ScsiDriveController(DriveController):
         """
         first_match = next((match for line in stdout.splitlines() if (match := _HEX_ROW_RE.match(line))), None)
         if not first_match:
-            raise DriveOperationError("sg_logs --hex output contained no recognisable content row")
+            raise DriveOperationError("sg_logs --hex output contained no recognizable content row")
 
         data = bytearray(int(token, 16) for token in first_match.group("bytes").split())
         if len(data) > offset:

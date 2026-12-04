@@ -63,7 +63,7 @@ mod drive {
                     mount_type: MountType::Retrieve,
                     file_transferred_count: 54,
                     byte_transferred_count: 318_701_085_660,
-                    virtual_organisation_name: "NA62".into(),
+                    virtual_organization_name: "NA62".into(),
                     state: TapeSessionState::Transferring,
                     duration: Duration::from_secs(832),
                 }),

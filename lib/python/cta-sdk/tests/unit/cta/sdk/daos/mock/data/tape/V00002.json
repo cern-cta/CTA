@@ -6,7 +6,7 @@
   "logical_library_name": "loglib_ci",
   "physical_library_name": "physlib_ci",
   "tape_pool_name": "tp_ci",
-  "virtual_organisation_name": "vo_ci",
+  "virtual_organization_name": "vo_ci",
   "encryption_key_name": null,
   "capacity": 12000000000000,
   "format": "CTA",

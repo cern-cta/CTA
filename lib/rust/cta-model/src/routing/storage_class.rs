@@ -8,14 +8,14 @@ use serde::Serialize;
 
 use crate::{ConversionError, Keyed, Metadata};
 
-/// A storage class: how many tape copies the files of a virtual organisation get.
+/// A storage class: how many tape copies the files of a virtual organization get.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(name)]
 pub struct StorageClass {
     /// Name of the storage class
     pub name: String,
-    /// Virtual organisation the storage class belongs to
-    pub virtual_organisation_name: String,
+    /// Virtual organization the storage class belongs to
+    pub virtual_organization_name: String,
     /// Number of copies on distinct tapes
     pub replica_count: u64,
     /// Creation and modification logs, comment
@@ -28,7 +28,7 @@ impl TryFrom<StorageClassLsItem> for StorageClass {
     fn try_from(item: StorageClassLsItem) -> Result<Self, Self::Error> {
         Ok(Self {
             name: item.name,
-            virtual_organisation_name: item.vo,
+            virtual_organization_name: item.vo,
             replica_count: item.nb_copies,
             metadata: Metadata::convert(
                 "StorageClassLsItem",

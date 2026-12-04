@@ -22,7 +22,7 @@ def recycle_bin_tape_file():
 @click.option("--disk-instance", "--di")
 @click.option("--min-deletion-time", "--lmint", type=click.INT)
 @click.option("--max-deletion-time", "--lmaxt", type=click.INT)
-@click.option("--virtual-organisation", "--vo")
+@click.option("--virtual-organization", "--vo")
 @click.pass_obj
 def list_command(
     obj: AppContext,
@@ -31,15 +31,15 @@ def list_command(
     disk_instance: str | None,
     min_deletion_time: int | None,
     max_deletion_time: int | None,
-    virtual_organisation: str | None,
+    virtual_organization: str | None,
 ):
     """List CTA files in the recycle bin."""
-    if not any([vid, virtual_organisation, disk_instance]):
-        raise click.UsageError("You must specify one of: --vid, --disk-instance, or --virtual-organisation")
+    if not any([vid, virtual_organization, disk_instance]):
+        raise click.UsageError("You must specify one of: --vid, --disk-instance, or --virtual-organization")
 
     kwargs = {}
     kwargs |= {"vid": vid} if vid else {}
-    kwargs |= {"virtual_organisation_name": virtual_organisation} if virtual_organisation else {}
+    kwargs |= {"virtual_organization_name": virtual_organization} if virtual_organization else {}
     kwargs |= {"min_deletion_time": min_deletion_time} if min_deletion_time else {}
     kwargs |= {"max_deletion_time": max_deletion_time} if max_deletion_time else {}
     kwargs |= {"disk_file_ids_file": fids_file} if fids_file else {}

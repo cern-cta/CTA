@@ -181,7 +181,7 @@ pub struct TapeStatistics {
     pub file_count: u64,
 }
 
-/// The logs of a tape: who created and modified it, which drives labelled, wrote and read it last, who changed its
+/// The logs of a tape: who created and modified it, which drives labeled, wrote and read it last, who changed its
 /// state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TapeMetadata {
@@ -191,7 +191,7 @@ pub struct TapeMetadata {
     pub update: EntryLog,
     /// Free-text comment of the operators
     pub comment: String,
-    /// Which drive labelled the tape and when, if it was labelled
+    /// Which drive labeled the tape and when, if it was labeled
     pub label: Option<TapeLog>,
     /// Which drive wrote the tape last and when, if it was written
     pub last_write: Option<TapeLog>,
@@ -237,8 +237,8 @@ pub struct Tape {
     pub physical_library_name: String,
     /// Tape pool the tape belongs to
     pub tape_pool_name: String,
-    /// Virtual organisation of the tape pool
-    pub virtual_organisation_name: String,
+    /// Virtual organization of the tape pool
+    pub virtual_organization_name: String,
     /// Name of the key the tape is encrypted with (`None`: not encrypted)
     pub encryption_key_name: Option<String>,
     /// Capacity, in bytes
@@ -297,7 +297,7 @@ impl TryFrom<TapeLsItem> for Tape {
             logical_library_name: item.logical_library,
             physical_library_name: item.physical_library,
             tape_pool_name: item.tapepool,
-            virtual_organisation_name: item.vo,
+            virtual_organization_name: item.vo,
             encryption_key_name: non_empty(item.encryption_key_name),
             capacity: item.capacity,
             format,

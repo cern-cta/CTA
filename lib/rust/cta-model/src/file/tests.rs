@@ -148,7 +148,7 @@ mod recycle_bin {
                 },
                 deletion_time: ts(1_679_864_202),
                 deletion_reason: "File deleted by fts3ops from the eosctaatlaspps instance".into(),
-                virtual_organisation_name: "IT".into(),
+                virtual_organization_name: "IT".into(),
             }
         );
         assert_eq!(files[0].key(), (4_302_486_079, "L85033", 1_000_032));

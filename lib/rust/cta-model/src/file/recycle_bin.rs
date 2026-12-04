@@ -23,8 +23,8 @@ pub struct RecycleBinTapeFile {
     pub deletion_time: Timestamp,
     /// Why the file was deleted
     pub deletion_reason: String,
-    /// The virtual organisation the file belonged to
-    pub virtual_organisation_name: String,
+    /// The virtual organization the file belonged to
+    pub virtual_organization_name: String,
 }
 
 impl Keyed for RecycleBinTapeFile {
@@ -74,7 +74,7 @@ impl TryFrom<RecycleTapeFileLsItem> for RecycleBinTapeFile {
             },
             deletion_time: timestamp("recycle_log_time", val.recycle_log_time)?,
             deletion_reason: val.reason_log,
-            virtual_organisation_name: val.virtual_organization,
+            virtual_organization_name: val.virtual_organization,
         })
     }
 }

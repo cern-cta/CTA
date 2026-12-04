@@ -40,7 +40,7 @@ def ref_obj() -> RecycleBinTapeFile:
         block_id=13000383,
         deletion_time=datetime(2023, 3, 26, 20, 56, 42, tzinfo=UTC),
         deletion_reason="File deleted by fts3ops from the eosctaatlaspps instance",
-        virtual_organisation_name="IT",
+        virtual_organization_name="IT",
     )
 
 
@@ -92,7 +92,7 @@ class TestRecycleBinTapeFileDaoCtaAdmin:
                 vid="L85033",
                 min_deletion_time=datetime(2000, 1, 1, tzinfo=UTC),
                 max_deletion_time=datetime(2025, 1, 1, tzinfo=UTC),
-                virtual_organisation_name="IT",
+                virtual_organization_name="IT",
             )
         )
         self.mock_stream_run.assert_called_once_with(

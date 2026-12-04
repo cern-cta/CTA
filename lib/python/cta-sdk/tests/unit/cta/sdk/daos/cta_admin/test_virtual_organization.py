@@ -7,21 +7,21 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from cta.sdk.daos.cta_admin import VirtualOrganisationDaoCtaAdmin
+from cta.sdk.daos.cta_admin import VirtualOrganizationDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, VirtualOrganisation
+from cta.sdk.models import Metadata, VirtualOrganization
 
-Dao = tuple[VirtualOrganisationDaoCtaAdmin, MagicMock]
+Dao = tuple[VirtualOrganizationDaoCtaAdmin, MagicMock]
 
 
 @pytest.fixture(scope="module")
 def raw_data() -> str:
-    return (Path(__file__).parent / "data" / "virtual_organisations.jsonl").read_text()
+    return (Path(__file__).parent / "data" / "virtual_organizations.jsonl").read_text()
 
 
 @pytest.fixture(scope="module")
-def ref_obj() -> VirtualOrganisation:
-    return VirtualOrganisation(
+def ref_obj() -> VirtualOrganization:
+    return VirtualOrganization(
         name="ATLAS",
         disk_instance_name="eosctaatlaspps",
         is_repack_vo=False,
@@ -40,10 +40,10 @@ def ref_obj() -> VirtualOrganisation:
     )
 
 
-class TestVirtualOrganisationDaoCtaAdmin:
+class TestVirtualOrganizationDaoCtaAdmin:
     @pytest.fixture(autouse=True)
     def set_cta_admin_wrapper(self, mock_wrapper: tuple[CtaAdminWrapper, tuple[MagicMock, MagicMock]]):
-        self.manager = VirtualOrganisationDaoCtaAdmin(mock_wrapper[0])
+        self.manager = VirtualOrganizationDaoCtaAdmin(mock_wrapper[0])
         self.mock_run = mock_wrapper[1][0]
         self.mock_stream_run = mock_wrapper[1][1]
 
@@ -119,7 +119,7 @@ class TestVirtualOrganisationDaoCtaAdmin:
         )
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
-    def test_get_command(self, ref_obj: VirtualOrganisation):
+    def test_get_command(self, ref_obj: VirtualOrganization):
         return_obj = self.manager.get("ATLAS")
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "virtualorganization", "ls"])
         assert asdict(return_obj) == asdict(ref_obj)

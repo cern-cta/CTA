@@ -125,7 +125,7 @@ impl EosGrpcClient {
                     // Important: EOS responds with id 0 when the item doesn't exist
                     Err(Error::NotFound(id))
                 } else {
-                    // TODO: Remove this once EOS fixes its behaviour
+                    // TODO: Remove this once EOS fixes its behavior
                     // see https://its.cern.ch/jira/browse/EOS-6652
                     #[expect(deprecated)]
                     if let Some(ref cs) = fmd.checksum

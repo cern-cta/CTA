@@ -25,7 +25,7 @@ class UserRequestDaoCtaAdmin(UserRequestDao):
             MountType.RETRIEVE if raw_data["mountType"] == "RETRIEVE" else MountType.ARCHIVE,
             tape_pool_name=raw_data["tapepool"],
             vid=r if (r := raw_data["vid"]) else None,
-            virtual_organisation_name=raw_data["vo"],
+            virtual_organization_name=raw_data["vo"],
             logical_library_name=raw_data["logicalLibrary"],
             queued_file_count=int(raw_data["queuedFiles"]),
             queued_byte_count=int(raw_data["queuedBytes"]),

@@ -5,7 +5,7 @@
 
 The Cli layer is tested against a mocked [CtaClient][cta.sdk.client.protocol.CtaClient]:
 commands are exercised through Click's ``CliRunner`` and the assertions target the Cli
-behaviour (argument parsing, guard clauses, the exact Dao call, printed feedback) rather
+behavior (argument parsing, guard clauses, the exact Dao call, printed feedback) rather
 than the backend, which owns its own test-suite.
 """
 
@@ -90,7 +90,7 @@ def make_tape(vid: str = "V00001", **overrides: Any) -> Tape:
         "logical_library_name": "LL1",
         "physical_library_name": "PL1",
         "tape_pool_name": "test_pool",
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "encryption_key_name": None,
         "capacity": 18_000_000_000_000,
         "format": "CTA",
@@ -110,7 +110,7 @@ def make_tape_session(session_id: int = 1, **overrides: Any) -> TapeSession:
         "mount_type": MountType.ARCHIVE,
         "file_transferred_count": 10,
         "byte_transferred_count": 1_000_000,
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "state": TapeSessionState.TRANSFERRING,
         "duration": timedelta(minutes=5),
     }
@@ -150,7 +150,7 @@ def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
     statistics = overrides.pop("statistics", TapePoolStatistics(tape_count=2, file_count=10, capacity=2000, usage=500))
     metadata = overrides.pop("metadata", make_metadata())
     defaults: dict[str, Any] = {
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "min_writable_tape_count": 1,
         "encryption_key_name": None,
         "supply_tape_pool_names": [],
@@ -165,7 +165,7 @@ def make_user_request(**overrides: Any) -> UserRequest:
         "mount_type": MountType.ARCHIVE,
         "tape_pool_name": "test_pool",
         "vid": "V00001",
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "logical_library_name": "LL1",
         "queued_file_count": 5,
         "queued_byte_count": 1_000,

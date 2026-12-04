@@ -23,7 +23,7 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
     def raw_data_to_resource(raw_data: dict[str, Any]) -> StorageClass:
         return StorageClass(
             raw_data["name"],
-            virtual_organisation_name=raw_data["vo"],
+            virtual_organization_name=raw_data["vo"],
             replica_count=int(raw_data["nbCopies"]),
             metadata=Metadata(
                 raw_data["creationLog"]["username"],
@@ -63,7 +63,7 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         replica_count: int = 1,
         comment: str = "From python cta-sdk",
     ) -> None:
@@ -73,7 +73,7 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
                 "name": name,
             },
             data={
-                "virtualorganisation": virtual_organisation_name,
+                "virtualorganisation": virtual_organization_name,
                 "numberofcopies": replica_count,
                 "comment": comment,
             },
@@ -85,12 +85,12 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         replica_count: int | None = None,
         comment: str | None = None,
     ) -> None:
         data = {}
-        data |= {} if virtual_organisation_name is None else {"virtualorganisation": virtual_organisation_name}
+        data |= {} if virtual_organization_name is None else {"virtualorganisation": virtual_organization_name}
         data |= {} if replica_count is None else {"numberofcopies": replica_count}
         data |= {} if comment is None else {"comment": comment}
 

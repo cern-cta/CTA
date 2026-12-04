@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The data access objects of admin users and virtual organisations against the mock frontend (see
+//! The data access objects of admin users and virtual organizations against the mock frontend (see
 //! [`crate::admin::dao::tests`]).
 
 use cta_protobuf::cta::{
@@ -20,7 +20,7 @@ use crate::admin::{
     test_support::{Reply, cta_admin_jsonl, parse, serve, single_call},
 };
 
-mod virtual_organisation {
+mod virtual_organization {
     use super::*;
 
     #[tokio::test]
@@ -28,7 +28,7 @@ mod virtual_organisation {
         let (client, calls) = serve(Reply::success()).await;
 
         client
-            .virtual_organisations()
+            .virtual_organizations()
             .create("IT")
             .disk_instance_name("eosctarepack")
             .is_repack_vo(true)
@@ -52,21 +52,21 @@ mod virtual_organisation {
     #[tokio::test]
     async fn sends_the_commands() {
         let records =
-            parse::<VirtualOrganizationLsItem>(cta_admin_jsonl!("virtual_organisations.jsonl"));
+            parse::<VirtualOrganizationLsItem>(cta_admin_jsonl!("virtual_organizations.jsonl"));
         let reply = Reply::records(records.into_iter().map(Data::VolsItem));
         let (vo, cmd) = run(reply, |c| async move {
-            c.virtual_organisations().get("IT").await
+            c.virtual_organizations().get("IT").await
         })
         .await;
         assert_eq!(vo.name, "IT");
         assert_eq!(cmd, Sent::new(Cmd::Virtualorganization, SubCmd::SubcmdLs));
 
-        let cmd = listed(|c| async move { c.virtual_organisations().list().await }).await;
+        let cmd = listed(|c| async move { c.virtual_organizations().list().await }).await;
         assert_eq!(cmd, Sent::new(Cmd::Virtualorganization, SubCmd::SubcmdLs));
 
         // the defaults
         let cmd = sent(|c| async move {
-            c.virtual_organisations()
+            c.virtual_organizations()
                 .create("vo")
                 .disk_instance_name("eos")
                 .comment("c")
@@ -87,7 +87,7 @@ mod virtual_organisation {
         );
 
         let cmd = sent(|c| async move {
-            c.virtual_organisations()
+            c.virtual_organizations()
                 .update("vo")
                 .disk_instance_name("eos2")
                 .is_repack_vo(true)
@@ -111,7 +111,7 @@ mod virtual_organisation {
                 .bool(BoolKey::IsRepackVo, true)
         );
 
-        let cmd = sent(|c| async move { c.virtual_organisations().delete("vo").await }).await;
+        let cmd = sent(|c| async move { c.virtual_organizations().delete("vo").await }).await;
         assert_eq!(
             cmd,
             Sent::new(Cmd::Virtualorganization, SubCmd::SubcmdRm).str(StrKey::Vo, "vo")

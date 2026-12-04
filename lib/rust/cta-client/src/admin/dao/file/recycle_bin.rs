@@ -82,9 +82,9 @@ impl RecycleBinTapeFiles {
         /// The disk instance of the disk file IDs
         #[builder(into)]
         disk_instance_name: Option<String>,
-        /// The files of this virtual organisation
+        /// The files of this virtual organization
         #[builder(into)]
-        virtual_organisation_name: Option<String>,
+        virtual_organization_name: Option<String>,
         /// The files deleted at or after this time
         min_deletion_time: Option<Timestamp>,
         /// The files deleted at or before this time
@@ -101,7 +101,7 @@ impl RecycleBinTapeFiles {
             .maybe_copy_number(copy_number)
             .maybe_disk_file_ids(ids)
             .maybe_disk_instance_name(disk_instance_name)
-            .maybe_virtual_organisation_name(virtual_organisation_name)
+            .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_min_deletion_time(min_deletion_time)
             .maybe_max_deletion_time(max_deletion_time)
             .build();

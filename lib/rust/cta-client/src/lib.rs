@@ -19,7 +19,7 @@
 //!
 //! # Example
 //!
-//! Listing the tape pools of a virtual organisation, through the data access objects:
+//! Listing the tape pools of a virtual organization, through the data access objects:
 //!
 //! ```no_run
 //! use cta_client::admin::AdminClient;
@@ -39,7 +39,7 @@
 //! let mut pools = client
 //!     .tape_pools()
 //!     .list()
-//!     .virtual_organisation_name("ATLAS")
+//!     .virtual_organization_name("ATLAS")
 //!     .call()
 //!     .await?;
 //! while let Some(pool) = pools.next().await {

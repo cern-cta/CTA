@@ -10,11 +10,11 @@ from .metadata import Metadata
 
 
 @dataclass(eq=False)
-class VirtualOrganisation:
-    """Logical organisation used to seperate clients within CTA.
+class VirtualOrganization:
+    """Logical organization used to seperate clients within CTA.
 
     Attributes:
-        name: Unique name/identifier for the virtual organisation.
+        name: Unique name/identifier for the virtual organization.
         disk_instance_name: Name of the parent disk instance.
         is_repack_vo: Indicate if the VO is used for Repack workflow.
         max_read_drives: Maximum number of drives to use for this VO for reading workflow.
@@ -33,7 +33,7 @@ class VirtualOrganisation:
 
     @override
     def __str__(self) -> str:
-        return f"VirtualOrganisation({self.name})"
+        return f"VirtualOrganization({self.name})"
 
     @override
     def __hash__(self) -> int:
@@ -41,6 +41,6 @@ class VirtualOrganisation:
 
     @override
     def __eq__(self, other: object):
-        if not isinstance(other, VirtualOrganisation):
+        if not isinstance(other, VirtualOrganization):
             return False
         return self.name == other.name

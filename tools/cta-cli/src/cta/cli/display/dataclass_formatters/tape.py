@@ -17,7 +17,7 @@ class TapeFormatter(DataClassBaseFormatter[Tape], dataclass_type=Tape):
             "media_type_name",
             "logical_library_name",
             "tape_pool_name",
-            "virtual_organisation_name",
+            "virtual_organization_name",
             "encryption_key_name",
             "capacity",
             "usage_ratio",

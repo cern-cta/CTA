@@ -17,13 +17,13 @@ def storage_class():
 @storage_class.command(aliases=["add"])
 @click.argument("name")
 @click.option("--number-of-copies", "--noc", required=True, type=click.INT)
-@click.option("--virtual-organisation", "--vo", required=True)
+@click.option("--virtual-organization", "--vo", required=True)
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
-def create(obj: AppContext, name: str, number_of_copies: int, virtual_organisation: str, comment: str):
+def create(obj: AppContext, name: str, number_of_copies: int, virtual_organization: str, comment: str):
     """Create CTA storage class."""
     obj.cta_client.storage_class.create(
-        name, comment=comment, virtual_organisation_name=virtual_organisation, replica_count=number_of_copies
+        name, comment=comment, virtual_organization_name=virtual_organization, replica_count=number_of_copies
     )
     print(f"StorageClass({name}) CREATED")
 
@@ -31,19 +31,19 @@ def create(obj: AppContext, name: str, number_of_copies: int, virtual_organisati
 @storage_class.command(aliases=["ch"])
 @click.argument("name")
 @click.option("--number-of-copies", "--noc", type=click.INT)
-@click.option("--virtual-organisation", "--vo")
+@click.option("--virtual-organization", "--vo")
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(
     obj: AppContext,
     name: str,
     number_of_copies: int | None,
-    virtual_organisation: str | None,
+    virtual_organization: str | None,
     comment: str | None,
 ):
     """Update CTA storage class."""
     obj.cta_client.storage_class.update(
-        name, replica_count=number_of_copies, virtual_organisation_name=virtual_organisation, comment=comment
+        name, replica_count=number_of_copies, virtual_organization_name=virtual_organization, comment=comment
     )
     print(f"StorageClass({name}) UPDATED")
 

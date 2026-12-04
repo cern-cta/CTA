@@ -48,7 +48,7 @@ class TapeSession:
         mount_type: Mount type.
         file_transferred_count: Number of files transferred during the current tape_session.
         byte_transferred_count: Number of bytes transferred during the current tape_session.
-        virtual_organisation_name: Name of the virtual organisation.
+        virtual_organization_name: Name of the virtual organization.
         state: State of the current tape_session.
         speed: Speed of the tape_session in Mb/s.
         duration: Duration of the tape_session.
@@ -60,7 +60,7 @@ class TapeSession:
     mount_type: MountType
     file_transferred_count: int
     byte_transferred_count: Annotated[int, Byte]
-    virtual_organisation_name: str
+    virtual_organization_name: str
     state: TapeSessionState
     speed: Annotated[float, BytePerSecond] = field(init=False)
     duration: timedelta  # remove from it and put under Drive directly: state_change_age (keep DURATION in output)

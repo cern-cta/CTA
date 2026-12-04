@@ -235,7 +235,7 @@ class ManagedLibraryController(LibraryController, Protocol):
                 drive holding the tape.
             vid: New volume identifier to write.
             old_vid: If given, the tape must already carry this label or the
-                operation aborts (used as a guard against mislabelling).
+                operation aborts (used as a guard against mislabeling).
             force: Overwrite any existing label without consistency checks.
 
         Raises:

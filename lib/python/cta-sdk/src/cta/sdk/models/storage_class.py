@@ -10,18 +10,18 @@ from .metadata import Metadata
 @dataclass(eq=False)
 class StorageClass:
     """
-    Used to separate archive workflow (file location on tapes) within a virtual organisation.
+    Used to separate archive workflow (file location on tapes) within a virtual organization.
 
     Attributes:
         name: Unique name of the storage class.
-        virtual_organisation_name: Name of the virtual organisation this storage class belongs to.
+        virtual_organization_name: Name of the virtual organization this storage class belongs to.
         replica_count: Number of file copies on distinct tapes (specify number of archive routes needed for this storage
             class).
         metadata: Metadata about creation and updates.
     """
 
     name: Final[str]
-    virtual_organisation_name: str
+    virtual_organization_name: str
     replica_count: int
     metadata: Metadata
 

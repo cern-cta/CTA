@@ -93,8 +93,8 @@ pub struct TapeSession {
     pub file_transferred_count: u64,
     /// Number of bytes transferred so far
     pub byte_transferred_count: u64,
-    /// Virtual organisation served
-    pub virtual_organisation_name: String,
+    /// Virtual organization served
+    pub virtual_organization_name: String,
     /// What the drive is doing
     pub state: TapeSessionState,
     /// How long the drive has been in this state
@@ -173,7 +173,7 @@ impl TryFrom<DriveLsItem> for Drive {
                 mount_type,
                 file_transferred_count: item.files_transferred_in_session,
                 byte_transferred_count: item.bytes_transferred_in_session,
-                virtual_organisation_name: item.vo,
+                virtual_organization_name: item.vo,
                 state,
                 duration: state_change_age,
             }),

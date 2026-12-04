@@ -99,7 +99,7 @@ Most groups have a short alias. Use whichever is more convenient:
 | `tape-file` | `tf` | `cta tf list` |
 | `tape-pool` | `tp` | `cta tp list` |
 | `user-mount-rule` | `umr` | `cta umr list` |
-| `virtual-organisation` | `vo` | `cta vo list` |
+| `virtual-organization` | `vo` | `cta vo list` |
 
 !!! tip
     Group aliases also work with their own subcommands and aliases — e.g. `cta ta ls --all` is `cta tape list --all`.
@@ -162,7 +162,7 @@ cta request list --type RETRIEVE
 
 # Group requests by tape pool or VO
 cta request list --type ARCHIVE  --group-by tape_pool_name
-cta request list --type RETRIEVE --group-by virtual_organisation_name
+cta request list --type RETRIEVE --group-by virtual_organization_name
 
 # Failed requests
 cta failed-request list
@@ -177,7 +177,7 @@ cta failed-request delete FAILEDREQ123
 # Tape pools
 cta tape-pool list
 cta tape-pool create mypool \
-    --virtual-organisation myvo \
+    --virtual-organization myvo \
     --partial-tape-number 2 \
     --comment "Primary tape pool"
 
@@ -185,7 +185,7 @@ cta tape-pool create mypool \
 cta storage-class list
 cta storage-class create sc1 \
     --number-of-copies 2 \
-    --virtual-organisation myvo \
+    --virtual-organization myvo \
     --comment "Replicated storage"
 
 # Mount policies
@@ -209,9 +209,9 @@ cta admin list
 cta admin create myuser --comment "New operator"
 
 # Virtual organisations
-cta virtual-organisation list
-cta virtual-organisation create myvo --comment "Research group"
-cta virtual-organisation update myvo --read-max-drives 10 --write-max-drives 5
+cta virtual-organization list
+cta virtual-organization create myvo --comment "Research group"
+cta virtual-organization update myvo --read-max-drives 10 --write-max-drives 5
 ```
 
 ## Backend version

@@ -15,7 +15,7 @@ def dao(handler: CtaMockHandler) -> TapePoolDaoMock:
 class TestGet:
     def test_get_seeded(self, dao: TapePoolDaoMock):
         tp = dao.get("tp_ci")
-        assert tp.virtual_organisation_name == "vo_ci"
+        assert tp.virtual_organization_name == "vo_ci"
         assert tp.encryption_key_name is None
 
     def test_get_encrypted_seed(self, dao: TapePoolDaoMock):
@@ -33,7 +33,7 @@ class TestList:
         assert {"tp_ci", "tp_encrypted"} <= {tp.name for tp in dao.list()}
 
     def test_filter_by_vo(self, dao: TapePoolDaoMock):
-        assert {tp.name for tp in dao.list(virtual_organisation_name="vo_ci")} == {"tp_ci", "tp_encrypted"}
+        assert {tp.name for tp in dao.list(virtual_organization_name="vo_ci")} == {"tp_ci", "tp_encrypted"}
 
     def test_filter_encrypted(self, dao: TapePoolDaoMock):
         assert {tp.name for tp in dao.list(encrypted=True)} == {"tp_encrypted"}
@@ -44,24 +44,24 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: TapePoolDaoMock):
-        dao.create("tp_new", virtual_organisation_name="vo_ci", min_writable_tape_count=4)
+        dao.create("tp_new", virtual_organization_name="vo_ci", min_writable_tape_count=4)
         assert dao.get("tp_new").min_writable_tape_count == 4
 
     def test_create_with_supply(self, dao: TapePoolDaoMock):
-        dao.create("tp_supply", virtual_organisation_name="vo_ci", supply_tape_pool_names=["tp_ci"])
+        dao.create("tp_supply", virtual_organization_name="vo_ci", supply_tape_pool_names=["tp_ci"])
         assert dao.get("tp_supply").supply_tape_pool_names == ["tp_ci"]
 
     def test_create_missing_vo_raises(self, dao: TapePoolDaoMock):
         with pytest.raises(BackendError):
-            dao.create("tp_bad", virtual_organisation_name="ghost")
+            dao.create("tp_bad", virtual_organization_name="ghost")
 
     def test_create_missing_supply_raises(self, dao: TapePoolDaoMock):
         with pytest.raises(BackendError):
-            dao.create("tp_bad", virtual_organisation_name="vo_ci", supply_tape_pool_names=["ghost"])
+            dao.create("tp_bad", virtual_organization_name="vo_ci", supply_tape_pool_names=["ghost"])
 
     def test_create_duplicate_raises(self, dao: TapePoolDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("tp_ci", virtual_organisation_name="vo_ci")
+            dao.create("tp_ci", virtual_organization_name="vo_ci")
 
 
 class TestUpdate:
@@ -71,7 +71,7 @@ class TestUpdate:
 
     def test_update_missing_vo_raises(self, dao: TapePoolDaoMock):
         with pytest.raises(BackendError):
-            dao.update("tp_ci", virtual_organisation_name="ghost")
+            dao.update("tp_ci", virtual_organization_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: TapePoolDaoMock):
         with pytest.raises(ResourceNotFoundError):
@@ -90,7 +90,7 @@ class TestEncryption:
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: TapePoolDaoMock):
-        dao.create("tp_free", virtual_organisation_name="vo_ci")
+        dao.create("tp_free", virtual_organization_name="vo_ci")
         dao.delete("tp_free")
         with pytest.raises(ResourceNotFoundError):
             dao.get("tp_free")

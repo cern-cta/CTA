@@ -4,7 +4,7 @@
 """Storage class Dao protocol.
 
 This module defines operations for managing storage classes, which define archival policies
-including replica counts and virtual organisation assignments. Storage classes determine
+including replica counts and virtual organization assignments. Storage classes determine
 how many copies of archived data are maintained on tape.
 """
 
@@ -18,7 +18,7 @@ class StorageClassDao(Protocol):
     """Data access object protocol for storage class management.
 
     Provides CRUD operations for storage classes that define archival policies including
-    the number of tape replicas to maintain and virtual organisation assignment.
+    the number of tape replicas to maintain and virtual organization assignment.
     """
 
     def get(self, name: str, /) -> StorageClass:
@@ -56,7 +56,7 @@ class StorageClassDao(Protocol):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         replica_count: int = 1,
         comment: str = "From python cta-sdk",
     ) -> None:
@@ -64,7 +64,7 @@ class StorageClassDao(Protocol):
 
         Args:
             name: The name of the new storage class.
-            virtual_organisation_name: The virtual organisation this storage class belongs to.
+            virtual_organization_name: The virtual organization this storage class belongs to.
             replica_count: The number of tape replicas to maintain (default: 1).
             comment: Optional description of the storage class
                     (default: "From python cta-sdk").
@@ -79,7 +79,7 @@ class StorageClassDao(Protocol):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         replica_count: int | None = None,
         comment: str | None = None,
     ) -> None:
@@ -87,7 +87,7 @@ class StorageClassDao(Protocol):
 
         Args:
             name: The name of the storage class to update.
-            virtual_organisation_name: The new virtual organisation assignment (optional).
+            virtual_organization_name: The new virtual organization assignment (optional).
             replica_count: The new replica count (optional).
             comment: The new storage class comment (optional).
 

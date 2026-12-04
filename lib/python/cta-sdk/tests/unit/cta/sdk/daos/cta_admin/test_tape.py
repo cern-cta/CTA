@@ -34,7 +34,7 @@ def ref_obj() -> Tape:
         logical_library_name="IBMLIB3-TS1160",
         physical_library_name="IBMLIB3",
         tape_pool_name="supply_alltypes",
-        virtual_organisation_name="IT",
+        virtual_organization_name="IT",
         encryption_key_name=None,
         capacity=20000000000000,
         format="CTA",
@@ -185,7 +185,7 @@ class TestTapeDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self):
-        return_objs = list(self.manager.list(full=False, virtual_organisation_name="IT"))
+        return_objs = list(self.manager.list(full=False, virtual_organization_name="IT"))
 
         self.mock_stream_run.assert_called_once_with(
             ["cta-admin", "--jsonl", "tape", "ls", "--virtualorganisation", "IT", "--full", "false"]

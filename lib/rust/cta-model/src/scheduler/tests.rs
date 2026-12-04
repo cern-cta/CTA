@@ -194,7 +194,7 @@ mod user_request {
                 mount_type: MountType::Archive,
                 tape_pool_name: "backup_HDFS".into(),
                 vid: None,
-                virtual_organisation_name: "BACKUP_HDFS".into(),
+                virtual_organization_name: "BACKUP_HDFS".into(),
                 logical_library_name: String::new(),
                 queued_file_count: 9,
                 queued_byte_count: 13_719_009_715,

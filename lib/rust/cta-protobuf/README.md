@@ -12,7 +12,7 @@ Nothing here is written by hand: the bindings are generated at build time from t
 `.proto` files of the `xrootd-ssi-protobuf-interface` submodule (`lib/protobuf/external/` in
 the CTA repository), so they always match the C++ frontend of the same checkout.
 
-Initialise the submodules before building:
+Initialize the submodules before building:
 
 ```bash
 git submodule update --init --recursive

@@ -51,9 +51,9 @@ impl Tapes {
         /// Only the tapes of this tape pool
         #[builder(into)]
         tape_pool_name: Option<String>,
-        /// Only the tapes of this virtual organisation
+        /// Only the tapes of this virtual organization
         #[builder(into)]
-        virtual_organisation_name: Option<String>,
+        virtual_organization_name: Option<String>,
         /// Only the full (`true`) or not full (`false`) tapes
         full: Option<bool>,
         /// Only the tapes holding these disk files
@@ -83,7 +83,7 @@ impl Tapes {
             .maybe_vendor(vendor)
             .maybe_logical_library_name(logical_library_name)
             .maybe_tape_pool_name(tape_pool_name)
-            .maybe_virtual_organisation_name(virtual_organisation_name)
+            .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_is_full(full)
             .maybe_disk_file_ids(ids)
             .maybe_state(state)

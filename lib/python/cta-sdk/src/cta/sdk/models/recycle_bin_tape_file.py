@@ -15,12 +15,12 @@ class RecycleBinTapeFile(TapeFile):
     Attributes:
         deletion_time: Time when the file was deleted
         deletion_reason: Reason for deletion
-        virtual_organisation_name: Name of the virtual organisation
+        virtual_organization_name: Name of the virtual organization
     """
 
     deletion_time: datetime
     deletion_reason: str
-    virtual_organisation_name: str
+    virtual_organization_name: str
 
     @override
     def __str__(self) -> str:

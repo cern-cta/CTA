@@ -14,7 +14,7 @@ class TapepoolFormatter(DataClassBaseFormatter[TapePool], dataclass_type=TapePoo
     def _default_raw_columns_names(self) -> list[str]:
         return [
             "name",
-            "virtual_organisation_name",
+            "virtual_organization_name",
             "statistics.tape_count",
             "statistics.file_count",
             "statistics.capacity",

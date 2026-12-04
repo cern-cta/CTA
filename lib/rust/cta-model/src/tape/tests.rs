@@ -28,7 +28,7 @@ fn converts_the_records() {
             logical_library_name: "IBMLIB3-TS1160".into(),
             physical_library_name: "IBMLIB3".into(),
             tape_pool_name: "supply_alltypes".into(),
-            virtual_organisation_name: "IT".into(),
+            virtual_organization_name: "IT".into(),
             encryption_key_name: None,
             capacity: 20_000_000_000_000,
             format: LabelFormat::Cta,
@@ -169,7 +169,7 @@ mod pool {
             pools[0],
             TapePool {
                 name: "atlaspps".into(),
-                virtual_organisation_name: "ATLAS".into(),
+                virtual_organization_name: "ATLAS".into(),
                 min_writable_tape_count: 1,
                 encryption_key_name: None,
                 supply_tape_pool_names: vec!["supply_alltypes".into()],

@@ -26,7 +26,7 @@ from cta.sdk.daos.mock import (
     TapePoolDaoMock,
     UserMountRuleDaoMock,
     UserRequestDaoMock,
-    VirtualOrganisationDaoMock,
+    VirtualOrganizationDaoMock,
 )
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.models import CtaCliVersion, CtaServerVersion, CtaVersion
@@ -37,7 +37,7 @@ class CtaClientMock(CtaClient):
         self,
         root_dir: str,
     ) -> None:
-        """Initialise the MOCK backend client.
+        """Initialize the MOCK backend client.
 
         Args:
             root_dir:  Path to the root dir where CTA resources will be stored
@@ -191,10 +191,10 @@ class CtaClientMock(CtaClient):
 
     @property
     @override
-    def virtual_organisation(self) -> VirtualOrganisationDaoMock:
-        if "_virtual_organisation" not in self.__dict__:
-            self._virtual_organisation = VirtualOrganisationDaoMock(self._mock_handler)
-        return self._virtual_organisation
+    def virtual_organization(self) -> VirtualOrganizationDaoMock:
+        if "_virtual_organization" not in self.__dict__:
+            self._virtual_organization = VirtualOrganizationDaoMock(self._mock_handler)
+        return self._virtual_organization
 
     @property
     @override

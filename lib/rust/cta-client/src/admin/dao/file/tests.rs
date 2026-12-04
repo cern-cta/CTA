@@ -163,7 +163,7 @@ mod recycle_bin {
             .recycle_bin_tape_files()
             .list()
             .vid("L85033")
-            .virtual_organisation_name("IT")
+            .virtual_organization_name("IT")
             .min_deletion_time(jiff::Timestamp::from_second(946_684_800).unwrap())
             .max_deletion_time(jiff::Timestamp::from_second(1_735_689_600).unwrap())
             .call()

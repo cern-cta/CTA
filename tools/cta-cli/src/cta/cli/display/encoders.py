@@ -232,7 +232,7 @@ ENCODE_TABLE_HEADER_RULES = [
     (re.compile(r"^start_info.creation_time$"), "start_time"),
     (re.compile(r"^state_change_age$"), "duration"),
     (re.compile(r"^metadata.last_refresh_age$"), "age"),
-    (re.compile(r"virtual_organisation_name"), "vo"),
+    (re.compile(r"virtual_organization_name"), "vo"),
     (re.compile(r"s_count"), "s"),
     (re.compile(r"_count"), "s"),
     (re.compile(r"_name"), ""),

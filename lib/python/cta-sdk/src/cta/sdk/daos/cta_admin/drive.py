@@ -59,7 +59,7 @@ class DriveDaoCtaAdmin(DriveDao):
                 mount_type=MountType.RETRIEVE if raw_data["mountType"] == "RETRIEVE" else MountType.ARCHIVE,
                 file_transferred_count=int(raw_data["filesTransferredInSession"]),
                 byte_transferred_count=int(raw_data["bytesTransferredInSession"]),
-                virtual_organisation_name=raw_data["vo"],
+                virtual_organization_name=raw_data["vo"],
                 state=TapeSessionState[
                     {"DRAININGTODISK": "DRAINING_TO_DISK", "CLEANINGUP": "CLEANING_UP"}.get(
                         raw_data["driveStatus"], raw_data["driveStatus"]

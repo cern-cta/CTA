@@ -2,7 +2,7 @@
   "mount_type": "retrieve",
   "tape_pool_name": "tp_ci",
   "vid": "V00001",
-  "virtual_organisation_name": "vo_ci",
+  "virtual_organization_name": "vo_ci",
   "logical_library_name": "loglib_ci",
   "queued_file_count": 4,
   "queued_byte_count": 400,

@@ -23,7 +23,7 @@ def raw_data() -> str:
 def ref_obj() -> StorageClass:
     return StorageClass(
         name="atlaspps",
-        virtual_organisation_name="ATLAS",
+        virtual_organization_name="ATLAS",
         replica_count=1,
         metadata=Metadata(
             creation_user_name="jleduc",
@@ -58,7 +58,7 @@ class TestStorageClassDaoCtaAdmin:
         )
 
     def test_create_command(self):
-        self.manager.create("test_sc", virtual_organisation_name="test_vo", replica_count=2, comment="test_comment")
+        self.manager.create("test_sc", virtual_organization_name="test_vo", replica_count=2, comment="test_comment")
         self.mock_run.assert_called_once_with(
             [
                 "cta-admin",
@@ -77,7 +77,7 @@ class TestStorageClassDaoCtaAdmin:
         )
 
     def test_update_command(self):
-        self.manager.update("test_sc", virtual_organisation_name="test_vo", replica_count=1, comment="new_comment")
+        self.manager.update("test_sc", virtual_organization_name="test_vo", replica_count=1, comment="new_comment")
 
         self.mock_run.assert_called_once_with(
             [

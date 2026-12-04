@@ -39,7 +39,7 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
             fseq=int(raw_data["fseq"]),
             deletion_time=datetime.fromtimestamp(int(raw_data["recycleLogTime"]), tz=UTC),
             deletion_reason=raw_data["reasonLog"],
-            virtual_organisation_name=raw_data["virtualOrganization"],
+            virtual_organization_name=raw_data["virtualOrganization"],
         )
 
     @override
@@ -71,8 +71,8 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
         )
         filters |= (
             {}
-            if kwargs.get("virtual_organisation_name") is None
-            else {"virtualorganisation": kwargs["virtual_organisation_name"]}
+            if kwargs.get("virtual_organization_name") is None
+            else {"virtualorganisation": kwargs["virtual_organization_name"]}
         )
         filters |= (
             {}

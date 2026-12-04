@@ -11,9 +11,9 @@ pub struct Add {
     /// Name of the tape pool
     #[proto(TapePool)]
     pub name: String,
-    /// Virtual organisation owning the tape pool
+    /// Virtual organization owning the tape pool
     #[proto(Vo)]
-    pub virtual_organisation_name: String,
+    pub virtual_organization_name: String,
     /// Number of partially filled tapes to keep for writing
     #[proto(PartialTapesNumber)]
     pub min_writable_tape_count: u64,
@@ -33,9 +33,9 @@ pub struct Ch {
     /// Name of the tape pool
     #[proto(TapePool)]
     pub name: String,
-    /// New virtual organisation
+    /// New virtual organization
     #[proto(Vo)]
-    pub virtual_organisation_name: Option<String>,
+    pub virtual_organization_name: Option<String>,
     /// New number of partially filled tapes
     #[proto(PartialTapesNumber)]
     pub min_writable_tape_count: Option<u64>,
@@ -64,9 +64,9 @@ pub struct Ls {
     /// Only the tape pool with this name
     #[proto(TapePool)]
     pub name: Option<String>,
-    /// Only the tape pools of this virtual organisation
+    /// Only the tape pools of this virtual organization
     #[proto(Vo)]
-    pub virtual_organisation_name: Option<String>,
+    pub virtual_organization_name: Option<String>,
     /// Only the encrypted (`true`) or unencrypted (`false`) tape pools
     pub encrypted: Option<bool>,
     /// Only the tape pools using this encryption key

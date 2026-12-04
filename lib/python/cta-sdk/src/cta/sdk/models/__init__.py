@@ -50,7 +50,7 @@ from .tape_pool import TapePool, TapePoolStatistics
 from .tape_session import TapeSession, TapeSessionState
 from .user_mount_rule import UserMountRule
 from .user_request import UserRequest, UserRequestSummary
-from .virtual_organisation import VirtualOrganisation
+from .virtual_organization import VirtualOrganization
 
 __all__ = [
     "ActivityMountRule",
@@ -100,5 +100,5 @@ __all__ = [
     "UserRequest",
     "UserRequestSummary",
     "VerificationStatus",
-    "VirtualOrganisation",
+    "VirtualOrganization",
 ]

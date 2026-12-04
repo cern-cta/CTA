@@ -44,7 +44,7 @@ from cta.sdk.daos.protocols import (
     TapePoolDao,
     UserMountRuleDao,
     UserRequestDao,
-    VirtualOrganisationDao,
+    VirtualOrganizationDao,
 )
 from cta.sdk.models import CtaVersion
 
@@ -115,7 +115,7 @@ class CtaClient(Protocol):
         """Archive route manager.
 
         Provides access to manage the mapping between storage classes,
-        virtual organisations, and tape pools.
+        virtual organizations, and tape pools.
 
         Returns:
             ArchiveRouteDao: Manager for archive routes
@@ -303,14 +303,14 @@ class CtaClient(Protocol):
         ...
 
     @property
-    def virtual_organisation(self) -> VirtualOrganisationDao:
-        """Virtual organisation manager.
+    def virtual_organization(self) -> VirtualOrganizationDao:
+        """Virtual organization manager.
 
-        Provides access to manage virtual organisations, which represent
+        Provides access to manage virtual organizations, which represent
         logical groupings of users and resources for quota and billing.
 
         Returns:
-            VirtualOrganisationDao: Manager for virtual organisations
+            VirtualOrganizationDao: Manager for virtual organizations
         """
         ...
 

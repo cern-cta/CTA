@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The helpers of the DAO tests, and the tests of the behaviour shared by the DAOs (`get`, errors, files of IDs).
+//! The helpers of the DAO tests, and the tests of the behavior shared by the DAOs (`get`, errors, files of IDs).
 //!
 //! The tests of each group (`<group>/tests.rs`) run the data access objects against the mock frontend: the commands
 //! they send, and what they make of the records.

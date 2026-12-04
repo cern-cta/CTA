@@ -52,7 +52,7 @@ from .tape_file import TapeFileDaoMock
 from .tape_pool import TapePoolDaoMock
 from .user_mount_rule import UserMountRuleDaoMock
 from .user_request import UserRequestDaoMock
-from .virtual_organisation import VirtualOrganisationDaoMock
+from .virtual_organization import VirtualOrganizationDaoMock
 
 __all__ = [
     "ActivityMountRuleDaoMock",
@@ -76,5 +76,5 @@ __all__ = [
     "TapePoolDaoMock",
     "UserMountRuleDaoMock",
     "UserRequestDaoMock",
-    "VirtualOrganisationDaoMock",
+    "VirtualOrganizationDaoMock",
 ]

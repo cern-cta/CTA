@@ -4,7 +4,7 @@
 """Commands for querying and summarizing CTA requests.
 
 This module provides commands to view queued archive and retrieve request information,
-with optional grouping by tape pool, logical library, or virtual organisation.
+with optional grouping by tape pool, logical library, or virtual organization.
 """
 
 from typing import Literal, get_args
@@ -74,7 +74,7 @@ def summary(
     group_by: GroupBy,
     order_by: OrderBy,
 ):
-    """Show request summary grouped by tape pool, library, or virtual organisation."""
+    """Show request summary grouped by tape pool, library, or virtual organization."""
     queues = list(obj.cta_client.user_request.list(request_type=type))
     summary = obj.cta_client.user_request.summary(
         queues,

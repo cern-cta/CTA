@@ -14,9 +14,9 @@ pub struct Add {
     /// Number of tape copies of the files of the storage class
     #[proto(CopyNumber)]
     pub replica_count: u64,
-    /// Virtual organisation of the storage class
+    /// Virtual organization of the storage class
     #[proto(Vo)]
-    pub virtual_organisation_name: String,
+    pub virtual_organization_name: String,
     /// Comment
     pub comment: String,
 }
@@ -30,9 +30,9 @@ pub struct Ch {
     /// New number of tape copies
     #[proto(CopyNumber)]
     pub replica_count: Option<u64>,
-    /// New virtual organisation
+    /// New virtual organization
     #[proto(Vo)]
-    pub virtual_organisation_name: Option<String>,
+    pub virtual_organization_name: Option<String>,
     /// New comment
     pub comment: Option<String>,
 }

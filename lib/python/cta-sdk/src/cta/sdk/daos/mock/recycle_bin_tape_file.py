@@ -52,13 +52,13 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
         vid = kwargs.get("vid")
         disk_file_ids_file = kwargs.get("disk_file_ids_file")
         disk_instance_name = kwargs.get("disk_instance_name")
-        virtual_organisation_name = kwargs.get("virtual_organisation_name")
+        virtual_organization_name = kwargs.get("virtual_organization_name")
         min_deletion_time = kwargs.get("min_deletion_time")
         max_deletion_time = kwargs.get("max_deletion_time")
 
-        if vid is None and virtual_organisation_name is None and disk_file_ids_file is None:
+        if vid is None and virtual_organization_name is None and disk_file_ids_file is None:
             raise TypeError(
-                f"Expected 'vid', 'virtual_organisation_name' or ('disk_file_ids_file', 'disk_instance_name'), "
+                f"Expected 'vid', 'virtual_organization_name' or ('disk_file_ids_file', 'disk_instance_name'), "
                 f"got {sorted(kwargs)}"
             )
         if (disk_file_ids_file is None) != (disk_instance_name is None):
@@ -72,7 +72,7 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
             recycled
             for recycled in self._handler.iter(self.resource_type)
             if (vid is None or recycled.vid == vid)
-            and (virtual_organisation_name is None or recycled.virtual_organisation_name == virtual_organisation_name)
+            and (virtual_organization_name is None or recycled.virtual_organization_name == virtual_organization_name)
             and (
                 disk_file_ids is None
                 or (

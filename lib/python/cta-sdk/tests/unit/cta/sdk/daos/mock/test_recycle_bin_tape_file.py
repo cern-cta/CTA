@@ -32,7 +32,7 @@ class TestGetAllCopies:
 class TestGet:
     def test_by_archive_id_and_vid(self, dao: RecycleBinTapeFileDaoMock):
         recycled = dao.get(200, vid="V00001")
-        assert recycled.virtual_organisation_name == "vo_ci"
+        assert recycled.virtual_organization_name == "vo_ci"
 
     def test_missing_raises(self, dao: RecycleBinTapeFileDaoMock):
         with pytest.raises(ResourceNotFoundError):
@@ -44,10 +44,10 @@ class TestList:
         assert len(list(dao.list(vid="V00001"))) == 1
 
     def test_list_by_vo(self, dao: RecycleBinTapeFileDaoMock):
-        assert len(list(dao.list(virtual_organisation_name="vo_ci"))) == 1
+        assert len(list(dao.list(virtual_organization_name="vo_ci"))) == 1
 
     def test_list_by_vo_no_match(self, dao: RecycleBinTapeFileDaoMock):
-        assert list(dao.list(virtual_organisation_name="other")) == []
+        assert list(dao.list(virtual_organization_name="other")) == []
 
     def test_list_min_deletion_time_datetime(self, dao: RecycleBinTapeFileDaoMock):
         assert len(list(dao.list(vid="V00001", min_deletion_time=SEED_UPDATE_TIME - timedelta(days=1)))) == 1

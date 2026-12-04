@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Conversion of the records of admin users, virtual organisations and versions, replaying the `cta-admin --jsonl` samples of the `cta-sdk` unit tests (see
+//! Conversion of the records of admin users, virtual organizations and versions, replaying the `cta-admin --jsonl` samples of the `cta-sdk` unit tests (see
 //! [`crate::tests`]).
 
 use cta_protobuf::cta::admin::{AdminLsItem, Version, VersionItem, VirtualOrganizationLsItem};
@@ -37,19 +37,19 @@ mod admin_user {
     }
 }
 
-mod virtual_organisation {
+mod virtual_organization {
     use super::*;
 
     #[test]
     fn converts_the_records() {
-        let vos = convert::<VirtualOrganizationLsItem, VirtualOrganisation>(cta_admin_jsonl!(
-            "virtual_organisations.jsonl"
+        let vos = convert::<VirtualOrganizationLsItem, VirtualOrganization>(cta_admin_jsonl!(
+            "virtual_organizations.jsonl"
         ));
 
         assert_eq!(vos.len(), 3);
         assert_eq!(
             vos[0],
-            VirtualOrganisation {
+            VirtualOrganization {
                 name: "ATLAS".into(),
                 disk_instance_name: "eosctaatlaspps".into(),
                 is_repack_vo: false,

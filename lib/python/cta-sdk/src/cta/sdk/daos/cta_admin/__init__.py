@@ -28,7 +28,7 @@ from .tape_file import TapeFileDaoCtaAdmin
 from .tape_pool import TapePoolDaoCtaAdmin
 from .user_mount_rule import UserMountRuleDaoCtaAdmin
 from .user_request import UserRequestDaoCtaAdmin
-from .virtual_organisation import VirtualOrganisationDaoCtaAdmin
+from .virtual_organization import VirtualOrganizationDaoCtaAdmin
 
 __all__ = [
     "ActivityMountRuleDaoCtaAdmin",
@@ -52,5 +52,5 @@ __all__ = [
     "TapePoolDaoCtaAdmin",
     "UserMountRuleDaoCtaAdmin",
     "UserRequestDaoCtaAdmin",
-    "VirtualOrganisationDaoCtaAdmin",
+    "VirtualOrganizationDaoCtaAdmin",
 ]

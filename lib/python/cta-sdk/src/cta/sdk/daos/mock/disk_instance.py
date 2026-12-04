@@ -15,7 +15,7 @@ from cta.sdk.models import (
     GroupMountRule,
     TapeFile,
     UserMountRule,
-    VirtualOrganisation,
+    VirtualOrganization,
 )
 
 
@@ -44,7 +44,7 @@ class DiskInstanceDaoMock(DiskInstanceDao):
             self._handler.iter(GroupMountRule),
             self._handler.iter(ActivityMountRule),
             self._handler.iter(DiskInstanceSpace),
-            self._handler.iter(VirtualOrganisation),
+            self._handler.iter(VirtualOrganization),
         ):
             if md.disk_instance_name == name:
                 raise BackendError(

@@ -22,7 +22,7 @@ class TapePoolDaoCtaAdmin(TapePoolDao):
     def raw_data_to_resource(raw_data: dict[str, Any]) -> TapePool:
         return TapePool(
             raw_data["name"],
-            virtual_organisation_name=raw_data["vo"],
+            virtual_organization_name=raw_data["vo"],
             min_writable_tape_count=int(raw_data["numPartialTapes"]),
             encryption_key_name=r if (r := raw_data["encryptionKeyName"]) else None,
             supply_tape_pool_names=raw_data["supplySource"],
@@ -52,11 +52,11 @@ class TapePoolDaoCtaAdmin(TapePoolDao):
         self,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         encrypted: bool | None = None,
     ) -> Iterator[TapePool]:
         filters = {}
-        filters |= {} if virtual_organisation_name is None else {"virtualorganisation": virtual_organisation_name}
+        filters |= {} if virtual_organization_name is None else {"virtualorganisation": virtual_organization_name}
         filters |= {} if encrypted is None else {"encrypted": str(encrypted).lower()}
 
         yield from (
@@ -73,14 +73,14 @@ class TapePoolDaoCtaAdmin(TapePoolDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         min_writable_tape_count: int = 1,
         encryption_key_name: str | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
         comment: str = "From python cta-sdk",
     ) -> None:
         data = {
-            "virtualorganisation": virtual_organisation_name,
+            "virtualorganisation": virtual_organization_name,
             "partialtapesnumber": min_writable_tape_count,
             "comment": comment,
         }
@@ -100,13 +100,13 @@ class TapePoolDaoCtaAdmin(TapePoolDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         min_writable_tape_count: int | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
         comment: str | None = None,
     ) -> None:
         data = {}
-        data |= {} if virtual_organisation_name is None else {"virtualorganisation": virtual_organisation_name}
+        data |= {} if virtual_organization_name is None else {"virtualorganisation": virtual_organization_name}
         data |= {} if min_writable_tape_count is None else {"partialtapesnumber": min_writable_tape_count}
         data |= {} if supply_tape_pool_names is None else {"supply": ",".join(supply_tape_pool_names)}
         data |= {} if comment is None else {"comment": comment}

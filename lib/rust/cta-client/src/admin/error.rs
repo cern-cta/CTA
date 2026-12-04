@@ -36,7 +36,7 @@ pub enum AdminError {
     /// The frontend API did not accept the credentials
     #[error("Unauthenticated: {}", .0.message())]
     Unauthenticated(#[source] tonic::Status),
-    /// The call was cancelled
+    /// The call was canceled
     #[error("Cancelled: {}", .0.message())]
     Cancelled(#[source] tonic::Status),
     /// The frontend API could not be reached, or the connection could not be configured or was lost

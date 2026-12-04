@@ -1,22 +1,22 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Virtual organisations
+//! Virtual organizations
 
 use cta_protobuf::cta::admin::VirtualOrganizationLsItem;
 use serde::Serialize;
 
 use crate::{ConversionError, Keyed, Metadata};
 
-/// A virtual organisation: a group of users with their own tape pools and drive quotas.
+/// A virtual organization: a group of users with their own tape pools and drive quotas.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(name)]
-pub struct VirtualOrganisation {
-    /// Name of the virtual organisation
+pub struct VirtualOrganization {
+    /// Name of the virtual organization
     pub name: String,
-    /// Disk instance the virtual organisation archives from and retrieves to
+    /// Disk instance the virtual organization archives from and retrieves to
     pub disk_instance_name: String,
-    /// Whether this is the virtual organisation of the repack workflow
+    /// Whether this is the virtual organization of the repack workflow
     pub is_repack_vo: bool,
     /// Maximum number of drives used for retrieves
     pub max_read_drives: u64,
@@ -28,7 +28,7 @@ pub struct VirtualOrganisation {
     pub metadata: Metadata,
 }
 
-impl TryFrom<VirtualOrganizationLsItem> for VirtualOrganisation {
+impl TryFrom<VirtualOrganizationLsItem> for VirtualOrganization {
     type Error = ConversionError;
 
     fn try_from(item: VirtualOrganizationLsItem) -> Result<Self, Self::Error> {

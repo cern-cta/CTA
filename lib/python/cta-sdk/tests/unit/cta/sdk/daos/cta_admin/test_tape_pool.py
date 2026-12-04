@@ -23,7 +23,7 @@ def raw_data() -> str:
 def ref_obj() -> TapePool:
     return TapePool(
         name="atlaspps",
-        virtual_organisation_name="ATLAS",
+        virtual_organization_name="ATLAS",
         min_writable_tape_count=1,
         encryption_key_name=None,
         supply_tape_pool_names=["supply_alltypes"],
@@ -48,7 +48,7 @@ class TestTapePoolDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_tp", virtual_organisation_name="test_vo")
+        self.manager.create("test_tp", virtual_organization_name="test_vo")
 
         self.mock_run.assert_called_once_with(
             [
@@ -84,7 +84,7 @@ class TestTapePoolDaoCtaAdmin:
     def test_update_command(self):
         self.manager.update(
             "test_tp",
-            virtual_organisation_name="test_vo",
+            virtual_organization_name="test_vo",
             min_writable_tape_count=3,
             supply_tape_pool_names=["a", "b", "c"],
             comment="new_comment",
@@ -118,7 +118,7 @@ class TestTapePoolDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(1, 2)}], indirect=True)
     def test_list_command(self):
-        return_objs = list(self.manager.list(encrypted=False, virtual_organisation_name="IT"))
+        return_objs = list(self.manager.list(encrypted=False, virtual_organization_name="IT"))
 
         self.mock_run.assert_called_once_with(
             ["cta-admin", "--jsonl", "tapepool", "ls", "--virtualorganisation", "IT", "--encrypted", "false"]
