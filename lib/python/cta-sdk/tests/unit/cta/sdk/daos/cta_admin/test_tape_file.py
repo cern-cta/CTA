@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +11,7 @@ import pytest
 from cta.sdk.daos.cta_admin import TapeFileDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeFileDao
-from cta.sdk.models import Checksum, DiskFile, TapeFile
+from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, TapeFile
 
 Dao = tuple[TapeFileDao, MagicMock]
 
@@ -27,7 +28,7 @@ def ref_obj() -> TapeFile:
         storage_class_name="digital_memory",
         creation_time=datetime(2023, 2, 23, 15, 37, 50, tzinfo=UTC),
         size=5,
-        checksum=Checksum("ADLER32", "058801ab"),
+        checksums=[Checksum(ChecksumAlgorithm.ADLER32, "058801ab")],
         disk_file=DiskFile(
             id="4296353178",
             disk_instance_name="eosctapublicpps",
@@ -125,3 +126,15 @@ class TestTapeFileDaoCtaAdmin:
                 "test",
             ]
         )
+
+
+def test_keeps_every_checksum(raw_data: str):
+    record = json.loads(raw_data.splitlines()[0])
+    record["af"]["checksum"].append({"type": "CRC32C", "value": "0a0b0c0d"})
+
+    tape_file = TapeFileDaoCtaAdmin.raw_data_to_resource(record)
+
+    assert tape_file.checksums == [
+        Checksum(ChecksumAlgorithm.ADLER32, "058801ab"),
+        Checksum(ChecksumAlgorithm.CRC32C, "0a0b0c0d"),
+    ]
