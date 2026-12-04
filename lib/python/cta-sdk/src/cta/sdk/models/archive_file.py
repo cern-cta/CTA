@@ -3,9 +3,25 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte
+
+
+class ChecksumAlgorithm(Enum):
+    """Checksum algorithms, valued by their protobuf names (`cta.common.ChecksumBlob.Checksum.Type`)."""
+
+    ADLER32 = "ADLER32"
+    CRC32 = "CRC32"
+    CRC32C = "CRC32C"
+    MD5 = "MD5"
+    SHA1 = "SHA1"
+    CRC64 = "CRC64"
+    SHA256 = "SHA256"
+    XXHASH64 = "XXHASH64"
+    BLAKE3 = "BLAKE3"
+    HWH64 = "HWH64"
 
 
 @dataclass(frozen=True)
@@ -13,11 +29,11 @@ class Checksum:
     """Checksum information for a stored file.
 
     Attributes:
-        algo_name: Name of the algo_name (e.g. ADLER32).
+        type: The checksum algorithm.
         value: Hex representation of the checksum.
     """
 
-    algo_name: str
+    type: ChecksumAlgorithm
     value: str
 
 
@@ -63,7 +79,7 @@ class ArchiveFile:
         storage_class_name: Name of the storage class.
         creation_time: Archival time when the first copy of the file was written.
         size: Number of bytes of the file.
-        checksum: Checksum information.
+        checksums: Checksums of the file, at most one per algorithm (none for failed requests).
         disk_file: Disk file metadata.
     """
 
@@ -71,7 +87,7 @@ class ArchiveFile:
     storage_class_name: str
     creation_time: datetime
     size: Annotated[int, Byte]
-    checksum: Checksum
+    checksums: list[Checksum]
     disk_file: DiskFile
 
     @override

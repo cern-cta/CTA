@@ -10,7 +10,7 @@ import pytest
 from cta.sdk.daos.cta_admin import RecycleBinTapeFileDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
-from cta.sdk.models import Checksum, DiskFile, RecycleBinTapeFile
+from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, RecycleBinTapeFile
 
 Dao = tuple[RecycleBinTapeFileDao, MagicMock]
 
@@ -27,7 +27,7 @@ def ref_obj() -> RecycleBinTapeFile:
         storage_class_name="ftstest_IBM1L9",
         creation_time=datetime(2022, 10, 28, 15, 39, 46, tzinfo=UTC),
         size=1024000,
-        checksum=Checksum("ADLER32", "1184ddbc"),
+        checksums=[Checksum(ChecksumAlgorithm.ADLER32, "1184ddbc")],
         disk_file=DiskFile(
             id="4301523000",
             disk_instance_name="eosctaatlaspps",

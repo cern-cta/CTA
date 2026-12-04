@@ -8,7 +8,7 @@ from typing import Any, override
 
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import FailedRequestDao
-from cta.sdk.models import Checksum, DiskFile, FailedRequest, FailedRequestSummary, MountType, TapeFile
+from cta.sdk.models import DiskFile, FailedRequest, FailedRequestSummary, MountType, TapeFile
 
 
 class FailedRequestDaoCtaAdmin(FailedRequestDao):
@@ -31,10 +31,7 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
                 storage_class_name=raw_data["af"]["storageClass"],
                 creation_time=datetime.fromtimestamp(int(raw_data["af"]["creationTime"]), tz=UTC),
                 size=int(raw_data["af"]["size"]),
-                checksum=Checksum(
-                    algo_name="UNKNOWN",
-                    value="UNKNOWN",
-                ),
+                checksums=[],
                 disk_file=DiskFile(
                     id=raw_data["af"].get("diskId", ""),
                     disk_instance_name=raw_data["af"]["diskInstance"],

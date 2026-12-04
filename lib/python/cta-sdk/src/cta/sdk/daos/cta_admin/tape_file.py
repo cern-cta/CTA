@@ -8,7 +8,7 @@ from typing import Any, override
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import Checksum, DiskFile, TapeFile
+from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, TapeFile
 
 
 class TapeFileDaoCtaAdmin(TapeFileDao):
@@ -26,9 +26,10 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
             storage_class_name=raw_data["af"]["storageClass"],
             creation_time=datetime.fromtimestamp(int(raw_data["af"]["creationTime"]), tz=UTC),
             size=int(raw_data["af"]["size"]),
-            checksum=Checksum(
-                algo_name=raw_data["af"]["checksum"][0]["type"], value=raw_data["af"]["checksum"][0]["value"]
-            ),
+            checksums=[
+                Checksum(ChecksumAlgorithm(checksum["type"]), checksum["value"])
+                for checksum in raw_data["af"]["checksum"]
+            ],
             disk_file=DiskFile(
                 id=raw_data["df"]["diskId"],
                 disk_instance_name=raw_data["df"]["diskInstance"],

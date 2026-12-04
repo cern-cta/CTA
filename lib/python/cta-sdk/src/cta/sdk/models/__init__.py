@@ -21,7 +21,7 @@ Info:
 
 from .activity_mount_rule import ActivityMountRule
 from .admin_user import AdminUser
-from .archive_file import ArchiveFile, Checksum, DiskFile
+from .archive_file import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile
 from .archive_route import ArchiveRoute, ArchiveRouteType
 from .cta_version import CtaCliVersion, CtaServerVersion, CtaVersion
 from .disk_instance import DiskInstance
@@ -59,6 +59,7 @@ __all__ = [
     "ArchiveRoute",
     "ArchiveRouteType",
     "Checksum",
+    "ChecksumAlgorithm",
     "CtaCliVersion",
     "CtaServerVersion",
     "CtaVersion",

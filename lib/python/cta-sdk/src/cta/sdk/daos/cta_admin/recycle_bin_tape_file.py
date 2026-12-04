@@ -8,7 +8,7 @@ from typing import Any, override
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import Checksum, DiskFile, RecycleBinTapeFile
+from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, RecycleBinTapeFile
 
 
 class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
@@ -26,7 +26,9 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
             storage_class_name=raw_data["storageClass"],
             creation_time=datetime.fromtimestamp(int(raw_data["archiveFileCreationTime"]), tz=UTC),
             size=int(raw_data["sizeInBytes"]),
-            checksum=Checksum(algo_name=raw_data["checksum"][0]["type"], value=raw_data["checksum"][0]["value"]),
+            checksums=[
+                Checksum(ChecksumAlgorithm(checksum["type"]), checksum["value"]) for checksum in raw_data["checksum"]
+            ],
             disk_file=DiskFile(
                 id=raw_data["diskFileId"],
                 disk_instance_name=raw_data["diskInstance"],

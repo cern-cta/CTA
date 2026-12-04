@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import FailedRequestDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Checksum, DiskFile, FailedRequest, FailedRequestSummary, MountType, TapeFile
+from cta.sdk.models import DiskFile, FailedRequest, FailedRequestSummary, MountType, TapeFile
 
 Dao = tuple[FailedRequestDaoCtaAdmin, MagicMock]
 
@@ -31,7 +31,7 @@ def ref_obj() -> FailedRequest:
             storage_class_name="",
             creation_time=datetime(2025, 6, 11, 14, 46, 11, tzinfo=UTC),
             size=1024000,
-            checksum=Checksum("UNKNOWN", "UNKNOWN"),
+            checksums=[],
             disk_file=DiskFile(
                 id="",
                 disk_instance_name="",
