@@ -51,7 +51,7 @@ class TestGet:
         admin = handler.get(AdminUser, "admin_ci")
         assert admin.name == "admin_ci"
         assert admin.metadata.comment == "Admin CI"
-        assert admin.metadata.creation_time == SEED_CREATION_TIME
+        assert admin.metadata.creation.time == SEED_CREATION_TIME
 
     def test_get_missing_raises(self, handler: CtaMockHandler):
         with pytest.raises(ResourceNotFoundError):
@@ -134,15 +134,15 @@ class TestMetadataHelpers:
     def test_generate_metadata_default_comment(self):
         meta = CtaMockHandler.generate_metadata()
         assert meta.comment == "From python cta-sdk"
-        assert meta.creation_time == meta.update_time or meta.creation_time <= meta.update_time
+        assert meta.creation.time == meta.update.time or meta.creation.time <= meta.update.time
 
     def test_refresh_metadata_preserves_creation_and_updates_update(self, handler: CtaMockHandler):
         original = handler.get(AdminUser, "admin_ci").metadata
         refreshed = handler.refresh_metadata(original, comment="new comment")
-        assert refreshed.creation_time == original.creation_time
-        assert refreshed.creation_user_name == original.creation_user_name
+        assert refreshed.creation.time == original.creation.time
+        assert refreshed.creation.user_name == original.creation.user_name
         assert refreshed.comment == "new comment"
-        assert refreshed.update_time >= original.update_time
+        assert refreshed.update.time >= original.update.time
 
     def test_refresh_metadata_keeps_comment_when_none(self, handler: CtaMockHandler):
         original = handler.get(AdminUser, "admin_ci").metadata

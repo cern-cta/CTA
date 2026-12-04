@@ -10,6 +10,7 @@ import pytest
 from cta.sdk.daos.cta_admin import RepackRequestDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.models import (
+    EntryLog,
     RepackRequest,
     RepackStartInfo,
     RepackState,
@@ -39,9 +40,7 @@ def ref_obj() -> RepackRequest:
         start_info=RepackStartInfo(
             file_count=7,
             byte_count=15180950480,
-            creation_user_name="vlado",
-            creation_host_name="ctapreproductionfrontend11",
-            creation_time=datetime(2025, 10, 18, 12, 46, 8, tzinfo=UTC),
+            creation=EntryLog("vlado", "ctapreproductionfrontend11", datetime(2025, 10, 18, 12, 46, 8, tzinfo=UTC)),
             is_all_files_selected_at_start=True,
         ),
         retrieve_statistics=RepackStatistics(

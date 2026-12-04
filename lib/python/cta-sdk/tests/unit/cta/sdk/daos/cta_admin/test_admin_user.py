@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import AdminUserDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import AdminUser, Metadata
+from cta.sdk.models import AdminUser, EntryLog, Metadata
 
 Dao = tuple[AdminUserDaoCtaAdmin, MagicMock]
 
@@ -24,12 +24,8 @@ def ref_obj() -> AdminUser:
     return AdminUser(
         name="afonso",
         metadata=Metadata(
-            creation_user_name="rbachman",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2022, 7, 4, 8, 14, 22, tzinfo=UTC),
-            update_user_name="rbachman",
-            update_host_name="cta-frontend01",
-            update_time=datetime(2022, 7, 4, 8, 14, 22, tzinfo=UTC),
+            creation=EntryLog("rbachman", "cta-frontend01", datetime(2022, 7, 4, 8, 14, 22, tzinfo=UTC)),
+            update=EntryLog("rbachman", "cta-frontend01", datetime(2022, 7, 4, 8, 14, 22, tzinfo=UTC)),
             comment="Joao Afonso",
         ),
     )

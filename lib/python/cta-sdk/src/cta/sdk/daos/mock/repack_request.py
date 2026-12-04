@@ -38,7 +38,6 @@ class RepackRequestDaoMock(RepackRequestDao):
         # custom_operation, so those only steer the request that the real scheduler would run;
         # here they are accepted for signature compatibility but not persisted.
         tape = self._handler.get(Tape, vid)
-        creation_metadata = self._handler.gen_creation_metadata()
 
         repack_request = RepackRequest(
             vid,
@@ -53,9 +52,7 @@ class RepackRequestDaoMock(RepackRequestDao):
             start_info=RepackStartInfo(
                 file_count=tape.statistics.file_count,
                 byte_count=tape.statistics.logical_usage,
-                creation_user_name=creation_metadata["creation_user_name"],
-                creation_host_name=creation_metadata["creation_host_name"],
-                creation_time=creation_metadata["creation_time"],
+                creation=self._handler.generate_entry_log(),
                 is_all_files_selected_at_start=max_files_to_select is None,
             ),
             retrieve_statistics=RepackStatistics(

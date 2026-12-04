@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import VirtualOrganizationDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, VirtualOrganization
+from cta.sdk.models import EntryLog, Metadata, VirtualOrganization
 
 Dao = tuple[VirtualOrganizationDaoCtaAdmin, MagicMock]
 
@@ -29,12 +29,8 @@ def ref_obj() -> VirtualOrganization:
         max_write_drives=2,
         max_file_size=128849018880,
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="eosctafst0017.cern.ch",
-            creation_time=datetime(2020, 6, 29, 20, 56, 15, tzinfo=UTC),
-            update_user_name="idlarbi",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 2, 13, 15, 0, 22, tzinfo=UTC),
+            creation=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 56, 15, tzinfo=UTC)),
+            update=EntryLog("idlarbi", "ctapreproductionfrontend11", datetime(2025, 2, 13, 15, 0, 22, tzinfo=UTC)),
             comment="ATLAS",
         ),
     )

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import TapeDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
+from cta.sdk.models import EntryLog, Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
 
 Dao = tuple[TapeDaoCtaAdmin, MagicMock]
 
@@ -56,12 +56,8 @@ def ref_obj() -> Tape:
             file_count=0,
         ),
         metadata=TapeMetadata(
-            creation_user_name="vlado",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC),
-            update_user_name="vlado",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 10, 20, 9, 48, 25, tzinfo=UTC),
+            creation=EntryLog("vlado", "cta-frontend01", datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC)),
+            update=EntryLog("vlado", "ctapreproductionfrontend11", datetime(2025, 10, 20, 9, 48, 25, tzinfo=UTC)),
             comment="",
             label_drive_name="IBMLIB3-TS1160-F14C1R2",
             label_time=datetime(2025, 10, 20, 9, 48, 24, tzinfo=UTC),

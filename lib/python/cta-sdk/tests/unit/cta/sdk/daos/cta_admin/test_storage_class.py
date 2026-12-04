@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import StorageClassDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, StorageClass
+from cta.sdk.models import EntryLog, Metadata, StorageClass
 
 Dao = tuple[StorageClassDaoCtaAdmin, MagicMock]
 
@@ -26,12 +26,8 @@ def ref_obj() -> StorageClass:
         virtual_organization_name="ATLAS",
         replica_count=1,
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="eosctafst0017.cern.ch",
-            creation_time=datetime(2020, 6, 29, 20, 57, 13, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="eosctafst0017.cern.ch",
-            update_time=datetime(2020, 6, 29, 20, 57, 13, tzinfo=UTC),
+            creation=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 57, 13, tzinfo=UTC)),
+            update=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 57, 13, tzinfo=UTC)),
             comment="atlaspps storage class on physical tapes",
         ),
     )

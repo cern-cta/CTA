@@ -48,7 +48,7 @@ class TestUpdate:
 
     def test_update_preserves_creation(self, dao: DiskInstanceDaoMock):
         dao.update("instance_ci", comment="changed")
-        assert dao.get("instance_ci").metadata.creation_time == SEED_CREATION_TIME
+        assert dao.get("instance_ci").metadata.creation.time == SEED_CREATION_TIME
 
     def test_update_missing_raises(self, dao: DiskInstanceDaoMock):
         with pytest.raises(ResourceNotFoundError):

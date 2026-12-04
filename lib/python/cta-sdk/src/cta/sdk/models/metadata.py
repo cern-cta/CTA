@@ -8,24 +8,31 @@ from typing import Annotated
 from cta.sdk.units import FreeText
 
 
-@dataclass
-class Metadata:
-    """Metadata information of the resource.
+@dataclass(frozen=True)
+class EntryLog:
+    """Who did something, from where and when (the `EntryLog` of the catalogue).
 
     Attributes:
-        creation_user_name: Admin user which created the resource.
-        creation_host_name: Server hostname from which resource was created.
-        creation_time: Date of the resource creation.
-        update_user_name: Last user which updated the resource.
-        update_host_name: Server hostname from which resource was last updated.
-        update_time: Date of last update of the resource.
-        comment: User comment, provides context for operators.
+        user_name: User name.
+        host_name: Host name.
+        time: When.
     """
 
-    creation_user_name: str
-    creation_host_name: str
-    creation_time: datetime
-    update_user_name: str
-    update_host_name: str
-    update_time: datetime
+    user_name: str
+    host_name: str
+    time: datetime
+
+
+@dataclass
+class Metadata:
+    """The creation and modification logs of a resource, and its comment.
+
+    Attributes:
+        creation: Who created the resource, from where and when.
+        update: Who last modified the resource, from where and when.
+        comment: Free-text comment of the operators.
+    """
+
+    creation: EntryLog
+    update: EntryLog
     comment: Annotated[str, FreeText]

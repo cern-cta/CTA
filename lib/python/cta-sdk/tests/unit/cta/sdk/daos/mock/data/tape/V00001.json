@@ -22,12 +22,16 @@
     "file_count": 3
   },
   "metadata": {
-    "creation_user_name": "cta_ci",
-    "creation_host_name": "ci-host",
-    "creation_time": "2024-01-01T09:00:00+00:00",
-    "update_user_name": "idlarbi",
-    "update_host_name": "fedora.home",
-    "update_time": "2026-08-18T12:13:00.390902+00:00",
+    "creation": {
+      "user_name": "cta_ci",
+      "host_name": "ci-host",
+      "time": "2024-01-01T09:00:00+00:00"
+    },
+    "update": {
+      "user_name": "idlarbi",
+      "host_name": "fedora.home",
+      "time": "2026-08-18T12:13:00.390902+00:00"
+    },
     "comment": "",
     "label_time": "2024-01-01T09:00:00+00:00",
     "label_drive_name": "drive_ci",

@@ -8,7 +8,7 @@ import pytest
 from cta.sdk.daos.mock import AdminUserDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
-from cta.sdk.models import AdminUser, Metadata
+from cta.sdk.models import AdminUser, EntryLog, Metadata
 
 from .conftest import SEED_CREATION_TIME
 
@@ -23,12 +23,8 @@ def ref_obj() -> AdminUser:
     return AdminUser(
         name="admin_ci",
         metadata=Metadata(
-            creation_user_name="cta_ci",
-            creation_host_name="ci-host",
-            creation_time=datetime(2024, 1, 1, 9, 0, 0, tzinfo=UTC),
-            update_user_name="cta_ci",
-            update_host_name="ci-host",
-            update_time=datetime(2024, 6, 1, 12, 0, 0, tzinfo=UTC),
+            creation=EntryLog("cta_ci", "ci-host", datetime(2024, 1, 1, 9, 0, 0, tzinfo=UTC)),
+            update=EntryLog("cta_ci", "ci-host", datetime(2024, 6, 1, 12, 0, 0, tzinfo=UTC)),
             comment="Admin CI",
         ),
     )
@@ -71,7 +67,7 @@ class TestUpdate:
 
     def test_update_preserves_creation_metadata(self, dao: AdminUserDaoMock):
         dao.update("admin_ci", comment="updated")
-        assert dao.get("admin_ci").metadata.creation_time == SEED_CREATION_TIME
+        assert dao.get("admin_ci").metadata.creation.time == SEED_CREATION_TIME
 
     def test_update_none_keeps_comment(self, dao: AdminUserDaoMock):
         dao.update("admin_ci")

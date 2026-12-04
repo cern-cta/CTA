@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import ActivityMountRuleDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import ActivityMountRule, Metadata
+from cta.sdk.models import ActivityMountRule, EntryLog, Metadata
 
 
 @pytest.fixture(scope="module")
@@ -25,12 +25,8 @@ def ref_obj() -> ActivityMountRule:
         regex=r"^Julien is Staging$",
         mount_policy_name="express",
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="ctapreproductionfrontend11",
-            creation_time=datetime(2025, 4, 8, 11, 36, 43, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 4, 8, 11, 36, 43, tzinfo=UTC),
+            creation=EntryLog("jleduc", "ctapreproductionfrontend11", datetime(2025, 4, 8, 11, 36, 43, tzinfo=UTC)),
+            update=EntryLog("jleduc", "ctapreproductionfrontend11", datetime(2025, 4, 8, 11, 36, 43, tzinfo=UTC)),
             comment="preproduction activity with spaces and case mix",
         ),
     )

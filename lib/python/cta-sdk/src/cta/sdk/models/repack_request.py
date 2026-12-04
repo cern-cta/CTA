@@ -8,6 +8,8 @@ from typing import Annotated, Any, Final, override
 
 from cta.sdk.units import Byte, Percentage
 
+from .metadata import EntryLog
+
 
 class RepackState(Enum):
     """Possible Repack UserRequest states.
@@ -71,17 +73,13 @@ class RepackStartInfo:
     Attributes:
         file_count: Number of files on tape before repack started.
         byte_count: Number of bytes on tape before repack started.
-        creation_user_name: Admin user which created the resource.
-        creation_host_name: Server hostname from which resource was created.
-        creation_time: Date of the resource creation.
+        creation: Who submitted the repack, from where and when.
         is_all_files_selected_at_start: True if all files were selected at start.
     """
 
     file_count: int
     byte_count: Annotated[int, Byte]
-    creation_user_name: str
-    creation_host_name: str
-    creation_time: datetime
+    creation: EntryLog
     is_all_files_selected_at_start: bool
 
 

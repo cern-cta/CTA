@@ -13,7 +13,7 @@ class RepackRequestFormatter(DataClassBaseFormatter[RepackRequest], dataclass_ty
     @override
     def _default_raw_columns_names(self) -> list[str]:
         return [
-            "start_info.creation_time",
+            "start_info.creation.time",
             "duration",
             "vid",
             "tape_pool_name",

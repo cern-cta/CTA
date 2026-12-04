@@ -75,8 +75,8 @@ class TapeDaoMock(TapeDao):
                 file_count=0,
             ),
             metadata=TapeMetadata(
-                **self._handler.gen_creation_metadata(),
-                **self._handler.gen_update_metadata(),
+                creation=(log := self._handler.generate_entry_log()),
+                update=log,
                 comment=comment,
                 label_time=None,
                 label_drive_name=None,

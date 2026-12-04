@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import PhysicalLibraryDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, PhysicalLibrary, PhysicalLibraryState
+from cta.sdk.models import EntryLog, Metadata, PhysicalLibrary, PhysicalLibraryState
 
 Dao = tuple[PhysicalLibraryDaoCtaAdmin, MagicMock]
 
@@ -35,12 +35,8 @@ def ref_obj() -> PhysicalLibrary:
         state=PhysicalLibraryState.ENABLED,
         state_reason=None,
         metadata=Metadata(
-            creation_user_name="vlado",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2023, 7, 14, 9, 22, 20, tzinfo=UTC),
-            update_user_name="vlado",
-            update_host_name="cta-frontend01",
-            update_time=datetime(2024, 2, 1, 12, 28, 11, tzinfo=UTC),
+            creation=EntryLog("vlado", "cta-frontend01", datetime(2023, 7, 14, 9, 22, 20, tzinfo=UTC)),
+            update=EntryLog("vlado", "cta-frontend01", datetime(2024, 2, 1, 12, 28, 11, tzinfo=UTC)),
             comment="",
         ),
     )

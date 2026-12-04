@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import LogicalLibraryDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import LogicalLibrary, LogicalLibraryState, Metadata
+from cta.sdk.models import EntryLog, LogicalLibrary, LogicalLibraryState, Metadata
 
 Dao = tuple[LogicalLibraryDaoCtaAdmin, MagicMock]
 
@@ -27,12 +27,8 @@ def ref_obj() -> LogicalLibrary:
         state=LogicalLibraryState.ENABLED,
         state_reason=None,
         metadata=Metadata(
-            creation_user_name="CASTOR",
-            creation_host_name="CASTOR",
-            creation_time=datetime(2021, 8, 27, 9, 52, 11, tzinfo=UTC),
-            update_user_name="idlarbi",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 7, 11, 8, 57, 43, tzinfo=UTC),
+            creation=EntryLog("CASTOR", "CASTOR", datetime(2021, 8, 27, 9, 52, 11, tzinfo=UTC)),
+            update=EntryLog("idlarbi", "ctapreproductionfrontend11", datetime(2025, 7, 11, 8, 57, 43, tzinfo=UTC)),
             comment="IBMLIB1 (IBM TS4500 tape library in B513) - LTO-9 tape drives",
         ),
     )
