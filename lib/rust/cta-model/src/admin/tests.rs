@@ -92,11 +92,11 @@ mod version {
             CtaVersion {
                 cli_version: ComponentVersion {
                     version: "5.11.12.1-1".into(),
-                    protobuf_interface_version: Some("v1.2.3".into()),
+                    proto_version: Some("v1.2.3".into()),
                 },
                 server_version: ComponentVersion {
                     version: "5.11.13.0-1".into(),
-                    protobuf_interface_version: None,
+                    proto_version: None,
                 },
                 catalogue_connection_string: "postgresql:cta@db/cta".into(),
                 catalogue_version: "15.0".into(),

@@ -318,11 +318,8 @@ async fn version() {
     let version = client.version().await.unwrap();
 
     assert_eq!(version.cli_version.version, "5.11.12.1-1");
-    assert_eq!(version.cli_version.protobuf_interface_version, None);
-    assert_eq!(
-        version.server_version.protobuf_interface_version.as_deref(),
-        Some("v1")
-    );
+    assert_eq!(version.cli_version.proto_version, None);
+    assert_eq!(version.server_version.proto_version.as_deref(), Some("v1"));
     assert_eq!(version.catalogue_version, "15.0");
     let cmd = single_call(&calls).cmd;
     assert_eq!(pair(&cmd), (Cmd::Version, SubCmd::SubcmdNone));

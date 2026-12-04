@@ -10,11 +10,11 @@ class CtaCliVersion:
 
     Attributes:
         version: The version of cli client used
-        xrootd_ssi_protobuf_version: xrootD interface version.
+        proto_version: Version of the protobuf interface (`xrootd-ssi-protobuf-interface`)
     """
 
     version: str
-    xrootd_ssi_protobuf_version: str | None
+    proto_version: str | None
 
 
 @dataclass(frozen=True)
@@ -23,11 +23,11 @@ class CtaServerVersion:
 
     Attributes:
         version: The version of cta frontend used
-        xrootd_ssi_protobuf_version: xrootD interface version
+        proto_version: Version of the protobuf interface (`xrootd-ssi-protobuf-interface`)
     """
 
     version: str
-    xrootd_ssi_protobuf_version: str | None
+    proto_version: str | None
 
 
 @dataclass(frozen=True)
