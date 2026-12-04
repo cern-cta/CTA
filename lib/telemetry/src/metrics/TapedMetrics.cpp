@@ -58,8 +58,8 @@ std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaTapedTransferFileS
 std::unique_ptr<opentelemetry::metrics::UpDownCounter<int64_t>> ctaTapedTransferActive;
 std::shared_ptr<opentelemetry::metrics::ObservableInstrument> ctaTapedBufferUsage;
 std::shared_ptr<opentelemetry::metrics::ObservableInstrument> ctaTapedBufferLimit;
-std::unique_ptr<opentelemetry::metrics::Counter<double>> ctaTapedArchiveBufferWaitDuration;
-std::unique_ptr<opentelemetry::metrics::Counter<double>> ctaTapedArchiveDataWaitDuration;
+std::unique_ptr<opentelemetry::metrics::Counter<double>> ctaTapedBufferAcquireWaitDuration;
+std::unique_ptr<opentelemetry::metrics::Counter<double>> ctaTapedDataReceiveWaitDuration;
 std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaTapedMountDuration;
 std::shared_ptr<opentelemetry::metrics::ObservableInstrument> ctaTapedMountType;
 std::shared_ptr<opentelemetry::metrics::ObservableInstrument> CtaTapedDriveStatus;
@@ -107,15 +107,15 @@ void initInstruments() {
                                       cta::semconv::metrics::descrCtaTapedBufferLimit,
                                       cta::semconv::metrics::unitCtaTapedBufferLimit);
 
-  cta::telemetry::metrics::ctaTapedArchiveBufferWaitDuration =
-    meter->CreateDoubleCounter(cta::semconv::metrics::kMetricCtaTapedArchiveBufferWaitDuration,
-                               cta::semconv::metrics::descrCtaTapedArchiveBufferWaitDuration,
-                               cta::semconv::metrics::unitCtaTapedArchiveBufferWaitDuration);
+  cta::telemetry::metrics::ctaTapedBufferAcquireWaitDuration =
+    meter->CreateDoubleCounter(cta::semconv::metrics::kMetricCtaTapedBufferAcquireWaitDuration,
+                               cta::semconv::metrics::descrCtaTapedBufferAcquireWaitDuration,
+                               cta::semconv::metrics::unitCtaTapedBufferAcquireWaitDuration);
 
-  cta::telemetry::metrics::ctaTapedArchiveDataWaitDuration =
-    meter->CreateDoubleCounter(cta::semconv::metrics::kMetricCtaTapedArchiveDataWaitDuration,
-                               cta::semconv::metrics::descrCtaTapedArchiveDataWaitDuration,
-                               cta::semconv::metrics::unitCtaTapedArchiveDataWaitDuration);
+  cta::telemetry::metrics::ctaTapedDataReceiveWaitDuration =
+    meter->CreateDoubleCounter(cta::semconv::metrics::kMetricCtaTapedDataReceiveWaitDuration,
+                               cta::semconv::metrics::descrCtaTapedDataReceiveWaitDuration,
+                               cta::semconv::metrics::unitCtaTapedDataReceiveWaitDuration);
 
   cta::telemetry::metrics::ctaTapedMountDuration =
     meter->CreateUInt64Histogram(cta::semconv::metrics::kMetricCtaTapedMountDuration,

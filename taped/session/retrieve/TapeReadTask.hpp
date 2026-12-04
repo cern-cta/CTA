@@ -102,8 +102,16 @@ public:
       auto checksum_adler32 = Payload::zeroAdler32();
       cta::checksum::ChecksumBlob tapeReadChecksum;
       while (stillReading) {
-        // Get a memory block and add information to its metadata
+        // Isolate downstream-capacity waiting from the surrounding file processing.
+        cta::utils::Timer bufferWaitTimer;
         mb = m_mm.getFreeBlock();
+        const double bufferWaitSeconds = bufferWaitTimer.secs();
+        cta::telemetry::metrics::ctaTapedBufferAcquireWaitDuration->Add(
+          bufferWaitSeconds,
+          {
+            {cta::semconv::attr::kCtaIoMedium,    cta::semconv::attr::CtaIoMediumValues::kTape   },
+            {cta::semconv::attr::kCtaIoDirection, cta::semconv::attr::CtaIoDirectionValues::kRead}
+        });
         localStats.waitFreeMemoryTime += timer.secs(cta::utils::Timer::resetCounter);
 
         mb->m_fSeq = m_retrieveJob->selectedTapeFile().fSeq;

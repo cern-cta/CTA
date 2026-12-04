@@ -66,7 +66,17 @@ bool DiskWriteTask::execute(RecallReportPacker& reporter,
     int blockId = 0;
     unsigned long checksum = Payload::zeroAdler32();
     while (true) {
-      if (MemBlock* const mb = m_fifo.pop(); mb != nullptr) {
+      // Include completed waits for data and terminal markers, but not error cleanup.
+      cta::utils::Timer dataWaitTimer;
+      MemBlock* const mb = m_fifo.pop();
+      const double dataWaitSeconds = dataWaitTimer.secs();
+      cta::telemetry::metrics::ctaTapedDataReceiveWaitDuration->Add(
+        dataWaitSeconds,
+        {
+          {cta::semconv::attr::kCtaIoMedium,    cta::semconv::attr::CtaIoMediumValues::kDisk    },
+          {cta::semconv::attr::kCtaIoDirection, cta::semconv::attr::CtaIoDirectionValues::kWrite}
+      });
+      if (mb != nullptr) {
         m_stats.waitDataTime += localTime.secs(cta::utils::Timer::resetCounter);
         AutoReleaseBlock releaser(mb, m_memManager);
 

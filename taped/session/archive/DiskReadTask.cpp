@@ -86,7 +86,12 @@ void DiskReadTask::execute(cta::log::LogContext& lc,
       cta::utils::Timer bufferWaitTimer;
       mb = m_nextTask.getFreeBlock();
       const double bufferWaitSeconds = bufferWaitTimer.secs();
-      cta::telemetry::metrics::ctaTapedArchiveBufferWaitDuration->Add(bufferWaitSeconds);
+      cta::telemetry::metrics::ctaTapedBufferAcquireWaitDuration->Add(
+        bufferWaitSeconds,
+        {
+          {cta::semconv::attr::kCtaIoMedium,    cta::semconv::attr::CtaIoMediumValues::kDisk   },
+          {cta::semconv::attr::kCtaIoDirection, cta::semconv::attr::CtaIoDirectionValues::kRead}
+      });
       m_stats.waitFreeMemoryTime += localTime.secs(cta::utils::Timer::resetCounter);
 
       //set metadata and read the data

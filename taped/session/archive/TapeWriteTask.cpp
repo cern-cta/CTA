@@ -103,7 +103,12 @@ void TapeWriteTask::execute(cta::tape::tapeFile::WriteSession& session,
       cta::utils::Timer dataWaitTimer;
       MemBlock* const mb = m_fifo.popDataBlock();
       const double dataWaitSeconds = dataWaitTimer.secs();
-      cta::telemetry::metrics::ctaTapedArchiveDataWaitDuration->Add(dataWaitSeconds);
+      cta::telemetry::metrics::ctaTapedDataReceiveWaitDuration->Add(
+        dataWaitSeconds,
+        {
+          {cta::semconv::attr::kCtaIoMedium,    cta::semconv::attr::CtaIoMediumValues::kTape    },
+          {cta::semconv::attr::kCtaIoDirection, cta::semconv::attr::CtaIoDirectionValues::kWrite}
+      });
       m_taskStats.waitDataTime += timer.secs(cta::utils::Timer::resetCounter);
       AutoReleaseBlock<MigrationMemoryManager> releaser(mb, m_memManager);
       // Preserve the receipt for this file before releasing the failed block.
