@@ -49,7 +49,7 @@ impl LogicalLibraries {
         #[builder(into)]
         physical_library_name: String,
         /// Initial state
-        #[builder(default = LibraryState::Disabled)]
+        #[builder(default = LibraryState::Enabled)]
         state: LibraryState,
         /// Comment
         #[builder(into)]

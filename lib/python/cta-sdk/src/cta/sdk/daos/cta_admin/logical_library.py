@@ -65,7 +65,7 @@ class LogicalLibraryDaoCtaAdmin(LogicalLibraryDao):
         /,
         *,
         physical_library_name: str,
-        state: LogicalLibraryState = LogicalLibraryState.DISABLED,
+        state: LogicalLibraryState = LogicalLibraryState.ENABLED,
         comment: str = "From python cta-sdk",
     ) -> None:
         data = {
