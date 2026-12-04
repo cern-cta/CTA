@@ -6,7 +6,9 @@ add_library(ctadisk SHARED
   DiskReporter.cpp
   DiskReporterFactory.cpp
   EOSReporter.cpp
+  HttpReporter.cpp
   DiskFile.cpp
+  S3File.cpp
   DiskSystem.cpp
   JSONDiskSystem.cpp
   JSONFreeSpace.cpp
@@ -15,7 +17,8 @@ add_library(ctadisk SHARED
 
 target_include_directories(ctadisk PRIVATE ${XROOTD_INCLUDE_DIR})
 
-target_link_libraries (ctadisk XrdCl ctacommon)
+find_package(CURL REQUIRED)
+target_link_libraries (ctadisk XrdCl ctacommon CURL::libcurl)
 
 set_property(TARGET ctadisk PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctadisk PROPERTY   VERSION "${CTA_LIBVERSION}")

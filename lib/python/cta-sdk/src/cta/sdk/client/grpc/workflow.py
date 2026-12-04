@@ -128,9 +128,14 @@ class WorkflowRpcClient(ProtobufRpcClient):
         *,
         service_url: t.Optional[str] = None,
         dst_url: t.Optional[str] = None,
+        report_url: t.Optional[str] = None,
         error_report_url: t.Optional[str] = None,
     ) -> tuple[str, str]:
-        """Invoke the EOS event on the WFE frontend."""
+        """Invoke the EOS event on the WFE frontend.
+
+        A `report_url` asks CTA to report the retrieve's completion there; EOS needs none, as the
+        file's close tells it.
+        """
         workflow_options = {}
 
         dst_url = dst_url or get_disk_buffer_mode_url("prepare_dest_url", self.workflow_cfg, file_info)
@@ -145,6 +150,7 @@ class WorkflowRpcClient(ProtobufRpcClient):
         )
         transport = cta_eos_pb2.Transport(
             dst_url=dst_url,
+            report_url=report_url,
             error_report_url=error_report_url,
         )
 

@@ -47,6 +47,7 @@ private:
   Regex m_NoURLLocalFile {"^(localhost:|)(/.*)$"};
   Regex m_URLLocalFile {"^file://(.*)$"};
   Regex m_URLXrootFile {"^(root://.*)$"};
+  Regex m_URLS3File {"^(s3://.*)$"};
   const uint16_t m_xrootTimeout;
 };
 

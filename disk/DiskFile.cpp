@@ -6,6 +6,7 @@
 #include "common/process/threading/MutexLocker.hpp"
 #include "common/utils/utils.hpp"
 #include "disk/DiskFileImplementations.hpp"
+#include "disk/S3File.hpp"
 
 #include <algorithm>
 #include <sys/stat.h>
@@ -30,6 +31,11 @@ ReadFile* DiskFileFactory::createReadFile(const std::string& path) {
   if (regexResult.size()) {
     return new XrootReadFile(regexResult[1], m_xrootTimeout);
   }
+  // S3 URL?
+  regexResult = m_URLS3File.exec(path);
+  if (regexResult.size()) {
+    return new S3ReadFile(regexResult[1]);
+  }
   // No URL path parsing
   // Do we have a local file?
   regexResult = m_NoURLLocalFile.exec(path);
@@ -51,6 +57,11 @@ WriteFile* DiskFileFactory::createWriteFile(const std::string& path) {
   regexResult = m_URLXrootFile.exec(path);
   if (regexResult.size()) {
     return new XrootWriteFile(regexResult[1], m_xrootTimeout);
+  }
+  // S3 URL?
+  regexResult = m_URLS3File.exec(path);
+  if (regexResult.size()) {
+    return new S3WriteFile(regexResult[1]);
   }
   // No URL path parsing
   // Do we have a local file?

@@ -26,6 +26,8 @@ private:
   // XrdCl::FileSystem(XrdCl::URL("eoserver.cern.ch")).Query("/eos/wfe/passwd?mgm.pcmd=event&mgm.fid=112&mgm.logid=cta&mgm.event=migrated&mgm.workflow=default&mgm.path=/eos/wfe/passwd&mgm.ruid=0&mgm.rgid=0");
   cta::utils::Regex m_EosUrlRegex {"^eosQuery://([^/]+)(/.*)$"};
   cta::utils::Regex m_NullRegex {"^$|^null:"};
+  // A disk system reached over HTTP is told with a POST to its URL.
+  cta::utils::Regex m_HttpUrlRegex {"^https?://"};
   /// This mutex ensures we do not use the regexes in parallel.
   cta::threading::Mutex m_mutex;
 };
