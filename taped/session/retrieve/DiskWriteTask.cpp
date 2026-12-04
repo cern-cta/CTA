@@ -52,6 +52,8 @@ bool DiskWriteTask::execute(RecallReportPacker& reporter,
   std::optional<TapeSessionFailure> currentErrorToCount;
   std::optional<RecordedFailure> failure;
   bool isVerifyOnly(false);
+  // Whether the tape side's end-of-file marker has been consumed: after it, nothing more comes.
+  bool eofMarkerReceived = false;
   try {
     currentErrorToCount.reset();
     // Placeholder for the disk file. We will open it only
@@ -112,8 +114,10 @@ bool DiskWriteTask::execute(RecallReportPacker& reporter,
         //end if block non nullptr
       } else if (isVerifyOnly) {
         // No file to close, we are done
+        eofMarkerReceived = true;
         break;
       } else {
+        eofMarkerReceived = true;
         //close has to be explicit, because it may throw.
         //A close is done  in WriteFile's destructor, but it may lead to some
         //silent data loss
@@ -172,8 +176,11 @@ bool DiskWriteTask::execute(RecallReportPacker& reporter,
     });
 
     //there might still be some blocks into m_fifo
-    // We need to empty it
-    releaseAllBlock();
+    // We need to empty it, unless the end-of-file marker was already consumed (a failed close):
+    // waiting for another one would block forever.
+    if (!eofMarkerReceived) {
+      releaseAllBlock();
+    }
 
     // Propagate the error to the session tracker.
     if (currentErrorToCount) {
