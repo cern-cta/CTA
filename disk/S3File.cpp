@@ -249,8 +249,10 @@ Response send(const std::string& method,
   curl_easy_setopt(h, CURLOPT_USERPWD, c.userpwd.c_str());
   curl_easy_setopt(h, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(h, CURLOPT_CONNECTTIMEOUT, 30L);
+  // A transfer that makes no progress for 30 s fails, and CTA retries the file. That covers a
+  // server that answers early (a full pool's 507) without reading the body still being sent.
   curl_easy_setopt(h, CURLOPT_LOW_SPEED_LIMIT, 1L);
-  curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, 300L);
+  curl_easy_setopt(h, CURLOPT_LOW_SPEED_TIME, 30L);
   curl_easy_setopt(h, CURLOPT_HEADERFUNCTION, onHeader);
   curl_easy_setopt(h, CURLOPT_HEADERDATA, &response);
   curl_easy_setopt(h, CURLOPT_WRITEFUNCTION, onBody);
