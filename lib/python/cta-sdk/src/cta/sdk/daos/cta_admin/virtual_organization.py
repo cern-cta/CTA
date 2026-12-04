@@ -6,12 +6,12 @@ from datetime import UTC, datetime
 from typing import Any, override
 
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.daos.protocols import VirtualOrganisationDao
+from cta.sdk.daos.protocols import VirtualOrganizationDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import Metadata, VirtualOrganisation
+from cta.sdk.models import Metadata, VirtualOrganization
 
 
-class VirtualOrganisationDaoCtaAdmin(VirtualOrganisationDao):
+class VirtualOrganizationDaoCtaAdmin(VirtualOrganizationDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
         self._wrapper = cta_admin_wrapper
 
@@ -20,8 +20,8 @@ class VirtualOrganisationDaoCtaAdmin(VirtualOrganisationDao):
         return "virtualorganization"
 
     @staticmethod
-    def raw_data_to_resource(raw_data: dict[str, Any]) -> VirtualOrganisation:
-        return VirtualOrganisation(
+    def raw_data_to_resource(raw_data: dict[str, Any]) -> VirtualOrganization:
+        return VirtualOrganization(
             raw_data["name"],
             disk_instance_name=raw_data["diskinstance"],
             is_repack_vo=raw_data["isRepackVo"],
@@ -40,7 +40,7 @@ class VirtualOrganisationDaoCtaAdmin(VirtualOrganisationDao):
         )
 
     @override
-    def get(self, name: str, /) -> VirtualOrganisation:
+    def get(self, name: str, /) -> VirtualOrganization:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_vo = next(raw_item for raw_item in self._wrapper.list(self.resource_type) if raw_item["name"] == name)
@@ -49,7 +49,7 @@ class VirtualOrganisationDaoCtaAdmin(VirtualOrganisationDao):
         return self.raw_data_to_resource(raw_vo)
 
     @override
-    def list(self) -> Iterator[VirtualOrganisation]:
+    def list(self) -> Iterator[VirtualOrganization]:
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override

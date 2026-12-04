@@ -156,13 +156,13 @@ impl Retrieve {
     }
 }
 
-/// A queued retrieval is cancelled (EOS: `ABORT_PREPARE`).
+/// A queued retrieval is canceled (EOS: `ABORT_PREPARE`).
 #[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 #[builder(on(String, into))]
 pub struct CancelRetrieve {
     /// The file (`archive_file_id` required)
     pub file: FileInfo,
-    /// The user cancelling the retrieval
+    /// The user canceling the retrieval
     pub requester: Requester,
     /// Identifier of the queued retrieve request, as returned when the [`Retrieve`] was sent
     pub request_objectstore_id: String,

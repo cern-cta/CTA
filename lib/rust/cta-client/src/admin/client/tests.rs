@@ -215,7 +215,7 @@ mod unary {
     fn add_cmd() -> tape_pool::Add {
         tape_pool::Add::builder()
             .name("pool")
-            .virtual_organisation_name("vo")
+            .virtual_organization_name("vo")
             .min_writable_tape_count(2)
             .comment("comment")
             .build()
@@ -415,7 +415,7 @@ mod json {
         let output = collect_json(
             &client,
             tape_pool::Ls::builder()
-                .virtual_organisation_name("ATLAS")
+                .virtual_organization_name("ATLAS")
                 .build(),
         )
         .await;

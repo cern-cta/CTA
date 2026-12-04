@@ -31,7 +31,7 @@ mod storage_class {
             classes[0],
             StorageClass {
                 name: "atlaspps".into(),
-                virtual_organisation_name: "ATLAS".into(),
+                virtual_organization_name: "ATLAS".into(),
                 replica_count: 1,
                 metadata: metadata(
                     log("jleduc", "eosctafst0017.cern.ch", 1_593_464_233),

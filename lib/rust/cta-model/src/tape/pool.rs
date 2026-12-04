@@ -35,8 +35,8 @@ impl TapePoolStatistics {
 pub struct TapePool {
     /// Name of the tape pool
     pub name: String,
-    /// Virtual organisation owning the pool
-    pub virtual_organisation_name: String,
+    /// Virtual organization owning the pool
+    pub virtual_organization_name: String,
     /// Number of partially filled tapes the pool should keep for writing
     pub min_writable_tape_count: u64,
     /// Name of the key the tapes of the pool are encrypted with (`None`: no encryption)
@@ -55,7 +55,7 @@ impl TryFrom<TapePoolLsItem> for TapePool {
     fn try_from(item: TapePoolLsItem) -> Result<Self, Self::Error> {
         Ok(Self {
             name: item.name,
-            virtual_organisation_name: item.vo,
+            virtual_organization_name: item.vo,
             min_writable_tape_count: item.num_partial_tapes,
             encryption_key_name: non_empty(item.encryption_key_name),
             supply_tape_pool_names: item.supply_source,

@@ -38,9 +38,9 @@ impl StorageClasses {
     pub async fn create(
         &self,
         #[builder(start_fn, into)] name: String,
-        /// Virtual organisation the storage class belongs to
+        /// Virtual organization the storage class belongs to
         #[builder(into)]
-        virtual_organisation_name: String,
+        virtual_organization_name: String,
         /// Number of copies on distinct tapes
         #[builder(default = 1)]
         replica_count: u64,
@@ -50,7 +50,7 @@ impl StorageClasses {
     ) -> Result<(), AdminError> {
         let cmd = storage_class::Add::builder()
             .name(name)
-            .virtual_organisation_name(virtual_organisation_name)
+            .virtual_organization_name(virtual_organization_name)
             .replica_count(replica_count)
             .comment(comment)
             .build();
@@ -62,9 +62,9 @@ impl StorageClasses {
     pub async fn update(
         &self,
         #[builder(start_fn, into)] name: String,
-        /// New virtual organisation
+        /// New virtual organization
         #[builder(into)]
-        virtual_organisation_name: Option<String>,
+        virtual_organization_name: Option<String>,
         /// New number of copies
         replica_count: Option<u64>,
         /// New comment
@@ -73,7 +73,7 @@ impl StorageClasses {
     ) -> Result<(), AdminError> {
         let cmd = storage_class::Ch::builder()
             .name(name)
-            .maybe_virtual_organisation_name(virtual_organisation_name)
+            .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_replica_count(replica_count)
             .maybe_comment(comment)
             .build();

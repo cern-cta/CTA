@@ -17,7 +17,7 @@ class TestGet:
     def test_get_seeded(self, dao: TapeDaoMock):
         tape = dao.get("V00001")
         assert tape.media_type_name == "LTO8"
-        assert tape.virtual_organisation_name == "vo_ci"
+        assert tape.virtual_organization_name == "vo_ci"
         assert isinstance(tape.metadata, TapeMetadata)
 
     def test_get_missing_raises(self, dao: TapeDaoMock):
@@ -53,7 +53,7 @@ class TestCreate:
         # capacity from media type, physical library from logical library, vo from tape pool.
         assert tape.capacity == 12_000_000_000_000
         assert tape.physical_library_name == "physlib_ci"
-        assert tape.virtual_organisation_name == "vo_ci"
+        assert tape.virtual_organization_name == "vo_ci"
         assert tape.state is TapeState.ACTIVE
 
     def test_create_missing_media_type_raises(self, dao: TapeDaoMock):

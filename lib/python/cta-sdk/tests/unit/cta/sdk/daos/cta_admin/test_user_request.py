@@ -25,7 +25,7 @@ def ref_obj() -> UserRequest:
         mount_type=MountType.ARCHIVE,
         tape_pool_name="backup_HDFS",
         vid=None,
-        virtual_organisation_name="BACKUP_HDFS",
+        virtual_organization_name="BACKUP_HDFS",
         logical_library_name="",
         queued_file_count=9,
         queued_byte_count=13719009715,

@@ -19,7 +19,7 @@ class UserRequest:
         mount_type: Type of mount (read/write)
         tape_pool_name: Tape pool name
         vid: Tape volume identifier
-        virtual_organisation_name: Virtual organisation name
+        virtual_organization_name: Virtual organization name
         logical_library_name: Logical library name
         queued_file_count: Number of files queued
         queued_byte_count: Number of bytes queued
@@ -40,7 +40,7 @@ class UserRequest:
     mount_type: Final[MountType]
     tape_pool_name: Final[str]
     vid: Final[str | None]
-    virtual_organisation_name: str
+    virtual_organization_name: str
     logical_library_name: str
     queued_file_count: int
     queued_byte_count: Annotated[int, Byte]
@@ -137,7 +137,7 @@ class UserRequestSummary(ABC):
 
     @classmethod
     def group_by(
-        cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organisation_name"]
+        cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
     ) -> type[UserRequestSummary]:
         """Get a real UserRequestSummary with the corresponding grouping key set.
 
@@ -162,6 +162,6 @@ class UserRequestSummaryByLogicalLibrary(UserRequestSummary):
 
 
 @dataclass
-class UserRequestSummaryByVirtualOrganisation(UserRequestSummary):
-    group_key: ClassVar[str] = "virtual_organisation_name"
-    """`virtual_organisation_name` as grouping key"""
+class UserRequestSummaryByVirtualOrganization(UserRequestSummary):
+    group_key: ClassVar[str] = "virtual_organization_name"
+    """`virtual_organization_name` as grouping key"""

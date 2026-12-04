@@ -29,8 +29,8 @@ pub struct UserRequest {
     pub tape_pool_name: String,
     /// Tape the requests are for (retrieves only)
     pub vid: Option<String>,
-    /// Virtual organisation of the requests
-    pub virtual_organisation_name: String,
+    /// Virtual organization of the requests
+    pub virtual_organization_name: String,
     /// Logical library of the tape (retrieves only)
     pub logical_library_name: String,
     /// Files queued
@@ -75,7 +75,7 @@ impl TryFrom<ShowQueuesItem> for UserRequest {
             )?,
             tape_pool_name: item.tapepool,
             vid: non_empty(item.vid),
-            virtual_organisation_name: item.vo,
+            virtual_organization_name: item.vo,
             logical_library_name: item.logical_library,
             queued_file_count: item.queued_files,
             queued_byte_count: item.queued_bytes,
@@ -105,8 +105,8 @@ pub enum GroupBy {
     TapePoolName,
     /// [`UserRequest::logical_library_name`]
     LogicalLibraryName,
-    /// [`UserRequest::virtual_organisation_name`]
-    VirtualOrganisationName,
+    /// [`UserRequest::virtual_organization_name`]
+    VirtualOrganizationName,
 }
 
 impl GroupBy {
@@ -115,7 +115,7 @@ impl GroupBy {
         match self {
             Self::TapePoolName => &request.tape_pool_name,
             Self::LogicalLibraryName => &request.logical_library_name,
-            Self::VirtualOrganisationName => &request.virtual_organisation_name,
+            Self::VirtualOrganizationName => &request.virtual_organization_name,
         }
     }
 }

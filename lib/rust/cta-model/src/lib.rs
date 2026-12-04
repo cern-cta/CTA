@@ -16,7 +16,7 @@
 //!
 //! | Module             | Resources                                                            |
 //! |--------------------|----------------------------------------------------------------------|
-//! | [`admin`]          | admin users, virtual organisations, versions                         |
+//! | [`admin`]          | admin users, virtual organizations, versions                         |
 //! | [`tape`]           | tapes, tape pools, media types                                       |
 //! | [`file`](mod@file) | archived files, their tape and disk metadata, checksums, recycle bin |
 //! | [`library`]        | drives, logical and physical libraries                               |

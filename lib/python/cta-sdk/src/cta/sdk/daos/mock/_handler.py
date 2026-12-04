@@ -49,7 +49,7 @@ INVALID_WINDOWS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1F]')
 
 
 def as_timedelta(value: int | timedelta) -> timedelta:
-    """Normalise a duration given either as seconds or as a timedelta."""
+    """Normalize a duration given either as seconds or as a timedelta."""
     return value if isinstance(value, timedelta) else timedelta(seconds=value)
 
 
@@ -68,7 +68,7 @@ class CtaMockHandler:
         # make_converter() registers the preconf JSON hooks (datetime, ...);
         # instantiating JsonConverter() directly leaves them unregistered.
         self.converter = make_converter()
-        # cattrs ships no timedelta hook: serialise durations as seconds.
+        # cattrs ships no timedelta hook: serialize durations as seconds.
         self.converter.register_unstructure_hook(timedelta, lambda td: td.total_seconds())
         self.converter.register_structure_hook(timedelta, lambda v, _: timedelta(seconds=float(v)))
 

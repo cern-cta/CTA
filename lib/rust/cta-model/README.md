@@ -9,7 +9,7 @@ module (`cta_model::tape::Tape`, `cta_model::tape::TapePool`, ...).
 
 | Module      | Resources                                                            |
 |-------------|----------------------------------------------------------------------|
-| `admin`     | admin users, virtual organisations, versions                         |
+| `admin`     | admin users, virtual organizations, versions                         |
 | `tape`      | tapes, tape pools, media types                                       |
 | `file`      | archived files, their tape and disk metadata, checksums, recycle bin |
 | `library`   | drives, logical and physical libraries                               |

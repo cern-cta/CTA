@@ -19,7 +19,7 @@ pub enum MountType {
     Archive,
     /// Data is read from tape
     Retrieve,
-    /// The tape is labelled
+    /// The tape is labeled
     Label,
 }
 

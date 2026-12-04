@@ -25,14 +25,14 @@ impl TapePools {
     #[builder]
     pub async fn list(
         &self,
-        /// Only the pools of this virtual organisation
+        /// Only the pools of this virtual organization
         #[builder(into)]
-        virtual_organisation_name: Option<String>,
+        virtual_organization_name: Option<String>,
         /// Only the encrypted (`true`) or unencrypted (`false`) pools
         encrypted: Option<bool>,
     ) -> Result<AdminStream<TapePool>, AdminError> {
         let cmd = tape_pool::Ls::builder()
-            .maybe_virtual_organisation_name(virtual_organisation_name)
+            .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_encrypted(encrypted)
             .build();
         self.client.stream_as(cmd).await
@@ -43,9 +43,9 @@ impl TapePools {
     pub async fn create(
         &self,
         #[builder(start_fn, into)] name: String,
-        /// Virtual organisation owning the pool
+        /// Virtual organization owning the pool
         #[builder(into)]
-        virtual_organisation_name: String,
+        virtual_organization_name: String,
         /// Number of partially filled tapes the pool should keep for writing
         #[builder(default = 1)]
         min_writable_tape_count: u64,
@@ -60,7 +60,7 @@ impl TapePools {
     ) -> Result<(), AdminError> {
         let cmd = tape_pool::Add::builder()
             .name(name)
-            .virtual_organisation_name(virtual_organisation_name)
+            .virtual_organization_name(virtual_organization_name)
             .min_writable_tape_count(min_writable_tape_count)
             .maybe_encryption_key_name(encryption_key_name)
             .maybe_supply_tape_pool_names(supply_tape_pool_names)
@@ -74,9 +74,9 @@ impl TapePools {
     pub async fn update(
         &self,
         #[builder(start_fn, into)] name: String,
-        /// New virtual organisation
+        /// New virtual organization
         #[builder(into)]
-        virtual_organisation_name: Option<String>,
+        virtual_organization_name: Option<String>,
         /// New number of partially filled tapes to keep for writing
         min_writable_tape_count: Option<u64>,
         /// New list of supplying pools
@@ -87,7 +87,7 @@ impl TapePools {
     ) -> Result<(), AdminError> {
         let cmd = tape_pool::Ch::builder()
             .name(name)
-            .maybe_virtual_organisation_name(virtual_organisation_name)
+            .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_min_writable_tape_count(min_writable_tape_count)
             .maybe_supply_tape_pool_names(supply_tape_pool_names)
             .maybe_comment(comment)

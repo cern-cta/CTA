@@ -37,7 +37,7 @@ class TapePool:
 
     Attributes:
         name: Unique name of the tape pool.
-        virtual_organisation_name: Name of the virtual organisation this pool belongs to.
+        virtual_organization_name: Name of the virtual organization this pool belongs to.
         min_writable_tape_count: The minimum number of writable tapes the tapepool should have.
         encryption_key_name: The encryption key name used to encrypt the data on tapes (None means no encryption).
         supply_tape_pool_names: List of supply tapepools used to guarantee min_writable_tape_count.
@@ -46,7 +46,7 @@ class TapePool:
     """
 
     name: Final[str]
-    virtual_organisation_name: str
+    virtual_organization_name: str
     min_writable_tape_count: int
     encryption_key_name: str | None
     supply_tape_pool_names: list[str]

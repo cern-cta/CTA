@@ -46,7 +46,7 @@ def ref_obj() -> Drive:
             mount_type=MountType.RETRIEVE,
             file_transferred_count=54,
             byte_transferred_count=318701085660,
-            virtual_organisation_name="NA62",
+            virtual_organization_name="NA62",
             state=TapeSessionState.TRANSFERRING,
             duration=timedelta(seconds=832),
         ),

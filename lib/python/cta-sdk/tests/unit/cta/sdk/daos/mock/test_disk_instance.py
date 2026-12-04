@@ -63,7 +63,7 @@ class TestDelete:
             dao.get("instance_new")
 
     def test_delete_referenced_raises_backend_error(self, dao: DiskInstanceDaoMock):
-        # instance_ci is referenced by mount rules, spaces and the virtual organisation.
+        # instance_ci is referenced by mount rules, spaces and the virtual organization.
         with pytest.raises(BackendError):
             dao.delete("instance_ci")
 

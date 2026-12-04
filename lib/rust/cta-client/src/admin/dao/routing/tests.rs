@@ -229,7 +229,7 @@ mod storage_class {
         let cmd = sent(|c| async move {
             c.storage_classes()
                 .create("sc")
-                .virtual_organisation_name("ATLAS")
+                .virtual_organization_name("ATLAS")
                 .comment("c")
                 .call()
                 .await

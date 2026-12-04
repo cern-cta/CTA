@@ -27,7 +27,7 @@ from cta.sdk.daos.cta_admin import (
     TapePoolDaoCtaAdmin,
     UserMountRuleDaoCtaAdmin,
     UserRequestDaoCtaAdmin,
-    VirtualOrganisationDaoCtaAdmin,
+    VirtualOrganizationDaoCtaAdmin,
 )
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.models import CtaCliVersion, CtaServerVersion, CtaVersion
@@ -41,7 +41,7 @@ class CtaClientCtaAdmin(CtaClient):
         sss_keytab_file: str | None = None,
         cta_conf_file: str | None = None,
     ) -> None:
-        """Initialise the CTA_ADMIN backend client.
+        """Initialize the CTA_ADMIN backend client.
 
         Args:
             exec_path: Path to the cta-admin executable
@@ -209,10 +209,10 @@ class CtaClientCtaAdmin(CtaClient):
 
     @property
     @override
-    def virtual_organisation(self) -> VirtualOrganisationDaoCtaAdmin:
-        if "_virtual_organisation" not in self.__dict__:
-            self._virtual_organisation = VirtualOrganisationDaoCtaAdmin(self._cta_admin_wrapper)
-        return self._virtual_organisation
+    def virtual_organization(self) -> VirtualOrganizationDaoCtaAdmin:
+        if "_virtual_organization" not in self.__dict__:
+            self._virtual_organization = VirtualOrganizationDaoCtaAdmin(self._cta_admin_wrapper)
+        return self._virtual_organization
 
     @property
     @override

@@ -155,7 +155,7 @@ def update(
 @click.option("--vendor", "-v")
 @click.option("--logical-library", "--ll")
 @click.option("--tape-pool", "--tp")
-@click.option("--virtual-organisation", "--vo")
+@click.option("--virtual-organization", "--vo")
 @click.option("--full/--not-full", "-f/--nf", default=None)
 @click.option(
     "--state",
@@ -174,7 +174,7 @@ def list_command(
     vendor: str | None,
     logical_library: str | None,
     tape_pool: str | None,
-    virtual_organisation: str | None,
+    virtual_organization: str | None,
     full: bool | None,
     state: TapeState | None,
     purchase_order: str | None,
@@ -188,7 +188,7 @@ def list_command(
             vendor,
             logical_library,
             tape_pool,
-            virtual_organisation,
+            virtual_organization,
             full is not None,
             state,
             purchase_order,
@@ -203,7 +203,7 @@ def list_command(
         vendor=vendor,
         logical_library_name=logical_library,
         tape_pool_name=tape_pool,
-        virtual_organisation_name=virtual_organisation,
+        virtual_organization_name=virtual_organization,
         full=full,
         state=state,
         purchase_order=purchase_order,
@@ -459,7 +459,7 @@ if EXTRA_TPSRV:
 
         return library_controller
 
-    def _move_labelled_tape(obj: AppContext, vid: str, dstpool: str) -> None:
+    def _move_labeled_tape(obj: AppContext, vid: str, dstpool: str) -> None:
         LOGGER.info("Moving tape %s to tapepool %s", vid, dstpool)
         try:
             obj.cta_client.tape_pool.get(dstpool)
@@ -507,7 +507,7 @@ if EXTRA_TPSRV:
 
             library_controller.label_tape(drive, vid, old_vid=old_label, force=force)
             if dstpool:
-                _move_labelled_tape(obj, vid, dstpool)
+                _move_labeled_tape(obj, vid, dstpool)
 
         def treat_srcpool(library_controller: ManagedLibraryController, srcpool: str, limit: int | None):
             LOGGER.info("Getting tape list from tapepool %s", srcpool)
@@ -527,7 +527,7 @@ if EXTRA_TPSRV:
                     )
                 library_controller.label_tape(drive, t.vid, old_vid=old_label, force=force)
                 if dstpool:
-                    _move_labelled_tape(obj, t.vid, dstpool)
+                    _move_labeled_tape(obj, t.vid, dstpool)
 
         def treat_file(library_controller: ManagedLibraryController, file: Path, limit: int | None):
             tapes = []
@@ -552,7 +552,7 @@ if EXTRA_TPSRV:
 
                 library_controller.label_tape(drive, tape_vid, old_vid=old_label, force=force)
                 if dstpool:
-                    _move_labelled_tape(obj, tape_vid, dstpool)
+                    _move_labeled_tape(obj, tape_vid, dstpool)
 
         library_controller = _label_library_for_drive(obj, drive)
 

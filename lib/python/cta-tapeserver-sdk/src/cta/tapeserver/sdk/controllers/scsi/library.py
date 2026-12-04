@@ -521,7 +521,7 @@ class ScsiManagedLibraryController(ScsiLibraryController, ManagedLibraryControll
         drive name, optionally with `--oldlabel` and/or `--force`.
         """
         LOGGER.info(
-            "Labelling tape vid=%s on drive=%s (old_vid=%s, force=%s)",
+            "Labeling tape vid=%s on drive=%s (old_vid=%s, force=%s)",
             vid,
             drive_key,
             old_vid,

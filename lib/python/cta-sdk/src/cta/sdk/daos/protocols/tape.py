@@ -42,7 +42,7 @@ class TapeDao(Protocol):
         vendor: str | None = None,
         logical_library_name: str | None = None,
         tape_pool_name: str | None = None,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         full: bool | None = None,
         fxid_file: str | None = None,
         state: TapeState | None = None,
@@ -59,7 +59,7 @@ class TapeDao(Protocol):
             vendor: Filter by vendor name (optional).
             logical_library_name: Filter by logical library name (optional).
             tape_pool_name: Filter by tape pool name (optional).
-            virtual_organisation_name: Filter by virtual organisation name (optional).
+            virtual_organization_name: Filter by virtual organization name (optional).
             full: Filter by whether the tape is full (optional).
             fxid_file: Path to a file containing a list of FXIDs to filter by (optional).
             state: Filter by tape state (optional).

@@ -28,7 +28,7 @@ from .tape_file import TapeFileDao
 from .tape_pool import TapePoolDao
 from .user_mount_rule import UserMountRuleDao
 from .user_request import UserRequestDao
-from .virtual_organisation import VirtualOrganisationDao
+from .virtual_organization import VirtualOrganizationDao
 
 __all__ = [
     "ActivityMountRuleDao",
@@ -52,5 +52,5 @@ __all__ = [
     "TapePoolDao",
     "UserMountRuleDao",
     "UserRequestDao",
-    "VirtualOrganisationDao",
+    "VirtualOrganizationDao",
 ]

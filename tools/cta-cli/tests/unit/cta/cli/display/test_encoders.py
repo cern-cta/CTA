@@ -118,7 +118,7 @@ class TestEncodeTableHeader:
         [
             ("my.first.column_name", "MY.FIRST.COLUMN"),
             ("column_name", "COLUMN"),
-            ("virtual_organisation_name", "VO"),
+            ("virtual_organization_name", "VO"),
             ("tape_pool_name", "TAPE_POOL"),
             ("drives_count", "DRIVES"),
             ("file_count", "FILES"),

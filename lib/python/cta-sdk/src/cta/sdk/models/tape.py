@@ -129,7 +129,7 @@ class Tape:
         logical_library_name: Logical library name.
         physical_library_name: Physical library name.
         tape_pool_name: Tape pool name.
-        virtual_organisation_name: Virtual organisation name.
+        virtual_organization_name: Virtual organization name.
         encryption_key_name: None if the tape is not encrypted.
         capacity: Capacity in bytes.
         format: Format set during a label operation.
@@ -148,7 +148,7 @@ class Tape:
     logical_library_name: str
     physical_library_name: str
     tape_pool_name: str
-    virtual_organisation_name: str
+    virtual_organization_name: str
     encryption_key_name: str | None
     capacity: Annotated[int, Byte]
     format: str

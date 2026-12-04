@@ -12,7 +12,7 @@ let pool = client.tape_pools().get("my_pool").await?;
 client.drives().down("my_drive").reason("maintenance").call().await?;
 ```
 
-## How it is organised
+## How it is organized
 
 One module per frontend service: `admin` (`cta-admin-api`) and `workflow` (`cta-workflow-api`).
 
@@ -41,9 +41,9 @@ pub struct Add {
     /// Number of tape copies of the files of the storage class
     #[proto(CopyNumber)]
     pub replica_count: u64,
-    /// Virtual organisation of the storage class
+    /// Virtual organization of the storage class
     #[proto(Vo)]
-    pub virtual_organisation_name: String,
+    pub virtual_organization_name: String,
     /// Comment
     pub comment: String,
 }
@@ -89,7 +89,7 @@ impl TryFrom<StorageClassLsItem> for StorageClass {
     fn try_from(item: StorageClassLsItem) -> Result<Self, Self::Error> {
         Ok(Self {
             name: item.name,
-            virtual_organisation_name: item.vo,
+            virtual_organization_name: item.vo,
             replica_count: item.nb_copies,
             metadata: Metadata::convert(
                 "StorageClassLsItem",
@@ -132,13 +132,13 @@ impl StorageClasses {
     pub async fn create(
         &self,
         #[builder(start_fn, into)] name: String,
-        #[builder(into)] virtual_organisation_name: String,
+        #[builder(into)] virtual_organization_name: String,
         #[builder(default = 1)] replica_count: u64,
         #[builder(into)] comment: String,
     ) -> Result<(), AdminError> {
         let cmd = storage_class::Add::builder()
             .name(name)
-            .virtual_organisation_name(virtual_organisation_name)
+            .virtual_organization_name(virtual_organization_name)
             .replica_count(replica_count)
             .comment(comment)
             .build();
@@ -154,7 +154,7 @@ which is used as:
 client
     .storage_classes()
     .create("my_class")
-    .virtual_organisation_name("ATLAS")
+    .virtual_organization_name("ATLAS")
     .comment("for the tests")
     .call()
     .await?;

@@ -20,7 +20,7 @@ from cta.sdk.models import (
     UserRequestSummary,
 )
 
-GroupBy = Literal["logical_library_name", "tape_pool_name", "virtual_organisation_name"]
+GroupBy = Literal["logical_library_name", "tape_pool_name", "virtual_organization_name"]
 
 OrderBy = Literal[
     "min_age",
@@ -77,7 +77,7 @@ class UserRequestDao(ABC):
         Args:
             user_requests: A list of requests to summarize (all of same type).
             group_by: The attribute to group by (logical_library_name, tape_pool_name,
-                     or virtual_organisation_name).
+                     or virtual_organization_name).
 
         Returns:
             List[UserRequestSummary]: A list of UserRequestSummary objects containing aggregated

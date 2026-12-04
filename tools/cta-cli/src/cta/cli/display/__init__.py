@@ -13,6 +13,6 @@ three concerns:
 * `printers` — drive the output: pick a formatter based on the active display
   config and emit to stdout.
 
-Per-resource customisation lives under
+Per-resource customization lives under
 `cta.cli.display.dataclass_formatters` and plugs into the formatter layer.
 """

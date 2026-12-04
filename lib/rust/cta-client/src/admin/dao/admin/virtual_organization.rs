@@ -1,48 +1,48 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Virtual organisations
+//! Virtual organizations
 
 use bon::bon;
 use cta_client_macros::admin_dao;
-use cta_model::admin::VirtualOrganisation;
+use cta_model::admin::VirtualOrganization;
 
-use crate::admin::{AdminError, AdminStream, commands::virtual_organisation, dao::find_one};
+use crate::admin::{AdminError, AdminStream, commands::virtual_organization, dao::find_one};
 
-/// Virtual organisations: see [`VirtualOrganisation`].
+/// Virtual organizations: see [`VirtualOrganization`].
 #[admin_dao]
-pub struct VirtualOrganisations;
+pub struct VirtualOrganizations;
 
 #[bon]
-impl VirtualOrganisations {
-    /// The virtual organisation named `name`.
-    pub async fn get(&self, name: &str) -> Result<VirtualOrganisation, AdminError> {
+impl VirtualOrganizations {
+    /// The virtual organization named `name`.
+    pub async fn get(&self, name: &str) -> Result<VirtualOrganization, AdminError> {
         let wanted = name.to_owned();
         find_one(
             self.list().await?,
-            "virtual organisation",
+            "virtual organization",
             name,
-            move |vo: &VirtualOrganisation| vo.name == wanted,
+            move |vo: &VirtualOrganization| vo.name == wanted,
         )
         .await
     }
 
-    /// All the virtual organisations.
-    pub async fn list(&self) -> Result<AdminStream<VirtualOrganisation>, AdminError> {
+    /// All the virtual organizations.
+    pub async fn list(&self) -> Result<AdminStream<VirtualOrganization>, AdminError> {
         self.client
-            .stream_as(virtual_organisation::Ls::default())
+            .stream_as(virtual_organization::Ls::default())
             .await
     }
 
-    /// Creates a virtual organisation.
+    /// Creates a virtual organization.
     #[builder]
     pub async fn create(
         &self,
         #[builder(start_fn, into)] name: String,
-        /// Disk instance the virtual organisation archives from and retrieves to
+        /// Disk instance the virtual organization archives from and retrieves to
         #[builder(into)]
         disk_instance_name: String,
-        /// Whether this is the virtual organisation of the repack workflow
+        /// Whether this is the virtual organization of the repack workflow
         #[builder(default)]
         is_repack_vo: bool,
         /// Maximum number of drives used for retrieves
@@ -58,7 +58,7 @@ impl VirtualOrganisations {
         #[builder(into)]
         comment: String,
     ) -> Result<(), AdminError> {
-        let cmd = virtual_organisation::Add::builder()
+        let cmd = virtual_organization::Add::builder()
             .name(name)
             .disk_instance_name(disk_instance_name)
             .is_repack_vo(is_repack_vo)
@@ -70,7 +70,7 @@ impl VirtualOrganisations {
         self.client.run(cmd).await
     }
 
-    /// Changes a virtual organisation; the arguments left out are unchanged.
+    /// Changes a virtual organization; the arguments left out are unchanged.
     #[builder]
     pub async fn update(
         &self,
@@ -78,7 +78,7 @@ impl VirtualOrganisations {
         /// New disk instance
         #[builder(into)]
         disk_instance_name: Option<String>,
-        /// Whether this is the virtual organisation of the repack workflow
+        /// Whether this is the virtual organization of the repack workflow
         is_repack_vo: Option<bool>,
         /// New maximum number of drives used for retrieves
         max_read_drives: Option<u64>,
@@ -90,7 +90,7 @@ impl VirtualOrganisations {
         #[builder(into)]
         comment: Option<String>,
     ) -> Result<(), AdminError> {
-        let cmd = virtual_organisation::Ch::builder()
+        let cmd = virtual_organization::Ch::builder()
             .name(name)
             .maybe_disk_instance_name(disk_instance_name)
             .maybe_is_repack_vo(is_repack_vo)
@@ -102,10 +102,10 @@ impl VirtualOrganisations {
         self.client.run(cmd).await
     }
 
-    /// Deletes a virtual organisation.
+    /// Deletes a virtual organization.
     pub async fn delete(&self, name: &str) -> Result<(), AdminError> {
         self.client
-            .run(virtual_organisation::Rm::builder().name(name).build())
+            .run(virtual_organization::Rm::builder().name(name).build())
             .await
     }
 }

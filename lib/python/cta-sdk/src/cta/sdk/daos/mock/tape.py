@@ -59,7 +59,7 @@ class TapeDaoMock(TapeDao):
             logical_library_name=logical_library_name,
             physical_library_name=logical_library.physical_library_name,
             tape_pool_name=tape_pool_name,
-            virtual_organisation_name=tape_pool.virtual_organisation_name,
+            virtual_organization_name=tape_pool.virtual_organization_name,
             encryption_key_name=tape_pool.encryption_key_name,
             capacity=media_type.capacity,
             format="",
@@ -120,7 +120,7 @@ class TapeDaoMock(TapeDao):
         vendor: str | None = None,
         logical_library_name: str | None = None,
         tape_pool_name: str | None = None,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         full: bool | None = None,
         fxid_file: str | None = None,
         state: TapeState | None = None,
@@ -141,7 +141,7 @@ class TapeDaoMock(TapeDao):
             and (vendor is None or tape.vendor == vendor)
             and (logical_library_name is None or tape.logical_library_name == logical_library_name)
             and (tape_pool_name is None or tape.tape_pool_name == tape_pool_name)
-            and (virtual_organisation_name is None or tape.virtual_organisation_name == virtual_organisation_name)
+            and (virtual_organization_name is None or tape.virtual_organization_name == virtual_organization_name)
             and (full is None or tape.statistics.is_full == full)
             and (state is None or tape.state == state)
             and (purchase_order is None or tape.purchase_order == purchase_order)
@@ -198,7 +198,7 @@ class TapeDaoMock(TapeDao):
                 try:
                     tape_pool = self._handler.get(TapePool, tape_pool_name)
                     tape.tape_pool_name = tape_pool.name
-                    tape.virtual_organisation_name = tape_pool.virtual_organisation_name
+                    tape.virtual_organization_name = tape_pool.virtual_organization_name
                     # We don't update the encryption_key_name on purpose here
                 except ResourceNotFoundError as e:
                     raise BackendError("Linked resource does not exist", 2, {}) from e

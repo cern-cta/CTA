@@ -1,6 +1,6 @@
 {
   "name": "sc_ci",
-  "virtual_organisation_name": "vo_ci",
+  "virtual_organization_name": "vo_ci",
   "replica_count": 2,
   "metadata": {
     "creation_user_name": "cta_ci",

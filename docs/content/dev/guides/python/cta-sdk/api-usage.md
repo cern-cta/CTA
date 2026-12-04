@@ -54,7 +54,7 @@ cta_client.disk_instance.update("my-new-instance", comment="Updated via SDK")
 cta_client.tape_pool.create(
     "my-pool",
     media_type="LTO9",
-    virtual_organisation="test-vo",
+    virtual_organization="test-vo",
     comment="Test pool"
 )
 ```

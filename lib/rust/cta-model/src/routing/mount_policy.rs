@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::{ConversionError, Keyed, Metadata};
 
-/// How the scheduler prioritises the requests of a user, group or activity.
+/// How the scheduler prioritizes the requests of a user, group or activity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(name)]
 pub struct MountPolicy {

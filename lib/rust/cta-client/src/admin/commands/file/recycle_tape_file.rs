@@ -33,9 +33,9 @@ pub struct Ls {
     /// Only the files recycled at or before this time
     #[proto(LogUnixtimeMax)]
     pub max_deletion_time: Option<Timestamp>,
-    /// Only the files of this virtual organisation
+    /// Only the files of this virtual organization
     #[proto(Vo)]
-    pub virtual_organisation_name: Option<String>,
+    pub virtual_organization_name: Option<String>,
 }
 
 /// Restores a tape file copy of the recycle bin (`recycletf restore`).

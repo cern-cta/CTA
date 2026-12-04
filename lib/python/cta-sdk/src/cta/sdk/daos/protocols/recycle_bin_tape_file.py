@@ -5,7 +5,7 @@
 
 This module defines operations for managing recycle bin tape files, which are files that have
 been deleted and placed in a recycle bin for recovery. Supports querying deleted files by
-various criteria including volume, archive ID, virtual organisation, and deletion time ranges.
+various criteria including volume, archive ID, virtual organization, and deletion time ranges.
 """
 
 from collections.abc import Iterator
@@ -19,7 +19,7 @@ class RecycleBinTapeFileDao(Protocol):
     """Data access object protocol for recycle bin tape file management.
 
     Provides operations for accessing deleted tape files in the recycle bin, including
-    retrieval of all copies, filtering by virtual organisation and deletion time, and
+    retrieval of all copies, filtering by virtual organization and deletion time, and
     streaming support for large result sets.
     """
 
@@ -75,7 +75,7 @@ class RecycleBinTapeFileDao(Protocol):
         self,
         *,
         vid: str,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         min_deletion_time: datetime | int | None = None,
         max_deletion_time: datetime | int | None = None,
     ) -> Iterator[RecycleBinTapeFile]: ...
@@ -86,7 +86,7 @@ class RecycleBinTapeFileDao(Protocol):
         *,
         disk_file_ids_file: str,
         disk_instance_name: str,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         min_deletion_time: datetime | int | None = None,
         max_deletion_time: datetime | int | None = None,
     ) -> Iterator[RecycleBinTapeFile]: ...
@@ -95,7 +95,7 @@ class RecycleBinTapeFileDao(Protocol):
     def list(
         self,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         min_deletion_time: datetime | int | None = None,
         max_deletion_time: datetime | int | None = None,
     ) -> Iterator[RecycleBinTapeFile]: ...
@@ -104,15 +104,15 @@ class RecycleBinTapeFileDao(Protocol):
         """List recycle bin files using various filter criteria.
 
         This method supports three calling conventions:
-        1. By VID: list(vid=vid, virtual_organisation_name=name, min_deletion_time=t1, max_deletion_time=t2)
-        2. By file list: list(disk_file_ids_file=path, disk_instance_name=name, virtual_organisation_name=name, ...)
-        3. By virtual organisation: list(virtual_organisation_name=name, min_deletion_time=t1, max_deletion_time=t2)
+        1. By VID: list(vid=vid, virtual_organization_name=name, min_deletion_time=t1, max_deletion_time=t2)
+        2. By file list: list(disk_file_ids_file=path, disk_instance_name=name, virtual_organization_name=name, ...)
+        3. By virtual organization: list(virtual_organization_name=name, min_deletion_time=t1, max_deletion_time=t2)
 
         Args:
             vid: Filter by tape volume ID (overload 1).
             disk_file_ids_file: Path to a file containing file IDs (overload 2).
             disk_instance_name: The disk instance name (overload 2).
-            virtual_organisation_name: Filter by virtual organisation name (optional, overloads 1 & 2;
+            virtual_organization_name: Filter by virtual organization name (optional, overloads 1 & 2;
                                        required for overload 3).
             min_deletion_time: Minimum deletion timestamp (datetime or epoch seconds) (optional).
             max_deletion_time: Maximum deletion timestamp (datetime or epoch seconds) (optional).

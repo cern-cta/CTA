@@ -8,7 +8,7 @@ from typing import override
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import StorageClassDao
 from cta.sdk.exceptions import BackendError, ResourceNotFoundError
-from cta.sdk.models import ArchiveRoute, RecycleBinTapeFile, StorageClass, TapeFile, VirtualOrganisation
+from cta.sdk.models import ArchiveRoute, RecycleBinTapeFile, StorageClass, TapeFile, VirtualOrganization
 
 
 class StorageClassDaoMock(StorageClassDao):
@@ -23,17 +23,17 @@ class StorageClassDaoMock(StorageClassDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         replica_count: int = 1,
         comment: str = "From python cta-sdk",
     ) -> None:
         try:
-            self._handler.get(VirtualOrganisation, virtual_organisation_name)
+            self._handler.get(VirtualOrganization, virtual_organization_name)
         except ResourceNotFoundError as e:
             raise BackendError("Linked resource does not exist", 2, {}) from e
         storage_class = StorageClass(
             name,
-            virtual_organisation_name=virtual_organisation_name,
+            virtual_organization_name=virtual_organization_name,
             replica_count=replica_count,
             metadata=self._handler.generate_metadata(comment=comment),
         )
@@ -68,15 +68,15 @@ class StorageClassDaoMock(StorageClassDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         replica_count: int | None = None,
         comment: str | None = None,
     ) -> None:
         with self._handler.update(self.resource_type, name) as storage_class:
-            if virtual_organisation_name is not None:
+            if virtual_organization_name is not None:
                 try:
-                    storage_class.virtual_organisation_name = self._handler.get(
-                        VirtualOrganisation, virtual_organisation_name
+                    storage_class.virtual_organization_name = self._handler.get(
+                        VirtualOrganization, virtual_organization_name
                     ).name
                 except ResourceNotFoundError as e:
                     raise BackendError("Linked resource does not exist", 2, {}) from e

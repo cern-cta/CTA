@@ -40,7 +40,7 @@ class TapeDaoCtaAdmin(TapeDao):
             logical_library_name=raw_data["logicalLibrary"],
             physical_library_name=raw_data["physicalLibrary"],
             tape_pool_name=raw_data["tapepool"],
-            virtual_organisation_name=raw_data["vo"],
+            virtual_organization_name=raw_data["vo"],
             encryption_key_name=r if (r := raw_data["encryptionKeyName"]) else None,
             capacity=int(raw_data["capacity"]),
             format=raw_data["labelFormat"],
@@ -101,7 +101,7 @@ class TapeDaoCtaAdmin(TapeDao):
         vendor: str | None = None,
         logical_library_name: str | None = None,
         tape_pool_name: str | None = None,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         full: bool | None = None,
         fxid_file: str | None = None,
         state: TapeState | None = None,
@@ -114,7 +114,7 @@ class TapeDaoCtaAdmin(TapeDao):
         filters |= {} if vendor is None else {"vendor": vendor}
         filters |= {} if logical_library_name is None else {"logicallibrary": logical_library_name}
         filters |= {} if tape_pool_name is None else {"tapepool": tape_pool_name}
-        filters |= {} if virtual_organisation_name is None else {"virtualorganisation": virtual_organisation_name}
+        filters |= {} if virtual_organization_name is None else {"virtualorganisation": virtual_organization_name}
         filters |= {} if full is None else {"full": str(full).lower()}
         filters |= {} if fxid_file is None else {"fxidfile": fxid_file}
         filters |= {} if state is None else {"state": state.name}

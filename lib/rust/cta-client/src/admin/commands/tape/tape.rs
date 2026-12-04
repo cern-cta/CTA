@@ -107,9 +107,9 @@ pub struct Ls {
     /// Only the tapes of this tape pool
     #[proto(TapePool)]
     pub tape_pool_name: Option<String>,
-    /// Only the tapes of this virtual organisation
+    /// Only the tapes of this virtual organization
     #[proto(Vo)]
-    pub virtual_organisation_name: Option<String>,
+    pub virtual_organization_name: Option<String>,
     /// Only the tapes of this capacity, in bytes
     pub capacity: Option<u64>,
     /// Only the full (`true`) or non-full (`false`) tapes

@@ -214,7 +214,7 @@ async fn sends_the_commands() {
             .vendor("IBM")
             .logical_library_name("lib")
             .tape_pool_name("tp")
-            .virtual_organisation_name("vo")
+            .virtual_organization_name("vo")
             .full(true)
             .disk_file_ids(vec!["1".into(), "2".into()])
             .state(TapeState::Active)
@@ -265,7 +265,7 @@ mod pool {
         let pools: Vec<_> = client
             .tape_pools()
             .list()
-            .virtual_organisation_name("IT")
+            .virtual_organization_name("IT")
             .encrypted(true)
             .call()
             .await
@@ -290,7 +290,7 @@ mod pool {
         client
             .tape_pools()
             .create("pool")
-            .virtual_organisation_name("IT")
+            .virtual_organization_name("IT")
             .supply_tape_pool_names(vec!["a".into(), "b".into()])
             .comment("c")
             .call()
@@ -315,7 +315,7 @@ mod pool {
         let cmd = sent(|c| async move {
             c.tape_pools()
                 .update("tp")
-                .virtual_organisation_name("vo")
+                .virtual_organization_name("vo")
                 .min_writable_tape_count(3)
                 .supply_tape_pool_names(vec!["a".into(), "b".into()])
                 .comment("c")
