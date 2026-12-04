@@ -17,14 +17,14 @@ pub struct ComponentVersion {
     /// Component version
     pub version: String,
     /// Version of the protobuf interface (`xrootd-ssi-protobuf-interface`), if reported
-    pub protobuf_interface_version: Option<String>,
+    pub proto_version: Option<String>,
 }
 
 impl From<Version> for ComponentVersion {
     fn from(version: Version) -> Self {
         Self {
             version: version.cta_version,
-            protobuf_interface_version: non_empty(version.xrootd_ssi_protobuf_interface_version),
+            proto_version: non_empty(version.xrootd_ssi_protobuf_interface_version),
         }
     }
 }
