@@ -8,7 +8,13 @@ from typing import Any, override
 
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import FailedRequestDao
-from cta.sdk.models import DiskFile, FailedRequest, FailedRequestSummary, MountType, TapeFile
+from cta.sdk.models import (
+    FailedRequest,
+    FailedRequestDiskFile,
+    FailedRequestSummary,
+    FailedRequestTapeFile,
+    MountType,
+)
 
 
 class FailedRequestDaoCtaAdmin(FailedRequestDao):
@@ -26,22 +32,20 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
             mount_type=(MountType.RETRIEVE if raw_data["requestType"].startswith("RETRIEVE") else MountType.ARCHIVE),
             requester_name=raw_data["requester"]["username"],
             requester_group=raw_data["requester"]["groupname"],
-            tape_file=TapeFile(
-                int(raw_data["af"]["archiveId"]),
-                storage_class_name=raw_data["af"]["storageClass"],
-                creation_time=datetime.fromtimestamp(int(raw_data["af"]["creationTime"]), tz=UTC),
-                size=int(raw_data["af"]["size"]),
-                checksums=[],
-                disk_file=DiskFile(
-                    id=raw_data["af"].get("diskId", ""),
-                    disk_instance_name=raw_data["af"]["diskInstance"],
-                    uid=-1,
-                    gid=-1,
-                    path=raw_data["af"]["df"]["path"],
-                ),
-                vid=str(raw_data.get("tf", {}).get("vid")),
-                block_id=int(raw_data.get("tf", {}).get("blockId", 0)),
-                fseq=int(raw_data.get("tf", {}).get("fSeq", 0)),
+            archive_id=int(raw_data["af"]["archiveId"]),
+            storage_class_name=raw_data["af"]["storageClass"],
+            creation_time=datetime.fromtimestamp(int(raw_data["af"]["creationTime"]), tz=UTC),
+            size=int(raw_data["af"]["size"]),
+            disk_file=FailedRequestDiskFile(
+                disk_instance_name=raw_data["af"]["diskInstance"],
+                id=raw_data["af"].get("diskId", ""),
+                path=raw_data["af"]["df"]["path"],
+            ),
+            # Archive requests have no tape copy yet.
+            tape_file=(
+                FailedRequestTapeFile(vid=tf["vid"], fseq=int(tf.get("fSeq", 0)), block_id=int(tf.get("blockId", 0)))
+                if (tf := raw_data.get("tf")) and tf.get("vid")
+                else None
             ),
             tape_pool_name=raw_data["tapepool"],
             total_retries=int(raw_data["totalretries"]),

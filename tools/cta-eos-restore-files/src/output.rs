@@ -114,16 +114,12 @@ pub async fn output_as_table(
     while let Some(item) = stream.next().await {
         let item = item?;
         log::info!("{item:#?}");
+        let id_when_deleted = &item.disk_file_id_when_deleted;
         let item = &item.file;
         table.print_row([
             Cow::Owned(item.archive_file.archive_id.to_string()),
             Cow::Borrowed(&item.disk_file.id),
-            Cow::Borrowed(
-                item.disk_file
-                    .id_when_deleted
-                    .as_ref()
-                    .unwrap_or(&"-".into()),
-            ),
+            Cow::Borrowed(id_when_deleted),
             Cow::Borrowed(&item.disk_file.disk_instance_name),
             Cow::Borrowed(&item.tape_file.vid),
             Cow::Borrowed(&item.disk_file.path),

@@ -70,7 +70,7 @@ impl TryFrom<TapeFileLsItem> for File {
         Ok(File {
             archive_file: required(RECORD, "af", val.af)?.try_into()?,
             tape_file: required(RECORD, "tf", val.tf)?.into(),
-            disk_file: required(RECORD, "df", val.df)?.into(),
+            disk_file: required(RECORD, "df", val.df)?.try_into()?,
         })
     }
 }

@@ -28,7 +28,7 @@ from .disk_instance import DiskInstance
 from .disk_instance_space import DiskInstanceSpace
 from .disk_system import DiskSystem
 from .drive import Drive, DriveConfig, DriveMetadata, DriveOperatingState
-from .failed_request import FailedRequest, FailedRequestSummary
+from .failed_request import FailedRequest, FailedRequestDiskFile, FailedRequestSummary, FailedRequestTapeFile
 from .group_mount_rule import GroupMountRule
 from .logical_library import LogicalLibrary, LogicalLibraryState
 from .media_type import MediaType
@@ -73,7 +73,9 @@ __all__ = [
     "DriveOperatingState",
     "EntryLog",
     "FailedRequest",
+    "FailedRequestDiskFile",
     "FailedRequestSummary",
+    "FailedRequestTapeFile",
     "GroupMountRule",
     "LogicalLibrary",
     "LogicalLibraryState",

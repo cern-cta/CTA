@@ -2,12 +2,45 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte
 
 from .mount_type import MountType
-from .tape_file import TapeFile
+
+
+@dataclass(frozen=True)
+class FailedRequestDiskFile:
+    """The disk file of a failed request, as the scheduler reports it.
+
+    Unlike the disk file of a catalogue tape file it has no owner. Its fields are empty when the scheduler records no
+    value for them.
+
+    Attributes:
+        disk_instance_name: Disk instance name.
+        id: Disk file id on the disk instance.
+        path: Path of the file on the disk instance.
+    """
+
+    disk_instance_name: str
+    id: str
+    path: str
+
+
+@dataclass(frozen=True)
+class FailedRequestTapeFile:
+    """The tape copy concerned by a failed request.
+
+    Attributes:
+        vid: Volume id of the tape.
+        fseq: File position on the tape.
+        block_id: Block id on the tape.
+    """
+
+    vid: str
+    fseq: int
+    block_id: int
 
 
 @dataclass(eq=False)
@@ -19,8 +52,13 @@ class FailedRequest:
         mount_type: UserRequest type
         requester_name: Name of the requester
         requester_group: Group of the requester
-        tape_file: Associated tape file
-        tape_pool_name: Name of the tape pool
+        archive_id: Archive file id, unique in CTA.
+        storage_class_name: Name of the storage class of the file.
+        creation_time: When the file was archived (archive requests: when the request was made).
+        size: Number of bytes of the file.
+        disk_file: The disk file concerned.
+        tape_file: The tape copy concerned, when the request is for a file on tape (retrieve requests).
+        tape_pool_name: Name of the tape pool the file is archived to (archive requests)
         total_retries: Total number of retries attempted
         logs: UserRequest logs
     """
@@ -29,7 +67,12 @@ class FailedRequest:
     mount_type: MountType
     requester_name: str
     requester_group: str
-    tape_file: TapeFile
+    archive_id: int
+    storage_class_name: str
+    creation_time: datetime
+    size: Annotated[int, Byte]
+    disk_file: FailedRequestDiskFile
+    tape_file: FailedRequestTapeFile | None
     tape_pool_name: str
     total_retries: int
     logs: str

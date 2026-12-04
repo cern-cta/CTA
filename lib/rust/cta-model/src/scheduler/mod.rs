@@ -10,7 +10,7 @@ mod repack_request;
 mod tests;
 mod user_request;
 
-pub use failed_request::{FailedRequest, FailedRequestSummary};
+pub use failed_request::{FailedRequest, FailedRequestDiskFile, FailedRequestSummary};
 pub use mount_type::MountType;
 pub use repack_request::{
     RepackDestination, RepackOperation, RepackRequest, RepackStartInfo, RepackState,

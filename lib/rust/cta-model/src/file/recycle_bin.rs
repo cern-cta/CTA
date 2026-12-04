@@ -19,6 +19,8 @@ use crate::{
 pub struct RecycleBinTapeFile {
     /// The file, as it was before its deletion
     pub file: File,
+    /// The disk file identifier the file had when it was deleted
+    pub disk_file_id_when_deleted: String,
     /// When the file was deleted
     pub deletion_time: Timestamp,
     /// Why the file was deleted
@@ -60,18 +62,18 @@ impl TryFrom<RecycleTapeFileLsItem> for RecycleBinTapeFile {
                 disk_file: DiskFile {
                     disk_instance_name: val.disk_instance,
                     id: val.disk_file_id,
-                    id_when_deleted: Some(val.disk_file_id_when_deleted),
-                    owner: Some(Owner(
+                    owner: Owner(
                         u32::try_from(val.disk_file_uid).map_err(|_| {
                             ConversionError::invalid_value("disk_file_uid", val.disk_file_uid)
                         })?,
                         u32::try_from(val.disk_file_gid).map_err(|_| {
                             ConversionError::invalid_value("disk_file_gid", val.disk_file_gid)
                         })?,
-                    )),
+                    ),
                     path: val.disk_file_path,
                 },
             },
+            disk_file_id_when_deleted: val.disk_file_id_when_deleted,
             deletion_time: timestamp("recycle_log_time", val.recycle_log_time)?,
             deletion_reason: val.reason_log,
             virtual_organization_name: val.virtual_organization,

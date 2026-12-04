@@ -3,28 +3,16 @@
   "mount_type": "archive",
   "requester_name": "alice",
   "requester_group": "atlas",
-  "tape_file": {
-    "archive_id": 100,
-    "storage_class_name": "sc_ci",
-    "creation_time": "2024-01-01T09:00:00+00:00",
-    "size": 1024,
-    "checksums": [
-      {
-        "type": "ADLER32",
-        "value": "0xdeadbeef"
-      }
-    ],
-    "disk_file": {
-      "id": "df100",
-      "disk_instance_name": "instance_ci",
-      "uid": 1000,
-      "gid": 1000,
-      "path": "/eos/ci/df100"
-    },
-    "vid": "V00001",
-    "fseq": 1,
-    "block_id": 10
+  "archive_id": 100,
+  "storage_class_name": "sc_ci",
+  "creation_time": "2024-01-01T09:00:00+00:00",
+  "size": 1024,
+  "disk_file": {
+    "disk_instance_name": "instance_ci",
+    "id": "df100",
+    "path": "/eos/ci/df100"
   },
+  "tape_file": null,
   "tape_pool_name": "tp_ci",
   "total_retries": 3,
   "logs": "archive boom"

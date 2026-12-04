@@ -3,13 +3,16 @@
 
 //! Requests the scheduler gave up on
 
-use cta_protobuf::cta::admin::{FailedRequestLsItem, FailedRequestLsSummary};
+use cta_protobuf::cta::{
+    admin::{FailedRequestLsItem, FailedRequestLsSummary},
+    common,
+};
 use serde::Serialize;
 
 use crate::{
     ConversionError, Keyed,
     convert::required,
-    file::{ArchiveFile, DiskFile, TapeFile},
+    file::{ArchiveFile, TapeFile},
     scheduler::MountType,
 };
 
@@ -28,7 +31,7 @@ pub struct FailedRequest {
     /// The archived file
     pub archive_file: ArchiveFile,
     /// The disk-side metadata of the file
-    pub disk_file: DiskFile,
+    pub disk_file: FailedRequestDiskFile,
     /// The tape copy concerned, when the request is for a file on tape
     pub tape_file: Option<TapeFile>,
     /// Tape pool the file is archived to (archive requests)
@@ -46,8 +49,19 @@ impl TryFrom<FailedRequestLsItem> for FailedRequest {
         const RECORD: &str = "FailedRequestLsItem";
         let mount_type = MountType::convert_request_type("request_type", item.request_type())?;
         let requester = required(RECORD, "requester", item.requester)?;
-        let mut af = required(RECORD, "af", item.af)?;
-        let disk_file = DiskFile::from_common(&mut af);
+        let af = required(RECORD, "af", item.af)?;
+        let archive_file = ArchiveFile::from_common(&af)?;
+        let common::ArchiveFile {
+            disk_instance,
+            disk_id,
+            df,
+            ..
+        } = af;
+        let disk_file = FailedRequestDiskFile {
+            disk_instance_name: disk_instance,
+            id: disk_id,
+            path: df.unwrap_or_default().path,
+        };
         let copy_number = u32::try_from(item.copy_nb)
             .map_err(|_| ConversionError::invalid_value("copy_nb", item.copy_nb))?;
         Ok(Self {
@@ -55,7 +69,7 @@ impl TryFrom<FailedRequestLsItem> for FailedRequest {
             mount_type,
             requester_name: requester.username,
             requester_group: requester.groupname,
-            archive_file: ArchiveFile::from_common(af)?,
+            archive_file,
             disk_file,
             tape_file: item
                 .tf
@@ -66,6 +80,20 @@ impl TryFrom<FailedRequestLsItem> for FailedRequest {
             logs: item.failurelogs,
         })
     }
+}
+
+/// The disk file of a failed request, as the scheduler reports it.
+///
+/// Unlike a [`DiskFile`](crate::file::DiskFile) of the catalogue it has no owner. Its fields are empty when the
+/// scheduler records no value for them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FailedRequestDiskFile {
+    /// The disk storage instance (e.g. EOS instance)
+    pub disk_instance_name: String,
+    /// The disk file identifier on the storage system
+    pub id: String,
+    /// The full file path in the namespace
+    pub path: String,
 }
 
 /// The failed requests of one direction, counted (`failedrequest ls --summary`).

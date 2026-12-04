@@ -13,7 +13,7 @@ use cta_protobuf::cta::admin::{
 use super::*;
 use crate::{
     ConversionError,
-    file::{ArchiveFile, DiskFile, TapeFile},
+    file::{ArchiveFile, TapeFile},
     test_support::{cta_admin_jsonl, parse},
     tests::{convert, log, ts},
     *,
@@ -44,13 +44,11 @@ mod failed_request {
                     size: 1_024_000,
                     checksums: vec![],
                 },
-                disk_file: DiskFile {
+                disk_file: FailedRequestDiskFile {
                     disk_instance_name: String::new(),
                     id: String::new(),
                     path: "/eos/ctaatlaspps/ftstest/IBM460/a75bd88e-8c11-4652-a672-b6a268968343/0/test00000005"
                         .into(),
-                    id_when_deleted: None,
-                    owner: None,
                 },
                 tape_file: Some(TapeFile {
                     vid: "I72509".into(),
