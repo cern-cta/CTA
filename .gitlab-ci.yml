@@ -448,7 +448,7 @@ include:
       - if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
   - local: .gitlab/ci/report.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
+      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
         when: never
       - if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
         when: never
@@ -456,6 +456,6 @@ include:
       - when: always
   - local: .gitlab/ci/.post.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
+      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
         when: never
       - when: always

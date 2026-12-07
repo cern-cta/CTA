@@ -199,6 +199,8 @@ reset-sccache:
     - job: check-merge-train-duplicate
       optional: true
   rules:
+    - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
     - when: never
