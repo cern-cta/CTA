@@ -6,6 +6,7 @@
 #include "DriveGeneric.hpp"
 #include "DriveInterface.hpp"
 #include "FakeDrive.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/system/Wrapper.hpp"
 

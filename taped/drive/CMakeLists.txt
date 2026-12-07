@@ -3,6 +3,7 @@
 
 
 add_library(ctatapeddrive
+  DriveFactory.cpp
   DriveGeneric.cpp
   FakeDrive.cpp
   InMemoryTape.cpp

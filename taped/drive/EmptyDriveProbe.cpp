@@ -7,6 +7,7 @@
 
 #include "DriveInterface.hpp"
 #include "common/exception/Exception.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/scsi/Device.hpp"
 
 namespace cta::tape::daemon {

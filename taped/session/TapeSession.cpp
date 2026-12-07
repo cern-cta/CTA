@@ -17,6 +17,7 @@
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/ScopeExit.hpp"
 #include "scheduler/RetrieveMount.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/rao/RAOParams.hpp"
 #include "taped/scsi/Device.hpp"

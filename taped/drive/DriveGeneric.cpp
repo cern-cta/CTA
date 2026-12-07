@@ -6,8 +6,6 @@
 #include "DriveGeneric.hpp"
 
 #include "DriveInterface.hpp"
-#include "FakeDrive.hpp"
-#include "VtlDrive.hpp"
 #include "common/checksum/CRC.hpp"
 #include "common/exception/MemException.hpp"
 #include "common/utils/Timer.hpp"
@@ -64,49 +62,6 @@ std::optional<SCSI::SenseInfo> testUnitReady(System::virtualWrapper& wrapper, in
 }
 
 }  // namespace
-
-std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw) {
-  // For now we need this code as we can only determine that the drive
-  // is an mhVTL drive from the serial number and that information is
-  // not available in the sysfs of the device.
-  int fd = -1;
-  std::string serialNumber = "";
-
-  try {
-    cta::exception::Errnum::throwOnMinusOne(fd = sw.open(di.nst_dev.c_str(), O_RDWR | O_NONBLOCK),
-                                            std::string("Could not open device file: ") + di.nst_dev);
-    serialNumber = getSerialNumber(fd, sw);
-  } catch (cta::exception::Errnum&) {
-    // This code can throw in case we are dealing with a VIRTUAL drive.
-    // Do nothing and continue.
-  }
-
-  // Close the fd
-  if (fd != -1) {
-    sw.close(fd);
-  }
-
-  if (std::string::npos != di.product.find("MHVTL") || std::string::npos != serialNumber.find("MHVTL")) {
-    return std::make_unique<DriveMHVTL>(di, sw);
-  } else if (std::string::npos != di.product.find("T10000")) {
-    return std::make_unique<DriveT10000>(di, sw);
-  } else if (std::string::npos != di.product.find("ULT") || std::string::npos != di.product.find("Ultrium")) {
-    return std::make_unique<DriveLTO>(di, sw);
-  } else if (std::string::npos != di.product.find("03592")) {
-    return std::make_unique<DriveIBM3592>(di, sw);
-  } else if (std::string::npos != di.product.find("VIRTUAL")) {
-    /* In case of a VIRTUAL drive, it could have been pre-allocated
-     * for testing purposes (with "pre-cooked" contents). */
-    drive::DriveInterface* ret = sw.getDriveByPath(di.nst_dev);
-    if (ret) {
-      return std::unique_ptr<DriveInterface>(ret);
-    } else {
-      return std::make_unique<FakeDrive>();
-    }
-  } else {
-    throw cta::exception::Exception(std::string("Unsupported drive type: ") + di.product);
-  }
-}
 
 std::string getSerialNumber(const int& fd, System::virtualWrapper& sw) {
   SCSI::Structures::inquiryCDB_t cdb;
@@ -2831,30 +2786,6 @@ void drive::DriveGeneric::unloadTape(void) {
   command.mt_count = 1;
   exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, MTIOCTOP, &command),
                                      "Failed ST ioctl (MTUNLOAD) in DriveGeneric::unloadTape");
-}
-
-std::unique_ptr<DriveInterface> createDrive(const cta::common::dataStructures::DriveInfo& driveInfo,
-                                            System::virtualWrapper& sw,
-                                            std::string_view* stage) {
-  const auto setStage = [stage](std::string_view s) {
-    if (stage) {
-      *stage = s;
-    }
-  };
-  if (driveInfo.devFilename.rfind("virtual://", 0) == 0) {
-    // Virtual drive: no SCSI enumeration/lookup. Any VtlDrive construction
-    // failure is reported as "Drive opening failed" for consistency with the
-    // hardware path's final step.
-    setStage("Drive opening failed");
-    const auto baseDir = driveInfo.devFilename.substr(std::string("virtual://").size());
-    return std::make_unique<VtlDrive>(driveInfo.driveName, driveInfo.logicalLibrary, baseDir);
-  }
-  setStage("Drive discovery failed");
-  SCSI::DeviceVector dv(sw);
-  setStage("Configured drive lookup failed");
-  const SCSI::DeviceInfo di = dv.findBySymlink(driveInfo.devFilename);
-  setStage("Drive opening failed");
-  return createDrive(di, sw);
 }
 
 }  // namespace cta::tape::drive

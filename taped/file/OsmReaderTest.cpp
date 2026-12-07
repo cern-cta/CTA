@@ -16,6 +16,7 @@
 #include "mediachanger/DmcProxy.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveCleaner.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/session/TapeSessionTracker.hpp"

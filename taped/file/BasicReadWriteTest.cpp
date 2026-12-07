@@ -17,6 +17,7 @@
 #include "WriteSession.hpp"
 #include "scheduler/ArchiveJob.hpp"
 #include "scheduler/RetrieveJob.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/session/VolumeInfo.hpp"

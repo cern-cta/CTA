@@ -18,6 +18,7 @@
 #include "runtime/config/ConfigLoader.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/TapedUtils.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/file/Exceptions.hpp"
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/file/LabelSession.hpp"
