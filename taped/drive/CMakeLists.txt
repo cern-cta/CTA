@@ -6,6 +6,8 @@ add_library(ctatapeddrive
   DriveFactory.cpp
   DriveGeneric.cpp
   FakeDrive.cpp
+  InMemoryTape.cpp
+  VtlDrive.cpp
   DriveCleaner.cpp
   DriveReservation.cpp
   EmptyDriveProbe.cpp
@@ -38,6 +40,8 @@ target_link_libraries(cta-test-tape-drive-read-write
 
 add_library(ctatapeddriveunittests SHARED
   DriveTest.cpp
+  InMemoryTapeTest.cpp
+  VtlDriveTest.cpp
   DriveMediaTest.cpp
   DriveCleanerTest.cpp
   EmptyDriveProbeTest.cpp

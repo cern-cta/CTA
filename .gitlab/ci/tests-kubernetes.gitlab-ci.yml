@@ -351,6 +351,9 @@ stress-test:
     - when: manual
       allow_failure: true # Otherwise this blocks the pipeline
   variables:
+    USE_STRESS_DRIVES: "true"
+    NUM_STRESS_DRIVES: "2"
+    NUM_STRESS_LIBRARIES: "1"
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
     EXTRA_SPAWN_ARGS: ""
@@ -374,6 +377,10 @@ stress-test:
         EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
         EXTRA_SPAWN_ARGS+=" --one-logical-library"
         STRESS_ARGS+=(--cta-values presets/cta/tests/stress-postgres.yaml)
+      fi
+    - |
+      if [[ "$USE_STRESS_DRIVES" == "true" ]]; then
+        EXTRA_SPAWN_ARGS+=" --no-hardware-drives --max-drives ${NUM_STRESS_DRIVES} --num-stress-libraries ${NUM_STRESS_LIBRARIES}"
       fi
     # Set up stress test
     - cd ci/orchestration/
@@ -426,3 +433,15 @@ stress-test:
     expire_in: 30 days
     paths:
       - test_logs
+
+# Exercise the same stress workload with more virtual drives, without separate tuning.
+stress-scale-test:
+  extends: stress-test
+  rules:
+    - when: manual
+      allow_failure: true
+  variables:
+    NAMESPACE: stress-scale-${CI_JOB_ID}
+    USE_STRESS_DRIVES: "true"
+    NUM_STRESS_DRIVES: "100"
+    NUM_STRESS_LIBRARIES: "4"

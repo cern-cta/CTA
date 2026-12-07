@@ -53,6 +53,26 @@ cta-dev test client --teardown-first
 
 On a normal run, this moves teardown before setup; it does not add a second teardown at the end. Run `cta-dev test teardown` afterwards if you need final cleanup.
 
+## Virtual drives for stress tests
+
+The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives instead of mhvtl.
+The scale job runs the same stress workload with 100 drives across four logical libraries.
+Set `USE_STRESS_DRIVES=false` on the stress job to use hardware, or override `NUM_STRESS_DRIVES` and `NUM_STRESS_LIBRARIES` to change the virtual topology.
+
+For a local deployment, pass `--no-hardware-drives --max-drives 2 --num-stress-libraries 1` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
+The script deploys the `virtual-tape-library` chart, generates `virtual://` drive devices and mounts the library PVCs into taped pods.
+It disables rmcd and raw device access.
+Run `pytest tests/stress_test.py --namespace <namespace> --setup` from `ci/system_tests` to register the virtual libraries and tapes before the workload.
+
+Use `--virtual-library-values <file>` to override the library chart values in `ci/orchestration/helm/virtual-tape-library/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
+The cluster must provision the requested PVCs; use ReadWriteMany storage when drives span nodes, or arrange same-node placement for ReadWriteOnce storage.
+Library indices are limited to 0–9 and each library supports up to 9,999 cartridges so VIDs fit the six-character tape label.
+
+Virtual tapes hold their block stream in memory and save it to the PVC on unload.
+Setting a media type's `persistOnFlush` to `true` also saves on flush, at the cost of additional I/O.
+These drives exercise scheduling and file transfer without emulating SCSI, encryption or hardware failures.
+Namespace deletion removes the PVCs; backing storage follows the StorageClass reclaim policy.
+
 ## Service lifecycle tests
 
 The lifecycle suite checks runtime files, log rotation, and graceful shutdown and recovery.

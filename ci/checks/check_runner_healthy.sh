@@ -77,13 +77,16 @@ else
   log_warn "WARNING: Local path provisioning is not available. Using the VFS scheduler will not be possible"
 fi
 
-echo
-log_task "Checking if mhvtl.target is enabled"
-if systemctl is-enabled --quiet mhvtl.target; then
-  log_success "SUCCESS: mhvtl.target is enabled"
-else
-  log_error "ERROR: mhvtl.target is not enabled. Make sure mhvtl is installed and running"
-  errors=$((errors + 1))
+# Virtual-drive jobs do not require a host tape library service.
+if [[ ${USE_STRESS_DRIVES:-false} != true ]]; then
+  echo
+  log_task "Checking if mhvtl.target is enabled"
+  if systemctl is-enabled --quiet mhvtl.target; then
+    log_success "SUCCESS: mhvtl.target is enabled"
+  else
+    log_error "ERROR: mhvtl.target is not enabled. Make sure mhvtl is installed and running"
+    errors=$((errors + 1))
+  fi
 fi
 
 if uv --version >/dev/null 2>&1; then
