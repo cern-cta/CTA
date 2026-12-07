@@ -190,10 +190,10 @@ variables:
   # External images
   IMAGE_RENOVATE: "${DOCKER_IMAGE_PROXY}/docker.io/renovate/renovate:44.252.3@sha256:71315c0978221efdb17304ccf117538bf5d73f4054daccc8d97aa641d124e8db"
   IMAGE_DOCKER_IMAGE_BUILDER: "${DOCKER_IMAGE_PROXY}/quay.io/buildah/stable:v1.43-immutable@sha256:a7f924c402346631870a8d9e5617c1e4d049da42754447d82520c2c047622369"
-  IMAGE_DOCKER_LINT: "${DOCKER_IMAGE_PROXY}/docker.io/hadolint/hadolint:v2.12.0-alpine@sha256:3c206a451cec6d486367e758645269fd7d696c5ccb6ff59d8b03b0e45268a199"
-  IMAGE_HELM: "${DOCKER_IMAGE_PROXY}/docker.io/alpine/helm:3.19.0@sha256:aef9b56f64e866207d9591d0abd8f6d767b36aadd12edf68f8a719716d9d29c9"
+  IMAGE_DOCKER_LINT: "${DOCKER_IMAGE_PROXY}/docker.io/hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552"
+  IMAGE_HELM: "${DOCKER_IMAGE_PROXY}/docker.io/alpine/helm:3.22.1@sha256:8191701ad1f82ee3695c87211fcbfe6d7b1bb7df92ac1c8de9ccdb0995a6a2c1"
   # Trivy does not use the proxy on purpose as registries.conf takes care of that during image building
-  IMAGE_TRIVY: "docker.io/aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c"  # 0.69.3
+  IMAGE_TRIVY: "docker.io/aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"  # 0.76.2
   IMAGE_SBOM_HELPER: "registry.cern.ch/code-scanners/sbom-helper:latest@sha256:7ea6f02ea26320ad1cf4dc48a0a2c58aae619a915654ba85b032c845f08af99d"
   IMAGE_SBOMQS: "${DOCKER_IMAGE_PROXY}/ghcr.io/interlynk-io/sbomqs@sha256:500d5eca9fe4ce3616fdfaed67d877d638b3d52d31ad30bcba6b6cfd4c435767"  # v2.0.11
 

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-FROM gitlab-registry.cern.ch/linuxsupport/alma9-base:latest@sha256:e92a563cb0755d351faaa535916fcb0d96b41aed90d86deb038b5ee757c6fd00
+FROM gitlab-registry.cern.ch/linuxsupport/alma9-base:latest@sha256:4c92661780d706bb73f21434d3dab8176ea550c5522e83640ed7699c9243ddd3
 
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
