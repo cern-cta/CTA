@@ -89,7 +89,7 @@ spec:
         - name: sss-keytab
           mountPath: /etc/cta/cta-taped.sss.keytab.grp # note the .grp to make it group readable
           subPath: {{ $component.keytab.subPath }}
-        {{- if not (hasPrefix "virtual://" $drive.device) }}
+        {{- if $component.mountHostDev }}
         - name: host-dev
           mountPath: /dev
         {{- end }}
@@ -116,7 +116,7 @@ spec:
         secret:
           secretName: {{ $component.keytab.secretName }}
           defaultMode: 0400
-      {{- if not (hasPrefix "virtual://" $drive.device) }}
+      {{- if $component.mountHostDev }}
       # We want to support hot replugs so we mount the entire dev directory instead of a single device
       - name: host-dev
         hostPath:
