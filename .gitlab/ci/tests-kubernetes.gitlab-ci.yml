@@ -351,8 +351,8 @@ stress-test:
     - when: manual
       allow_failure: true # Otherwise this blocks the pipeline
   variables:
-    USE_STRESS_DRIVES: "true"
-    NUM_STRESS_DRIVES: "2"
+    USE_VIRTUAL_DRIVES: "true"
+    NUM_HARDWARE_DRIVES: "2"
     VIRTUAL_LIBRARY_TOPOLOGY: ""
     VIRTUAL_DRIVE_GROUPS: ""
     NAMESPACE: stress-${CI_JOB_ID}
@@ -376,13 +376,13 @@ stress-test:
           INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
         fi
         EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
-        if [[ "$USE_STRESS_DRIVES" != "true" ]]; then
+        if [[ "$USE_VIRTUAL_DRIVES" != "true" ]]; then
           EXTRA_SPAWN_ARGS+=" --one-logical-library"
         fi
         STRESS_ARGS+=(--cta-values presets/cta/tests/stress-postgres.yaml)
       fi
     - |
-      if [[ "$USE_STRESS_DRIVES" == "true" ]]; then
+      if [[ "$USE_VIRTUAL_DRIVES" == "true" ]]; then
         EXTRA_SPAWN_ARGS+=" --virtual-drives"
         EXTRA_SPAWN_ARGS+=" --infra-values presets/infra/virtual-tapes-stress.yaml"
         if [[ -n "$VIRTUAL_LIBRARY_TOPOLOGY" ]]; then
@@ -392,7 +392,7 @@ stress-test:
           EXTRA_SPAWN_ARGS+=" --cta-values ${VIRTUAL_DRIVE_GROUPS}"
         fi
       else
-        EXTRA_SPAWN_ARGS+=" --taped-replicas ${NUM_STRESS_DRIVES}"
+        EXTRA_SPAWN_ARGS+=" --taped-replicas ${NUM_HARDWARE_DRIVES}"
       fi
     # Set up stress test
     - cd ci/orchestration/
@@ -454,7 +454,7 @@ stress-scale-test:
       allow_failure: true
   variables:
     NAMESPACE: stress-scale-${CI_JOB_ID}
-    USE_STRESS_DRIVES: "true"
-    NUM_STRESS_DRIVES: "100"
+    USE_VIRTUAL_DRIVES: "true"
+    NUM_HARDWARE_DRIVES: "100"
     VIRTUAL_LIBRARY_TOPOLOGY: presets/infra/virtual-tapes-stress-scale.yaml
     VIRTUAL_DRIVE_GROUPS: presets/cta/tests/virtual-drives-scale.yaml

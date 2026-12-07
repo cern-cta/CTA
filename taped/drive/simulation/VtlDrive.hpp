@@ -16,7 +16,7 @@
 
 namespace cta::tape::drive {
 
-/// Filesystem-backed virtual drive for hardware-free stress tests.
+/// Filesystem-backed virtual drive for development and system tests.
 /// Tape blocks are held in memory and saved on unload, or on flush when configured.
 /// The media changer moves cartridge files between slots and drive directories.
 class VtlDrive : public DriveInterface {

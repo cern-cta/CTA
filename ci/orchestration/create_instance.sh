@@ -315,7 +315,7 @@ create_instance() {
   fi
 
   if [[ $virtual_drives == true ]]; then
-    tape_flags=(--values presets/cta/tests/virtual-drives.yaml)
+    tape_flags=(--values presets/cta/virtual-drives.yaml)
   else
     generate_tape_values_files
     tape_flags=(--values "$taped_config" --values "$rmcd_config")

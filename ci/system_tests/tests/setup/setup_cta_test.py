@@ -85,7 +85,7 @@ def test_add_media_types(env: TestEnv, cta_cli: CtaCliHost) -> None:
         add_media_type(name=name, capacity=capacity, density=density, cartridge=cartridge, comment=comment)
 
     # Every virtual library carries the same shared media-type definitions.
-    virtual_drive = next((taped for taped in env.cta_taped if taped.is_stress_mode), None)
+    virtual_drive = next((taped for taped in env.cta_taped if taped.is_virtual), None)
     if virtual_drive:
         for name, media_type in virtual_drive.read_virtual_media_types().items():
             add_media_type(name=name, capacity=media_type.capacity_bytes, cartridge=media_type.cartridge)
@@ -157,7 +157,7 @@ class Tape:
 @pytest.fixture(scope="session")
 def tape_inventory(env: TestEnv) -> list[Tape]:
     """Discover tapes and their catalogue assignments for both drive backends."""
-    hardware_libraries = [taped.logical_library_name for taped in env.cta_taped if not taped.is_stress_mode]
+    hardware_libraries = [taped.logical_library_name for taped in env.cta_taped if not taped.is_virtual]
     hardware_vids = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
     if hardware_vids and not hardware_libraries:
         raise ValueError("Hardware tapes were discovered, but no hardware drives are configured")
@@ -171,10 +171,10 @@ def tape_inventory(env: TestEnv) -> list[Tape]:
     # Read each virtual library once, regardless of how many drives it contains.
     virtual_libraries: dict[str, CtaTapedHost] = {}
     for taped in env.cta_taped:
-        if taped.is_stress_mode:
+        if taped.is_virtual:
             virtual_libraries.setdefault(taped.logical_library_name, taped)
     for library, taped in sorted(virtual_libraries.items()):
-        conf = taped.read_stress_library_conf()
+        conf = taped.read_virtual_library_conf()
         for media_type in conf.media_types:
             tapes.extend(
                 Tape(vid=f"{media_type.vid_prefix}{index:04d}", media_type=media_type.name, logical_library=library)

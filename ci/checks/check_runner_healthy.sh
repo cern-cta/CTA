@@ -78,7 +78,7 @@ else
 fi
 
 # Virtual-drive jobs do not require a host tape library service.
-if [[ ${USE_STRESS_DRIVES:-false} != true ]]; then
+if [[ ${USE_VIRTUAL_DRIVES:-false} != true ]]; then
   echo
   log_task "Checking if mhvtl.target is enabled"
   if systemctl is-enabled --quiet mhvtl.target; then
