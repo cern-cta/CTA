@@ -16,7 +16,7 @@ class UserRequestSummaryFormatter(DataClassBaseFormatter[UserRequestSummary], da
         self,
     ) -> list[str]:
         return [
-            "group_value",
+            "group_id",
             "mount_count",
             "queued_byte_count",
             "queued_file_count",
@@ -35,4 +35,4 @@ class UserRequestSummaryFormatter(DataClassBaseFormatter[UserRequestSummary], da
         Returns:
             List of tuples (column_name, formatting_options_dict).
         """
-        return [encode_table_header(self.dataclass_type.group_key, str), *super().table_headers()[1:]]
+        return [encode_table_header(self.dataclass_type.group_by, str), *super().table_headers()[1:]]

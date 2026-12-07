@@ -121,13 +121,13 @@ class UserRequestDao(ABC):
             raise ValueError("Only treat same type of user_requests, RETRIEVE or ARCHIVE")
 
         grouped_requests: list[UserRequestSummary] = []
-        cls = UserRequestSummary.group_by(group_by)
+        cls = UserRequestSummary.grouped_by(group_by)
 
         for k, elts in groupby(
             sorted(user_requests, key=lambda q: getattr(q, group_by)), key=lambda q: getattr(q, group_by)
         ):
             tapes = set()
-            group_request = cls(group_value=k)
+            group_request = cls(group_id=k)
 
             for e in elts:
                 group_request.queued_file_count += e.queued_file_count

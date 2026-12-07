@@ -69,7 +69,7 @@ class TestRequestDaoCtaAdmin:
         return_objs = self.manager.list(request_type=MountType.ARCHIVE)
 
         return_obj = UserRequestDaoCtaAdmin.summary(list(return_objs), "tape_pool_name")
-        assert return_obj[1] == UserRequestSummary.group_by("tape_pool_name")(
+        assert return_obj[1] == UserRequestSummary.grouped_by("tape_pool_name")(
             "backup_HDFS",
             timedelta(seconds=14400),
             timedelta(seconds=7945),
