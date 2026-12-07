@@ -4,7 +4,7 @@
 from abc import ABC
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Annotated, Any, ClassVar, Final, Literal, override
+from typing import Annotated, Any, ClassVar, Final, Literal, overload, override
 
 from cta.sdk.units import Byte
 
@@ -135,6 +135,20 @@ class UserRequestSummary(ABC):
     tapes_capacity: Annotated[int, Byte] = 0
     highest_priority: int = 0
 
+    @overload
+    @classmethod
+    def group_by(cls, key: Literal["tape_pool_name"]) -> type[UserRequestSummaryByTapePool]: ...
+    @overload
+    @classmethod
+    def group_by(cls, key: Literal["logical_library_name"]) -> type[UserRequestSummaryByLogicalLibrary]: ...
+    @overload
+    @classmethod
+    def group_by(cls, key: Literal["virtual_organization_name"]) -> type[UserRequestSummaryByVirtualOrganization]: ...
+    @overload
+    @classmethod
+    def group_by(
+        cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
+    ) -> type[UserRequestSummary]: ...
     @classmethod
     def group_by(
         cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
