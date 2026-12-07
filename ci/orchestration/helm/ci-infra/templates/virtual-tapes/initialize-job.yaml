@@ -3,17 +3,20 @@ SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{- $initialization := .Values.initialization }}
+{{- $virtual := .Values.virtualTapeLibrary }}
+{{- if $virtual.enabled }}
+
+{{- $initialization := $virtual.initialization }}
 {{- $image := $initialization.image }}
-{{- range $library := .Values.libraries }}
+{{- range $library := $virtual.libraries }}
 {{- $context := dict "root" $ "library" $library "component" "initialization" }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "virtual-tape-library.libraryName" $context }}
+  name: {{ include "ci-infra.virtualTapeLibrary.libraryName" $context }}
   labels:
-    {{- include "virtual-tape-library.labels" $context | nindent 4 }}
+    {{- include "ci-infra.virtualTapeLibrary.labels" $context | nindent 4 }}
 spec:
   # Provision fresh storage once; retries must not recreate cartridges that have moved into drives.
   backoffLimit: 0
@@ -21,7 +24,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "virtual-tape-library.labels" $context | nindent 8 }}
+        {{- include "ci-infra.virtualTapeLibrary.labels" $context | nindent 8 }}
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -66,8 +69,9 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: {{ include "virtual-tape-library.libraryName" $context }}
+            claimName: {{ include "ci-infra.virtualTapeLibrary.libraryName" $context }}
         - name: library-config
           configMap:
-            name: {{ $.Release.Name }}-library-config
+            name: {{ include "ci-infra.fullname" (dict "root" $ "name" "virtual-tapes-config") }}
+{{- end }}
 {{- end }}

@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+virtualTapeLibrary:
+  enabled: true
+  # Single-library stress workload.
+  mediaTypes:
+    VIRTUALTAPE:
+      capacityBytes: 29760080
+      mountDelayMs: 15000
+      maxWriteRateHz: 1000
+      maxReadRateHz: 1000
+
+  pvc:
+    size: 50Gi
+
+  libraries:
+    - name: library-0
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: S0
+          count: 100

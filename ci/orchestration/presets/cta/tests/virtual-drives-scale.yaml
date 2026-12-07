@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Pair with the infrastructure virtual-tapes-stress and virtual-tapes-stress-scale presets.
+taped:
+  virtualLibraries:
+    - name: library-0
+      replicas: 25
+      existingClaim: ci-virtual-tapes-library-0
+    - name: library-1
+      replicas: 25
+      existingClaim: ci-virtual-tapes-library-1
+    - name: library-2
+      replicas: 25
+      existingClaim: ci-virtual-tapes-library-2
+    - name: library-3
+      replicas: 25
+      existingClaim: ci-virtual-tapes-library-3

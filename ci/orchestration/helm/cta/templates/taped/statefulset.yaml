@@ -12,7 +12,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
 {{- $schedulerConfig := .Values.scheduler }}
 
-{{- range $index, $drive := $component.drives }}
+{{- $drives := include "cta.tapedDrives" . | fromYamlArray }}
+{{- range $index, $drive := $drives }}
 {{- $healthPort := default $component.config.healthServer.port $drive.healthServerPort }}
 {{- $context := dict "root" $ "component" "taped" "values" $component "index" $index "healthPort" $healthPort }}
 {{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
@@ -101,6 +102,10 @@ spec:
           {{- end }}
         {{- end }}
         {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+        {{- if $drive.existingClaim }}
+        - name: virtual-library
+          mountPath: /var/lib/cta/virtual-library
+        {{- end }}
       volumes:
       - name: config
         configMap:
@@ -133,6 +138,11 @@ spec:
         {{- end }}
       {{- end }}
       {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
+      {{- with $drive.existingClaim }}
+      - name: virtual-library
+        persistentVolumeClaim:
+          claimName: {{ . | quote }}
+      {{- end }}
 ---
 {{- end }}
 {{- end }}

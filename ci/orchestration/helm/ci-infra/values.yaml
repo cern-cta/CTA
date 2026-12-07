@@ -62,3 +62,59 @@ prometheus:
   enabled: false
 otel:
   enabled: false
+
+# Filesystem-backed tape libraries for development and stress tests.
+virtualTapeLibrary:
+  enabled: false
+  # Catalogue media types are defined once and referenced by each library's inventory.
+  mediaTypes:
+    VIRTUALTAPE:
+      cartridge: VIRTUAL
+      # Capacity per tape (64 MiB).
+      capacityBytes: 67108864
+      # Random mount delay between this value and twice this value; zero disables it.
+      mountDelayMs: 0
+      # Maximum files per second per drive; zero disables throttling.
+      maxWriteRateHz: 0
+      maxReadRateHz: 0
+      # Also save on flush; tapes always save on unload.
+      persistOnFlush: false
+
+  # Each library gets a PVC, a library.toml and blank cartridge files.
+  # VIDs are the prefix followed by a four-digit index (1 through count).
+  libraries:
+    - name: library-0
+      changerTimeoutMs: 30000
+      # Optional binding to a particular PersistentVolume.
+      volumeName: ""
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: V0
+          count: 10
+
+  pvc:
+    # Empty uses the cluster default; "-" requests no storage class.
+    storageClass: ""
+    # Storage per library, independent of individual tape capacities.
+    size: 1Gi
+    # Use ReadWriteMany storage when drives span nodes.
+    accessModes: [ReadWriteOnce]
+
+  # One-shot provisioning; completed Jobs do not rerun on configuration changes.
+  initialization:
+    image:
+      repository: registry.cern.ch/docker.io/almalinux/9-minimal
+      tag: "9.7"
+      pullPolicy: IfNotPresent
+    # Match the CTA service identity and grant access to newly provisioned volumes.
+    podSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+    activeDeadlineSeconds: 240
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
