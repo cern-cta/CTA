@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+virtualTapeLibrary:
+  enabled: true
+  # Apply after virtual-tapes-stress.yaml to scale the inventory without changing workload characteristics.
+  libraries:
+    - name: library-0
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: S0
+          count: 100
+    - name: library-1
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: S1
+          count: 100
+    - name: library-2
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: S2
+          count: 100
+    - name: library-3
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: S3
+          count: 100

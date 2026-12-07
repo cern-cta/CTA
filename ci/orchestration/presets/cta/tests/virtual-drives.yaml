@@ -5,6 +5,10 @@
 rmcd:
   enabled: false
 taped:
+  virtualLibraries:
+    - name: library-0
+      replicas: 2
+      existingClaim: ci-virtual-tapes-library-0
   mountHostDev: false
   securityContext:
     privileged: false
