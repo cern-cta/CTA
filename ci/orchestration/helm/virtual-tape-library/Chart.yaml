@@ -4,12 +4,5 @@
 apiVersion: v2
 name: virtual-tape-library
 version: 0.1.0
-description: >
-  Pre-populates a PersistentVolume with the directory layout and library.toml
-  required by VtlDrive (the CTA virtual tape drive for scale testing).
-
-  Deploy this chart before the CTA services. Taped pods mount the same
-  PVC via extraVolumes and read the library configuration from
-  config/<library.name>/library.toml at runtime.
+description: Provisions filesystem-backed virtual tape libraries for CTA integration tests.
 type: application
-appVersion: "1.0.0"

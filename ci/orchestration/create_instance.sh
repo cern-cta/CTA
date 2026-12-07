@@ -45,7 +45,7 @@ Tape configuration:
       --max-drives <n>                   Maximum number of discovered drives to use (default: 2).
       --one-logical-library              Use one logical library for all drives.
       --no-hardware-drives               Use filesystem-backed virtual drives instead of SCSI.
-      --num-stress-libraries <n>          Generate a default virtual topology with n libraries (maximum: 10).
+      --num-stress-libraries <n>          Generate n virtual libraries of 100 tapes (maximum: 10).
       --virtual-library-values <file>    Virtual tape library Helm values (repeatable).
 
 EOS:
@@ -91,19 +91,18 @@ deploy_virtual_tape_library() {
     local topology_values
     topology_values=$(mktemp "/tmp/${namespace}-virtual-topology-XXXXXX.json")
     jq -n --argjson count "$num_stress_libraries" \
-      '{libraries: [range($count) | {name: "stress-lib-\(.)", tapes: [{mediaType: "STRESSTAPE", vidPrefix: "S\(.)", count: 100}]}]}' \
+      '{libraries: [range($count) | {name: "stress-lib-\(.)", tapes: [{mediaType: "VIRTUALTAPE", vidPrefix: "S\(.)", count: 100}]}]}' \
       > "$topology_values"
     virtual_library_values=(--values "$topology_values" "${virtual_library_values[@]}")
   fi
   log_run helm upgrade --install virtual-tape-library helm/virtual-tape-library \
     --namespace "$namespace" "${virtual_library_values[@]}" \
-    --set-string pvc.namePrefix=cta-virtual-tape-library \
     --wait --wait-for-jobs --timeout "${chart_install_timeout}m"
 }
 
 generate_stress_drive_values() {
   local i l lib_index drive_in_lib libraries library_name
-  libraries=$(kubectl --namespace "$namespace" get configmap virtual-tape-library-library-conf -o json | \
+  libraries=$(kubectl --namespace "$namespace" get configmap virtual-tape-library-library-config -o json | \
     jq -er '.data["libraries.json"]')
   local num_libs
   num_libs=$(jq 'length' <<< "$libraries")
@@ -131,9 +130,10 @@ generate_stress_drive_values() {
     echo "  extraVolumes:"
     echo "    volumes:"
     for l in $(seq 0 $((num_libs - 1))); do
+      library_name=$(jq -r --argjson index "$l" '.[$index].name' <<< "$libraries")
       printf "      - name: \"stress-lib-%d\"\n" "$l"
       printf "        persistentVolumeClaim:\n"
-      printf "          claimName: \"cta-virtual-tape-library-%d\"\n" "$l"
+      printf '          claimName: "virtual-tape-library-%s"\n' "$library_name"
     done
     echo "    volumeMounts:"
     for l in $(seq 0 $((num_libs - 1))); do

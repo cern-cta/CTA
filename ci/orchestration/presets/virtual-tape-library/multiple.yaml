@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 mediaTypes:
+  # Replace the default media type rather than retaining an unused catalogue entry.
+  VIRTUALTAPE: null
   SMALL:
     cartridge: VIRTUAL
     capacityBytes: 1000000
