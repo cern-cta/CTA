@@ -413,6 +413,9 @@ taped:
     secretName: cta-sss-keytab
     subPath: sss.keytab
 
+  # Mount the host /dev directory for SCSI discovery and device hot replugs. Disable for virtual drives.
+  mountHostDev: true
+
   # One StatefulSet per drive, named by list index. Reordering the list changes drive assignments.
   # Use taped.pod.extraSpec to schedule Pods on the host with these devices.
   # Leave empty to deploy no tape daemons.
