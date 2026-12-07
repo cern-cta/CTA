@@ -49,7 +49,7 @@ private:
 
 }  // namespace
 
-DriveCleaner::DriveCleaner(mediachanger::MediaChangerFacade& mc,
+DriveCleaner::DriveCleaner(mediachanger::MediaChangerProxy& mc,
                            log::Logger& log,
                            const common::dataStructures::DriveInfo& driveInfo,
                            const std::string& vid,

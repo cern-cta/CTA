@@ -10,7 +10,7 @@
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/dataStructures/DriveReport.hpp"
 #include "common/log/LogContext.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/MediaChangerProxy.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/drive/DriveReservation.hpp"
 #include "taped/session/TapeSessionResult.hpp"
@@ -138,7 +138,7 @@ private:
   SchedulerContext& m_schedulerContext;
   TapeDrivesCatalogueState m_driveState;
   /// Hardware access is scoped to this ownership period, including preparation and recovery.
-  mediachanger::MediaChangerFacade m_mediaChanger;
+  std::unique_ptr<mediachanger::MediaChangerProxy> m_mediaChanger;
   System::realWrapper m_realSysWrapper;
   System::virtualWrapper& m_sysWrapper;
   /// Active preparation or tape-session tracker; health readers retain their own shared reference.

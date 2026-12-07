@@ -15,6 +15,7 @@
 #include "common/utils/ScopeExit.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
+#include "mediachanger/MediaChangerFactory.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/TapeMount.hpp"
 #include "taped/SchedulerContext.hpp"
@@ -32,29 +33,6 @@ using common::dataStructures::DriveReport;
 using common::dataStructures::ReportedDriveState;
 using common::dataStructures::TapeSessionReport;
 
-namespace {
-
-// Dispatch on the drive device URI: "virtual://<base_dir>" selects the
-// filesystem-backed changer (stress/scale testing with no SCSI hardware);
-// everything else goes through rmcd.
-mediachanger::MediaChangerFacade makeMediaChanger(const TapedConfig& config, log::Logger& log) {
-  constexpr std::string_view kVirtualPrefix = "virtual://";
-  if (config.drive.device.rfind(kVirtualPrefix, 0) == 0) {
-    auto baseDir = config.drive.device.substr(kVirtualPrefix.size());
-    return mediachanger::MediaChangerFacade(config.drive.name,
-                                            config.drive.logical_library_name,
-                                            std::move(baseDir),
-                                            log);
-  }
-  return mediachanger::MediaChangerFacade(mediachanger::RmcProxy(config.rmcd.host,
-                                                                 config.rmcd.port,
-                                                                 config.rmcd.request_timeout_secs,
-                                                                 config.rmcd.request_attempts),
-                                          log);
-}
-
-}  // namespace
-
 DriveSession::DriveSession(const TapedConfig& config,
                            log::Logger& log,
                            SchedulerContext& schedulerContext,
@@ -68,7 +46,12 @@ DriveSession::DriveSession(const TapedConfig& config,
       m_lc(log),
       m_schedulerContext(schedulerContext),
       m_driveState(schedulerContext.catalogue()),
-      m_mediaChanger(makeMediaChanger(config, log)),
+      m_mediaChanger(mediachanger::createMediaChanger(m_driveInfo,
+                                                      config.rmcd.host,
+                                                      config.rmcd.port,
+                                                      config.rmcd.request_timeout_secs,
+                                                      config.rmcd.request_attempts,
+                                                      log)),
       m_sysWrapper(sysWrapper ? *sysWrapper : m_realSysWrapper),
       m_driveReservation(m_lc) {}
 
@@ -286,7 +269,7 @@ TapeSessionResult DriveSession::runTapeSession(TapeMount& tapeMount, std::stop_t
     TapeSession session(m_lc.logger(),
                         m_sysWrapper,
                         m_driveInfo,
-                        m_mediaChanger,
+                        *m_mediaChanger,
                         tapeMount,
                         m_config.transfers,
                         m_config.mounts.tape_load_timeout_secs,
@@ -470,7 +453,7 @@ bool DriveSession::cleanDrive(const std::string& vid, TapeSessionTracker& tracke
   bool reusable = false;
   std::string error;
   try {
-    DriveCleaner cleaner(m_mediaChanger,
+    DriveCleaner cleaner(*m_mediaChanger,
                          m_lc.logger(),
                          m_driveInfo,
                          vid,

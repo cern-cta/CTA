@@ -89,7 +89,7 @@ public:
   using TapeSingleThreadInterface<TapeReadTask>::m_tasks;
 
   FakeSingleTapeReadThread(drive::DriveInterface& drive,
-                           cta::mediachanger::MediaChangerFacade& mc,
+                           cta::mediachanger::MediaChangerProxy& mc,
                            TapeSessionTracker& tracker,
                            const daemon::VolumeInfo& volInfo,
                            const uint32_t tapeLoadTimeout,

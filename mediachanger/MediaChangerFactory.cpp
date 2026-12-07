@@ -1,0 +1,30 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CERN
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "mediachanger/MediaChangerFactory.hpp"
+
+#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/VirtualMediaChanger.hpp"
+
+#include <string_view>
+
+namespace cta::mediachanger {
+
+std::unique_ptr<MediaChangerProxy> createMediaChanger(const common::dataStructures::DriveInfo& driveInfo,
+                                                      const std::string& rmcHost,
+                                                      uint16_t rmcPort,
+                                                      uint32_t netTimeout,
+                                                      uint32_t maxRqstAttempts,
+                                                      log::Logger& log) {
+  constexpr std::string_view virtualPrefix = "virtual://";
+  if (driveInfo.devFilename.starts_with(virtualPrefix)) {
+    return std::make_unique<VirtualMediaChanger>(driveInfo.driveName,
+                                                 driveInfo.logicalLibrary,
+                                                 driveInfo.devFilename.substr(virtualPrefix.size()));
+  }
+  return std::make_unique<MediaChangerFacade>(RmcProxy(rmcHost, rmcPort, netTimeout, maxRqstAttempts), log);
+}
+
+}  // namespace cta::mediachanger

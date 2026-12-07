@@ -19,7 +19,7 @@
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/Timer.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"
@@ -41,7 +41,7 @@ protected:
 
   cta::tape::drive::DriveInterface& m_drive;
 
-  cta::mediachanger::MediaChangerFacade& m_mediaChanger;
+  cta::mediachanger::MediaChangerProxy& m_mediaChanger;
 
   TapeSessionTracker& m_tracker;
 
@@ -191,7 +191,7 @@ public:
   /// The logger must also outlive the worker; tapeLoadTimeout is the readiness timeout in seconds.
   /// A nonempty encryption script path must be absolute.
   TapeSingleThreadInterface(cta::tape::drive::DriveInterface& drive,
-                            cta::mediachanger::MediaChangerFacade& mc,
+                            cta::mediachanger::MediaChangerProxy& mc,
                             TapeSessionTracker& tracker,
                             const VolumeInfo& volInfo,
                             const cta::log::LogContext& lc,

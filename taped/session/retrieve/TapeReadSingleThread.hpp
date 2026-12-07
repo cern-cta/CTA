@@ -34,7 +34,7 @@ public:
    * Constructor
    */
   TapeReadSingleThread(cta::tape::drive::DriveInterface& drive,
-                       cta::mediachanger::MediaChangerFacade& mediaChanger,
+                       cta::mediachanger::MediaChangerProxy& mediaChanger,
                        TapeSessionTracker& tracker,
                        const VolumeInfo& volInfo,
                        uint64_t maxFilesRequest,

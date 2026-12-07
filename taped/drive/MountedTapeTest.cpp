@@ -8,6 +8,7 @@
 #include "DriveGeneric.hpp"
 #include "FakeDrive.hpp"
 #include "catalogue/dummy/DummyCatalogue.hpp"
+#include "mediachanger/MediaChangerFacade.hpp"
 #include "mediachanger/RmcProxy.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 

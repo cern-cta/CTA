@@ -12,6 +12,8 @@ set (MEDIACHANGER_LIB_SRC_FILES
   IpAndPort.cpp
   LibrarySlot.cpp
   LibrarySlotParser.cpp
+  MediaChangerFactory.cpp
+  VirtualMediaChanger.cpp
   MediaChangerFacade.cpp
   MediaChangerProxy.cpp
   MessageHeader.cpp
@@ -34,6 +36,7 @@ target_link_libraries (ctamediachanger
 install (TARGETS ctamediachanger DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 set (MEDIACHANGER_UNIT_TESTS_LIB_SRC_FILES
+  MediaChangerFactoryTest.cpp
   IoTest.cpp
   LibrarySlotParserTest.cpp
   LibrarySlotTest.cpp)

@@ -1,0 +1,34 @@
+/*
+ * SPDX-FileCopyrightText: 2021 CERN
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#pragma once
+
+#include "mediachanger/MediaChangerProxy.hpp"
+
+#include <filesystem>
+
+namespace cta::mediachanger {
+
+/// Moves virtual cartridges between slots and drives under baseDir/contents/<logicalLibrary>.
+/// A shared lock serializes moves through the library's changer directory.
+class VirtualMediaChanger : public MediaChangerProxy {
+public:
+  VirtualMediaChanger(std::string driveName, std::string logicalLibrary, std::filesystem::path baseDir);
+
+  void mountTapeReadOnly(const std::string& vid, const LibrarySlot& slot) override;
+  void mountTapeReadWrite(const std::string& vid, const LibrarySlot& slot) override;
+  /// An empty VID ejects whichever cartridge is in the drive.
+  void dismountTape(const std::string& vid, const LibrarySlot& slot) override;
+
+private:
+  void mountTape(const std::string& vid);
+
+  std::string m_driveName;
+  std::string m_logicalLibrary;
+  std::filesystem::path m_baseDir;
+  int m_changerTimeoutMs = 30'000;
+};
+
+}  // namespace cta::mediachanger

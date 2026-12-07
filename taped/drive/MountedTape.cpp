@@ -19,7 +19,7 @@
 
 namespace cta::tape::daemon {
 
-MountedTape::MountedTape(mediachanger::MediaChangerFacade& mediaChanger,
+MountedTape::MountedTape(mediachanger::MediaChangerProxy& mediaChanger,
                          const VolumeInfo& volume,
                          drive::DriveInterface& drive,
                          catalogue::Catalogue& catalogue,
