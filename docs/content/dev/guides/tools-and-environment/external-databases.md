@@ -76,11 +76,11 @@ Keep the scheduler option or values preset and replace the two connection option
 
 | External connection | cta-dev options | create_instance.sh options |
 | --- | --- | --- |
-| Catalogue | `--catalogue-secret external-catalogue` | `--catalogue-secret external-catalogue --no-default-infra --infra-values presets/infra/scheduler-postgres.yaml --reset-scheduler` |
+| Catalogue | `--catalogue-secret external-catalogue` | `--catalogue-secret external-catalogue --infra-values presets/infra/scheduler-postgres.yaml --reset-scheduler` |
 | Scheduler | `--scheduler-secret external-scheduler` | `--scheduler-secret external-scheduler --reset-catalogue` |
 
 `cta-dev` provisions and resets the local connection automatically.
-`create_instance.sh` requires explicit reset options; its default local scheduler uses VFS storage, so the catalogue-only example also selects PostgreSQL provisioning.
+`create_instance.sh` requires explicit reset options; the infrastructure chart defaults to VFS scheduler storage, so the catalogue-only example selects the PostgreSQL backend instead.
 The two connections' state must be compatible, particularly when connecting an existing scheduler to a fresh catalogue.
 
 ## Testing and cleanup
