@@ -181,11 +181,13 @@ cta-dev deploy \
   --cta-values /path/to/cta-values.yaml
 ```
 
-`--infra-values` layers overrides on top of the default local database and scheduler-storage presets.
-Repeat it to combine overlays; later files take precedence.
-Use `--no-default-infra` when supplying a complete custom provisioning configuration.
-This skips default catalogue and scheduler resources, while credentials and explicitly selected infrastructure components remain enabled.
-It does not change the reset policy.
+`--infra-values` overrides the defaults in `ci-infra/values.yaml`; later files take precedence.
+The chart provisions a local PostgreSQL catalogue and VFS scheduler by default.
+`cta-dev` selects `presets/infra/scheduler-postgres.yaml` when using the PostgreSQL scheduler build.
+That preset removes the default VFS Secret and PVC with `null` overrides and adds the scheduler database.
+Configure databases under `postgres.instances`, connection files under `secretFiles`, and storage under `persistentVolumeClaims`.
+Set an individual map entry to `null` to omit that resource.
+These values do not change the reset policy.
 Selecting an external connection in CTA values does not disable local provisioning by itself.
 Use the [connection Secret options](#connect-to-an-external-database) to omit default local provisioning and automatic resets for external connections.
 The dCache and local telemetry options add their own infrastructure presets.
@@ -217,7 +219,8 @@ Use `--catalogue-secret <name>` or `--scheduler-secret <name>` with `deploy`, `u
 The Secrets must exist in the `default` namespace; they are copied into the deployment namespace.
 These options select the connection and omit its default local provisioning and automatic reset.
 Connections without a Secret option are reset automatically; use `--reset-catalogue` or `--reset-scheduler` to explicitly reset a Secret-selected connection too.
-Explicit `--infra-values` files control provisioning independently; they do not change this reset policy.
+Connection Secret flags disable the corresponding infrastructure component even if a values file enables it.
+Other `--infra-values` settings do not change this reset policy.
 The scheduler backend follows `--scheduler-type`.
 
 ```bash

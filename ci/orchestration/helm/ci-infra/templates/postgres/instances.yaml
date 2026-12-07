@@ -4,6 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
 {{- range $name, $instance := .Values.postgres.instances }}
+{{- if ne $instance nil }}
 {{- $db := mergeOverwrite (dict "database" $name "username" $name "password" $.Values.postgres.password
       "secretName" (printf "%s-credentials" $name)) (deepCopy $instance) }}
 {{- $_ := set $db "host" $name }}
@@ -93,4 +94,5 @@ spec:
       volumes:
         - name: data
           emptyDir: {}
+{{- end }}
 {{- end }}

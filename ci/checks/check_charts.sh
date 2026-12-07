@@ -103,8 +103,8 @@ render ci-infra infra-virtual-tapes-stress-scale \
   -f presets/infra/virtual-tapes-stress.yaml -f presets/infra/virtual-tapes-stress-scale.yaml
 render ci-infra infra-default
 render ci-infra infra-postgres \
-  -f presets/infra/catalogue-postgres.yaml -f presets/infra/scheduler-postgres.yaml -f presets/infra/dcache.yaml
-render ci-infra infra-vfs -f presets/infra/scheduler-vfs.yaml
+  -f presets/infra/scheduler-postgres.yaml -f presets/infra/dcache.yaml
+render ci-infra infra-external --set postgres.instances.ci-catalogue-db=null,postgres.instances.ci-scheduler-db=null,secretFiles.cta-scheduler-connection-string=null,persistentVolumeClaims.scheduler-vfs-pvc=null
 render ci-infra infra-telemetry -f presets/infra/telemetry.yaml
 render dcache dcache
 

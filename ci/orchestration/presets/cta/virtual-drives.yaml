@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Virtual drives require neither a SCSI changer nor raw device access.
+# Virtual drives require neither a SCSI changer nor a host /dev mount.
 rmcd:
   enabled: false
 taped:
@@ -10,11 +10,6 @@ taped:
       replicas: 2
       existingClaim: ci-virtual-tapes-library-0
   mountHostDev: false
-  securityContext:
-    privileged: false
-    allowPrivilegeEscalation: false
-    capabilities:
-      add: []
   config:
     rmcd:
       # The runtime configuration requires a host; virtual changers do not contact it.

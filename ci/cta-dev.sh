@@ -84,7 +84,6 @@ local_telemetry=false
 eos_image_repository=""
 eos_image_tag=""
 infra_config=()
-no_default_infra=false
 cta_overrides=()
 eos_values=()
 extra_deployment_options=()
@@ -350,7 +349,6 @@ Options:
       --copy-secret <name>               Copy an additional Kubernetes Secret into the deployment
                                          namespace (repeatable).
       --infra-values <path>              Override default infrastructure values (repeatable).
-      --no-default-infra                 Skip default catalogue and scheduler provisioning.
       --virtual-drives                   Use filesystem-backed tape drives without mhvtl or hardware.
       --cta-values <path>                Helm values for CTA services and administration tools (repeatable).
       --eos-values <path>                Helm values for EOS (repeatable).
@@ -647,10 +645,6 @@ parse_options() {
       --virtual-drives)
         require_command "$1" "$command" deploy up debug all
         extra_deployment_options+=(--virtual-drives)
-        ;;
-      --no-default-infra)
-        require_command "$1" "$command" deploy up debug all
-        no_default_infra=true
         ;;
       --infra-values)
         require_command "$1" "$command" deploy up debug all
@@ -1311,22 +1305,10 @@ deploy_cta() {
   [[ $local_telemetry == true ]] && extra_deployment_options+=(--local-telemetry)
   # Match the build-selected scheduler; explicit consumer overlays follow this default.
   if [[ $scheduler_type == pgsched ]]; then
-    extra_deployment_options+=(--cta-values presets/cta/scheduler/postgres.yaml)
+    extra_deployment_options+=(--cta-values presets/cta/scheduler/postgres.yaml
+                               --infra-values presets/infra/scheduler-postgres.yaml)
   fi
-  # Select defaults for the build backend before applying user overlays.
-  local infra_defaults=()
-  if [[ $no_default_infra == false ]]; then
-    [[ -n $catalogue_secret ]] || infra_defaults+=(--infra-values presets/infra/catalogue-postgres.yaml)
-    if [[ -z $scheduler_secret ]]; then
-      if [[ $scheduler_type == pgsched ]]; then
-        infra_defaults+=(--infra-values presets/infra/scheduler-postgres.yaml)
-      else
-        infra_defaults+=(--infra-values presets/infra/scheduler-vfs.yaml)
-      fi
-    fi
-  fi
-  # Defaults are already selected here; prevent create_instance from adding its VFS defaults.
-  extra_deployment_options+=(--no-default-infra "${infra_defaults[@]}" "${infra_config[@]}" "${cta_overrides[@]}")
+  extra_deployment_options+=("${infra_config[@]}" "${cta_overrides[@]}")
   [[ -z $catalogue_secret ]] || extra_deployment_options+=(--catalogue-secret "$catalogue_secret")
   [[ -z $scheduler_secret ]] || extra_deployment_options+=(--scheduler-secret "$scheduler_secret")
   # Connections without a Secret flag reset by default; Secret-selected connections require an explicit request.

@@ -97,7 +97,14 @@
             "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
           },
           "additionalProperties": {
-            "$ref": "#/definitions/postgresInstance"
+            "anyOf": [
+              {
+                "$ref": "#/definitions/postgresInstance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "description":
             "Keys are the exact Service and StatefulSet names. Database and username default to the key; secretName defaults to <key>-credentials."
@@ -118,7 +125,14 @@
         "$ref": "#/definitions/resourceName"
       },
       "additionalProperties": {
-        "$ref": "#/definitions/stringMap"
+        "anyOf": [
+          {
+            "$ref": "#/definitions/stringMap"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "description":
         "Ephemeral/fake CI credentials only, stored in Helm release values. For actual resources use manually created Secrets. Maps Secret names to templated filename/content maps."
@@ -129,7 +143,14 @@
         "$ref": "#/definitions/resourceName"
       },
       "additionalProperties": {
-        "$ref": "#/definitions/claim"
+        "anyOf": [
+          {
+            "$ref": "#/definitions/claim"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "description":
         "Map of PVC names to storage requests. Omitting storageClass uses the cluster default; \"-\" requests no storage class."

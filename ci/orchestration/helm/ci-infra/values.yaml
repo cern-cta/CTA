@@ -19,7 +19,8 @@ kerberos:
     name: root
     password: "defaultcipassword"
 
-# Each entry provisions a separate PostgreSQL server with one initial database and a credentials Secret.
+# Set resource map entries to null to omit them.
+# PostgreSQL instances, including the default local CTA catalogue.
 # Data uses emptyDir: it is lost when the database Pod is replaced.
 # The entry name is its Kubernetes Service/StatefulSet name. Database and username default to that name.
 postgres:
@@ -29,7 +30,13 @@ postgres:
   resources: {}
   # Entries may override database, username, password and secretName (default <entry-name>-credentials).
   # extraSecretData adds files using Helm templates and .connection (host, database, username, password, uri).
-  instances: {}
+  instances:
+    ci-catalogue-db:
+      database: cta
+      username: cta
+      secretName: cta-catalogue-connection-string
+      extraSecretData:
+        cta-catalogue.conf: 'postgresql:{{ .connection.uri }}'
   # Example (the database and username default to "example", the Secret to "example-credentials"):
   # instances:
   #   example:
@@ -42,14 +49,20 @@ postgres:
 # Ephemeral/fake CI credentials only: these files are also stored in Helm release values.
 # For external connections, create Secrets manually and select them with create_instance.sh connection options.
 # Map keys name the Secrets and files; values support Helm templates.
-secretFiles: {}
+secretFiles:
+  cta-scheduler-connection-string:
+    cta-scheduler.conf: /objectstore
 # Example (map keys name the Secret and its files):
 # secretFiles:
 #   application-connection:
 #     connection.conf: 'postgresql://test:test@disposable-db/application'
 
 # Named PVCs: size, storageClass, accessModes (default ReadWriteOnce), and optional annotations.
-persistentVolumeClaims: {}
+persistentVolumeClaims:
+  scheduler-vfs-pvc:
+    storageClass: local-path
+    size: 10Gi
+    accessModes: [ReadWriteOnce]
 # Example (the map key is the claim name; omit storageClass to use the cluster default):
 # persistentVolumeClaims:
 #   application-data:
