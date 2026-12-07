@@ -71,6 +71,7 @@ Define media types once under `mediaTypes`, then reference them from each librar
 ```yaml
 mediaTypes:
   STRESSTAPE:
+    cartridge: VIRTUAL
     capacityBytes: 1000000000
     mountDelayMs: 0
 libraries:
