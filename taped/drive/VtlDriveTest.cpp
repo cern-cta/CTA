@@ -1,0 +1,421 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CERN
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "VtlDrive.hpp"
+
+#include "common/exception/Errnum.hpp"
+#include "common/exception/Exception.hpp"
+#include "common/log/DummyLogger.hpp"
+#include "mediachanger/LibrarySlotParser.hpp"
+#include "mediachanger/MediaChangerFacade.hpp"
+#include "tests/support/TempFile.hpp"
+
+#include <array>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <gtest/gtest.h>
+
+namespace unitTests {
+
+namespace fs = std::filesystem;
+using namespace cta::tape::drive;
+
+namespace {
+
+void writeLibraryConf(const fs::path& baseDir,
+                      const std::string& lib,
+                      const std::string& vidPrefix,
+                      uint64_t capacityBytes,
+                      uint32_t mountDelayMs = 0,
+                      uint32_t maxWriteRateHz = 0,
+                      uint32_t maxReadRateHz = 0,
+                      bool persistOnFlush = false) {
+  const auto confDir = baseDir / "config" / lib;
+  fs::create_directories(confDir);
+  std::ofstream f(confDir / "library.toml");
+  f << "[library]\n"
+    << "name = \"" << lib << "\"\n"
+    << "changerTimeoutMs = 5000\n\n"
+    << "[[library.mediaTypes]]\n"
+    << "name = \"ST\"\n"
+    << "vidPrefix = \"" << vidPrefix << "\"\n"
+    << "capacityBytes = " << capacityBytes << "\n"
+    << "mountDelayMs = " << mountDelayMs << "\n"
+    << "maxWriteRateHz = " << maxWriteRateHz << "\n"
+    << "maxReadRateHz = " << maxReadRateHz << "\n"
+    << "persistOnFlush = " << (persistOnFlush ? "true" : "false") << "\n"
+    << "count = 10\n";
+}
+
+}  // namespace
+
+class VtlDriveTest : public ::testing::Test {
+protected:
+  TempFile m_tempFile;
+  fs::path m_baseDir;
+  const std::string m_lib = "test-lib";
+  const std::string m_drive = "STRESS0001";
+  const std::string m_vidPrefix = "ST";
+  // 1 MB — large enough that ENOSPC is not a concern unless explicitly tested.
+  static constexpr uint64_t k_defaultCapacity = 1024 * 1024;
+
+  void SetUp() override {
+    m_baseDir = m_tempFile.path() + ".library";
+    fs::create_directories(m_baseDir);
+    writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity);
+    fs::create_directories(slotsDir());
+    fs::create_directories(changerDir());
+    fs::create_directories(driveDir());
+  }
+
+  void TearDown() override { fs::remove_all(m_baseDir); }
+
+  fs::path driveDir() const { return m_baseDir / "contents" / m_lib / "drives" / m_drive; }
+
+  fs::path slotsDir() const { return m_baseDir / "contents" / m_lib / "slots"; }
+
+  fs::path changerDir() const { return m_baseDir / "contents" / m_lib / "changer"; }
+
+  // Place an empty (blank) tape file in the drive directory, simulating a
+  // completed MediaChangerFacade mount.
+  void mountBlankTape(const std::string& vid) const { std::ofstream(driveDir() / (vid + ".tape"), std::ios::binary); }
+};
+
+TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
+  cta::log::DummyLogger log("dummy", "dummy");
+  cta::mediachanger::MediaChangerFacade changer(m_drive, m_lib, m_baseDir, log);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  std::ofstream(slotsDir() / "ST0001.tape");
+  changer.mountTapeReadWrite("ST0001", slot);
+
+  VtlDrive writer(m_drive, m_lib, m_baseDir);
+  EXPECT_TRUE(writer.hasTapeInPlace());
+  EXPECT_EQ(MediaState::Ready, writer.refreshDevice());
+  writer.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  writer.readExactBlock(std::array<char, 80> {}.data(), 80, "VOL1");
+  writer.writeBlock("payload", 7);
+  writer.unloadTape();
+  EXPECT_FALSE(writer.hasTapeInPlace());
+  changer.dismountTape("", slot);
+  EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
+
+  changer.mountTapeReadOnly("ST0001", slot);
+  VtlDrive reader(m_drive, m_lib, m_baseDir);
+  reader.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  reader.positionToLogicalObject(1);
+  char payload[7];
+  reader.readExactBlock(payload, sizeof(payload), "payload");
+  EXPECT_EQ(std::string(payload, sizeof(payload)), "payload");
+  reader.unloadTape();
+  changer.dismountTape("ST0001", slot);
+  EXPECT_EQ(MediaState::Absent, reader.refreshDevice());
+}
+
+TEST_F(VtlDriveTest, ConstructionParsesLibraryConf) {
+  EXPECT_NO_THROW(VtlDrive(m_drive, m_lib, m_baseDir));
+}
+
+TEST_F(VtlDriveTest, ConstructionThrowsIfConfMissing) {
+  const fs::path badBase = m_baseDir / "nonexistent";
+  fs::create_directories(badBase / "contents" / m_lib / "drives" / m_drive);
+  EXPECT_THROW(VtlDrive(m_drive, m_lib, badBase), cta::exception::Exception);
+}
+
+TEST_F(VtlDriveTest, NoTapeInPlaceAfterConstruction) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  EXPECT_FALSE(drv.hasTapeInPlace());
+}
+
+TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  // drive directory is empty → no *.tape file
+  EXPECT_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true), cta::exception::Exception);
+}
+
+TEST_F(VtlDriveTest, WaitUntilTapeLoaded_LoadsBlankTapeWithSyntheticVOL1) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  mountBlankTape("ST0001");
+
+  EXPECT_NO_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true));
+  EXPECT_TRUE(drv.hasTapeInPlace());
+
+  // Blank tape → synthetic VOL1 label synthesised → tape is non-blank, at BOT.
+  EXPECT_FALSE(drv.isTapeBlank());
+  EXPECT_EQ(0u, drv.getPositionInfo().currentPosition);
+}
+
+TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ReentryGuardIsNoop) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  mountBlankTape("ST0001");
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+
+  // A second call (e.g. from TapeCleaning::~TapeCleaning) must not reload.
+  EXPECT_NO_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true));
+  EXPECT_TRUE(drv.hasTapeInPlace());
+}
+
+TEST_F(VtlDriveTest, UnloadTape_SkipsSaveIfNothingMounted) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  // unloadTape() without a prior waitUntilTapeLoaded() must not throw.
+  EXPECT_NO_THROW(drv.unloadTape());
+  EXPECT_FALSE(drv.hasTapeInPlace());
+}
+
+TEST_F(VtlDriveTest, DataPersistsAcrossMountCycle) {
+  const std::string vid = "ST0002";
+  mountBlankTape(vid);
+
+  // First session: skip VOL1, write a payload block, then save.
+  {
+    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1(80)]
+
+    char vol1buf[80] = {};
+    drv.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1, position → 1
+
+    const std::string payload = "persistent data block";
+    drv.writeBlock(payload.data(), payload.size());  // pos 1
+    drv.unloadTape();
+  }
+
+  // The tape file must be non-empty after save.
+  ASSERT_GT(fs::file_size(driveDir() / (vid + ".tape")), 0u);
+
+  // Second session: reload and verify the payload survives.
+  {
+    VtlDrive drv2(m_drive, m_lib, m_baseDir);
+    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1, payload]
+    EXPECT_FALSE(drv2.isTapeBlank());
+
+    char vol1buf[80] = {};
+    drv2.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1 (pos 0 → 1)
+
+    char buf[64] = {};
+    const ssize_t n = drv2.readBlock(buf, sizeof(buf));  // payload at pos 1
+    EXPECT_EQ("persistent data block", std::string(buf, static_cast<size_t>(n)));
+  }
+}
+
+TEST_F(VtlDriveTest, FlushDoesNotPersistByDefault) {
+  const std::string vid = "ST0003";
+  mountBlankTape(vid);  // on-disk file starts empty (blank tape)
+
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+  const std::string payload = "not yet on disk";
+  drv.writeBlock(payload.data(), payload.size());
+  drv.flush();
+
+  // persistOnFlush defaults to false: flush() must not touch the on-disk file.
+  EXPECT_EQ(0u, fs::file_size(driveDir() / (vid + ".tape")));
+}
+
+TEST_F(VtlDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, 0, 0, /*persistOnFlush=*/true);
+  const std::string vid = "ST0004";
+  mountBlankTape(vid);
+
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+  const std::string payload = "on disk immediately";
+  drv.writeBlock(payload.data(), payload.size());
+  drv.flush();
+
+  // persistOnFlush=true: the write must already be durable before unloadTape() runs.
+  VtlDrive reader(m_drive, m_lib, m_baseDir);
+  reader.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+  std::string persisted(payload.size(), '\0');
+  reader.readExactBlock(persisted.data(), persisted.size(), "flushed payload");
+  EXPECT_EQ(payload, persisted);
+}
+
+TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
+  // Overwrite config with a tiny capacity so ENOSPC fires after VOL1.
+  // VOL1 = 80 bytes; remaining = 100 - 80 = 20 bytes; writing 25 bytes → ENOSPC.
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, 100);
+  mountBlankTape("ST0003");
+
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, VOL1 at tape[0], remainingSpaceAfter = 20
+
+  char vol1buf[80] = {};
+  drv.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1, position → 1
+
+  // getRemainingSpace(1) = tape[0].remainingSpaceAfter = 100 - 80 = 20; writing 25 → ENOSPC.
+  const std::string big(25, 'X');
+  try {
+    drv.writeBlock(big.data(), big.size());
+    FAIL() << "Expected ENOSPC";
+  } catch (const cta::exception::Errnum& e) {
+    EXPECT_EQ(ENOSPC, e.errorNumber());
+  }
+}
+
+TEST_F(VtlDriveTest, MountDelayRespectsReadinessTimeout) {
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 100);
+  mountBlankTape("ST0001");
+  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  EXPECT_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(1), true), MediaNotReady);
+}
+
+TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
+  // 50 files/s on both directions, i.e. 20 ms per file. The throttle sleeps before every HDR1
+  // except the first one on a cartridge, so n files cost at least (n-1) intervals. Asserting only
+  // the lower bound keeps this independent of how slow the machine running it is.
+  constexpr uint32_t rateHz = 50;
+  constexpr int files = 4;
+  constexpr auto minInterval = std::chrono::milliseconds(1000 / rateHz);
+  const auto expected = (files - 1) * minInterval;
+
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, rateHz, rateHz);
+  const std::string vid = m_vidPrefix + "00001";
+  mountBlankTape(vid);
+
+  const std::string hdr = "HDR1xxxx";
+  const std::string dat = "file body";
+
+  {
+    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+    char vol1buf[80] = {};
+    drv.readBlock(vol1buf, sizeof(vol1buf));  // skip the synthetic VOL1
+
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < files; ++i) {
+      drv.writeBlock(hdr.data(), hdr.size());
+      drv.writeBlock(dat.data(), dat.size());
+      drv.writeSyncFileMarks(1);
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_GE(elapsed, expected) << "write throttle did not sleep once per file";
+    drv.unloadTape();
+  }
+
+  {
+    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+    char vol1buf[80] = {};
+    drv.readBlock(vol1buf, sizeof(vol1buf));
+
+    // The label blocks go through readExactBlock, which is where the read throttle lives.
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < files; ++i) {
+      char hdrbuf[8] = {};
+      drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
+      char datbuf[64] = {};
+      drv.readBlock(datbuf, sizeof(datbuf));
+      drv.readFileMark("FM");
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    EXPECT_GE(elapsed, expected) << "read throttle did not sleep once per file";
+  }
+}
+
+TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
+  const std::string vid = m_vidPrefix + "00001";
+  mountBlankTape(vid);
+
+  const std::string hdr = "HDR1xxxx";
+  const std::string dat = "file body";
+  const uint64_t writtenBytes = 2 * (hdr.size() + dat.size());
+
+  {
+    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+    EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+
+    char vol1buf[80] = {};
+    drv.readBlock(vol1buf, sizeof(vol1buf));
+    for (int i = 0; i < 2; ++i) {
+      drv.writeBlock(hdr.data(), hdr.size());
+      drv.writeBlock(dat.data(), dat.size());
+      drv.writeSyncFileMarks(1);
+    }
+    // File marks take no space on the tape and are not payload, so they are not counted either.
+    EXPECT_EQ(writtenBytes, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+    EXPECT_EQ(sizeof(vol1buf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+    drv.unloadTape();
+  }
+
+  {
+    // A fresh mount starts from zero, as a real drive's log pages do.
+    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+    EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+    EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+
+    char vol1buf[80] = {};
+    drv.readBlock(vol1buf, sizeof(vol1buf));
+    char hdrbuf[8] = {};
+    drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
+    EXPECT_EQ(sizeof(vol1buf) + sizeof(hdrbuf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+    EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+  }
+}
+
+TEST_F(VtlDriveTest, GetSerialNumber_IncludesDriveName) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  EXPECT_NE(std::string::npos, drv.getSerialNumber().find("STRESS0001"));
+}
+
+TEST_F(VtlDriveTest, GetDriveStatus_ReadyAfterMount) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  mountBlankTape("ST0004");
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+
+  const auto st = drv.getDriveStatus();
+  EXPECT_TRUE(st.ready);
+  EXPECT_TRUE(st.hasTapeInPlace);
+  EXPECT_TRUE(st.bot);
+}
+
+TEST_F(VtlDriveTest, GetDeviceInfo_SerialNumberMatchesDriveName) {
+  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  // getDeviceInfo() overrides serialNumber with driveName (capped at 12 chars).
+  const auto info = drv.getDeviceInfo();
+  EXPECT_FALSE(info.serialNumber.empty());
+  EXPECT_EQ(m_drive.substr(0, 12), info.serialNumber);
+}
+
+TEST_F(VtlDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
+  const std::string vid = "ST0005";
+  mountBlankTape(vid);
+
+  // Write [VOL1 | HDR1 | data | FM | HDR1 | data | FM] and reload.
+  {
+    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1(80)]
+
+    char vol1buf[80] = {};
+    drv.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1, position → 1
+
+    const std::string hdr = "HDR1xxxx";
+    const std::string dat = "file body";
+    drv.writeBlock(hdr.data(), hdr.size());
+    drv.writeBlock(dat.data(), dat.size());
+    drv.writeSyncFileMarks(1);
+    drv.writeBlock(hdr.data(), hdr.size());
+    drv.writeBlock(dat.data(), dat.size());
+    drv.writeSyncFileMarks(1);
+    drv.unloadTape();
+  }
+
+  {
+    VtlDrive drv2(m_drive, m_lib, m_baseDir);
+    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1 | HDR1 | data | FM | ...]
+
+    char vol1buf[80] = {};
+    drv2.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1 (pos 0 → 1)
+
+    char buf[64] = {};
+    drv2.readBlock(buf, sizeof(buf));                    // HDR1
+    const ssize_t n = drv2.readBlock(buf, sizeof(buf));  // data
+    EXPECT_EQ("file body", std::string(buf, static_cast<size_t>(n)));
+    EXPECT_NO_THROW(drv2.readFileMark("test"));  // FM
+  }
+}
+
+}  // namespace unitTests

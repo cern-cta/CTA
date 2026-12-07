@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Each library gets a PVC, a library.toml and blank cartridge files.
+# Names are stress-lib-N, with six-character VIDs S<N><four-digit index>.
+libraryCount: 1
+library:
+  changerTimeoutMs: 30000
+  mediaTypes:
+    - name: STRESSTAPE
+      capacityBytes: 29760080
+      mountDelayMs: 15000
+      maxWriteRateHz: 1000
+      maxReadRateHz: 1000
+      persistOnFlush: false
+      count: 100
+
+pvc:
+  namePrefix: cta-virtual-tape-library
+  # Empty uses the cluster default; "-" requests no storage class.
+  storageClass: ""
+  volumeNames: []
+  size: 50Gi
+  # Use ReadWriteMany storage when drives span nodes.
+  accessModes: [ReadWriteOnce]
+
+# Match the CTA service identity and grant access to newly provisioned volumes.
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+
+image:
+  repository: registry.cern.ch/docker.io/almalinux/9-minimal
+  tag: "9.7"
+  pullPolicy: IfNotPresent

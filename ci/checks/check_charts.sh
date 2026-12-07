@@ -55,6 +55,10 @@ render() {
   helm template check "helm/$chart" --namespace chart-check "$@" > "$output/$scenario.yaml"
 }
 
+# Virtual-library configuration is independent of the scheduler backend.
+render virtual-tape-library virtual-tape-library
+render virtual-tape-library virtual-tape-library-multiple --set libraryCount=4
+
 render cta cta-production --set image.tag=chart-check
 
 # Render multiple tape drives for each scheduler backend.

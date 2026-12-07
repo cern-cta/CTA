@@ -59,7 +59,9 @@ def test_add_media_types(cta_cli: CtaCliHost) -> None:
 
 
 def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_cli: CtaCliHost) -> None:
-    logical_library_names_in_use = {taped.logical_library_name for taped in env.cta_taped}
+    # Stress-mode tapeds use a virtual library registered by setup_stress_drives_test.py.
+    real_tapeds = [t for t in env.cta_taped if not t.is_stress_mode]
+    logical_library_names_in_use = {taped.logical_library_name for taped in real_tapeds}
     print("Using logical libraries:")
     for logical_library_name in logical_library_names_in_use:
         print(f"  - {logical_library_name}")
@@ -123,7 +125,7 @@ def test_register_tapes_per_logical_library_in_catalogue(
     cta_cli: CtaCliHost,
     cta_default_tape_pool: str,
 ) -> None:
-    logical_library_names = [taped.logical_library_name for taped in env.cta_taped]
+    logical_library_names = [taped.logical_library_name for taped in env.cta_taped if not taped.is_stress_mode]
     tapes = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
 
     print("Using tapes:")
@@ -157,20 +159,31 @@ def test_reset_tapes(env: TestEnv) -> None:
 
 def test_reset_drive_devices(env: TestEnv) -> None:
     for taped in env.cta_taped:
-        taped.exec(f"sudo sg_turs {taped.drive_device} 2>&1 > /dev/null || true")
+        if not taped.is_stress_mode:
+            taped.exec(f"sudo sg_turs {taped.drive_device} 2>&1 > /dev/null || true")
 
 
 def test_label_tapes(env: TestEnv) -> None:
     tapes = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
-    with ThreadPoolExecutor(max_workers=len(env.cta_taped)) as pool:
+    real_tapeds = [t for t in env.cta_taped if not t.is_stress_mode]
+    if not real_tapeds:
+        return
+    with ThreadPoolExecutor(max_workers=len(real_tapeds)) as pool:
         futures = []
-        num_drives = len(env.cta_taped)
-        for index, taped in enumerate(env.cta_taped):
+        num_drives = len(real_tapeds)
+        for index, taped in enumerate(real_tapeds):
             futures.append(pool.submit(taped.label_tapes, tapes[index::num_drives]))
         for future in futures:
             future.result()
 
 
-def test_set_all_drives_up(cta_cli: CtaCliHost) -> None:
+def test_set_all_drives_up(env: TestEnv, cta_cli: CtaCliHost) -> None:
+    # Stress-only deployments have no real SCSI drives: their virtual drives are
+    # registered and brought up by setup_stress_drives_test.py which runs after
+    # this file.
+    real_tapeds = [t for t in env.cta_taped if not t.is_stress_mode]
+    if not real_tapeds:
+        return
+
     assert cta_cli.exec_with_output("cta-admin --json drive ls") != "[]", "No drives found in CTA"
     cta_cli.set_all_drives_up()

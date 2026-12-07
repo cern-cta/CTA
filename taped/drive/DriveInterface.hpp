@@ -19,6 +19,7 @@
 #include <list>
 #include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 /// Tape-drive abstractions, status types and device factory.
@@ -144,6 +145,10 @@ public:
 };
 
 /// @brief Common tape I/O and control contract for hardware drives and in-memory substitutes.
+///
+/// Implemented by DriveGeneric (real SCSI drives), FakeDrive (unit-test double with failure
+/// injection), and VtlDrive (persistent virtual drive for stress/scale testing).
+/// VtlDrive delegates tape I/O to an InMemoryTape member.
 ///
 /// Operations may throw on device, system-call or unsupported-feature errors.
 /// Callers must serialize operations on a drive and stop all users before destroying it.
@@ -355,6 +360,12 @@ public:
 /// The returned pointer owns the drive; the borrowed system wrapper must outlive it.
 /// Unsupported device types and device-open failures raise exceptions.
 std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw);
+
+/// Create a VtlDrive for virtual://<base_dir>, otherwise discover and open a hardware drive.
+/// When supplied, stage identifies the discovery, lookup or opening step for exception diagnostics.
+std::unique_ptr<DriveInterface> createDrive(const cta::common::dataStructures::DriveInfo& driveInfo,
+                                            System::virtualWrapper& sw,
+                                            std::string_view* stage = nullptr);
 
 /// Read the unit serial number through a borrowed open device descriptor and system wrapper.
 std::string getSerialNumber(const int& fd, System::virtualWrapper& sw);

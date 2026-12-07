@@ -15,9 +15,7 @@ EmptyDriveProbeResult probeEmptyDrive(const common::dataStructures::DriveInfo& d
                                       System::virtualWrapper& sysWrapper) {
   using Status = EmptyDriveProbeResult::Status;
   try {
-    SCSI::DeviceVector devices(sysWrapper);
-    const auto device = devices.findBySymlink(driveInfo.devFilename);
-    auto drive = drive::createDrive(device, sysWrapper);
+    auto drive = drive::createDrive(driveInfo, sysWrapper);
     if (!drive) {
       return {Status::Failed, "Failed to instantiate drive object"};
     }

@@ -464,13 +464,10 @@ void TapeSession::executeWrite(log::LogContext& logContext,
 
 std::unique_ptr<drive::DriveInterface> TapeSession::findDrive(log::LogContext& logContext, ExecutionState& state) {
   constexpr auto reason = common::dataStructures::DriveDownReason::SessionDriveAccessFailed;
+  // Preserve stage-specific diagnostics for hardware discovery and virtual-drive opening.
   std::string_view stage = "Drive discovery failed";
   try {
-    SCSI::DeviceVector devices(m_sysWrapper);
-    stage = "Configured drive lookup failed";
-    const auto driveInfo = devices.findBySymlink(m_driveInfo.devFilename);
-    stage = "Drive opening failed";
-    auto drive = drive::createDrive(driveInfo, m_sysWrapper);
+    auto drive = drive::createDrive(m_driveInfo, m_sysWrapper, &stage);
     if (!drive) {
       throw exception::Exception("Drive creation returned no drive");
     }

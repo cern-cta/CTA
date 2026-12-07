@@ -6,29 +6,35 @@
 #pragma once
 
 #include "common/log/Logger.hpp"
-#include "mediachanger/DmcProxy.hpp"
 #include "mediachanger/LibrarySlot.hpp"
-#include "mediachanger/MediaChangerProxy.hpp"
 #include "mediachanger/RmcProxy.hpp"
 
+#include <filesystem>
 #include <memory>
 #include <string>
 
 namespace cta::mediachanger {
 
-/**
- * A facade to multiple types of tape media changer.
- */
+class MediaChangerFacadeImpl;
+
+/// Selects hardware/operator media changing or a filesystem-backed virtual library.
 class MediaChangerFacade {
 public:
-  /**
-   * Constructor.
-   *
-   * @param log Object representing the API to the CTA logging system.  This log
-   * object will be used by the dummy media changer to communicate with the
-   * tape operator.
-   */
+  /// Route requests to rmcd or the operator console according to the library slot.
   MediaChangerFacade(const RmcProxy& rmcProxy, log::Logger& log);
+
+  /// Move virtual cartridges under stressBaseDir/contents/<logicalLibraryName>.
+  MediaChangerFacade(std::string driveName,
+                     std::string logicalLibraryName,
+                     std::filesystem::path stressBaseDir,
+                     log::Logger& log);
+
+  MediaChangerFacade(MediaChangerFacade&&) noexcept;
+  MediaChangerFacade& operator=(MediaChangerFacade&&) noexcept;
+  MediaChangerFacade(const MediaChangerFacade&) = delete;
+  MediaChangerFacade& operator=(const MediaChangerFacade&) = delete;
+
+  ~MediaChangerFacade();
 
   /**
    * Requests the media changer to mount the specified tape for read-only
@@ -37,7 +43,7 @@ public:
    * Please note that this method provides a best-effort service because not all
    * media changers support read-only mounts.
    *
-   * @param vid The volume identifier of the tape.
+   * @param vid  The volume identifier of the tape.
    * @param slot The library slot containing the tape drive.
    */
   void mountTapeReadOnly(const std::string& vid, const LibrarySlot& slot);
@@ -46,36 +52,22 @@ public:
    * Requests the media changer to mount the specified tape for read/write
    * access into the drive in the specified library slot.
    *
-   * @param vid The volume identifier of the tape.
+   * @param vid  The volume identifier of the tape.
    * @param slot The library slot containing the tape drive.
    */
   void mountTapeReadWrite(const std::string& vid, const LibrarySlot& slot);
 
   /**
    * Requests the media changer to dismount the specified tape from the
-   * drive in the specifed library slot.
+   * drive in the specified library slot.
    *
-   * @param vid The volume identifier of the tape.
+   * @param vid  The volume identifier of the tape.
    * @param slot The library slot containing the tape drive.
    */
   void dismountTape(const std::string& vid, const LibrarySlot& slot);
 
 private:
-  /**
-   * SCSI media changer proxy.
-   */
-  RmcProxy m_rmcProxy;
-
-  /**
-   * Manual media changer proxy.
-   */
-  DmcProxy m_dmcProxy;
-
-  /**
-   * Returns the media changer proxy based on the provided library slot.
-   */
-  MediaChangerProxy& getProxy(const LibrarySlot& slot);
-
-};  // class MediaChangerFacade
+  std::unique_ptr<MediaChangerFacadeImpl> m_impl;
+};
 
 }  // namespace cta::mediachanger
