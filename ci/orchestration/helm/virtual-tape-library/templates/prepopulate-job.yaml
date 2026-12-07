@@ -8,11 +8,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 #   - Creates the directory layout and blank tape files under /data
 #
 # Layout created under each PVC root:
-#   config/stress-lib-{i}/library.toml      — VtlDrive configuration
-#   contents/stress-lib-{i}/slots/          — VID.tape files (blank = never written)
-#   contents/stress-lib-{i}/changer/        — tape in transit; .lock = robot busy
-#   contents/stress-lib-{i}/drives/         — per-drive subdirs created by taped
-{{- range $i := until (int .Values.libraryCount) }}
+#   config/<library.name>/library.toml      — VtlDrive configuration
+#   contents/<library.name>/slots/          — VID.tape files (blank = never written)
+#   contents/<library.name>/changer/        — tape in transit; .lock = robot busy
+#   contents/<library.name>/drives/         — per-drive subdirs created by taped
+{{- range $i, $library := .Values.libraries }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -37,12 +37,13 @@ spec:
             - -c
             - |
               set -e
-              LIB="stress-lib-{{ $i }}"
+              LIB={{ $library.name | quote }}
               mkdir -p /data/config/${LIB}
               mkdir -p /data/contents/${LIB}/slots
               mkdir -p /data/contents/${LIB}/changer
               mkdir -p /data/contents/${LIB}/drives
               cp /config/library-{{ $i }}.toml /data/config/${LIB}/library.toml
+              cp /config/media-types.json /data/config/media-types.json
 
               awk '
                 /\[\[library\.mediaTypes\]\]/ {

@@ -58,8 +58,7 @@ createDrive(const common::dataStructures::DriveInfo& driveInfo, System::virtualW
       *stage = value;
     }
   };
-
-  if (driveInfo.devFilename.rfind("virtual://", 0) == 0) {
+  if (driveInfo.isVirtual()) {
     // Virtual drives bypass SCSI discovery; construction failures belong to the opening stage.
     setStage("Drive opening failed");
     const auto baseDir = driveInfo.devFilename.substr(std::string("virtual://").size());

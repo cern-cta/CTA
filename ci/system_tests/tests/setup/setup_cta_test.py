@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
+import json
+import shlex
 from concurrent.futures import ThreadPoolExecutor
 
-from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, CtaRmcdHost, DiskInstanceHost
+from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, CtaRmcdHost, CtaTapedHost, DiskInstanceHost
 from system_tests.helpers.test_env import TestEnv
 
 # =========================================================================
@@ -40,7 +42,7 @@ def test_version_info(cta_cli: CtaCliHost) -> None:
     cta_cli.exec("cta-admin --json version | jq")
 
 
-def test_add_media_types(cta_cli: CtaCliHost) -> None:
+def test_add_media_types(env: TestEnv, cta_cli: CtaCliHost) -> None:
     media_types = [
         ("3592JC7T", 7_000_000_000_000, 84, "3592JC", "IBM 3592JC cartridge formatted at 7 TB"),
         ("3592JD15T", 15_000_000_000_000, 85, "3592JD", "IBM 3592JD cartridge formatted at 15 TB"),
@@ -51,11 +53,33 @@ def test_add_media_types(cta_cli: CtaCliHost) -> None:
         ("LTO9", 18_000_000_000_000, 96, "LTO-9", "LTO-9 cartridge formatted at 18 TB"),
         ("LTO10S", 30_000_000_000_000, 98, "LTO-10", "LTO-10 standard cartridge formatted at 30 TB"),
     ]
-    for name, capacity, density_code, cartridge, comment in media_types:
-        cta_cli.exec(
-            f"cta-admin mediatype add --name {name} --capacity {capacity} "
-            f"--primarydensitycode {density_code} --cartridge {cartridge} --comment '{comment}'"
-        )
+    # Every virtual library carries the same shared media-type definitions.
+    virtual_drive = next((taped for taped in env.cta_taped if taped.is_stress_mode), None)
+    virtual_media_types = virtual_drive.read_virtual_media_types() if virtual_drive else {}
+    definitions = [
+        *media_types,
+        *(
+            (name, capacity, None, "STRESS", "Virtual stress-test tape")
+            for name, capacity in virtual_media_types.items()
+        ),
+    ]
+    for name, capacity, density, cartridge, comment in definitions:
+        command = [
+            "cta-admin",
+            "mediatype",
+            "add",
+            "--name",
+            name,
+            "--capacity",
+            str(capacity),
+            "--cartridge",
+            cartridge,
+            "--comment",
+            comment,
+        ]
+        if density is not None:
+            command.extend(["--primarydensitycode", str(density)])
+        cta_cli.exec(shlex.join(command))
 
 
 def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_cli: CtaCliHost) -> None:
@@ -157,33 +181,29 @@ def test_reset_tapes(env: TestEnv) -> None:
         rmcd.unload_tapes()
 
 
-def test_reset_drive_devices(env: TestEnv) -> None:
+def test_label_tapes(env: TestEnv, cta_cli: CtaCliHost) -> None:
+    drives_by_library: dict[str, list[CtaTapedHost]] = {}
     for taped in env.cta_taped:
-        if not taped.is_stress_mode:
-            taped.exec(f"sudo sg_turs {taped.drive_device} 2>&1 > /dev/null || true")
+        drives_by_library.setdefault(taped.logical_library_name, []).append(taped)
 
+    tapes_by_library: dict[str, list[str]] = {}
+    for tape in json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all")):
+        tapes_by_library.setdefault(tape["logicalLibrary"], []).append(tape["vid"])
 
-def test_label_tapes(env: TestEnv) -> None:
-    tapes = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
-    real_tapeds = [t for t in env.cta_taped if not t.is_stress_mode]
-    if not real_tapeds:
-        return
-    with ThreadPoolExecutor(max_workers=len(real_tapeds)) as pool:
+    assert drives_by_library, "No tape drives found in the deployment"
+    assert tapes_by_library.keys() <= drives_by_library.keys(), "Some tape libraries have no configured drives"
+    # A drive can only label tapes belonging to its own logical library.
+    with ThreadPoolExecutor(max_workers=len(env.cta_taped)) as pool:
         futures = []
-        num_drives = len(real_tapeds)
-        for index, taped in enumerate(real_tapeds):
-            futures.append(pool.submit(taped.label_tapes, tapes[index::num_drives]))
+        for library, tapes in tapes_by_library.items():
+            drives = drives_by_library[library]
+            tapes.sort()
+            for index, drive in enumerate(drives):
+                futures.append(pool.submit(drive.label_tapes, tapes[index :: len(drives)]))
         for future in futures:
             future.result()
 
 
-def test_set_all_drives_up(env: TestEnv, cta_cli: CtaCliHost) -> None:
-    # Stress-only deployments have no real SCSI drives: their virtual drives are
-    # registered and brought up by setup_stress_drives_test.py which runs after
-    # this file.
-    real_tapeds = [t for t in env.cta_taped if not t.is_stress_mode]
-    if not real_tapeds:
-        return
-
+def test_set_all_drives_up(cta_cli: CtaCliHost) -> None:
     assert cta_cli.exec_with_output("cta-admin --json drive ls") != "[]", "No drives found in CTA"
     cta_cli.set_all_drives_up()

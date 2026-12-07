@@ -2,7 +2,7 @@
 SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
-{{- range $i := until (int .Values.libraryCount) }}
+{{- range $i, $library := .Values.libraries }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

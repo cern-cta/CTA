@@ -2,36 +2,69 @@
 SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
-{{- $libraryCount := int .Values.libraryCount }}
-{{- if or (lt $libraryCount 1) (gt $libraryCount 10) }}
-{{- fail "libraryCount must be between 1 and 10 to keep VIDs within six characters" }}
+{{- if or (hasKey .Values "libraryCount") (hasKey .Values "library") }}
+{{- fail "use mediaTypes and libraries instead of libraryCount and library" }}
 {{- end }}
-{{- if ne (len .Values.library.mediaTypes) 1 }}
-{{- fail "exactly one media type is required per virtual library" }}
+{{- range $name, $mediaType := .Values.mediaTypes }}
+{{- if le (int64 $mediaType.capacityBytes) 0 }}
+{{- fail (printf "media type %s must have a positive capacityBytes" $name) }}
+{{- end }}
+{{- end }}
+{{- $names := dict }}
+{{- $prefixes := dict }}
+{{- if not .Values.libraries }}
+{{- fail "libraries must contain at least one library" }}
 {{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Release.Name }}-library-conf
 data:
-{{- range $i := until $libraryCount }}
+  libraries.json: |
+{{ .Values.libraries | toPrettyJson | indent 4 }}
+  media-types.json: |
+{{ .Values.mediaTypes | toPrettyJson | indent 4 }}
+{{- range $i, $library := .Values.libraries }}
+{{- if or (not (regexMatch "^[a-z0-9][a-z0-9-]*$" $library.name)) (hasKey $names $library.name) }}
+{{- fail (printf "invalid or duplicate library name: %s" $library.name) }}
+{{- end }}
+{{- $_ := set $names $library.name true }}
+{{- $libraryPrefixes := dict }}
   library-{{ $i }}.toml: |
     [library]
-    name = "stress-lib-{{ $i }}"
-    changerTimeoutMs = {{ $.Values.library.changerTimeoutMs }}
-    {{- range $.Values.library.mediaTypes }}
-    {{- if or (lt (int .count) 1) (gt (int .count) 9999) }}
-    {{- fail "media type count must be between 1 and 9999" }}
+    name = {{ $library.name | quote }}
+    changerTimeoutMs = {{ $library.changerTimeoutMs | default 30000 }}
+    {{- if not $library.tapes }}
+    {{- fail (printf "library %s must contain tapes" $library.name) }}
     {{- end }}
+    {{- range $library.tapes }}
+    {{- $mediaType := index $.Values.mediaTypes .mediaType }}
+    {{- if not $mediaType }}
+    {{- fail (printf "library %s references undefined media type %s" $library.name .mediaType) }}
+    {{- end }}
+    {{- if or (lt (int .count) 1) (gt (int .count) 9999) }}
+    {{- fail "tape count must be between 1 and 9999" }}
+    {{- end }}
+    {{- if or (not (regexMatch "^[A-Z0-9]{1,2}$" .vidPrefix)) (hasKey $prefixes .vidPrefix) }}
+    {{- fail (printf "VID prefix must be unique and contain one or two uppercase letters or digits: %s" .vidPrefix) }}
+    {{- end }}
+    {{- $prefix := .vidPrefix }}
+    {{- range $other, $_ := $libraryPrefixes }}
+    {{- if or (hasPrefix $other $prefix) (hasPrefix $prefix $other) }}
+    {{- fail (printf "VID prefixes must not overlap: %s and %s" $prefix $other) }}
+    {{- end }}
+    {{- end }}
+    {{- $_ := set $prefixes .vidPrefix true }}
+    {{- $_ := set $libraryPrefixes .vidPrefix true }}
 
     [[library.mediaTypes]]
-    name = {{ .name | quote }}
-    capacityBytes = {{ int64 .capacityBytes }}
-    vidPrefix = "S{{ $i }}"
-    mountDelayMs = {{ .mountDelayMs | default 0 }}
-    maxWriteRateHz = {{ .maxWriteRateHz | default 0 }}
-    maxReadRateHz = {{ .maxReadRateHz | default 0 }}
-    persistOnFlush = {{ .persistOnFlush | default false }}
+    name = {{ .mediaType | quote }}
+    capacityBytes = {{ int64 $mediaType.capacityBytes }}
+    vidPrefix = {{ .vidPrefix | quote }}
+    mountDelayMs = {{ $mediaType.mountDelayMs | default 0 }}
+    maxWriteRateHz = {{ $mediaType.maxWriteRateHz | default 0 }}
+    maxReadRateHz = {{ $mediaType.maxReadRateHz | default 0 }}
+    persistOnFlush = {{ $mediaType.persistOnFlush | default false }}
     count = {{ .count }}
     {{- end }}
 {{- end }}

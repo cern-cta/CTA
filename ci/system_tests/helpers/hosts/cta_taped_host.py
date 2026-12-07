@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 import shlex
 import tomllib
 from dataclasses import dataclass
@@ -94,6 +95,12 @@ class CtaTapedHost(RemoteHost):
     def stress_base_dir(self) -> Path:
         """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
         return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))
+
+    def read_virtual_media_types(self) -> dict[str, int]:
+        """Read the shared catalogue media-type capacities provisioned by the library chart."""
+        path = self.stress_base_dir / "config" / "media-types.json"
+        data = json.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
+        return {name: definition["capacityBytes"] for name, definition in data.items()}
 
     def read_stress_library_conf(self) -> StressLibraryConf:
         """Read and parse the library.toml from the shared volume mounted in this pod."""
