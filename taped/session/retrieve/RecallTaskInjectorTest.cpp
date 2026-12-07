@@ -11,7 +11,7 @@
 #include "common/exception/NotImplementedException.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "common/log/StringLogger.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/DmcProxy.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
 #include "scheduler/testingMocks/MockRetrieveMount.hpp"
 #include "taped/drive/FakeDrive.hpp"
@@ -193,8 +193,7 @@ TEST_F(cta_tape_daemonTest, RecallTaskInjectorNominal) {
   MockRecallReportPacker mrrp(&trm, lc, tracker);
   FakeDiskWriteThreadPool diskWrite(mrrp, tracker, lc);
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   cta::tape::daemon::VolumeInfo volume;
   volume.vid = "V12345";
   volume.mountType = cta::common::dataStructures::MountType::Retrieve;
@@ -251,8 +250,7 @@ TEST_F(cta_tape_daemonTest, RecallTaskInjectorDrainBeforeFetch) {
   MockRecallReportPacker mrrp(&trm, lc, tracker);
   FakeDiskWriteThreadPool diskWrite(mrrp, tracker, lc);
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   cta::tape::daemon::VolumeInfo volume;
   volume.vid = "V12345";
   volume.mountType = cta::common::dataStructures::MountType::Retrieve;
@@ -284,8 +282,7 @@ TEST_F(cta_tape_daemonTest, RecallTaskInjectorDrainWakesWorker) {
     MockRecallReportPacker mrrp(&trm, lc, tracker);
     FakeDiskWriteThreadPool diskWrite(mrrp, tracker, lc);
     cta::log::DummyLogger dummyLog("dummy", "dummy");
-    cta::mediachanger::RmcProxy rmcProxy;
-    cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+    cta::mediachanger::DmcProxy mc(dummyLog);
     cta::tape::daemon::VolumeInfo volume;
     volume.vid = "V12345";
     volume.mountType = cta::common::dataStructures::MountType::Retrieve;
@@ -373,8 +370,7 @@ TEST_F(cta_tape_daemonTest, RecallTaskInjectorRequeuesRetainedJobs) {
     MockRecallReportPacker mrrp(&trm, lc, tracker);
     FakeDiskWriteThreadPool diskWrite(mrrp, tracker, lc);
     cta::log::DummyLogger dummyLog("dummy", "dummy");
-    cta::mediachanger::RmcProxy rmcProxy;
-    cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+    cta::mediachanger::DmcProxy mc(dummyLog);
     cta::tape::daemon::VolumeInfo volume;
     volume.vid = "V12345";
     volume.mountType = cta::common::dataStructures::MountType::Retrieve;
@@ -432,8 +428,7 @@ TEST_F(cta_tape_daemonTest, RecallTaskInjectorNoFiles) {
   MockRecallReportPacker mrrp(&trm, lc, tracker);
   FakeDiskWriteThreadPool diskWrite(mrrp, tracker, lc);
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   cta::tape::daemon::VolumeInfo volume;
   volume.vid = "V12345";
   volume.mountType = cta::common::dataStructures::MountType::Retrieve;

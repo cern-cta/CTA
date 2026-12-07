@@ -5,6 +5,7 @@
 
 #include "mediachanger/MediaChangerFactory.hpp"
 
+#include "common/exception/Exception.hpp"
 #include "common/log/StringLogger.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
 
@@ -26,6 +27,12 @@ TEST(MediaChangerFactory, HardwareDeviceRetainsOperatorRouting) {
   EXPECT_NE(std::string::npos, messages.find("Dummy mount for read-only access"));
   EXPECT_NE(std::string::npos, messages.find("Dummy mount for read/write access"));
   EXPECT_NE(std::string::npos, messages.find("Dummy dismount"));
+}
+
+TEST(MediaChangerFactory, RejectsInvalidHardwareControlPath) {
+  cta::log::StringLogger log("test", "test", cta::log::DEBUG);
+  const cta::common::dataStructures::DriveInfo driveInfo("drive", "localhost", "library", "/dev/nst0", "invalid");
+  EXPECT_THROW(cta::mediachanger::createMediaChanger(driveInfo, "localhost", 0, 1, 1, log), cta::exception::Exception);
 }
 
 }  // namespace unitTests

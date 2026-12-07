@@ -19,7 +19,8 @@
 #include "common/log/DummyLogger.hpp"
 #include "common/log/StringLogger.hpp"
 #include "mediachanger/CommonMarshal.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/DmcProxy.hpp"
+#include "mediachanger/MediaChangerFactory.hpp"
 #include "mediachanger/RmcMarshal.hpp"
 #include "mediachanger/RmcProxy.hpp"
 #include "scheduler/Scheduler.hpp"
@@ -282,14 +283,13 @@ protected:
   cta::tape::daemon::DriveCleaner::CleanupResult m_cleanupResult;
 
   bool runCleaner(const std::string& vid, bool robotFails = false, cta::catalogue::Catalogue* catalogue = nullptr) {
-    cta::mediachanger::RmcProxy rmcProxy("localhost", 0, 1, 1);
-    cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
     auto info = m_driveInfo;
     if (robotFails) {
       info.rawLibrarySlot = "smc0";
     }
+    auto mediaChanger = cta::mediachanger::createMediaChanger(info, "localhost", 0, 1, 1, m_changerLog);
     cta::tape::daemon::DriveCleaner
-      cleaner(mediaChanger, m_sessionLog, info, vid, 1, catalogue ? *catalogue : *m_catalogue, m_tracker);
+      cleaner(*mediaChanger, m_sessionLog, info, vid, 1, catalogue ? *catalogue : *m_catalogue, m_tracker);
     const auto result = cleaner.cleanDrive(m_systemWrapper);
     m_cleanupError = result.errorMessage;
     m_cleanupResult = result;
@@ -313,8 +313,7 @@ protected:
   }
 
   void assertEjectsAfterDriveFailure(cta::tape::drive::FakeDrive::FailurePoint failurePoint) {
-    cta::mediachanger::RmcProxy rmcProxy;
-    cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+    cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
 
     auto* drive = installDrive();
     drive->setFailurePoint(failurePoint);
@@ -367,8 +366,7 @@ protected:
 };
 
 TEST_P(DriveCleanerTest, EjectsBlankTape) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
 
   installDrive();
   cta::tape::daemon::DriveCleaner cleaner(mediaChanger, m_sessionLog, m_driveInfo, m_vid, 1, *m_catalogue, m_tracker);
@@ -388,8 +386,7 @@ TEST_P(DriveCleanerTest, EjectsBlankTape) {
 }
 
 TEST_P(DriveCleanerTest, EjectsLabeledTape) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
 
   auto* drive = installDrive();
   cta::tape::tapeFile::LabelSession::label(drive, m_vid, false);
@@ -416,8 +413,7 @@ TEST_P(DriveCleanerTest, EjectsTapeAfterLbpDisableFailure) {
 }
 
 TEST_P(DriveCleanerTest, BorrowedDriveResetsLbpAfterEncryptionClearFailureWithoutPublishingDown) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
   cta::tape::drive::FakeDrive drive(5000, cta::tape::drive::FakeDrive::OnFlush);
   drive.setTapeInPlace(true);
   drive.enableCRC32CLogicalBlockProtectionReadWrite();
@@ -442,8 +438,7 @@ TEST_P(DriveCleanerTest, BorrowedDriveResetsLbpAfterEncryptionClearFailureWithou
 }
 
 TEST_P(DriveCleanerTest, BorrowedEmptyDriveAttemptsBothConfigurationResets) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
   cta::tape::drive::FakeDrive drive(5000, cta::tape::drive::FakeDrive::OnFlush);
   drive.setTapeInPlace(false);
   drive.setFailurePoint(cta::tape::drive::FakeDrive::FailurePoint::ClearEncryptionKey);
@@ -468,8 +463,7 @@ TEST_P(DriveCleanerTest, BorrowedEmptyDriveAttemptsBothConfigurationResets) {
 }
 
 TEST_P(DriveCleanerTest, DismountsTapeAfterUnloadFailure) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
 
   auto* drive = installDrive();
   drive->setFailurePoint(cta::tape::drive::FakeDrive::FailurePoint::UnloadTape);
@@ -498,8 +492,7 @@ TEST_P(DriveCleanerTest, DisablesTapeAndRejectsReuseWhenBothDismountAttemptsFail
   constexpr uint16_t unavailableRmcPort = 0;
   constexpr uint32_t networkTimeout = 1;
   constexpr uint32_t maxRequestAttempts = 1;
-  cta::mediachanger::RmcProxy rmcProxy("localhost", unavailableRmcPort, networkTimeout, maxRequestAttempts);
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::RmcProxy mediaChanger("localhost", unavailableRmcPort, networkTimeout, maxRequestAttempts);
 
   auto* drive = installDrive();
   cta::tape::tapeFile::LabelSession::label(drive, m_vid, false);
@@ -561,8 +554,7 @@ TEST_P(DriveCleanerTest, EmptyDriveSkipsUnloadAndDismount) {
 }
 
 TEST_P(DriveCleanerTest, EmptyDriveResetsPersistentConfiguration) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
   cta::tape::drive::FakeDrive drive;
   drive.setTapeInPlace(false);
   drive.enableCRC32CLogicalBlockProtectionReadWrite();
@@ -573,8 +565,7 @@ TEST_P(DriveCleanerTest, EmptyDriveResetsPersistentConfiguration) {
 }
 
 TEST_P(DriveCleanerTest, NotReadyMediaStillEjectsWithoutInspectingLabel) {
-  cta::mediachanger::RmcProxy proxy;
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
+  cta::mediachanger::DmcProxy changer(m_changerLog);
   cta::tape::drive::FakeDrive drive(true);
   cta::tape::daemon::DriveCleaner cleaner(changer, m_sessionLog, m_driveInfo, m_vid, 1, *m_catalogue, m_tracker);
 
@@ -593,8 +584,7 @@ TEST_P(DriveCleanerTest, FailedRefreshStillAttemptsEject) {
 }
 
 TEST_P(DriveCleanerTest, RejectsEmptyDriveReuseAfterConfigurationResetFailure) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
   auto* drive = installDrive(false);
   drive->setFailurePoint(cta::tape::drive::FakeDrive::FailurePoint::DisableLogicalBlockProtection);
   cta::tape::daemon::DriveCleaner cleaner(mediaChanger, m_sessionLog, m_driveInfo, m_vid, 1, *m_catalogue, m_tracker);
@@ -609,8 +599,7 @@ TEST_P(DriveCleanerTest, RejectsEmptyDriveReuseAfterConfigurationResetFailure) {
 }
 
 TEST_P(DriveCleanerTest, EjectsTapeWithUnknownVid) {
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mediaChanger(rmcProxy, m_changerLog);
+  cta::mediachanger::DmcProxy mediaChanger(m_changerLog);
 
   installDrive();
   cta::tape::daemon::DriveCleaner
@@ -827,8 +816,7 @@ TEST_P(DriveCleanerTest, TapeAlertDescriptionFailurePreservesCountedAlerts) {
 
 TEST_P(DriveCleanerTest, BorrowedCleanupReportsProgressBeforeHardwareOperations) {
   using cta::tape::session::TapeSessionState;
-  cta::mediachanger::RmcProxy proxy;
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
+  cta::mediachanger::DmcProxy changer(m_changerLog);
   cta::tape::drive::FakeDrive drive;
   drive.enableCRC32CLogicalBlockProtectionReadWrite();
   const auto initialLbp = drive.getLbpToUse();
@@ -858,8 +846,7 @@ TEST_P(DriveCleanerTest, BorrowedCleanupReportsProgressBeforeHardwareOperations)
 
 TEST_P(DriveCleanerTest, ProgressPublicationFailuresDoNotPreventEject) {
   using cta::tape::session::TapeSessionState;
-  cta::mediachanger::RmcProxy proxy;
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
+  cta::mediachanger::DmcProxy changer(m_changerLog);
   cta::tape::drive::FakeDrive drive;
   unsigned int calls = 0;
   cta::tape::daemon::TapeSessionTracker reportingTracker([&](auto state) {
@@ -879,8 +866,7 @@ TEST_P(DriveCleanerTest, ProgressPublicationFailuresDoNotPreventEject) {
 }
 
 TEST_P(DriveCleanerTest, BorrowedDriveRemainsOwnedByCallerAndResetsPersistentConfiguration) {
-  cta::mediachanger::RmcProxy proxy;
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
+  cta::mediachanger::DmcProxy changer(m_changerLog);
   cta::tape::drive::FakeDrive drive;
   drive.enableCRC32CLogicalBlockProtectionReadWrite();
   cta::tape::daemon::DriveCleaner cleaner(changer, m_sessionLog, m_driveInfo, m_vid, 1, *m_catalogue, m_tracker);
@@ -894,8 +880,7 @@ TEST_P(DriveCleanerTest, BorrowedDriveRemainsOwnedByCallerAndResetsPersistentCon
 }
 
 TEST_P(DriveCleanerTest, BorrowedFailedEjectDisablesTapeWithoutPublishingDown) {
-  cta::mediachanger::RmcProxy proxy("localhost", 0, 1, 1);
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
+  cta::mediachanger::RmcProxy changer("localhost", 0, 1, 1);
   cta::tape::drive::FakeDrive drive;
   auto info = m_driveInfo;
   info.rawLibrarySlot = "smc0";
@@ -914,12 +899,11 @@ TEST_P(DriveCleanerTest, BorrowedFailedEjectDisablesTapeWithoutPublishingDown) {
 
 TEST_P(DriveCleanerTest, DismountRetriesWithEmptyVidAfterCartridgeNameFailure) {
   ScriptedRobot robot({1, 0});
-  cta::mediachanger::RmcProxy proxy("localhost", robot.port(), 2, 1);
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
   installDrive();
   auto info = m_driveInfo;
   info.rawLibrarySlot = "smc0";
-  cta::tape::daemon::DriveCleaner cleaner(changer, m_sessionLog, info, m_vid, 1, *m_catalogue, m_tracker);
+  auto changer = cta::mediachanger::createMediaChanger(info, "localhost", robot.port(), 2, 1, m_changerLog);
+  cta::tape::daemon::DriveCleaner cleaner(*changer, m_sessionLog, info, m_vid, 1, *m_catalogue, m_tracker);
   ASSERT_TRUE(cleaner.cleanDrive(m_systemWrapper).driveReusable());
   ASSERT_EQ((std::vector<std::string> {m_vid, ""}), robot.requests());
   ASSERT_EQ(1, m_tracker.outcomeSnapshot().failures[static_cast<size_t>(TapeSessionFailure::TapeDismount)]);
@@ -929,13 +913,12 @@ TEST_P(DriveCleanerTest, DismountRetriesWithEmptyVidAfterCartridgeNameFailure) {
 TEST_P(DriveCleanerTest, MismatchedLabelUsesActualLabelForRoboticDismount) {
   const std::string actualVid = "ACTUAL";
   ScriptedRobot robot({0});
-  cta::mediachanger::RmcProxy proxy("localhost", robot.port(), 2, 1);
-  cta::mediachanger::MediaChangerFacade changer(proxy, m_changerLog);
   auto* drive = installDrive();
   cta::tape::tapeFile::LabelSession::label(drive, actualVid, false);
   auto info = m_driveInfo;
   info.rawLibrarySlot = "smc0";
-  cta::tape::daemon::DriveCleaner cleaner(changer, m_sessionLog, info, m_vid, 1, *m_catalogue, m_tracker);
+  auto changer = cta::mediachanger::createMediaChanger(info, "localhost", robot.port(), 2, 1, m_changerLog);
+  cta::tape::daemon::DriveCleaner cleaner(*changer, m_sessionLog, info, m_vid, 1, *m_catalogue, m_tracker);
   ASSERT_TRUE(cleaner.cleanDrive(m_systemWrapper).driveReusable());
   ASSERT_EQ((std::vector<std::string> {actualVid}), robot.requests());
   ASSERT_NE(std::string::npos, m_sessionLog.getLog().find("volume label does not match provided VID"));

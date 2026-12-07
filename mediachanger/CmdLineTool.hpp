@@ -6,7 +6,7 @@
 #pragma once
 
 #include "mediachanger/DebugBuf.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/MediaChangerProxy.hpp"
 
 #include <istream>
 #include <ostream>
@@ -28,7 +28,7 @@ public:
    * @param errStream Standard error stream.
    * @param mc Interface to the media changer.
    */
-  CmdLineTool(std::istream& inStream, std::ostream& outStream, std::ostream& errStream, MediaChangerFacade& mc);
+  CmdLineTool(std::istream& inStream, std::ostream& outStream, std::ostream& errStream, MediaChangerProxy& mc);
 
   /**
    * Pure-virtual destructor to guarantee this class is abstract.
@@ -54,7 +54,7 @@ protected:
   /**
    * Interface to the media changer.
    */
-  MediaChangerFacade& m_mc;
+  MediaChangerProxy& m_mc;
 
   /**
    * Debug stream buffer that inserts a standard debug preamble before each

@@ -14,7 +14,6 @@ set (MEDIACHANGER_LIB_SRC_FILES
   LibrarySlotParser.cpp
   MediaChangerFactory.cpp
   VirtualMediaChanger.cpp
-  MediaChangerFacade.cpp
   MediaChangerProxy.cpp
   MessageHeader.cpp
   DmcProxy.cpp

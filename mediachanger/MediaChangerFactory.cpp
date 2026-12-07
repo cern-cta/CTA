@@ -5,7 +5,9 @@
 
 #include "mediachanger/MediaChangerFactory.hpp"
 
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/DmcProxy.hpp"
+#include "mediachanger/LibrarySlotParser.hpp"
+#include "mediachanger/RmcProxy.hpp"
 #include "mediachanger/VirtualMediaChanger.hpp"
 
 #include <string_view>
@@ -24,7 +26,10 @@ std::unique_ptr<MediaChangerProxy> createMediaChanger(const common::dataStructur
                                                  driveInfo.logicalLibrary,
                                                  driveInfo.devFilename.substr(virtualPrefix.size()));
   }
-  return std::make_unique<MediaChangerFacade>(RmcProxy(rmcHost, rmcPort, netTimeout, maxRqstAttempts), log);
+  if (LibrarySlotParser::parse(driveInfo.rawLibrarySlot).isDummy()) {
+    return std::make_unique<DmcProxy>(log);
+  }
+  return std::make_unique<RmcProxy>(rmcHost, rmcPort, netTimeout, maxRqstAttempts);
 }
 
 }  // namespace cta::mediachanger

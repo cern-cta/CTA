@@ -14,7 +14,7 @@
 #include "common/log/LogContext.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "disk/DiskFile.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/MediaChangerProxy.hpp"
 #include "taped/drive/DriveGeneric.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
@@ -278,14 +278,9 @@ private:
   TapeFseqRangeList m_fSeqRangeList;
 
   /**
-   * Object representeing the rmc proxy
-   */
-  std::unique_ptr<cta::mediachanger::RmcProxy> m_rmcProxy;
-
-  /**
    * The object representing the media changer.
    */
-  std::unique_ptr<cta::mediachanger::MediaChangerFacade> m_mc;
+  std::unique_ptr<cta::mediachanger::MediaChangerProxy> m_mc;
 
   /**
    * Should we use logical block protection?

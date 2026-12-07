@@ -13,7 +13,7 @@
 #include "common/log/DummyLogger.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "common/log/StringLogger.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/DmcProxy.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveCleaner.hpp"
 #include "taped/drive/DriveInterface.hpp"
@@ -150,8 +150,7 @@ TEST_F(OsmReaderTest, CleanDrive) {
   cta::log::DummyLogger dummylogger("dummy", "unitTest");
   cta::log::StringLogger strlogger("string", "unitTest", cta::log::DEBUG);
   cta::log::StdoutLogger stdoutlogger("stdout", "unitTest");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummylogger);
+  cta::mediachanger::DmcProxy mc(dummylogger);
   cta::common::dataStructures::DriveInfo driveInfo(m_devName, "0.0.0.0", "TestLogicalLibrary", m_nstDev, "dummy");
 
   cta::tape::daemon::TapeSessionTracker tracker;
