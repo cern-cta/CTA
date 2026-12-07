@@ -147,6 +147,23 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 
 `--cta-image-tag` and `--cta-image-registry` apply only to `deploy`. An explicit `--cta-image-tag` cannot be combined with an explicit `--cta-version`. Match the scheduler and Oracle settings to the selected images.
 
+### Filesystem-backed virtual drives
+
+Use the virtual backend on a development machine without mhvtl or physical tape devices:
+
+```bash
+cta-dev deploy --virtual-drives
+# Build, load images and deploy with the same backend:
+cta-dev up --virtual-drives
+```
+
+The default setup provisions one library with ten 64 MiB tapes and starts two tape daemons.
+The flag also works with `debug` and `all`.
+Kubernetes and provisionable storage are still required.
+Override `virtualTapeLibrary` with `--infra-values` and `taped.virtualLibraries` with `--cta-values` to change the inventory and daemon groups.
+The base consumer preset is `ci/orchestration/presets/cta/virtual-drives.yaml`; scale workload presets remain under `presets/cta/tests/`.
+See [Virtual drives](../testing/system-tests.md#virtual-drives-for-stress-tests) for the complete configuration.
+
 ### Custom Helm values
 
 Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.

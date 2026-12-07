@@ -32,8 +32,8 @@ class MediaTypeConf:
 
 
 @dataclass
-class StressLibraryConf:
-    """Parsed contents of a stress-drive library.toml file."""
+class VirtualLibraryConf:
+    """Parsed contents of a virtual library.toml file."""
 
     name: str
     media_types: list[MediaTypeConf]
@@ -95,28 +95,28 @@ class CtaTapedHost(RemoteHost):
     _VIRTUAL_DRIVE_SCHEME = "virtual://"
 
     @cached_property
-    def is_stress_mode(self) -> bool:
+    def is_virtual(self) -> bool:
         """True when this taped pod uses virtual drives (DriveDevice starts with "virtual://")."""
         return self.drive_device.startswith(self._VIRTUAL_DRIVE_SCHEME)
 
     @cached_property
-    def stress_base_dir(self) -> Path:
+    def virtual_library_root(self) -> Path:
         """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
         return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))
 
     # TODO: Read setup inventory from deployment configuration instead of through taped pods.
     def read_virtual_media_types(self) -> dict[str, CatalogueMediaTypeConf]:
-        """Read the shared catalogue media types provisioned by the library chart."""
-        path = self.stress_base_dir / "config" / "media-types.json"
+        """Read the shared catalogue media types provisioned by the infrastructure chart."""
+        path = self.virtual_library_root / "config" / "media-types.json"
         data = json.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
         return {
             name: CatalogueMediaTypeConf(capacity_bytes=definition["capacityBytes"], cartridge=definition["cartridge"])
             for name, definition in data.items()
         }
 
-    def read_stress_library_conf(self) -> StressLibraryConf:
+    def read_virtual_library_conf(self) -> VirtualLibraryConf:
         """Read and parse the library.toml from the shared volume mounted in this pod."""
-        conf_path = self.stress_base_dir / "config" / self.logical_library_name / "library.toml"
+        conf_path = self.virtual_library_root / "config" / self.logical_library_name / "library.toml"
         raw = self.exec_with_output(f"cat {shlex.quote(str(conf_path))}")
         data = tomllib.loads(raw)
         lib = data["library"]
@@ -129,7 +129,7 @@ class CtaTapedHost(RemoteHost):
             )
             for mt in lib.get("mediaTypes", [])
         ]
-        return StressLibraryConf(
+        return VirtualLibraryConf(
             name=lib["name"],
             media_types=media_types,
         )

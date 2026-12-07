@@ -57,7 +57,7 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 
 The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives instead of mhvtl.
 The scale job runs the same stress workload with 100 drives across four logical libraries.
-Set `USE_STRESS_DRIVES=false` on the stress job to use hardware and `NUM_STRESS_DRIVES` to select the hardware drive count.
+Set `USE_VIRTUAL_DRIVES=false` on the stress job to use hardware and `NUM_HARDWARE_DRIVES` to select the hardware drive count.
 For virtual drives, `VIRTUAL_LIBRARY_TOPOLOGY` selects a library inventory override and `VIRTUAL_DRIVE_GROUPS` selects a CTA values file with replica counts and PVC assignments.
 
 For a local deployment, pass `--virtual-drives` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.

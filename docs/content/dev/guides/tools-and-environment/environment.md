@@ -23,7 +23,9 @@ For the roles of CTA components beyond the test environment, see [Components](..
 
 ## Host requirements and isolation
 
-The nodes running tape services need [mhVTL](virtual-tape-library.md) installed on the host, with virtual tape and changer devices accessible to the pods. Helm deployment alone cannot provide those devices, so an arbitrary Kubernetes cluster is not sufficient.
+For SCSI-backed tape services, nodes need physical tape devices or [mhVTL](virtual-tape-library.md), with tape and changer devices accessible to the pods.
+For filesystem-backed virtual drives, use `cta-dev deploy --virtual-drives`; infrastructure provisioning creates the library on Kubernetes storage without requiring host tape devices.
+See [Virtual drives](../testing/system-tests.md#virtual-drives-for-stress-tests) for configuration and storage requirements.
 
 A namespace separates Kubernetes resources, but it does not isolate shared tape hardware or external databases. Concurrent instances need separate drives and media, coordinated access to changers, and separate database schemas or accounts where the tests modify shared state. Selecting a different namespace alone does not make concurrent use safe.
 

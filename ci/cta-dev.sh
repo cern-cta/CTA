@@ -351,6 +351,7 @@ Options:
                                          namespace (repeatable).
       --infra-values <path>              Override default infrastructure values (repeatable).
       --no-default-infra                 Skip default catalogue and scheduler provisioning.
+      --virtual-drives                   Use filesystem-backed tape drives without mhvtl or hardware.
       --cta-values <path>                Helm values for CTA services and administration tools (repeatable).
       --eos-values <path>                Helm values for EOS (repeatable).
       --eos-image-repository <r>         EOS image repository.
@@ -642,6 +643,10 @@ parse_options() {
         require_command "$1" "$command" deploy up debug all
         extra_deployment_options+=(--copy-secret "$2")
         shift
+        ;;
+      --virtual-drives)
+        require_command "$1" "$command" deploy up debug all
+        extra_deployment_options+=(--virtual-drives)
         ;;
       --no-default-infra)
         require_command "$1" "$command" deploy up debug all

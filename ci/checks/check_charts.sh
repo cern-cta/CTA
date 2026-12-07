@@ -57,9 +57,9 @@ render() {
 
 render cta cta-production --set image.tag=chart-check
 
-render cta cta-virtual-drives -f presets/cta/ci.yaml -f presets/cta/tests/virtual-drives.yaml
+render cta cta-virtual-drives -f presets/cta/ci.yaml -f presets/cta/virtual-drives.yaml
 render cta cta-virtual-drives-scale -f presets/cta/ci.yaml \
-  -f presets/cta/tests/virtual-drives.yaml -f presets/cta/tests/virtual-drives-scale.yaml
+  -f presets/cta/virtual-drives.yaml -f presets/cta/tests/virtual-drives-scale.yaml
 
 # Render multiple tape drives for each scheduler backend.
 for backend in vfs postgres ceph; do
