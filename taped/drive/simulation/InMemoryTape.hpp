@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "DriveInterface.hpp"
+#include "taped/drive/DriveInterface.hpp"
 
 #include <limits>
 #include <string>

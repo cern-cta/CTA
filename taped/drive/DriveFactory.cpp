@@ -7,8 +7,8 @@
 
 #include "common/exception/Errnum.hpp"
 #include "taped/drive/DriveGeneric.hpp"
-#include "taped/drive/FakeDrive.hpp"
-#include "taped/drive/VtlDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
+#include "taped/drive/simulation/VtlDrive.hpp"
 #include "taped/scsi/Device.hpp"
 
 #include <fcntl.h>

@@ -5,8 +5,8 @@
 
 #include "FakeDrive.hpp"
 
-#include "DriveGeneric.hpp"
 #include "common/exception/NotImplementedException.hpp"
+#include "taped/drive/DriveGeneric.hpp"
 #include "taped/scsi/Structures.hpp"
 
 namespace {

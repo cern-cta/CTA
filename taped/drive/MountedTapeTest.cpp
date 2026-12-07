@@ -6,10 +6,10 @@
 #include "MountedTape.hpp"
 
 #include "DriveGeneric.hpp"
-#include "FakeDrive.hpp"
 #include "catalogue/dummy/DummyCatalogue.hpp"
 #include "mediachanger/DmcProxy.hpp"
 #include "mediachanger/RmcProxy.hpp"
+#include "simulation/FakeDrive.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
 #include <algorithm>

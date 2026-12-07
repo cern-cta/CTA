@@ -5,7 +5,6 @@
 
 #include "DriveCleaner.hpp"
 
-#include "FakeDrive.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/InMemoryCatalogue.hpp"
 #include "catalogue/MediaType.hpp"
@@ -25,6 +24,7 @@
 #include "mediachanger/RmcProxy.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/SchedulerDatabaseFactory.hpp"
+#include "simulation/FakeDrive.hpp"
 #include "taped/file/LabelSession.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 #include "taped/system/Wrapper.hpp"

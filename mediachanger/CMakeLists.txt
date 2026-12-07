@@ -13,7 +13,7 @@ set (MEDIACHANGER_LIB_SRC_FILES
   LibrarySlot.cpp
   LibrarySlotParser.cpp
   MediaChangerFactory.cpp
-  VirtualMediaChanger.cpp
+  simulation/VirtualMediaChanger.cpp
   MediaChangerProxy.cpp
   MessageHeader.cpp
   DmcProxy.cpp

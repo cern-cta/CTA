@@ -14,7 +14,7 @@
 #include "mediachanger/DmcProxy.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
 #include "scheduler/testingMocks/MockRetrieveMount.hpp"
-#include "taped/drive/FakeDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
 
 #include <gtest/gtest.h>
 
