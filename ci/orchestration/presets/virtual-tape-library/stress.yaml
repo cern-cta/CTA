@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Stress workload characteristics; --num-stress-libraries generates 100 tapes per library.
+mediaTypes:
+  VIRTUALTAPE:
+    capacityBytes: 29760080
+    mountDelayMs: 15000
+    maxWriteRateHz: 1000
+    maxReadRateHz: 1000
+
+pvc:
+  size: 50Gi

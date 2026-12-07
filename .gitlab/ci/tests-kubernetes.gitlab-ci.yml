@@ -381,6 +381,7 @@ stress-test:
     - |
       if [[ "$USE_STRESS_DRIVES" == "true" ]]; then
         EXTRA_SPAWN_ARGS+=" --no-hardware-drives --max-drives ${NUM_STRESS_DRIVES} --num-stress-libraries ${NUM_STRESS_LIBRARIES}"
+        EXTRA_SPAWN_ARGS+=" --virtual-library-values presets/virtual-tape-library/stress.yaml"
       fi
     # Set up stress test
     - cd ci/orchestration/

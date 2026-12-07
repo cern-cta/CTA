@@ -59,10 +59,14 @@ The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed v
 The scale job runs the same stress workload with 100 drives across four logical libraries.
 Set `USE_STRESS_DRIVES=false` on the stress job to use hardware, or override `NUM_STRESS_DRIVES` and `NUM_STRESS_LIBRARIES` to change the virtual topology.
 
-For a local deployment, pass `--no-hardware-drives --max-drives 2 --num-stress-libraries 1` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
+For a local deployment, pass `--no-hardware-drives --max-drives 2` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
+The chart defaults to one library with ten 64 MiB tapes, a 1 GiB PVC, no simulated mount delay and no throttling.
 The script deploys the `virtual-tape-library` chart, generates `virtual://` drive devices and mounts the library PVCs into taped pods.
 It disables rmcd and raw device access.
 Run `pytest tests/stress_test.py --namespace <namespace> --setup` from `ci/system_tests` to register the virtual libraries and tapes before the workload.
+
+For the stress workload, additionally select `--virtual-library-values presets/virtual-tape-library/stress.yaml --num-stress-libraries 1`.
+The CI stress jobs select this preset explicitly; it sets the stress tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
 
 Use `--virtual-library-values <file>` to override the library chart values in `ci/orchestration/helm/virtual-tape-library/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
 The cluster must provision the requested PVCs; use ReadWriteMany storage when drives span nodes, or arrange same-node placement for ReadWriteOnce storage.
@@ -70,19 +74,19 @@ Define media types once under `mediaTypes`, then reference them from each librar
 
 ```yaml
 mediaTypes:
-  STRESSTAPE:
+  VIRTUALTAPE:
     cartridge: VIRTUAL
     capacityBytes: 1000000000
     mountDelayMs: 0
 libraries:
   - name: library-a
     tapes:
-      - mediaType: STRESSTAPE
+      - mediaType: VIRTUALTAPE
         vidPrefix: A
         count: 100
   - name: library-b
     tapes:
-      - mediaType: STRESSTAPE
+      - mediaType: VIRTUALTAPE
         vidPrefix: B
         count: 100
 ```
@@ -90,9 +94,15 @@ libraries:
 Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
 Prefixes within a library must not overlap, so drives can unambiguously select the media type from the VID.
 A library can reference multiple media types.
-`--num-stress-libraries` generates a default topology with `STRESSTAPE`, 100 tapes per library and prefixes `S0` through `S9`; explicit `libraries` in a values file replace that topology.
+`--num-stress-libraries` generates a topology with `VIRTUALTAPE`, 100 tapes per library and prefixes `S0` through `S9`; explicit `libraries` in a values file replace that topology.
+This option changes the inventory only; workload characteristics come from the selected values files.
 The script distributes `--max-drives` across the configured libraries, requiring at least one drive per library.
 Helm generates self-contained `library.toml` files for the drives and a shared `media-types.json` for catalogue setup.
+
+PVC and initialization Job names combine the Helm release name and library name, so reordering libraries preserves their storage assignments.
+Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
+Initialization provisions fresh storage once and refuses existing library directories, including partially initialized ones.
+Completed Jobs do not rerun when configuration changes; use a fresh deployment and storage when changing the library inventory or drive configuration.
 
 Virtual tapes hold their block stream in memory and save it to the PVC on unload.
 Setting a media type's `persistOnFlush` to `true` also saves on flush, at the cost of additional I/O.
