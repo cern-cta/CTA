@@ -17,6 +17,15 @@ from cta.sdk.models import (
     TapeSessionState,
 )
 
+# cta-admin mount types; `NO_MOUNT` means the drive has no tape session.
+_MOUNT_TYPES: dict[str, MountType] = {
+    "ARCHIVE_FOR_USER": MountType.ARCHIVE,
+    "ARCHIVE_FOR_REPACK": MountType.ARCHIVE,
+    "ARCHIVE_ALL_TYPES": MountType.ARCHIVE,
+    "RETRIEVE": MountType.RETRIEVE,
+    "LABEL": MountType.LABEL,
+}
+
 
 class DriveDaoCtaAdmin(DriveDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
@@ -56,7 +65,7 @@ class DriveDaoCtaAdmin(DriveDao):
                 id=int(raw_data["sessionId"]),
                 vid=raw_data["vid"],
                 tape_pool_name=raw_data["tapepool"],
-                mount_type=MountType.RETRIEVE if raw_data["mountType"] == "RETRIEVE" else MountType.ARCHIVE,
+                mount_type=_MOUNT_TYPES[raw_data["mountType"]],
                 file_transferred_count=int(raw_data["filesTransferredInSession"]),
                 byte_transferred_count=int(raw_data["bytesTransferredInSession"]),
                 virtual_organization_name=raw_data["vo"],

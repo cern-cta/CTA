@@ -15,7 +15,7 @@ from cta.sdk.models import (
     FailedRequestDiskFile,
     FailedRequestSummary,
     FailedRequestTapeFile,
-    MountType,
+    RequestType,
 )
 
 Dao = tuple[FailedRequestDaoCtaAdmin, MagicMock]
@@ -30,7 +30,7 @@ def raw_data() -> str:
 def ref_obj() -> FailedRequest:
     return FailedRequest(
         id="RetrieveRequest-Frontend-ctapreproductionfrontend11.cern.ch-3560801-20250611-12:55:20-0-3",
-        mount_type=MountType.RETRIEVE,
+        request_type=RequestType.RETRIEVE,
         requester_name="ctaops",
         requester_group="adm",
         archive_id=4299888572,
@@ -88,11 +88,11 @@ class TestFailedRequestDaoCtaAdmin:
     def test_summary_command(self):
         return_obj = self.manager.summary()
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "failedrequest", "ls", "--summary"])
-        assert asdict(return_obj[0]) == asdict(FailedRequestSummary(MountType.ARCHIVE, 0, 0, "cephUser"))
+        assert asdict(return_obj[0]) == asdict(FailedRequestSummary(RequestType.ARCHIVE, 0, 0, "cephUser"))
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self, ref_obj: FailedRequest):
-        return_objs = list(self.manager.list(type=MountType.RETRIEVE, logs=True))
+        return_objs = list(self.manager.list(request_type=RequestType.RETRIEVE, logs=True))
         self.mock_stream_run.assert_called_once_with(
             ["cta-admin", "--jsonl", "failedrequest", "ls", "--justretrieve", "--log"]
         )
@@ -107,5 +107,5 @@ def test_archive_request_has_no_tape_copy(raw_data: str):
 
     failed_request = FailedRequestDaoCtaAdmin.raw_data_to_resource(record)
 
-    assert failed_request.mount_type is MountType.ARCHIVE
+    assert failed_request.request_type is RequestType.ARCHIVE
     assert failed_request.tape_file is None

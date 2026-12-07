@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import UserRequestDao
-from cta.sdk.models import MountType, UserRequest
+from cta.sdk.models import RequestType, UserRequest
 
 
 class UserRequestDaoMock(UserRequestDao):
@@ -23,9 +23,9 @@ class UserRequestDaoMock(UserRequestDao):
         self._handler = mock_handler
 
     @override
-    def list(self, *, request_type: MountType | None = None) -> Iterator[UserRequest]:
+    def list(self, *, request_type: RequestType | None = None) -> Iterator[UserRequest]:
         yield from (
             user_request
             for user_request in self._handler.iter(self.resource_type)
-            if request_type is None or user_request.mount_type == request_type
+            if request_type is None or user_request.request_type == request_type
         )

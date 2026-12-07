@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import UserRequestDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import MountType, UserRequest, UserRequestSummary
+from cta.sdk.models import RequestType, UserRequest, UserRequestSummary
 
 Dao = tuple[UserRequestDaoCtaAdmin, MagicMock]
 
@@ -22,7 +22,7 @@ def raw_data() -> str:
 @pytest.fixture(scope="module")
 def ref_obj() -> UserRequest:
     return UserRequest(
-        mount_type=MountType.ARCHIVE,
+        request_type=RequestType.ARCHIVE,
         tape_pool_name="backup_HDFS",
         vid=None,
         virtual_organization_name="BACKUP_HDFS",
@@ -53,7 +53,7 @@ class TestRequestDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self, ref_obj: UserRequest):
-        return_objs = list(self.manager.list(request_type=MountType.ARCHIVE))
+        return_objs = list(self.manager.list(request_type=RequestType.ARCHIVE))
         self.mock_stream_run.assert_called_once_with(
             [
                 "cta-admin",
@@ -66,7 +66,7 @@ class TestRequestDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_summary_command(self):
-        return_objs = self.manager.list(request_type=MountType.ARCHIVE)
+        return_objs = self.manager.list(request_type=RequestType.ARCHIVE)
 
         return_obj = UserRequestDaoCtaAdmin.summary(list(return_objs), "tape_pool_name")
         assert return_obj[1] == UserRequestSummary.grouped_by("tape_pool_name")(

@@ -27,6 +27,7 @@ from cta.sdk.models import (
     EntryLog,
     Metadata,
     MountType,
+    RequestType,
     Tape,
     TapeMetadata,
     TapePool,
@@ -159,7 +160,7 @@ def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
 def make_user_request(**overrides: Any) -> UserRequest:
     """Build a [UserRequest][cta.sdk.models.user_request.UserRequest]."""
     defaults: dict[str, Any] = {
-        "mount_type": MountType.ARCHIVE,
+        "request_type": RequestType.ARCHIVE,
         "tape_pool_name": "test_pool",
         "vid": "V00001",
         "virtual_organization_name": "vo1",

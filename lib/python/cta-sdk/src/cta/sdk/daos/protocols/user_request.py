@@ -15,7 +15,7 @@ from itertools import groupby
 from typing import Any, Literal, overload
 
 from cta.sdk.models import (
-    MountType,
+    RequestType,
     UserRequest,
     UserRequestSummary,
     UserRequestSummaryByLogicalLibrary,
@@ -54,7 +54,7 @@ class UserRequestDao(ABC):
     """
 
     @abstractmethod
-    def list(self, *, request_type: MountType | None = None) -> Iterator[UserRequest]:
+    def list(self, *, request_type: RequestType | None = None) -> Iterator[UserRequest]:
         """List scheduler requests with optional type filtering.
 
         Args:
@@ -109,7 +109,7 @@ class UserRequestDao(ABC):
                 (e.g. `UserRequestSummaryByTapePool` for `"tape_pool_name"`).
 
         Raises:
-            ValueError: If requests in the user_requests list have mixed mount types (both ARCHIVE
+            ValueError: If requests in the user_requests list have mixed request types (both ARCHIVE
                        and RETRIEVE).
         """
         if not user_requests:
@@ -117,7 +117,7 @@ class UserRequestDao(ABC):
 
         first_request = user_requests[0]
 
-        if any(first_request.mount_type != q.mount_type for q in user_requests):
+        if any(first_request.request_type != q.request_type for q in user_requests):
             raise ValueError("Only treat same type of user_requests, RETRIEVE or ARCHIVE")
 
         grouped_requests: list[UserRequestSummary] = []
@@ -142,10 +142,10 @@ class UserRequestDao(ABC):
                 group_request.oldest_age = max(e.oldest_age, group_request.oldest_age)
                 group_request.highest_priority = max(e.priority, group_request.highest_priority)
 
-                if first_request.mount_type == MountType.RETRIEVE:
+                if first_request.request_type == RequestType.RETRIEVE:
                     tapes.add(e.vid)
 
-            if first_request.mount_type == MountType.RETRIEVE:
+            if first_request.request_type == RequestType.RETRIEVE:
                 group_request.tapes_count = len(tapes)
 
             grouped_requests.append(group_request)

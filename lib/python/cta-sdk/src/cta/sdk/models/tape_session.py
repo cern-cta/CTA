@@ -45,7 +45,7 @@ class TapeSession:
         id: Unique tape_session identifier.
         vid: Tape volume identifier.
         tape_pool_name: Name of the tape pool used.
-        mount_type: Mount type.
+        mount_type: What the tape is mounted for.
         file_transferred_count: Number of files transferred during the current tape_session.
         byte_transferred_count: Number of bytes transferred during the current tape_session.
         virtual_organization_name: Name of the virtual organization.

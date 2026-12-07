@@ -15,16 +15,16 @@ use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::{
     ConversionError, Keyed,
-    convert::{non_empty, optional_timestamp, required},
-    scheduler::MountType,
+    convert::{non_empty, optional_timestamp},
+    scheduler::RequestType,
 };
 
 /// A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
-#[key(mount_type, tape_pool_name, vid)]
+#[key(request_type, tape_pool_name, vid)]
 pub struct UserRequest {
     /// Direction of the transfers
-    pub mount_type: MountType,
+    pub request_type: RequestType,
     /// Tape pool the requests are for
     pub tape_pool_name: String,
     /// Tape the requests are for (retrieves only)
@@ -68,11 +68,7 @@ impl TryFrom<ShowQueuesItem> for UserRequest {
 
     fn try_from(item: ShowQueuesItem) -> Result<Self, Self::Error> {
         Ok(Self {
-            mount_type: required(
-                "ShowQueuesItem",
-                "mount_type",
-                MountType::convert("mount_type", item.mount_type())?,
-            )?,
+            request_type: RequestType::from_mount_type("mount_type", item.mount_type())?,
             tape_pool_name: item.tapepool,
             vid: non_empty(item.vid),
             virtual_organization_name: item.vo,
@@ -206,28 +202,31 @@ pub struct UserRequestSummary {
     pub highest_priority: u64,
 }
 
-/// The queues given to [`summarize`] are not all of the same [`MountType`].
+/// The queues given to [`summarize`] are not all of the same [`RequestType`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[error("the queues to summarize must all be archive queues, or all retrieve queues")]
-pub struct MixedMountTypesError;
+pub struct MixedRequestTypesError;
 
 /// Sums up the queues sharing a value of `group_by`, sorted by `order_by` (ascending).
 ///
-/// The queues must all have the same [`MountType`]; the distinct tapes are counted for retrieve queues only.
+/// The queues must all have the same [`RequestType`]; the distinct tapes are counted for retrieve queues only.
 ///
 /// # Errors
 ///
-/// [`MixedMountTypesError`] when archive and retrieve queues are mixed.
+/// [`MixedRequestTypesError`] when archive and retrieve queues are mixed.
 pub fn summarize(
     requests: &[UserRequest],
     group_by: GroupBy,
     order_by: OrderBy,
-) -> Result<Vec<UserRequestSummary>, MixedMountTypesError> {
+) -> Result<Vec<UserRequestSummary>, MixedRequestTypesError> {
     let Some(first) = requests.first() else {
         return Ok(Vec::new());
     };
-    if requests.iter().any(|r| r.mount_type != first.mount_type) {
-        return Err(MixedMountTypesError);
+    if requests
+        .iter()
+        .any(|r| r.request_type != first.request_type)
+    {
+        return Err(MixedRequestTypesError);
     }
     let mut groups: BTreeMap<&str, Vec<&UserRequest>> = BTreeMap::new();
     for request in requests {
@@ -254,7 +253,7 @@ pub fn summarize(
                 mount_count: members.iter().map(|r| r.mount_count).sum(),
                 transferred_file_count: members.iter().map(|r| r.transferred_file_count).sum(),
                 transferred_byte_count: members.iter().map(|r| r.transferred_byte_count).sum(),
-                tapes_count: (first.mount_type == MountType::Retrieve).then_some(tapes.len()),
+                tapes_count: (first.request_type == RequestType::Retrieve).then_some(tapes.len()),
                 tapes_file_count: members.iter().map(|r| r.tapes_file_count).sum(),
                 tapes_byte_count: members.iter().map(|r| r.tapes_byte_count).sum(),
                 tapes_capacity: members.iter().map(|r| r.tapes_capacity).sum(),

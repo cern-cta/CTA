@@ -1,6 +1,6 @@
 {
   "id": "fr_archive",
-  "mount_type": "archive",
+  "request_type": "archive",
   "requester_name": "alice",
   "requester_group": "atlas",
   "archive_id": 100,

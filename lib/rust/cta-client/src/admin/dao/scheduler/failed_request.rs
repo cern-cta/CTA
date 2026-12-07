@@ -5,8 +5,8 @@
 
 use bon::bon;
 use cta_client_macros::admin_dao;
-use cta_model::scheduler::{FailedRequest, FailedRequestSummary, MountType};
-use cta_protobuf::cta::admin::RequestType;
+use cta_model::scheduler::{FailedRequest, FailedRequestSummary, RequestType};
+use cta_protobuf::cta::admin::RequestType as ProtoRequestType;
 use tokio_stream::StreamExt;
 
 use crate::admin::{AdminError, AdminStream, commands::failed_request};
@@ -22,7 +22,7 @@ impl FailedRequests {
     pub async fn list(
         &self,
         /// Only the archive or the retrieve requests
-        mount_type: Option<MountType>,
+        request_type: Option<RequestType>,
         /// Only the requests for this tape pool
         #[builder(into)]
         tape_pool_name: Option<String>,
@@ -34,8 +34,8 @@ impl FailedRequests {
         logs: bool,
     ) -> Result<AdminStream<FailedRequest>, AdminError> {
         let cmd = failed_request::Ls::builder()
-            .just_archive(mount_type == Some(MountType::Archive))
-            .just_retrieve(mount_type == Some(MountType::Retrieve))
+            .just_archive(request_type == Some(RequestType::Archive))
+            .just_retrieve(request_type == Some(RequestType::Retrieve))
             .maybe_tape_pool_name(tape_pool_name)
             .maybe_vid(vid)
             .log(logs)
@@ -56,7 +56,7 @@ impl FailedRequests {
             .stream(failed_request::Summary::default())
             .await?
             .filter(
-                |item| !matches!(item, Ok(summary) if summary.request_type() == RequestType::Total),
+                |item| !matches!(item, Ok(summary) if summary.request_type() == ProtoRequestType::Total),
             )
             .map(|item| FailedRequestSummary::try_from(item?).map_err(AdminError::from))
             .collect()
