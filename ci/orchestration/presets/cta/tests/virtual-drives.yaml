@@ -5,6 +5,7 @@
 rmcd:
   enabled: false
 taped:
+  mountHostDev: false
   securityContext:
     privileged: false
     allowPrivilegeEscalation: false
