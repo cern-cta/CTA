@@ -235,11 +235,10 @@ might still succeed, so the group's fate is genuinely undecided.
 
 !!! warning "Schema migration required"
 
-    `AJS_WaitReplicasBeforeReportingFailureToDisk` is a new `ARCHIVE_JOB_STATUS` enum value, and the
-    pgsched schema has no migration tooling — run
-    `scheduler/rdbms/schema/manual_migration_add_wait_replicas_failure_to_disk_status.sql` against
-    every existing scheduler schema before deploying binaries that write it; otherwise the first
-    write fails with "invalid input value for enum ARCHIVE_JOB_STATUS".
+    `AJS_WaitReplicasBeforeReportingFailureToDisk` is a new `ARCHIVE_JOB_STATUS` enum value — apply
+    the [1.0 to 1.1 schema migration](schema.md#schema-migrations) to every existing scheduler
+    schema before deploying binaries that write it; otherwise the first write fails with "invalid
+    input value for enum ARCHIVE_JOB_STATUS".
 
 Whichever side settles the *last* copy — a late success reaching `updateMultiCopyJobSuccess()` or a
 late failure reaching `failTransferBatchExceedRetries()` — resolves the whole group in that one

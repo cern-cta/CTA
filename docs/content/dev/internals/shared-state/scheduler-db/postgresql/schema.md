@@ -4,6 +4,37 @@ The schema is defined in `scheduler/rdbms/schema/postgres_scheduler_schema.sql`.
 
 To give the schema a different name, see [Scheduler Configuration](../../../../../ops/deploy-and-configure/configuration/scheduler.md#postgresql-backend).
 
+## Schema migrations
+
+`cta-scheduler-schema-create` only ever creates a fresh schema, so changes to an existing schema are
+applied with [Liquibase](../../../../../concepts/glossary.md#liquibase) changelog files under
+`scheduler/rdbms/schema/migrations/liquibase/postgres/`, following the
+[catalogue's migration convention](../../catalogue/migration-scripts.md): one file per version step,
+named `<from>to<to>.sql` (e.g. `1.0to1.1.sql`), each changeset preconditioned on the current version
+in the `CTA_SCHEDULER` table and ending with the version bump. The deployed version is defined by
+`CTA_SCHEDULER_SCHEMA_VERSION_MAJOR/MINOR` in `cmake/CTAVersions.cmake` and recorded in
+`CTA_SCHEDULER` at creation time.
+
+Run a migration with the Liquibase CLI against the scheduler database, before deploying the binaries
+that need it:
+
+```sh
+liquibase --defaultsFile=liquibase.properties \
+  --changeLogFile=scheduler/rdbms/schema/migrations/liquibase/postgres/1.0to1.1.sql update
+```
+
+The connection properties follow the catalogue's
+`catalogue/cta-catalogue-schema/migrations/liquibase/properties-examples/example-liquibase-postgres.properties`;
+since the scheduler schema is usually not in the connection's default `search_path`, additionally set
+`defaultSchemaName` (and `liquibaseSchemaName`, for Liquibase's own bookkeeping tables) to the
+scheduler schema name. Changesets that cannot run in a transaction (`CREATE INDEX CONCURRENTLY`,
+`ALTER TYPE … ADD VALUE`) are marked `runInTransaction:false` in the changelog and document their
+re-run behaviour in place.
+
+Unlike the catalogue, nothing enforces the version yet: there is no verify tool, and the binaries do
+not compare their expected scheduler schema version against `CTA_SCHEDULER`, so applying the
+migrations on upgrade is an operator responsibility.
+
 ## Tables
 
 | Table | Holds |
