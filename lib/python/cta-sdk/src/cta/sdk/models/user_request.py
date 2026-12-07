@@ -80,10 +80,10 @@ class UserRequest:
 class UserRequestSummary(ABC):
     """Abstract Class to Grouped request information.
 
-    Each concrete class has to defined `group_key` class attribute to work
+    Each concrete class has to define the `group_by` class attribute to work
 
     Attributes:
-        group_value: Value of the grouping key
+        group_id: Value of the `group_by` field shared by the group
         min_age: Minimum age for files in grouped request
         oldest_age: Age of the oldest file in grouped request
         queued_file_count: Total queued file count in group
@@ -99,7 +99,7 @@ class UserRequestSummary(ABC):
     """
 
     _registry: ClassVar[dict[str, type[UserRequestSummary]]] = {}
-    group_key: ClassVar[str]
+    group_by: ClassVar[str]
     """Key than subclasses need to specify"""
 
     def __post_init__(self):
@@ -112,16 +112,16 @@ class UserRequestSummary(ABC):
         """
         Register the subclass for lookup by name.
 
-        Use the [group_by][cta.sdk.models.user_request.UserRequestSummary.group_by] method for lookup.
+        Use the [grouped_by][cta.sdk.models.user_request.UserRequestSummary.grouped_by] method for lookup.
         """
         super().__init_subclass__(**kwargs)
 
-        if cls.group_key in cls._registry:
-            raise ValueError(f"Duplicate group_key: {cls.group_key}")
+        if cls.group_by in cls._registry:
+            raise ValueError(f"Duplicate group_by: {cls.group_by}")
 
-        cls._registry[cls.group_key] = cls
+        cls._registry[cls.group_by] = cls
 
-    group_value: str
+    group_id: str
     min_age: timedelta = timedelta(seconds=1_000_000_000)
     oldest_age: timedelta = timedelta()
     queued_file_count: int = 0
@@ -137,45 +137,45 @@ class UserRequestSummary(ABC):
 
     @overload
     @classmethod
-    def group_by(cls, key: Literal["tape_pool_name"]) -> type[UserRequestSummaryByTapePool]: ...
+    def grouped_by(cls, key: Literal["tape_pool_name"]) -> type[UserRequestSummaryByTapePool]: ...
     @overload
     @classmethod
-    def group_by(cls, key: Literal["logical_library_name"]) -> type[UserRequestSummaryByLogicalLibrary]: ...
+    def grouped_by(cls, key: Literal["logical_library_name"]) -> type[UserRequestSummaryByLogicalLibrary]: ...
     @overload
     @classmethod
-    def group_by(cls, key: Literal["virtual_organization_name"]) -> type[UserRequestSummaryByVirtualOrganization]: ...
+    def grouped_by(cls, key: Literal["virtual_organization_name"]) -> type[UserRequestSummaryByVirtualOrganization]: ...
     @overload
     @classmethod
-    def group_by(
+    def grouped_by(
         cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
     ) -> type[UserRequestSummary]: ...
     @classmethod
-    def group_by(
+    def grouped_by(
         cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
     ) -> type[UserRequestSummary]:
         """Get a real UserRequestSummary with the corresponding grouping key set.
 
         Returns:
-            type["UserRequestSummary"]: Concrete UserRequestSummary with `group_key` set
+            type["UserRequestSummary"]: Concrete UserRequestSummary with `group_by` set
         """
         return cls._registry[key]
 
 
 @dataclass
 class UserRequestSummaryByTapePool(UserRequestSummary):
-    """User Request Summary with "tape_pool_name" as `group_key`."""
+    """User Request Summary with "tape_pool_name" as `group_by`."""
 
-    group_key: ClassVar[str] = "tape_pool_name"
+    group_by: ClassVar[str] = "tape_pool_name"
     """`tape_pool_name` as grouping key"""
 
 
 @dataclass
 class UserRequestSummaryByLogicalLibrary(UserRequestSummary):
-    group_key: ClassVar[str] = "logical_library_name"
+    group_by: ClassVar[str] = "logical_library_name"
     """`logical_library_name` as grouping key"""
 
 
 @dataclass
 class UserRequestSummaryByVirtualOrganization(UserRequestSummary):
-    group_key: ClassVar[str] = "virtual_organization_name"
+    group_by: ClassVar[str] = "virtual_organization_name"
     """`virtual_organization_name` as grouping key"""

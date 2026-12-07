@@ -34,7 +34,7 @@ class TestSummary:
         summaries = UserRequestDaoMock.summary(reqs, group_by="tape_pool_name")
         assert len(summaries) == 1
         summary = summaries[0]
-        assert summary.group_value == "tp_ci"
+        assert summary.group_id == "tp_ci"
         assert summary.queued_file_count == 4
         assert summary.tapes_count == 1
 
