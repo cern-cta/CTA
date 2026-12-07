@@ -10,7 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
 usage() {
   cat <<EOF
 Deploy a CTA system using Helm and Kubernetes.
-Requires a Kubernetes cluster and tape hardware or mhvtl.
+Requires a Kubernetes cluster and tape hardware, mhvtl, or virtual drives.
 
 Usage: $0 --namespace <namespace> --cta-image-tag <tag> [options]
 
@@ -44,6 +44,9 @@ Database initialization:
 Tape configuration:
       --max-drives <n>                   Maximum number of discovered drives to use (default: 2).
       --one-logical-library              Use one logical library for all drives.
+      --no-hardware-drives               Use filesystem-backed virtual drives instead of SCSI.
+      --num-stress-libraries <n>          Virtual libraries to create (default: 1; maximum: 10).
+      --virtual-library-values <file>    Virtual tape library Helm values (repeatable).
 
 EOS:
       --eos-enabled <true|false>         Deploy EOS (default: true).
@@ -69,13 +72,70 @@ EOF
 
 check_deploy_commands() {
   local errors=0 required_command
-  for required_command in jq kubectl helm lsscsi sg_inq; do
+  local required_commands=(jq kubectl helm)
+  if [[ $no_hardware_drives == false ]]; then
+    required_commands+=(lsscsi sg_inq)
+  fi
+  for required_command in "${required_commands[@]}"; do
     if ! command -v "$required_command" >/dev/null 2>&1; then
       log_error "Deploy requirement missing: $required_command"
       errors=$((errors + 1))
     fi
   done
   (( errors == 0 )) || die "Deployment requirements are not satisfied."
+}
+
+deploy_virtual_tape_library() {
+  # Use the selected storage class; storage provisioning follows the cluster's normal policy.
+  log_run helm upgrade --install virtual-tape-library helm/virtual-tape-library \
+    --namespace "$namespace" "${virtual_library_values[@]}" \
+    --set "libraryCount=$num_stress_libraries" \
+    --set-string pvc.namePrefix=cta-virtual-tape-library \
+    --wait --wait-for-jobs --timeout "${chart_install_timeout}m"
+}
+
+generate_stress_drive_values() {
+  local i l lib_index drive_in_lib
+  local num_libs=$num_stress_libraries
+  log_task "Generating ${max_drives} virtual drives across ${num_libs} libraries..."
+
+  # Distribute drives evenly so every requested library gets at least one drive.
+  # All library PVCs are mounted into every taped pod so that library.toml is always
+  # readable from any pod, regardless of which library the drive belongs to.
+  taped_config=$(mktemp "/tmp/${namespace}-taped-stress-XXXXXX-values.yaml")
+  {
+    echo "taped:"
+    echo "  drives:"
+    # Drive naming: S{lib}D{index_within_lib} — mirrors the tape VID prefix S{lib},
+    # so everything in library N is immediately identifiable in logs and monitoring.
+    for i in $(seq 0 $((max_drives - 1))); do
+      lib_index=$(( i % num_libs ))
+      drive_in_lib=$(( i / num_libs ))
+      printf "    - name: \"S%dD%04d\"\n" "$lib_index" "$drive_in_lib"
+      printf "      device: \"virtual:///cta-stress-lib-%d\"\n" "$lib_index"
+      printf "      logicalLibraryName: \"stress-lib-%d\"\n" "$lib_index"
+      printf "      controlPath: \"smc0\"\n"
+    done
+    echo "  extraVolumes:"
+    echo "    volumes:"
+    for l in $(seq 0 $((num_libs - 1))); do
+      printf "      - name: \"stress-lib-%d\"\n" "$l"
+      printf "        persistentVolumeClaim:\n"
+      printf "          claimName: \"cta-virtual-tape-library-%d\"\n" "$l"
+    done
+    echo "    volumeMounts:"
+    for l in $(seq 0 $((num_libs - 1))); do
+      printf "      - name: \"stress-lib-%d\"\n" "$l"
+      printf "        mountPath: \"/cta-stress-lib-%d\"\n" "$l"
+    done
+  } > "$taped_config"
+
+  echo "Content of stress drive values file $taped_config:"
+  echo
+  cat "$taped_config"
+  echo
+
+  rmcd_config=presets/cta/tests/virtual-drives.yaml
 }
 
 # This should all go once we have auto-discovery and auto-scaling of hardware resources
@@ -150,6 +210,9 @@ create_instance() {
   # Telemetry
   local_telemetry=false
   one_logical_library=false
+  no_hardware_drives=false
+  num_stress_libraries=1
+  virtual_library_values=()
 
   # Parse command line arguments
   while [[ "$#" -gt 0 ]]; do
@@ -221,6 +284,14 @@ create_instance() {
         chart_install_timeout="$2"
         shift ;;
       --one-logical-library) one_logical_library=true ;;
+      --no-hardware-drives) no_hardware_drives=true ;;
+      --num-stress-libraries)
+        num_stress_libraries="$2"
+        shift ;;
+      --virtual-library-values)
+        [[ -f "$2" ]] || die "Virtual library values file $2 does not exist"
+        virtual_library_values+=(--values "$2")
+        shift ;;
       *)
         die_usage "Unsupported argument: $1"
         ;;
@@ -237,6 +308,14 @@ create_instance() {
   fi
   if [[ -z "${catalogue_schema_version}" ]]; then
     catalogue_schema_version="latest"
+  fi
+
+  if [[ $no_hardware_drives == true ]]; then
+    [[ $max_drives =~ ^[1-9][0-9]*$ ]] || die "--max-drives must be positive for virtual drives"
+    [[ $num_stress_libraries =~ ^([1-9]|10)$ ]] || die "--num-stress-libraries must be between 1 and 10"
+    (( num_stress_libraries <= max_drives )) || die "Each virtual library requires at least one drive"
+  elif [[ $num_stress_libraries != 1 || ${#virtual_library_values[@]} -gt 0 ]]; then
+    die "Virtual library options require --no-hardware-drives"
   fi
 
   # Explicit connection flags win over values overlays, regardless of argument order.
@@ -293,7 +372,11 @@ create_instance() {
     die "Another CTA release was found. Currently, installing multiple CTA releases on the same machine is not supported."
   fi
 
-  generate_tape_values_files
+  if [[ $no_hardware_drives == true ]]; then
+    generate_stress_drive_values
+  else
+    generate_tape_values_files
+  fi
 
   if [[ " ${infra_config[*]} " == *" presets/infra/scheduler-vfs.yaml "* ]]; then
     kubectl get sc local-path >/dev/null 2>&1 ||
@@ -304,6 +387,9 @@ create_instance() {
   log_task "Creating namespace ${namespace}..."
   kubectl create namespace "${namespace}"
   kubectl label namespace "$namespace" "app.kubernetes.io/managed-by=cta-create-instance"
+  if [[ $no_hardware_drives == true ]]; then
+    deploy_virtual_tape_library
+  fi
   log_task "Copying secrets into namespace ${namespace}..."
   for secret_name in "${!required_secrets[@]}"; do
     # Explicit requests must still exist; only the built-in runner Secrets are optional.

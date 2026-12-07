@@ -1,0 +1,37 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+{{- $libraryCount := int .Values.libraryCount }}
+{{- if or (lt $libraryCount 1) (gt $libraryCount 10) }}
+{{- fail "libraryCount must be between 1 and 10 to keep VIDs within six characters" }}
+{{- end }}
+{{- if ne (len .Values.library.mediaTypes) 1 }}
+{{- fail "exactly one media type is required per virtual library" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-library-conf
+data:
+{{- range $i := until $libraryCount }}
+  library-{{ $i }}.toml: |
+    [library]
+    name = "stress-lib-{{ $i }}"
+    changerTimeoutMs = {{ $.Values.library.changerTimeoutMs }}
+    {{- range $.Values.library.mediaTypes }}
+    {{- if or (lt (int .count) 1) (gt (int .count) 9999) }}
+    {{- fail "media type count must be between 1 and 9999" }}
+    {{- end }}
+
+    [[library.mediaTypes]]
+    name = {{ .name | quote }}
+    capacityBytes = {{ int64 .capacityBytes }}
+    vidPrefix = "S{{ $i }}"
+    mountDelayMs = {{ .mountDelayMs | default 0 }}
+    maxWriteRateHz = {{ .maxWriteRateHz | default 0 }}
+    maxReadRateHz = {{ .maxReadRateHz | default 0 }}
+    persistOnFlush = {{ .persistOnFlush | default false }}
+    count = {{ .count }}
+    {{- end }}
+{{- end }}
