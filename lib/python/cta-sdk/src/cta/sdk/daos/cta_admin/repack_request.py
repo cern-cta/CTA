@@ -3,17 +3,24 @@
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, override
+from typing import Any, override
 
 from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import RepackRequestDao
 from cta.sdk.models import (
+    RepackOperation,
     RepackRequest,
     RepackStartInfo,
     RepackState,
     RepackStatistics,
 )
+
+_OPERATION_FLAGS: dict[RepackOperation, dict[str, Any]] = {
+    RepackOperation.MOVE: {"justmove": FLAG},
+    RepackOperation.ADDCOPIES: {"justaddcopies": FLAG},
+    RepackOperation.BOTH: {},
+}
 
 
 class RepackRequestDaoCtaAdmin(RepackRequestDao):
@@ -86,12 +93,12 @@ class RepackRequestDaoCtaAdmin(RepackRequestDao):
         no_recall: bool = False,
         buffer_url: str | None = None,
         max_files_to_select: int | None = None,
-        custom_operation: Literal["MOVE", "ADDCOPIES"] | None = None,
+        operation: RepackOperation = RepackOperation.BOTH,
     ) -> None:
         data = {"mountpolicy": mount_policy_name}
         data |= {} if buffer_url is None else {"bufferurl": buffer_url}
         data |= {} if max_files_to_select is None else {"maxfilestoselect": max_files_to_select}
         data |= {"no-recall": FLAG} if no_recall else {}
-        data |= {} if custom_operation is None else {"just" + custom_operation.lower(): FLAG}
+        data |= _OPERATION_FLAGS[operation]
 
         self._wrapper.create(self.resource_type, {"vid": vid}, data=data)

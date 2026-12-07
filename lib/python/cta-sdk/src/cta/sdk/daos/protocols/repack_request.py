@@ -9,9 +9,9 @@ operations and configuration options for tape data optimization.
 """
 
 from collections.abc import Iterator
-from typing import Literal, Protocol
+from typing import Protocol
 
-from cta.sdk.models import RepackRequest
+from cta.sdk.models import RepackOperation, RepackRequest
 
 
 class RepackRequestDao(Protocol):
@@ -60,7 +60,7 @@ class RepackRequestDao(Protocol):
         no_recall: bool = False,
         buffer_url: str | None = None,
         max_files_to_select: int | None = None,
-        custom_operation: Literal["MOVE", "ADDCOPIES"] | None = None,
+        operation: RepackOperation = RepackOperation.BOTH,
     ) -> None:
         """Create a new repack request.
 
@@ -70,8 +70,7 @@ class RepackRequestDao(Protocol):
             no_recall: If True, do not recall archived files during repack (default: False).
             buffer_url: Optional buffer location for temporary data staging.
             max_files_to_select: Maximum number of files to include in repack operation (optional).
-            custom_operation: Custom repack operation (MOVE for migration, ADDCOPIES for duplication,
-                            optional).
+            operation: Move the files, add their missing copies, or both (default).
 
         Returns:
             None

@@ -37,14 +37,17 @@ pub enum RepackState {
 
 /// What a repack does with the files of the tape.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
-#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
+#[strum(serialize_all = "UPPERCASE")]
 pub enum RepackOperation {
     /// Only move the copies of the files to other tapes (`--justmove`)
     Move,
     /// Only create the copies missing on other tapes (`--justaddcopies`)
     AddCopies,
+    /// Move the copies and create the missing ones
+    #[default]
+    Both,
 }
 
 /// Counts of files and bytes of one phase of a repack.

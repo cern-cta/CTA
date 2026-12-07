@@ -3,11 +3,12 @@
 
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import Literal, override
+from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import RepackRequestDao
 from cta.sdk.models import (
+    RepackOperation,
     RepackRequest,
     RepackStartInfo,
     RepackState,
@@ -32,10 +33,10 @@ class RepackRequestDaoMock(RepackRequestDao):
         no_recall: bool = False,
         buffer_url: str | None = None,
         max_files_to_select: int | None = None,
-        custom_operation: Literal["MOVE", "ADDCOPIES"] | None = None,
+        operation: RepackOperation = RepackOperation.BOTH,
     ) -> None:
         # `RepackRequest` has no field for mount_policy_name, no_recall, max_files_to_select or
-        # custom_operation, so those only steer the request that the real scheduler would run;
+        # operation, so those only steer the request that the real scheduler would run;
         # here they are accepted for signature compatibility but not persisted.
         tape = self._handler.get(Tape, vid)
 
