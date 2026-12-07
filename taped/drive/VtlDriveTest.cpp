@@ -9,7 +9,7 @@
 #include "common/exception/Exception.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger/MediaChangerFactory.hpp"
 #include "tests/support/TempFile.hpp"
 
 #include <array>
@@ -80,16 +80,21 @@ protected:
   fs::path changerDir() const { return m_baseDir / "contents" / m_lib / "changer"; }
 
   // Place an empty (blank) tape file in the drive directory, simulating a
-  // completed MediaChangerFacade mount.
+  // completed virtual-changer mount.
   void mountBlankTape(const std::string& vid) const { std::ofstream(driveDir() / (vid + ".tape"), std::ios::binary); }
 };
 
 TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   cta::log::DummyLogger log("dummy", "dummy");
-  cta::mediachanger::MediaChangerFacade changer(m_drive, m_lib, m_baseDir, log);
+  const cta::common::dataStructures::DriveInfo driveInfo(m_drive,
+                                                         "localhost",
+                                                         m_lib,
+                                                         "virtual://" + m_baseDir.string(),
+                                                         "smc0");
+  auto changer = cta::mediachanger::createMediaChanger(driveInfo, "localhost", 0, 1, 1, log);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   std::ofstream(slotsDir() / "ST0001.tape");
-  changer.mountTapeReadWrite("ST0001", slot);
+  changer->mountTapeReadWrite("ST0001", slot);
 
   VtlDrive writer(m_drive, m_lib, m_baseDir);
   EXPECT_TRUE(writer.hasTapeInPlace());
@@ -99,10 +104,10 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   writer.writeBlock("payload", 7);
   writer.unloadTape();
   EXPECT_FALSE(writer.hasTapeInPlace());
-  changer.dismountTape("", slot);
+  changer->dismountTape("", slot);
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
 
-  changer.mountTapeReadOnly("ST0001", slot);
+  changer->mountTapeReadOnly("ST0001", slot);
   VtlDrive reader(m_drive, m_lib, m_baseDir);
   reader.waitUntilTapeLoaded(std::chrono::seconds(1), true);
   reader.positionToLogicalObject(1);
@@ -110,7 +115,7 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   reader.readExactBlock(payload, sizeof(payload), "payload");
   EXPECT_EQ(std::string(payload, sizeof(payload)), "payload");
   reader.unloadTape();
-  changer.dismountTape("ST0001", slot);
+  changer->dismountTape("ST0001", slot);
   EXPECT_EQ(MediaState::Absent, reader.refreshDevice());
 }
 
