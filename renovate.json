@@ -28,7 +28,8 @@
   "commitMessageAction": "Update",
   "commitMessageLowerCase": "never",
   "prHeader": "### Description",
-  "prFooter": "### Checklist\n\n- [x] Merge Request title is clear, concise, and suitable as a changelog entry.",
+  "prFooter":
+    "**Retrying updates:** The checkbox takes effect when Renovate next runs. To retry sooner, run an `UPDATE_DEPENDENCIES` pipeline on the default branch (`UPDATE_PIPELINE_IMAGES` for pipeline-image MRs).\n\n### Checklist\n\n- [x] Merge Request title is clear, concise, and suitable as a changelog entry.",
   "ignorePaths": [
     "build/**",
     "build_rpm/**",
@@ -132,7 +133,7 @@
       "matchPackageNames": [
         "*"
       ],
-      "groupName": "all dependencies",
+      "groupName": "dependencies",
       "groupSlug": "all",
       "separateMajorMinor": false
     },
