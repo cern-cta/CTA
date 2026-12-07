@@ -12,12 +12,6 @@
   # version so that the generated gRPC stubs never require a newer grpcio than the one installed.
   build-constraint-dependencies = ["grpcio-tools==1.84.1"]
 
-  # Explicit exceptions for the requested Zensical release and matching UI package.
-  # Remove after November 24, 2026, once all selected artifacts have cleared the 14-day cooldown.
-  [tool.uv.exclude-newer-package]
-    zensical    = "2026-11-11T00:00:00Z"
-    zensical-ui = "2026-11-11T00:00:00Z"
-
   [tool.uv.dependency-groups]
     docs = { requires-python = ">=3.12" }
 

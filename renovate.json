@@ -28,7 +28,8 @@
   "commitMessageAction": "Update",
   "commitMessageLowerCase": "never",
   "prHeader": "### Description",
-  "prFooter": "### Checklist\n\n- [x] Merge Request title is clear, concise, and suitable as a changelog entry.",
+  "prFooter":
+    "### Retrying updates\n\nThe rebase/retry checkbox requests a retry the next time Renovate runs; it does not start a pipeline. For dependency update MRs, check the box and wait for the next scheduled dependency-update run, or start a pipeline on the default branch with `pipeline-type: UPDATE_DEPENDENCIES`. Pipeline-image version MRs are handled by `UPDATE_PIPELINE_IMAGES` instead. Retrying this MR's normal CI pipeline does not run Renovate.\n\n### Checklist\n\n- [x] Merge Request title is clear, concise, and suitable as a changelog entry.",
   "ignorePaths": [
     "build/**",
     "build_rpm/**",
