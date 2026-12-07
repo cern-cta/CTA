@@ -3,10 +3,10 @@
 
 //! The data access objects of the scheduler requests against the mock frontend (see [`crate::admin::dao::tests`]).
 
-use cta_model::scheduler::{MountType, RepackState};
+use cta_model::scheduler::{RepackState, RequestType};
 use cta_protobuf::cta::{
     admin::{
-        FailedRequestLsSummary, RepackLsItem, RequestType, ShowQueuesItem,
+        FailedRequestLsSummary, RepackLsItem, RequestType as ProtoRequestType, ShowQueuesItem,
         admin_cmd::{Cmd, SubCmd},
         option_boolean::Key as BoolKey,
         option_string::Key as StrKey,
@@ -32,7 +32,7 @@ mod user_request {
         let retrieves: Vec<_> = client
             .user_requests()
             .list()
-            .mount_type(MountType::Retrieve)
+            .request_type(RequestType::Retrieve)
             .call()
             .await
             .unwrap()
@@ -42,7 +42,7 @@ mod user_request {
         let archives: Vec<_> = client
             .user_requests()
             .list()
-            .mount_type(MountType::Archive)
+            .request_type(RequestType::Archive)
             .call()
             .await
             .unwrap()
@@ -60,7 +60,7 @@ mod failed_request {
 
     #[tokio::test]
     async fn summary_drops_the_total() {
-        let summary = |request_type: RequestType, total_files| FailedRequestLsSummary {
+        let summary = |request_type: ProtoRequestType, total_files| FailedRequestLsSummary {
             request_type: request_type.into(),
             total_files,
             total_size: total_files * 10,
@@ -68,9 +68,9 @@ mod failed_request {
             ..Default::default()
         };
         let (client, calls) = serve(Reply::records([
-            Data::FrlsSummary(summary(RequestType::ArchiveRequest, 0)),
-            Data::FrlsSummary(summary(RequestType::RetrieveRequest, 51_998)),
-            Data::FrlsSummary(summary(RequestType::Total, 51_998)),
+            Data::FrlsSummary(summary(ProtoRequestType::ArchiveRequest, 0)),
+            Data::FrlsSummary(summary(ProtoRequestType::RetrieveRequest, 51_998)),
+            Data::FrlsSummary(summary(ProtoRequestType::Total, 51_998)),
         ]))
         .await;
 
@@ -79,9 +79,9 @@ mod failed_request {
         assert_eq!(
             summaries
                 .iter()
-                .map(|s| (s.mount_type, s.total_file_count))
+                .map(|s| (s.request_type, s.total_file_count))
                 .collect::<Vec<_>>(),
-            [(MountType::Archive, 0), (MountType::Retrieve, 51_998)]
+            [(RequestType::Archive, 0), (RequestType::Retrieve, 51_998)]
         );
         let cmd = single_call(&calls).cmd;
         assert_eq!(pair(&cmd), (Cmd::Failedrequest, SubCmd::SubcmdLs));
@@ -95,7 +95,7 @@ mod failed_request {
         let _requests = client
             .failed_requests()
             .list()
-            .mount_type(MountType::Retrieve)
+            .request_type(RequestType::Retrieve)
             .logs(true)
             .vid("V01001")
             .call()

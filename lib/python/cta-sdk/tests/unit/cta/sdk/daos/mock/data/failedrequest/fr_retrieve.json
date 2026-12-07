@@ -1,6 +1,6 @@
 {
   "id": "fr_retrieve",
-  "mount_type": "retrieve",
+  "request_type": "retrieve",
   "requester_name": "bob",
   "requester_group": "cms",
   "archive_id": 100,

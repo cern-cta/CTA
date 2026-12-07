@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
@@ -96,6 +97,34 @@ def ref_obj() -> Drive:
             comment="New Drive",
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("raw_mount_type", "mount_type"),
+    [
+        ("RETRIEVE", MountType.RETRIEVE),
+        ("ARCHIVE_FOR_USER", MountType.ARCHIVE),
+        ("ARCHIVE_FOR_REPACK", MountType.ARCHIVE),
+        ("ARCHIVE_ALL_TYPES", MountType.ARCHIVE),
+        ("LABEL", MountType.LABEL),
+    ],
+)
+def test_tape_session_mount_type(raw_data: str, raw_mount_type: str, mount_type: MountType):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"mountType": raw_mount_type}
+    tape_session = DriveDaoCtaAdmin.raw_data_to_resource(raw_drive).tape_session
+    assert tape_session is not None
+    assert tape_session.mount_type is mount_type
+
+
+def test_no_mount_has_no_tape_session(raw_data: str):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"mountType": "NO_MOUNT"}
+    assert DriveDaoCtaAdmin.raw_data_to_resource(raw_drive).tape_session is None
+
+
+def test_unknown_mount_type_is_rejected(raw_data: str):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"mountType": "UNKNOWN_MOUNT_TYPE"}
+    with pytest.raises(KeyError):
+        DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
 
 
 class TestDriveDaoCtaAdmin:

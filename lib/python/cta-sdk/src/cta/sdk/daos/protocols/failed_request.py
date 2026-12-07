@@ -12,7 +12,7 @@ import builtins
 from collections.abc import Iterator
 from typing import Protocol
 
-from cta.sdk.models import FailedRequest, FailedRequestSummary, MountType
+from cta.sdk.models import FailedRequest, FailedRequestSummary, RequestType
 
 
 class FailedRequestDao(Protocol):
@@ -26,7 +26,7 @@ class FailedRequestDao(Protocol):
     def list(
         self,
         *,
-        type: MountType | None = None,
+        request_type: RequestType | None = None,
         tape_pool_name: str | None = None,
         vid: str | None = None,
         logs: bool = False,
@@ -34,7 +34,7 @@ class FailedRequestDao(Protocol):
         """List failed requests with optional filtering and log retrieval.
 
         Args:
-            type: Filter by request type (ARCHIVE or RETRIEVE, optional).
+            request_type: Filter by request type (ARCHIVE or RETRIEVE, optional).
             tape_pool_name: Filter by tape pool name (optional).
             vid: Filter by tape volume ID (optional).
             logs: Include error logs in results (default: False).

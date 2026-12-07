@@ -34,7 +34,7 @@ mod failed_request {
             FailedRequest {
                 id: "RetrieveRequest-Frontend-ctapreproductionfrontend11.cern.ch-3560801-20250611-12:55:20-0-3"
                     .into(),
-                mount_type: MountType::Retrieve,
+                request_type: RequestType::Retrieve,
                 requester_name: "ctaops".into(),
                 requester_group: "adm".into(),
                 archive_file: ArchiveFile {
@@ -73,7 +73,7 @@ mod failed_request {
         let request = FailedRequest::try_from(record).unwrap();
 
         assert_eq!(request.tape_file, None);
-        assert_eq!(request.mount_type, MountType::Archive);
+        assert_eq!(request.request_type, RequestType::Archive);
     }
 
     #[test]
@@ -89,7 +89,7 @@ mod failed_request {
         assert_eq!(
             FailedRequestSummary::try_from(summary.clone()).unwrap(),
             FailedRequestSummary {
-                mount_type: MountType::Archive,
+                request_type: RequestType::Archive,
                 total_file_count: 12,
                 total_byte_count: 34,
                 scheduler_backend_name: "cephUser".into(),
@@ -189,7 +189,7 @@ mod user_request {
         assert_eq!(
             requests[0],
             UserRequest {
-                mount_type: MountType::Archive,
+                request_type: RequestType::Archive,
                 tape_pool_name: "backup_HDFS".into(),
                 vid: None,
                 virtual_organization_name: "BACKUP_HDFS".into(),
@@ -210,7 +210,10 @@ mod user_request {
                 tapes_capacity: 121_000_000_000_000,
             }
         );
-        assert_eq!(requests[0].key(), (MountType::Archive, "backup_HDFS", None));
+        assert_eq!(
+            requests[0].key(),
+            (RequestType::Archive, "backup_HDFS", None)
+        );
     }
 
     #[test]
@@ -249,7 +252,7 @@ mod user_request {
         let mut requests =
             convert::<ShowQueuesItem, UserRequest>(cta_admin_jsonl!("requests.jsonl"));
         for (request, vid) in requests.iter_mut().zip(["V1", "V2", "V2"]) {
-            request.mount_type = MountType::Retrieve;
+            request.request_type = RequestType::Retrieve;
             request.vid = Some(vid.into());
             request.logical_library_name = "lib".into();
         }
@@ -266,11 +269,11 @@ mod user_request {
     fn summary_rejects_mixed_directions() {
         let mut requests =
             convert::<ShowQueuesItem, UserRequest>(cta_admin_jsonl!("requests.jsonl"));
-        requests[1].mount_type = MountType::Retrieve;
+        requests[1].request_type = RequestType::Retrieve;
 
         assert_eq!(
             summarize(&requests, GroupBy::TapePoolName, OrderBy::MinAge),
-            Err(MixedMountTypesError)
+            Err(MixedRequestTypesError)
         );
         assert_eq!(
             summarize(&[], GroupBy::TapePoolName, OrderBy::MinAge),

@@ -7,7 +7,7 @@ from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte
 
-from .mount_type import MountType
+from .request_type import RequestType
 
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ class FailedRequest:
 
     Attributes:
         id: Failed request unique identifier
-        mount_type: UserRequest type
+        request_type: Archive or retrieve request
         requester_name: Name of the requester
         requester_group: Group of the requester
         archive_id: Archive file id, unique in CTA.
@@ -64,7 +64,7 @@ class FailedRequest:
     """
 
     id: Final[str]
-    mount_type: MountType
+    request_type: RequestType
     requester_name: str
     requester_group: str
     archive_id: int
@@ -97,13 +97,13 @@ class FailedRequestSummary:
     """Summary information for failed requests.
 
     Attributes:
-        mount_type: UserRequest type
+        request_type: Archive or retrieve request
         total_file_count: Total count of failed files
         total_byte_count: Total byte count of failed files
         scheduler_backend_name: Name of the scheduler backend
     """
 
-    mount_type: MountType
+    request_type: RequestType
     total_file_count: int
     total_byte_count: Annotated[int, Byte]
     scheduler_backend_name: str

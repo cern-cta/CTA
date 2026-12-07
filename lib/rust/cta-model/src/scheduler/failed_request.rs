@@ -13,7 +13,7 @@ use crate::{
     ConversionError, Keyed,
     convert::required,
     file::{ArchiveFile, TapeFile},
-    scheduler::MountType,
+    scheduler::RequestType,
 };
 
 /// An archive or retrieve request that failed for good.
@@ -23,7 +23,7 @@ pub struct FailedRequest {
     /// Identifier of the request in the scheduler (its address in the object store)
     pub id: String,
     /// Direction of the transfer
-    pub mount_type: MountType,
+    pub request_type: RequestType,
     /// User who made the request
     pub requester_name: String,
     /// Group of the user
@@ -47,7 +47,7 @@ impl TryFrom<FailedRequestLsItem> for FailedRequest {
 
     fn try_from(item: FailedRequestLsItem) -> Result<Self, Self::Error> {
         const RECORD: &str = "FailedRequestLsItem";
-        let mount_type = MountType::convert_request_type("request_type", item.request_type())?;
+        let request_type = RequestType::convert("request_type", item.request_type())?;
         let requester = required(RECORD, "requester", item.requester)?;
         let af = required(RECORD, "af", item.af)?;
         let archive_file = ArchiveFile::from_common(&af)?;
@@ -66,7 +66,7 @@ impl TryFrom<FailedRequestLsItem> for FailedRequest {
             .map_err(|_| ConversionError::invalid_value("copy_nb", item.copy_nb))?;
         Ok(Self {
             id: item.object_id,
-            mount_type,
+            request_type,
             requester_name: requester.username,
             requester_group: requester.groupname,
             archive_file,
@@ -100,7 +100,7 @@ pub struct FailedRequestDiskFile {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FailedRequestSummary {
     /// Direction of the transfers
-    pub mount_type: MountType,
+    pub request_type: RequestType,
     /// Number of failed requests
     pub total_file_count: u64,
     /// Bytes of the failed requests
@@ -114,7 +114,7 @@ impl TryFrom<FailedRequestLsSummary> for FailedRequestSummary {
 
     fn try_from(item: FailedRequestLsSummary) -> Result<Self, Self::Error> {
         Ok(Self {
-            mount_type: MountType::convert_request_type("request_type", item.request_type())?,
+            request_type: RequestType::convert("request_type", item.request_type())?,
             total_file_count: item.total_files,
             total_byte_count: item.total_size,
             scheduler_backend_name: item.scheduler_backend_name,

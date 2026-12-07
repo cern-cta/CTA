@@ -9,7 +9,8 @@ use cta_protobuf::cta::admin::{DriveLsItem, drive_ls_item::DriveStatus};
 use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
-use crate::{ConversionError, Keyed, scheduler::MountType};
+use super::MountType;
+use crate::{ConversionError, Keyed};
 
 /// Whether a drive is available to CTA.
 #[derive(

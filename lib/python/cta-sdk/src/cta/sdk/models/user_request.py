@@ -8,7 +8,7 @@ from typing import Annotated, Any, ClassVar, Final, Literal, overload, override
 
 from cta.sdk.units import Byte
 
-from .mount_type import MountType
+from .request_type import RequestType
 
 
 @dataclass(eq=False)
@@ -16,7 +16,7 @@ class UserRequest:
     """Represent a request within CTA.
 
     Attributes:
-        mount_type: Type of mount (read/write)
+        request_type: Archive or retrieve queue
         tape_pool_name: Tape pool name
         vid: Tape volume identifier
         virtual_organization_name: Virtual organization name
@@ -37,7 +37,7 @@ class UserRequest:
         tapes_capacity: Total capacity of tapes
     """
 
-    mount_type: Final[MountType]
+    request_type: Final[RequestType]
     tape_pool_name: Final[str]
     vid: Final[str | None]
     virtual_organization_name: str
@@ -59,21 +59,21 @@ class UserRequest:
 
     @override
     def __hash__(self) -> int:
-        return hash((self.mount_type, self.tape_pool_name, self.vid))
+        return hash((self.request_type, self.tape_pool_name, self.vid))
 
     @override
     def __eq__(self, other: object):
         if not isinstance(other, UserRequest):
             return False
         return (
-            self.mount_type == other.mount_type
+            self.request_type == other.request_type
             and self.tape_pool_name == other.tape_pool_name
             and self.vid == other.vid
         )
 
     @override
     def __str__(self):
-        return f"UserRequest({self.mount_type},{self.tape_pool_name if self.vid is None else self.vid})"
+        return f"UserRequest({self.request_type},{self.tape_pool_name if self.vid is None else self.vid})"
 
 
 @dataclass

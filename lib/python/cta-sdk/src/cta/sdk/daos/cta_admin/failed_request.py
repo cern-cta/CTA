@@ -13,7 +13,7 @@ from cta.sdk.models import (
     FailedRequestDiskFile,
     FailedRequestSummary,
     FailedRequestTapeFile,
-    MountType,
+    RequestType,
 )
 
 
@@ -29,7 +29,9 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
     def raw_data_to_resource(raw_data: dict[str, Any]) -> FailedRequest:
         return FailedRequest(
             id=raw_data["objectId"],
-            mount_type=(MountType.RETRIEVE if raw_data["requestType"].startswith("RETRIEVE") else MountType.ARCHIVE),
+            request_type=(
+                RequestType.RETRIEVE if raw_data["requestType"].startswith("RETRIEVE") else RequestType.ARCHIVE
+            ),
             requester_name=raw_data["requester"]["username"],
             requester_group=raw_data["requester"]["groupname"],
             archive_id=int(raw_data["af"]["archiveId"]),
@@ -56,13 +58,13 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
     def list(
         self,
         *,
-        type: MountType | None = None,
+        request_type: RequestType | None = None,
         tape_pool_name: str | None = None,
         vid: str | None = None,
         logs: bool = False,
     ) -> Iterator[FailedRequest]:
         filters = {}
-        filters |= {} if type is None else {"just" + type.name.lower(): FLAG}
+        filters |= {} if request_type is None else {"just" + request_type.name.lower(): FLAG}
         filters |= {} if tape_pool_name is None else {"tapepool": tape_pool_name}
         filters |= {} if vid is None else {"vid": vid}
         filters |= {"log": FLAG} if logs else {}
@@ -79,8 +81,8 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
     def summary(self) -> builtins.list[FailedRequestSummary]:
         return [
             FailedRequestSummary(
-                mount_type=(
-                    MountType.RETRIEVE if raw_item["requestType"].startswith("RETRIEVE") else MountType.ARCHIVE
+                request_type=(
+                    RequestType.RETRIEVE if raw_item["requestType"].startswith("RETRIEVE") else RequestType.ARCHIVE
                 ),
                 total_file_count=int(raw_item["totalFiles"]),
                 total_byte_count=int(raw_item["totalSize"]),

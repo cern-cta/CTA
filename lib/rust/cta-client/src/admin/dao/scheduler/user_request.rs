@@ -5,7 +5,7 @@
 
 use bon::bon;
 use cta_client_macros::admin_dao;
-use cta_model::scheduler::{MountType, UserRequest};
+use cta_model::scheduler::{RequestType, UserRequest};
 
 use crate::admin::{AdminError, AdminStream, commands::show_queues::ShowQueues, dao::filtered};
 
@@ -20,13 +20,13 @@ impl UserRequests {
     pub async fn list(
         &self,
         /// Only the archive or the retrieve queues
-        mount_type: Option<MountType>,
+        request_type: Option<RequestType>,
     ) -> Result<AdminStream<UserRequest>, AdminError> {
         let queues = self.client.stream_as(ShowQueues::default()).await?;
-        Ok(match mount_type {
+        Ok(match request_type {
             // `showqueues` has no filter: the direction is checked on the client side
-            Some(mount_type) => filtered(queues, move |queue: &UserRequest| {
-                queue.mount_type == mount_type
+            Some(request_type) => filtered(queues, move |queue: &UserRequest| {
+                queue.request_type == request_type
             }),
             None => queues,
         })

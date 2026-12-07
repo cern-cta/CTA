@@ -1,5 +1,5 @@
 {
-  "mount_type": "archive",
+  "request_type": "archive",
   "tape_pool_name": "tp_ci",
   "vid": null,
   "virtual_organization_name": "vo_ci",

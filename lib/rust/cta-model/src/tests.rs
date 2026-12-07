@@ -14,7 +14,8 @@ use super::*;
 use crate::{
     ConversionError,
     convert::{optional_timestamp, timestamp},
-    scheduler::MountType,
+    library::MountType,
+    scheduler::RequestType,
     test_support::parse,
 };
 
@@ -67,9 +68,45 @@ fn mount_type_conversions() {
         MountType::convert("f", Proto::Retrieve).unwrap(),
         Some(MountType::Retrieve)
     );
+    assert_eq!(
+        MountType::convert("f", Proto::Label).unwrap(),
+        Some(MountType::Label)
+    );
     assert_eq!(MountType::convert("f", Proto::NoMount).unwrap(), None);
     assert!(MountType::convert("f", Proto::UnknownMountType).is_err());
     assert_eq!(MountType::Archive.to_string(), "ARCHIVE");
+}
+
+#[test]
+fn request_type_conversions() {
+    use cta_protobuf::cta::admin::{MountType as ProtoMount, RequestType as ProtoRequest};
+
+    assert_eq!(
+        RequestType::convert("f", ProtoRequest::ArchiveRequest).unwrap(),
+        RequestType::Archive
+    );
+    assert_eq!(
+        RequestType::convert("f", ProtoRequest::RetrieveRequest).unwrap(),
+        RequestType::Retrieve
+    );
+    assert!(RequestType::convert("f", ProtoRequest::Total).is_err());
+
+    assert_eq!(
+        RequestType::from_mount_type("f", ProtoMount::ArchiveForRepack).unwrap(),
+        RequestType::Archive
+    );
+    assert_eq!(
+        RequestType::from_mount_type("f", ProtoMount::Retrieve).unwrap(),
+        RequestType::Retrieve
+    );
+    for invalid in [
+        ProtoMount::NoMount,
+        ProtoMount::Label,
+        ProtoMount::UnknownMountType,
+    ] {
+        assert!(RequestType::from_mount_type("f", invalid).is_err());
+    }
+    assert_eq!(RequestType::Retrieve.to_string(), "RETRIEVE");
 }
 
 #[test]

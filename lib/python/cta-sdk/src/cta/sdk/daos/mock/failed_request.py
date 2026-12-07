@@ -8,7 +8,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import FailedRequestDao
-from cta.sdk.models import FailedRequest, FailedRequestSummary, MountType
+from cta.sdk.models import FailedRequest, FailedRequestSummary, RequestType
 
 
 class FailedRequestDaoMock(FailedRequestDao):
@@ -28,13 +28,13 @@ class FailedRequestDaoMock(FailedRequestDao):
     def list(
         self,
         *,
-        type: MountType | None = None,
+        request_type: RequestType | None = None,
         tape_pool_name: str | None = None,
         vid: str | None = None,
         logs: bool = False,
     ) -> Iterator[FailedRequest]:
         for failed_request in self._handler.iter(self.resource_type):
-            if type is not None and failed_request.mount_type != type:
+            if request_type is not None and failed_request.request_type != request_type:
                 continue
             if tape_pool_name is not None and failed_request.tape_pool_name != tape_pool_name:
                 continue
@@ -51,14 +51,14 @@ class FailedRequestDaoMock(FailedRequestDao):
     @override
     def summary(self) -> builtins.list[FailedRequestSummary]:
         # `FailedRequest` carries no scheduler backend name, so unlike the CTA_ADMIN backend the
-        # summary can only group by mount type and leaves scheduler_backend_name empty.
-        summaries: dict[MountType, FailedRequestSummary] = {}
+        # summary can only group by request type and leaves scheduler_backend_name empty.
+        summaries: dict[RequestType, FailedRequestSummary] = {}
 
         for failed_request in self._handler.iter(self.resource_type):
             summary = summaries.setdefault(
-                failed_request.mount_type,
+                failed_request.request_type,
                 FailedRequestSummary(
-                    mount_type=failed_request.mount_type,
+                    request_type=failed_request.request_type,
                     total_file_count=0,
                     total_byte_count=0,
                     scheduler_backend_name="",

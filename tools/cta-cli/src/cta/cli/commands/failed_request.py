@@ -7,7 +7,7 @@ from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_dataclasses
-from cta.sdk.models import MountType
+from cta.sdk.models import RequestType
 
 
 @click.group(cls=ClickAliasedGroup, aliases=["fr"])
@@ -18,17 +18,18 @@ def failed_request():
 @failed_request.command("list", aliases=["ls"])
 @click.option(
     "--type",
-    type=click.Choice([f.name for f in MountType], case_sensitive=False),
-    callback=enum_choice(MountType),
+    "request_type",
+    type=click.Choice([f.name for f in RequestType], case_sensitive=False),
+    callback=enum_choice(RequestType),
 )
 @click.option("--tape-pool", "--tp")
 @click.option("--vid", "-v")
 @click.option("--logs", "-l", is_flag=True)
 @click.pass_obj
-def list_command(obj: AppContext, type: MountType | None, tape_pool: str | None, vid: str | None, logs: bool):
+def list_command(obj: AppContext, request_type: RequestType | None, tape_pool: str | None, vid: str | None, logs: bool):
     """List CTA failed requests."""
     print_dataclasses(
-        obj.cta_client.failed_request.list(type=type, tape_pool_name=tape_pool, vid=vid, logs=logs),
+        obj.cta_client.failed_request.list(request_type=request_type, tape_pool_name=tape_pool, vid=vid, logs=logs),
         display_config=obj.config.display,
     )
 

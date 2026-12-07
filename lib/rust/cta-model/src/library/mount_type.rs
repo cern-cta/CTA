@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The direction of a mount, shared by the drives and the queues
+//! What a drive has mounted a tape for
 
-use cta_protobuf::cta::admin::{MountType as ProtoMountType, RequestType};
+use cta_protobuf::cta::admin::MountType as ProtoMountType;
 use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::ConversionError;
 
-/// The direction of a mount: writing to tape or reading from it.
+/// What a drive has mounted a tape for: writing to it, reading from it, or labeling it.
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
@@ -24,7 +24,7 @@ pub enum MountType {
 }
 
 impl MountType {
-    /// The mount type of a drive or of a queue, `None` when nothing is mounted.
+    /// The mount type of a drive, `None` when nothing is mounted.
     pub(crate) fn convert(
         field: &'static str,
         value: ProtoMountType,
@@ -40,17 +40,5 @@ impl MountType {
                 return Err(ConversionError::invalid_value(field, value.as_str_name()));
             }
         }))
-    }
-
-    /// The mount type of a request; the `TOTAL` pseudo-type of the summaries has none.
-    pub(crate) fn convert_request_type(
-        field: &'static str,
-        value: RequestType,
-    ) -> Result<Self, ConversionError> {
-        match value {
-            RequestType::ArchiveRequest => Ok(Self::Archive),
-            RequestType::RetrieveRequest => Ok(Self::Retrieve),
-            RequestType::Total => Err(ConversionError::invalid_value(field, value.as_str_name())),
-        }
     }
 }

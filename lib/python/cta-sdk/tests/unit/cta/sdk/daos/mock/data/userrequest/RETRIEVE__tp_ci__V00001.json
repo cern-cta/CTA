@@ -1,5 +1,5 @@
 {
-  "mount_type": "retrieve",
+  "request_type": "retrieve",
   "tape_pool_name": "tp_ci",
   "vid": "V00001",
   "virtual_organization_name": "vo_ci",

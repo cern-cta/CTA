@@ -10,7 +10,7 @@ use cta_protobuf::cta::admin::{DriveLsItem, LogicalLibraryLsItem, PhysicalLibrar
 
 use super::*;
 use crate::{
-    scheduler::MountType,
+    library::MountType,
     test_support::{cta_admin_jsonl, parse},
     tests::{convert, log, metadata},
 };

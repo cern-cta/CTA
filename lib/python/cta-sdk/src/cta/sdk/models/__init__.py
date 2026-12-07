@@ -44,6 +44,7 @@ from .repack_request import (
     RepackState,
     RepackStatistics,
 )
+from .request_type import RequestType
 from .storage_class import StorageClass
 from .tape import Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
 from .tape_file import TapeFile
@@ -98,6 +99,7 @@ __all__ = [
     "RepackStartInfo",
     "RepackState",
     "RepackStatistics",
+    "RequestType",
     "StorageClass",
     "Tape",
     "TapeFile",
