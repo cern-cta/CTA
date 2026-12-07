@@ -4,15 +4,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
 {{/* Keep storage and Job identities stable when the library list is reordered. */}}
-{{- define "virtual-tape-library.libraryName" -}}
-{{- $name := printf "%s-%s" .root.Release.Name .library.name -}}
-{{- if gt (len $name) 63 -}}
-{{- fail (printf "release and library name must fit within 63 characters: %s" $name) -}}
-{{- end -}}
-{{- $name -}}
+{{- define "ci-infra.virtualTapeLibrary.libraryName" -}}
+{{- include "ci-infra.fullname" (dict "root" .root "name" (printf "virtual-tapes-%s" .library.name)) -}}
 {{- end -}}
 
-{{- define "virtual-tape-library.labels" -}}
+{{- define "ci-infra.virtualTapeLibrary.labels" -}}
 app.kubernetes.io/name: {{ .root.Chart.Name | quote }}
 app.kubernetes.io/instance: {{ .root.Release.Name | quote }}
 app.kubernetes.io/component: {{ .component | quote }}
@@ -22,17 +18,17 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace 
 {{- end -}}
 
 {{/* Cross-reference checks complement the structural checks in values.schema.json. */}}
-{{- define "virtual-tape-library.validate" -}}
+{{- define "ci-infra.virtualTapeLibrary.validate" -}}
 {{- $names := dict -}}
 {{- $prefixes := dict -}}
-{{- range .Values.libraries -}}
+{{- range .libraries -}}
 {{- if hasKey $names .name -}}
 {{- fail (printf "duplicate library name: %s" .name) -}}
 {{- end -}}
 {{- $_ := set $names .name true -}}
 {{- $libraryPrefixes := dict -}}
 {{- range .tapes -}}
-{{- if not (hasKey $.Values.mediaTypes .mediaType) -}}
+{{- if not (hasKey $.mediaTypes .mediaType) -}}
 {{- fail (printf "undefined media type: %s" .mediaType) -}}
 {{- end -}}
 {{- if hasKey $prefixes .vidPrefix -}}

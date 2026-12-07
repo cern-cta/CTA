@@ -29,8 +29,8 @@ CTA and infrastructure:
                                          in Kubernetes Secret <name>.
       --copy-secret <name>               Copy an additional Kubernetes Secret into the deployment
                                          namespace (repeatable).
-      --infra-values <file>              Helm values for local infrastructure, replacing the
-                                         default presets (repeatable).
+      --infra-values <file>              Override default infrastructure values (repeatable).
+      --no-default-infra                 Skip default catalogue and scheduler provisioning.
       --local-telemetry                  Deploy a local collector and Prometheus.
 
 Database initialization:
@@ -42,11 +42,9 @@ Database initialization:
   Resets delete existing data and reinitialize the selected catalogue or scheduler.
 
 Tape configuration:
-      --max-drives <n>                   Maximum number of discovered drives to use (default: 2).
-      --one-logical-library              Use one logical library for all drives.
-      --no-hardware-drives               Use filesystem-backed virtual drives instead of SCSI.
-      --num-stress-libraries <n>          Generate n virtual libraries of 100 tapes (maximum: 10).
-      --virtual-library-values <file>    Virtual tape library Helm values (repeatable).
+      --one-logical-library              Use one logical library for all discovered hardware drives.
+      --virtual-drives                   Use filesystem-backed virtual drives instead of SCSI.
+      --taped-replicas <n>               Hardware tape daemons (default: 2); virtual counts use taped.virtualLibraries.
 
 EOS:
       --eos-enabled <true|false>         Deploy EOS (default: true).
@@ -73,7 +71,7 @@ EOF
 check_deploy_commands() {
   local errors=0 required_command
   local required_commands=(jq kubectl helm)
-  if [[ $no_hardware_drives == false ]]; then
+  if [[ $virtual_drives == false ]]; then
     required_commands+=(lsscsi sg_inq)
   fi
   for required_command in "${required_commands[@]}"; do
@@ -83,71 +81,6 @@ check_deploy_commands() {
     fi
   done
   (( errors == 0 )) || die "Deployment requirements are not satisfied."
-}
-
-deploy_virtual_tape_library() {
-  # Generated defaults come before user values, so explicit libraries take precedence.
-  if [[ -n $num_stress_libraries ]]; then
-    local topology_values
-    topology_values=$(mktemp "/tmp/${namespace}-virtual-topology-XXXXXX.json")
-    jq -n --argjson count "$num_stress_libraries" \
-      '{libraries: [range($count) | {name: "stress-lib-\(.)", tapes: [{mediaType: "VIRTUALTAPE", vidPrefix: "S\(.)", count: 100}]}]}' \
-      > "$topology_values"
-    virtual_library_values=(--values "$topology_values" "${virtual_library_values[@]}")
-  fi
-  log_run helm upgrade --install virtual-tape-library helm/virtual-tape-library \
-    --namespace "$namespace" "${virtual_library_values[@]}" \
-    --wait --wait-for-jobs --timeout "${chart_install_timeout}m"
-}
-
-generate_stress_drive_values() {
-  local i l lib_index drive_in_lib libraries library_name
-  libraries=$(kubectl --namespace "$namespace" get configmap virtual-tape-library-library-config -o json | \
-    jq -er '.data["libraries.json"]')
-  local num_libs
-  num_libs=$(jq 'length' <<< "$libraries")
-  (( num_libs <= max_drives )) || die "Each virtual library requires at least one drive"
-
-  log_task "Generating ${max_drives} virtual drives across ${num_libs} libraries..."
-
-  # Distribute drives evenly so every requested library gets at least one drive.
-  # All library PVCs are mounted into every taped pod so that library.toml is always
-  # readable from any pod, regardless of which library the drive belongs to.
-  taped_config=$(mktemp "/tmp/${namespace}-taped-stress-XXXXXX-values.yaml")
-  {
-    echo "taped:"
-    echo "  drives:"
-    # Drive names and volume paths use the library index; logical names come from the chart.
-    for i in $(seq 0 $((max_drives - 1))); do
-      lib_index=$(( i % num_libs ))
-      drive_in_lib=$(( i / num_libs ))
-      printf "    - name: \"S%dD%04d\"\n" "$lib_index" "$drive_in_lib"
-      printf "      device: \"virtual:///cta-stress-lib-%d\"\n" "$lib_index"
-      library_name=$(jq -r --argjson index "$lib_index" '.[$index].name' <<< "$libraries")
-      printf '      logicalLibraryName: "%s"\n' "$library_name"
-      printf "      controlPath: \"smc0\"\n"
-    done
-    echo "  extraVolumes:"
-    echo "    volumes:"
-    for l in $(seq 0 $((num_libs - 1))); do
-      library_name=$(jq -r --argjson index "$l" '.[$index].name' <<< "$libraries")
-      printf "      - name: \"stress-lib-%d\"\n" "$l"
-      printf "        persistentVolumeClaim:\n"
-      printf '          claimName: "virtual-tape-library-%s"\n' "$library_name"
-    done
-    echo "    volumeMounts:"
-    for l in $(seq 0 $((num_libs - 1))); do
-      printf "      - name: \"stress-lib-%d\"\n" "$l"
-      printf "        mountPath: \"/cta-stress-lib-%d\"\n" "$l"
-    done
-  } > "$taped_config"
-
-  echo "Content of stress drive values file $taped_config:"
-  echo
-  cat "$taped_config"
-  echo
-
-  rmcd_config=presets/cta/tests/virtual-drives.yaml
 }
 
 # This should all go once we have auto-discovery and auto-scaling of hardware resources
@@ -177,7 +110,7 @@ EOF
 
   local drives_json_args=(
     --library-device "$library_device"
-    --max-drives "$max_drives"
+    --max-drives "$taped_replicas"
   )
   if [[ "$one_logical_library" = true ]]; then
     drives_json_args+=(-l)
@@ -185,8 +118,10 @@ EOF
 
   drives_json=$(./../utils/tape/list_drives_in_library.sh "${drives_json_args[@]}") || \
     die "Could not inspect drives for tape library '$library_device'."
-  [[ $drives_json == *'"device"'* ]] || \
-    die "No tape drives were detected for tape library '$library_device'."
+  local available_drives
+  available_drives=$(jq 'length' <<< "$drives_json")
+  (( available_drives == taped_replicas )) || \
+    die "Requested $taped_replicas tape daemons, but library '$library_device' has only $available_drives drives."
 
   echo "taped:" > "$taped_config"
   echo "  drives:" >> "$taped_config"
@@ -206,11 +141,10 @@ create_instance() {
   # User values and connection overrides apply to both CTA releases.
   shared_overrides=()
   infra_config=()
-  infra_config_explicit=false
+  no_default_infra=false
   # Reset database content only when explicitly requested.
   reset_catalogue=false
   reset_scheduler=false
-  max_drives=2
   # EOS related
   eos_values=()
   eos_enabled=true
@@ -222,9 +156,8 @@ create_instance() {
   # Telemetry
   local_telemetry=false
   one_logical_library=false
-  no_hardware_drives=false
-  num_stress_libraries=""
-  virtual_library_values=()
+  virtual_drives=false
+  taped_replicas=""
 
   # Parse command line arguments
   while [[ "$#" -gt 0 ]]; do
@@ -241,9 +174,6 @@ create_instance() {
         shift ;;
       -c|--catalogue-version)
         catalogue_schema_version="$2"
-        shift ;;
-      --max-drives)
-        max_drives="$2"
         shift ;;
       --reset-scheduler) reset_scheduler=true ;;
       --reset-catalogue) reset_catalogue=true ;;
@@ -287,22 +217,18 @@ create_instance() {
           --scheduler-secret) scheduler_secret="$2" ;;
         esac
         shift ;;
+      --no-default-infra) no_default_infra=true ;;
       --infra-values)
         [[ -f "$2" ]] || die "Infrastructure values file $2 does not exist"
-        infra_config_explicit=true
         infra_config+=(--values "$2")
         shift ;;
       --chart-install-timeout)
         chart_install_timeout="$2"
         shift ;;
       --one-logical-library) one_logical_library=true ;;
-      --no-hardware-drives) no_hardware_drives=true ;;
-      --num-stress-libraries)
-        num_stress_libraries="$2"
-        shift ;;
-      --virtual-library-values)
-        [[ -f "$2" ]] || die "Virtual library values file $2 does not exist"
-        virtual_library_values+=(--values "$2")
+      --virtual-drives) virtual_drives=true ;;
+      --taped-replicas)
+        taped_replicas="$2"
         shift ;;
       *)
         die_usage "Unsupported argument: $1"
@@ -322,28 +248,31 @@ create_instance() {
     catalogue_schema_version="latest"
   fi
 
-  if [[ $no_hardware_drives == true ]]; then
-    [[ $max_drives =~ ^[1-9][0-9]*$ ]] || die "--max-drives must be positive for virtual drives"
-    if [[ -n $num_stress_libraries ]]; then
-      [[ $num_stress_libraries =~ ^([1-9]|10)$ ]] || die "--num-stress-libraries must be between 1 and 10"
-    fi
-  elif [[ -n $num_stress_libraries || ${#virtual_library_values[@]} -gt 0 ]]; then
-    die "Virtual library options require --no-hardware-drives"
+  if [[ $virtual_drives == true ]]; then
+    [[ -z $taped_replicas ]] || die "Set virtual replica counts in taped.virtualLibraries through --cta-values"
+    [[ $one_logical_library == false ]] || die "Configure virtual logical libraries through --infra-values and --cta-values"
+  else
+    taped_replicas=${taped_replicas:-2}
+    [[ $taped_replicas =~ ^[1-9][0-9]*$ ]] || die "--taped-replicas must be a positive integer"
   fi
 
+  local infra_defaults=()
   # Explicit connection flags win over values overlays, regardless of argument order.
   if [[ -n $catalogue_secret ]]; then
     required_secrets["$catalogue_secret"]=true
     shared_overrides+=(--set-string "catalogue.existingSecret=$catalogue_secret")
-  elif [[ $infra_config_explicit == false ]]; then
-    infra_config+=(--values presets/infra/catalogue-postgres.yaml)
+  elif [[ $no_default_infra == false ]]; then
+    infra_defaults+=(--values presets/infra/catalogue-postgres.yaml)
   fi
   if [[ -n $scheduler_secret ]]; then
     required_secrets["$scheduler_secret"]=true
     shared_overrides+=(--set-string "scheduler.existingSecret=$scheduler_secret")
-  elif [[ $infra_config_explicit == false ]]; then
-    infra_config+=(--values presets/infra/scheduler-vfs.yaml)
+  elif [[ $no_default_infra == false ]]; then
+    infra_defaults+=(--values presets/infra/scheduler-vfs.yaml)
   fi
+
+  # User overlays follow defaults, preserving their command-line order.
+  infra_config=("${infra_defaults[@]}" "${infra_config[@]}")
 
   # Check requested Secrets before creating deployment resources.
   local secret_name
@@ -385,8 +314,11 @@ create_instance() {
     die "Another CTA release was found. Currently, installing multiple CTA releases on the same machine is not supported."
   fi
 
-  if [[ $no_hardware_drives == false ]]; then
+  if [[ $virtual_drives == true ]]; then
+    tape_flags=(--values presets/cta/tests/virtual-drives.yaml)
+  else
     generate_tape_values_files
+    tape_flags=(--values "$taped_config" --values "$rmcd_config")
   fi
 
   if [[ " ${infra_config[*]} " == *" presets/infra/scheduler-vfs.yaml "* ]]; then
@@ -398,10 +330,6 @@ create_instance() {
   log_task "Creating namespace ${namespace}..."
   kubectl create namespace "${namespace}"
   kubectl label namespace "$namespace" "app.kubernetes.io/managed-by=cta-create-instance"
-  if [[ $no_hardware_drives == true ]]; then
-    deploy_virtual_tape_library
-    generate_stress_drive_values
-  fi
   log_task "Copying secrets into namespace ${namespace}..."
   for secret_name in "${!required_secrets[@]}"; do
     # Explicit requests must still exist; only the built-in runner Secrets are optional.
@@ -430,6 +358,9 @@ create_instance() {
   fi
   if [[ "$dcache_enabled" == true ]]; then
     infra_flags+=(--values presets/infra/dcache.yaml)
+  fi
+  if [[ $virtual_drives == true ]]; then
+    infra_flags+=(--values presets/infra/virtual-tapes.yaml)
   fi
   infra_flags+=("${infra_config[@]}")
 
@@ -485,8 +416,7 @@ create_instance() {
                        --namespace "${namespace}" \
                        "${shared_flags[@]}" \
                        "${service_flags[@]}" \
-                       -f "${taped_config}" \
-                       -f "${rmcd_config}" \
+                       "${tape_flags[@]}" \
                        --wait --timeout "${chart_install_timeout}"m "${shared_overrides[@]}"
   log_success "Deployed CTA in namespace ${namespace}."
 

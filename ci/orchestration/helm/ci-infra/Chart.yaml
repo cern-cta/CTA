@@ -3,7 +3,7 @@
 
 apiVersion: v2
 name: ci-infra
-description: Disposable databases, authentication, storage and optional telemetry for CTA integration tests.
+description: Disposable databases, authentication, storage, virtual tape libraries and optional telemetry for CTA integration tests.
 type: application
 version: 0.1.0
 dependencies:

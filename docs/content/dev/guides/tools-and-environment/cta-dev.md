@@ -164,8 +164,11 @@ cta-dev deploy \
   --cta-values /path/to/cta-values.yaml
 ```
 
-`--infra-values` replaces the default local database and scheduler-storage provisioning.
-Repeat it to combine infrastructure presets.
+`--infra-values` layers overrides on top of the default local database and scheduler-storage presets.
+Repeat it to combine overlays; later files take precedence.
+Use `--no-default-infra` when supplying a complete custom provisioning configuration.
+This skips default catalogue and scheduler resources, while credentials and explicitly selected infrastructure components remain enabled.
+It does not change the reset policy.
 Selecting an external connection in CTA values does not disable local provisioning by itself.
 Use the [connection Secret options](#connect-to-an-external-database) to omit default local provisioning and automatic resets for external connections.
 The dCache and local telemetry options add their own infrastructure presets.

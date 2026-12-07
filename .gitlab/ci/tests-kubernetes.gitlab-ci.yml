@@ -36,7 +36,7 @@ spec:
 
 .setup-k8s-test-variables: &setup-k8s-test-variables
   - | # Construct the deployment profiles used by Kubernetes tests
-    INFRA_ARGS=()
+    INFRA_ARGS=(--no-default-infra)
     CTA_ARGS=(--cta-values presets/cta/auth/workflow-api-$[[ inputs.workflow-api-authentication ]].yaml
               --cta-values presets/cta/auth/admin-api-$[[ inputs.admin-api-authentication ]].yaml)
   - | # Which scheduler config to use
@@ -353,7 +353,8 @@ stress-test:
   variables:
     USE_STRESS_DRIVES: "true"
     NUM_STRESS_DRIVES: "2"
-    NUM_STRESS_LIBRARIES: "1"
+    VIRTUAL_LIBRARY_TOPOLOGY: ""
+    VIRTUAL_DRIVE_GROUPS: ""
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
     EXTRA_SPAWN_ARGS: ""
@@ -370,18 +371,28 @@ stress-test:
       STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml)
       if [[ "$SCHEDULER_TYPE" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
-        INFRA_ARGS=()
+        INFRA_ARGS=(--no-default-infra)
         if ! $ENABLE_ORACLE_SUPPORT; then
           INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
         fi
         EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
-        EXTRA_SPAWN_ARGS+=" --one-logical-library"
+        if [[ "$USE_STRESS_DRIVES" != "true" ]]; then
+          EXTRA_SPAWN_ARGS+=" --one-logical-library"
+        fi
         STRESS_ARGS+=(--cta-values presets/cta/tests/stress-postgres.yaml)
       fi
     - |
       if [[ "$USE_STRESS_DRIVES" == "true" ]]; then
-        EXTRA_SPAWN_ARGS+=" --no-hardware-drives --max-drives ${NUM_STRESS_DRIVES} --num-stress-libraries ${NUM_STRESS_LIBRARIES}"
-        EXTRA_SPAWN_ARGS+=" --virtual-library-values presets/virtual-tape-library/stress.yaml"
+        EXTRA_SPAWN_ARGS+=" --virtual-drives"
+        EXTRA_SPAWN_ARGS+=" --infra-values presets/infra/virtual-tapes-stress.yaml"
+        if [[ -n "$VIRTUAL_LIBRARY_TOPOLOGY" ]]; then
+          EXTRA_SPAWN_ARGS+=" --infra-values ${VIRTUAL_LIBRARY_TOPOLOGY}"
+        fi
+        if [[ -n "$VIRTUAL_DRIVE_GROUPS" ]]; then
+          EXTRA_SPAWN_ARGS+=" --cta-values ${VIRTUAL_DRIVE_GROUPS}"
+        fi
+      else
+        EXTRA_SPAWN_ARGS+=" --taped-replicas ${NUM_STRESS_DRIVES}"
       fi
     # Set up stress test
     - cd ci/orchestration/
@@ -445,4 +456,5 @@ stress-scale-test:
     NAMESPACE: stress-scale-${CI_JOB_ID}
     USE_STRESS_DRIVES: "true"
     NUM_STRESS_DRIVES: "100"
-    NUM_STRESS_LIBRARIES: "4"
+    VIRTUAL_LIBRARY_TOPOLOGY: presets/infra/virtual-tapes-stress-scale.yaml
+    VIRTUAL_DRIVE_GROUPS: presets/cta/tests/virtual-drives-scale.yaml

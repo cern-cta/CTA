@@ -1,8 +1,0 @@
-# SPDX-FileCopyrightText: 2026 CERN
-# SPDX-License-Identifier: GPL-3.0-or-later
-
-apiVersion: v2
-name: virtual-tape-library
-version: 0.1.0
-description: Provisions filesystem-backed virtual tape libraries for CTA integration tests.
-type: application

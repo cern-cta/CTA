@@ -55,12 +55,11 @@ render() {
   helm template check "helm/$chart" --namespace chart-check "$@" > "$output/$scenario.yaml"
 }
 
-# Virtual-library configuration is independent of the scheduler backend.
-render virtual-tape-library virtual-tape-library
-render virtual-tape-library virtual-tape-library-stress -f presets/virtual-tape-library/stress.yaml
-render virtual-tape-library virtual-tape-library-multiple -f presets/virtual-tape-library/multiple.yaml
-
 render cta cta-production --set image.tag=chart-check
+
+render cta cta-virtual-drives -f presets/cta/ci.yaml -f presets/cta/tests/virtual-drives.yaml
+render cta cta-virtual-drives-scale -f presets/cta/ci.yaml \
+  -f presets/cta/tests/virtual-drives.yaml -f presets/cta/tests/virtual-drives-scale.yaml
 
 # Render multiple tape drives for each scheduler backend.
 for backend in vfs postgres ceph; do
@@ -98,6 +97,10 @@ render cta-tools tools-liquibase \
   --set liquibase.enabled=true,liquibase.catalogueSourceVersion=15.0,liquibase.catalogueDestinationVersion=16.0
 
 # Exercise optional infrastructure provisioning and telemetry.
+render ci-infra infra-virtual-tapes -f presets/infra/virtual-tapes.yaml
+render ci-infra infra-virtual-tapes-stress -f presets/infra/virtual-tapes-stress.yaml
+render ci-infra infra-virtual-tapes-stress-scale \
+  -f presets/infra/virtual-tapes-stress.yaml -f presets/infra/virtual-tapes-stress-scale.yaml
 render ci-infra infra-default
 render ci-infra infra-postgres \
   -f presets/infra/catalogue-postgres.yaml -f presets/infra/scheduler-postgres.yaml -f presets/infra/dcache.yaml

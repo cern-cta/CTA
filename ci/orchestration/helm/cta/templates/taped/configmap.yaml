@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- if $component.enabled }}
 {{- $config := $component.config }}
 {{- $context := dict "root" . "component" "taped" "values" $component }}
-{{- if and $component.drives (not $config.rmcd.host) (or (not $.Values.rmcd.enabled) (not $.Values.rmcd.service.enabled)) }}
+{{- if and (or $component.drives $component.virtualLibraries) (not $config.rmcd.host) (or (not $.Values.rmcd.enabled) (not $.Values.rmcd.service.enabled)) }}
 {{- fail "taped.config.rmcd.host is required when rmcd or its Service is disabled" }}
 {{- end }}
 {{- $schedulerConfig := .Values.scheduler }}

@@ -160,6 +160,195 @@
     },
     "global": {
       "type": "object"
+    },
+    "virtualTapeLibrary": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "mediaTypes": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "cartridge": {
+                "type": "string",
+                "minLength": 1
+              },
+              "capacityBytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "mountDelayMs": {
+                "$ref": "#/definitions/uint32"
+              },
+              "maxWriteRateHz": {
+                "$ref": "#/definitions/uint32"
+              },
+              "maxReadRateHz": {
+                "$ref": "#/definitions/uint32"
+              },
+              "persistOnFlush": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "cartridge",
+              "capacityBytes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "libraries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+              },
+              "changerTimeoutMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2147483647
+              },
+              "volumeName": {
+                "type": "string"
+              },
+              "tapes": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "mediaType": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "vidPrefix": {
+                      "type": "string",
+                      "pattern": "^[A-Z0-9]{1,2}$"
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9999
+                    }
+                  },
+                  "required": [
+                    "mediaType",
+                    "vidPrefix",
+                    "count"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "name",
+              "tapes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "pvc": {
+          "type": "object",
+          "properties": {
+            "storageClass": {
+              "type": "string"
+            },
+            "size": {
+              "type": "string",
+              "minLength": 1
+            },
+            "accessModes": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "ReadWriteOnce",
+                  "ReadWriteMany",
+                  "ReadOnlyMany",
+                  "ReadWriteOncePod"
+                ]
+              }
+            }
+          },
+          "required": [
+            "storageClass",
+            "size",
+            "accessModes"
+          ],
+          "additionalProperties": false
+        },
+        "initialization": {
+          "type": "object",
+          "properties": {
+            "activeDeadlineSeconds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "resources": {
+              "type": "object"
+            },
+            "image": {
+              "type": "object",
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tag": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pullPolicy": {
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                }
+              },
+              "required": [
+                "repository",
+                "tag",
+                "pullPolicy"
+              ],
+              "additionalProperties": false
+            },
+            "podSecurityContext": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "activeDeadlineSeconds",
+            "resources",
+            "image",
+            "podSecurityContext"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "enabled",
+        "mediaTypes",
+        "libraries",
+        "pvc",
+        "initialization"
+      ],
+      "additionalProperties": false
     }
   },
   "required": [
@@ -243,6 +432,11 @@
         "size"
       ],
       "additionalProperties": false
+    },
+    "uint32": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
     }
   }
 }

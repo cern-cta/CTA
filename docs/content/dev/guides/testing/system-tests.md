@@ -57,49 +57,78 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 
 The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives instead of mhvtl.
 The scale job runs the same stress workload with 100 drives across four logical libraries.
-Set `USE_STRESS_DRIVES=false` on the stress job to use hardware, or override `NUM_STRESS_DRIVES` and `NUM_STRESS_LIBRARIES` to change the virtual topology.
+Set `USE_STRESS_DRIVES=false` on the stress job to use hardware and `NUM_STRESS_DRIVES` to select the hardware drive count.
+For virtual drives, `VIRTUAL_LIBRARY_TOPOLOGY` selects a library inventory override and `VIRTUAL_DRIVE_GROUPS` selects a CTA values file with replica counts and PVC assignments.
 
-For a local deployment, pass `--no-hardware-drives --max-drives 2` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
+For a local deployment, pass `--virtual-drives` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
 The chart defaults to one library with ten 64 MiB tapes, a 1 GiB PVC, no simulated mount delay and no throttling.
-The script deploys the `virtual-tape-library` chart, generates `virtual://` drive devices and mounts the library PVCs into taped pods.
+The script enables `virtualTapeLibrary` in `ci-infra` and selects the CTA `virtual-drives.yaml` preset, which starts two tape daemons against the default library.
 It disables rmcd and raw device access.
 Run `pytest tests/stress_test.py --namespace <namespace> --setup` from `ci/system_tests` to register the virtual libraries and tapes before the workload.
 
-For the stress workload, additionally select `--virtual-library-values presets/virtual-tape-library/stress.yaml --num-stress-libraries 1`.
+For the stress workload, additionally select `--infra-values presets/infra/virtual-tapes-stress.yaml`.
 The CI stress jobs select this preset explicitly; it sets the stress tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
 
-Use `--virtual-library-values <file>` to override the library chart values in `ci/orchestration/helm/virtual-tape-library/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
+Configure `virtualTapeLibrary` through `--infra-values <file>` using the defaults in `ci/orchestration/helm/ci-infra/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
+Infrastructure overrides layer on top of the default database presets.
+Use `--no-default-infra` to select provisioning entirely through explicit presets, or connection Secret options to omit the corresponding local defaults.
+For direct Helm use, `virtualTapeLibrary.enabled` controls provisioning and defaults to `false`.
 The cluster must provision the requested PVCs; use ReadWriteMany storage when drives span nodes, or arrange same-node placement for ReadWriteOnce storage.
-Define media types once under `mediaTypes`, then reference them from each library's `tapes` inventory:
+Define media types once under `virtualTapeLibrary.mediaTypes`, then reference them from each library’s `tapes` inventory:
 
 ```yaml
-mediaTypes:
-  VIRTUALTAPE:
-    cartridge: VIRTUAL
-    capacityBytes: 1000000000
-    mountDelayMs: 0
-libraries:
-  - name: library-a
-    tapes:
-      - mediaType: VIRTUALTAPE
-        vidPrefix: A
-        count: 100
-  - name: library-b
-    tapes:
-      - mediaType: VIRTUALTAPE
-        vidPrefix: B
-        count: 100
+virtualTapeLibrary:
+  enabled: true
+  mediaTypes:
+    VIRTUALTAPE:
+      cartridge: VIRTUAL
+      capacityBytes: 1000000000
+      mountDelayMs: 0
+  libraries:
+    - name: library-a
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: A
+          count: 100
+    - name: library-b
+      tapes:
+        - mediaType: VIRTUALTAPE
+          vidPrefix: B
+          count: 100
 ```
 
 Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
 Prefixes within a library must not overlap, so drives can unambiguously select the media type from the VID.
 A library can reference multiple media types.
-`--num-stress-libraries` generates a topology with `VIRTUALTAPE`, 100 tapes per library and prefixes `S0` through `S9`; explicit `libraries` in a values file replace that topology.
-This option changes the inventory only; workload characteristics come from the selected values files.
-The script distributes `--max-drives` across the configured libraries, requiring at least one drive per library.
+Configure virtual tape daemons through `--cta-values` using `taped.virtualLibraries`:
+
+```yaml
+taped:
+  virtualLibraries:
+    - name: library-0
+      replicas: 2
+      existingClaim: ci-virtual-tapes-library-0
+```
+
+Each group names a provisioned library and its PVC; each daemon mounts only that PVC.
+The CTA chart generates drive names and virtual device paths, using one StatefulSet per drive as it does for explicit `taped.drives` entries.
+Choose either `taped.drives` or `taped.virtualLibraries`; a group with zero replicas starts no daemons.
+`--taped-replicas` and `--one-logical-library` apply to hardware discovery only; virtual replica counts are explicit per library.
+Hardware deployment fails if fewer drives are discovered than requested.
+
+To reproduce the 100-daemon scale topology, add these overrides to `--virtual-drives`:
+
+```sh
+--infra-values presets/infra/virtual-tapes-stress.yaml \
+--infra-values presets/infra/virtual-tapes-stress-scale.yaml \
+--cta-values presets/cta/tests/virtual-drives-scale.yaml
+```
+
+The library presets provision four libraries with 100 tapes each; the CTA preset assigns 25 daemons to each library.
 Helm generates self-contained `library.toml` files for the drives and a shared `media-types.json` for catalogue setup.
 
-PVC and initialization Job names combine the Helm release name and library name, so reordering libraries preserves their storage assignments.
+PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name, so reordering libraries preserves their storage assignments.
+The deployment script waits for infrastructure initialization Jobs before starting CTA services.
 Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
 Initialization provisions fresh storage once and refuses existing library directories, including partially initialized ones.
 Completed Jobs do not rerun when configuration changes; use a fresh deployment and storage when changing the library inventory or drive configuration.

@@ -418,7 +418,7 @@ taped:
 
   # One StatefulSet per drive, named by list index. Reordering the list changes drive assignments.
   # Use taped.pod.extraSpec to schedule Pods on the host with these devices.
-  # Leave empty to deploy no tape daemons.
+  # Leave both drives and virtualLibraries empty to deploy no tape daemons.
   # drives:
   #   - name: "VDSTK01"
   #     device: "/dev/nst2"
@@ -427,6 +427,14 @@ taped:
   #     # With hostNetwork, choose a port not used by another drive or rmcd.
   #     healthServerPort: 8081 # Defaults to taped.config.healthServer.port.
   drives: []
+
+  # Alternative to explicit drives: replicas share their library PVC, mounted only in that group.
+  # Each name must match a library provisioned in the existing claim.
+  # virtualLibraries:
+  #   - name: library-0
+  #     replicas: 2
+  #     existingClaim: ci-virtual-tapes-library-0
+  virtualLibraries: []
 
   config:
     healthServer:

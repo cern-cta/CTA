@@ -3,25 +3,26 @@ SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{- include "virtual-tape-library.validate" . }}
+{{- $virtual := .Values.virtualTapeLibrary }}
+{{- if $virtual.enabled }}
+
+{{- include "ci-infra.virtualTapeLibrary.validate" $virtual }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ .Release.Name }}-library-config
+  name: {{ include "ci-infra.fullname" (dict "root" . "name" "virtual-tapes-config") }}
   labels:
-    {{- include "virtual-tape-library.labels" (dict "root" . "component" "configuration") | nindent 4 }}
+    {{- include "ci-infra.virtualTapeLibrary.labels" (dict "root" . "component" "configuration") | nindent 4 }}
 data:
-  libraries.json: |
-    {{- .Values.libraries | toPrettyJson | nindent 4 }}
   media-types.json: |
-    {{- .Values.mediaTypes | toPrettyJson | nindent 4 }}
-{{- range $library := .Values.libraries }}
+    {{- $virtual.mediaTypes | toPrettyJson | nindent 4 }}
+{{- range $library := $virtual.libraries }}
   {{ $library.name }}.toml: |
     [library]
     name = {{ $library.name | quote }}
     changerTimeoutMs = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
     {{- range $library.tapes }}
-    {{- $mediaType := index $.Values.mediaTypes .mediaType }}
+    {{- $mediaType := index $virtual.mediaTypes .mediaType }}
 
     [[library.mediaTypes]]
     name = {{ .mediaType | quote }}
@@ -40,4 +41,5 @@ data:
     {{ printf "%s%04d" $prefix . }}
     {{- end }}
     {{- end }}
+{{- end }}
 {{- end }}
