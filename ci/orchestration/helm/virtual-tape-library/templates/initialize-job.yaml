@@ -1,0 +1,73 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $initialization := .Values.initialization }}
+{{- $image := $initialization.image }}
+{{- range $library := .Values.libraries }}
+{{- $context := dict "root" $ "library" $library "component" "initialization" }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "virtual-tape-library.libraryName" $context }}
+  labels:
+    {{- include "virtual-tape-library.labels" $context | nindent 4 }}
+spec:
+  # Provision fresh storage once; retries must not recreate cartridges that have moved into drives.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ $initialization.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "virtual-tape-library.labels" $context | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml $initialization.podSecurityContext | nindent 8 }}
+      containers:
+        - name: initialize
+          image: {{ printf "%s:%s" $image.repository $image.tag | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            {{- toYaml $initialization.resources | nindent 12 }}
+          env:
+            - name: LIBRARY
+              value: {{ $library.name | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              contents="/data/contents/${LIBRARY}"
+              config="/data/config/${LIBRARY}"
+              if [ -e "$contents" ] || [ -e "$config" ]; then
+                echo "Library ${LIBRARY} already exists; initialization requires fresh storage." >&2
+                exit 1
+              fi
+
+              mkdir -p "$config" "$contents/slots" "$contents/changer" "$contents/drives"
+              cp "/config/${LIBRARY}.toml" "$config/library.toml"
+              cp /config/media-types.json /data/config/media-types.json
+              while read -r vid; do
+                touch "$contents/slots/${vid}.tape"
+              done < "/config/${LIBRARY}.vids"
+              echo "Initialized virtual tape library ${LIBRARY}."
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: library-config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "virtual-tape-library.libraryName" $context }}
+        - name: library-config
+          configMap:
+            name: {{ $.Release.Name }}-library-config
+{{- end }}

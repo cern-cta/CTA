@@ -1,0 +1,43 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- include "virtual-tape-library.validate" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-library-config
+  labels:
+    {{- include "virtual-tape-library.labels" (dict "root" . "component" "configuration") | nindent 4 }}
+data:
+  libraries.json: |
+    {{- .Values.libraries | toPrettyJson | nindent 4 }}
+  media-types.json: |
+    {{- .Values.mediaTypes | toPrettyJson | nindent 4 }}
+{{- range $library := .Values.libraries }}
+  {{ $library.name }}.toml: |
+    [library]
+    name = {{ $library.name | quote }}
+    changerTimeoutMs = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
+    {{- range $library.tapes }}
+    {{- $mediaType := index $.Values.mediaTypes .mediaType }}
+
+    [[library.mediaTypes]]
+    name = {{ .mediaType | quote }}
+    capacityBytes = {{ int64 $mediaType.capacityBytes }}
+    vidPrefix = {{ .vidPrefix | quote }}
+    mountDelayMs = {{ $mediaType.mountDelayMs | default 0 | int64 }}
+    maxWriteRateHz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
+    maxReadRateHz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
+    persistOnFlush = {{ $mediaType.persistOnFlush | default false }}
+    count = {{ int .count }}
+    {{- end }}
+  {{ $library.name }}.vids: |
+    {{- range $library.tapes }}
+    {{- $prefix := .vidPrefix }}
+    {{- range untilStep 1 (int (add .count 1)) 1 }}
+    {{ printf "%s%04d" $prefix . }}
+    {{- end }}
+    {{- end }}
+{{- end }}

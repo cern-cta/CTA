@@ -57,6 +57,7 @@ render() {
 
 # Virtual-library configuration is independent of the scheduler backend.
 render virtual-tape-library virtual-tape-library
+render virtual-tape-library virtual-tape-library-stress -f presets/virtual-tape-library/stress.yaml
 render virtual-tape-library virtual-tape-library-multiple -f presets/virtual-tape-library/multiple.yaml
 
 render cta cta-production --set image.tag=chart-check
