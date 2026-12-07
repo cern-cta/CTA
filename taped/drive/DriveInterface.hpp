@@ -15,7 +15,6 @@
 #include <map>
 #include <string>
 #include <sys/types.h>
-#include <string_view>
 #include <vector>
 
 /// Tape-drive abstractions and status types.

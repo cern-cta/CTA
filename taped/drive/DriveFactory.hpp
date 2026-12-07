@@ -27,7 +27,8 @@ std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::
 /// Discover and open the configured drive using the system device functions.
 std::unique_ptr<DriveInterface> createDrive(const common::dataStructures::DriveInfo& driveInfo);
 
-/// Discover and open the configured drive, initializing its info from driveInfo.
+/// Create a VtlDrive for virtual://<base_dir>, otherwise discover and open a hardware drive.
+/// Initialize the returned drive info from driveInfo.
 /// The borrowed system wrapper must outlive the returned drive.
 /// On failure, stage identifies the discovery, lookup or opening step when supplied.
 std::unique_ptr<DriveInterface> createDrive(const common::dataStructures::DriveInfo& driveInfo,
