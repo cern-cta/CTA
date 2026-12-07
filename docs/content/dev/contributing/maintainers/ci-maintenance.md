@@ -21,7 +21,8 @@ Generated MRs carry `type::maintenance` and `ci: general` labels and are assigne
 Review and merge the generated MRs through the normal GitLab workflow.
 Both pipeline types can also be started manually. On feature branches, the image refresh's `update-pipeline-image-version` job is manual and targets that branch.
 
-Renovate reads the dependency references selected by `renovate.json` and queries upstream container registries and GitHub/Git tags or releases for newer versions and updated digests. It applies the configured versioning rules and opens or refreshes MRs; automatic merging is disabled.
+Renovate reads the dependency references selected by `renovate.json` and queries upstream container registries and GitHub/Git tags or releases for newer versions and updated digests. It applies the configured versioning rules and groups eligible upstream version and digest updates, including major upgrades, into one MR; automatic merging is disabled.
+Lockfile maintenance and adoption of newly built CTA pipeline images remain separate.
 Upstream updates have a 14-day [release-age cooldown](https://docs.renovatebot.com/key-concepts/minimum-release-age/), matching Python and Cargo. `registry.cern.ch` and `gitlab-registry.cern.ch` are exempt. Updates without an upstream release timestamp are held. This currently affects Quay and GHCR, whose pins may need manual updating.
 
 Renovate tracks the Python interpreter selected by `.python-version`.
