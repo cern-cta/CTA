@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal
-
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
-from cta.cli.click_extension.custom_types import uppercase_choice
+from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_dataclasses
+from cta.sdk.models import RepackOperation
 from rich import print
 
 
@@ -20,10 +19,12 @@ def repack():
 @click.argument("name")
 @click.option("--mount-policy", "--mp", required=True)
 @click.option(
+    "--operation",
     "--action",
-    type=click.Choice(["MOVE", "ADDCOPIES"], case_sensitive=False),
-    callback=uppercase_choice,
-    help="Does BOTH by default",
+    type=click.Choice([o.name for o in RepackOperation], case_sensitive=False),
+    default=RepackOperation.BOTH.name,
+    callback=enum_choice(RepackOperation),
+    show_default=True,
 )
 @click.option("--buffer-url", "--burl")
 @click.option("--max-files-to-select", "--mfts", type=click.INT)
@@ -33,7 +34,7 @@ def create(
     obj: AppContext,
     name: str,
     mount_policy: str,
-    action: Literal["MOVE", "ADDCOPIES"],
+    operation: RepackOperation,
     buffer_url: str | None,
     max_files_to_select: int | None,
     no_recall: bool,
@@ -42,7 +43,7 @@ def create(
     obj.cta_client.repack_request.create(
         name,
         mount_policy_name=mount_policy,
-        custom_operation=action,
+        operation=operation,
         buffer_url=buffer_url,
         max_files_to_select=max_files_to_select,
         no_recall=no_recall,

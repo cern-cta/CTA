@@ -157,6 +157,21 @@ mod repack_request {
     }
 
     #[tokio::test]
+    async fn create_does_both_by_default() {
+        let (client, calls) = serve(Reply::success()).await;
+
+        client
+            .repack_requests()
+            .create("V01001")
+            .mount_policy_name("mp")
+            .call()
+            .await
+            .unwrap();
+
+        assert!(bool_options(&single_call(&calls).cmd).is_empty());
+    }
+
+    #[tokio::test]
     async fn sends_the_commands() {
         let records = parse::<RepackLsItem>(cta_admin_jsonl!("repacks.jsonl"));
         let reply = Reply::records([Data::RelsItem(records[1].clone())]);

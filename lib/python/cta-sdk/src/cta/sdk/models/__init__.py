@@ -38,6 +38,7 @@ from .mount_type import MountType
 from .physical_library import PhysicalLibrary, PhysicalLibraryState
 from .recycle_bin_tape_file import RecycleBinTapeFile
 from .repack_request import (
+    RepackOperation,
     RepackRequest,
     RepackStartInfo,
     RepackState,
@@ -92,6 +93,7 @@ __all__ = [
     "PhysicalLibrary",
     "PhysicalLibraryState",
     "RecycleBinTapeFile",
+    "RepackOperation",
     "RepackRequest",
     "RepackStartInfo",
     "RepackState",

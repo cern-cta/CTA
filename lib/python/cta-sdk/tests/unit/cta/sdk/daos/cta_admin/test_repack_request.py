@@ -11,6 +11,7 @@ from cta.sdk.daos.cta_admin import RepackRequestDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.models import (
     EntryLog,
+    RepackOperation,
     RepackRequest,
     RepackStartInfo,
     RepackState,
@@ -71,7 +72,11 @@ class TestRepackRequestDaoCtaAdmin:
 
     def test_create_command(self):
         self.manager.create(
-            "test_vid", mount_policy_name="test_mp", no_recall=True, max_files_to_select=10, custom_operation="MOVE"
+            "test_vid",
+            mount_policy_name="test_mp",
+            no_recall=True,
+            max_files_to_select=10,
+            operation=RepackOperation.MOVE,
         )
         self.mock_run.assert_called_once_with(
             [
@@ -88,6 +93,12 @@ class TestRepackRequestDaoCtaAdmin:
                 "--no-recall",
                 "--justmove",
             ]
+        )
+
+    def test_create_does_both_by_default(self):
+        self.manager.create("test_vid", mount_policy_name="test_mp")
+        self.mock_run.assert_called_once_with(
+            ["cta-admin", "--jsonl", "repack", "add", "--vid", "test_vid", "--mountpolicy", "test_mp"]
         )
 
     def test_delete_command(self):

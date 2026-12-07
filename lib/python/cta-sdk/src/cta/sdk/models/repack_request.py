@@ -35,6 +35,20 @@ class RepackState(Enum):
     TO_EXPAND = auto()
 
 
+class RepackOperation(Enum):
+    """What a repack does with the files of the tape.
+
+    Attributes:
+        MOVE: Only move the copies of the files to other tapes (`--justmove`)
+        ADDCOPIES: Only create the copies missing on other tapes (`--justaddcopies`)
+        BOTH: Move the copies and create the missing ones
+    """
+
+    MOVE = "MOVE"
+    ADDCOPIES = "ADDCOPIES"
+    BOTH = "BOTH"
+
+
 @dataclass
 class RepackStatistics:
     """Transfer statistics on files and bytes.

@@ -42,8 +42,9 @@ impl RepackRequests {
         buffer_url: Option<String>,
         /// Maximum number of files to repack
         max_files_to_select: Option<u64>,
-        /// Only move the files, or only add their missing copies (both by default)
-        operation: Option<RepackOperation>,
+        /// Move the files, add their missing copies, or both
+        #[builder(default)]
+        operation: RepackOperation,
     ) -> Result<(), AdminError> {
         let cmd = repack::Add::builder()
             .vid(vid)
@@ -51,8 +52,8 @@ impl RepackRequests {
             .no_recall(no_recall)
             .maybe_disk_buffer_url(buffer_url)
             .maybe_max_files_to_select(max_files_to_select)
-            .just_move(operation == Some(RepackOperation::Move))
-            .just_add_copies(operation == Some(RepackOperation::AddCopies))
+            .just_move(operation == RepackOperation::Move)
+            .just_add_copies(operation == RepackOperation::AddCopies)
             .build();
         self.client.run(cmd).await
     }
