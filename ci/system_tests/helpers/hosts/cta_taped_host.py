@@ -14,6 +14,14 @@ from .remote_host import RemoteHost
 
 
 @dataclass
+class CatalogueMediaTypeConf:
+    """Shared media-type properties used for catalogue registration."""
+
+    capacity_bytes: int
+    cartridge: str
+
+
+@dataclass
 class MediaTypeConf:
     """Properties of one media type as declared in library.toml."""
 
@@ -96,11 +104,15 @@ class CtaTapedHost(RemoteHost):
         """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
         return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))
 
-    def read_virtual_media_types(self) -> dict[str, int]:
-        """Read the shared catalogue media-type capacities provisioned by the library chart."""
+    # TODO: Read setup inventory from deployment configuration instead of through taped pods.
+    def read_virtual_media_types(self) -> dict[str, CatalogueMediaTypeConf]:
+        """Read the shared catalogue media types provisioned by the library chart."""
         path = self.stress_base_dir / "config" / "media-types.json"
         data = json.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
-        return {name: definition["capacityBytes"] for name, definition in data.items()}
+        return {
+            name: CatalogueMediaTypeConf(capacity_bytes=definition["capacityBytes"], cartridge=definition["cartridge"])
+            for name, definition in data.items()
+        }
 
     def read_stress_library_conf(self) -> StressLibraryConf:
         """Read and parse the library.toml from the shared volume mounted in this pod."""

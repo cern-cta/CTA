@@ -3,8 +3,10 @@
 
 mediaTypes:
   SMALL:
+    cartridge: VIRTUAL
     capacityBytes: 1000000
   LARGE:
+    cartridge: VIRTUAL
     capacityBytes: 2000000
 
 libraries:

@@ -4,6 +4,7 @@
 # Catalogue media types are defined once and referenced by each library's inventory.
 mediaTypes:
   STRESSTAPE:
+    cartridge: VIRTUAL
     capacityBytes: 29760080
     mountDelayMs: 15000
     maxWriteRateHz: 1000

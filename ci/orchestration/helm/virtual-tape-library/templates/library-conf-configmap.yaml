@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- fail "use mediaTypes and libraries instead of libraryCount and library" }}
 {{- end }}
 {{- range $name, $mediaType := .Values.mediaTypes }}
+{{- $_ := required (printf "cartridge is required for media type %s" $name) $mediaType.cartridge }}
 {{- if le (int64 $mediaType.capacityBytes) 0 }}
 {{- fail (printf "media type %s must have a positive capacityBytes" $name) }}
 {{- end }}
