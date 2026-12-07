@@ -36,7 +36,7 @@ spec:
 
 .setup-k8s-test-variables: &setup-k8s-test-variables
   - | # Construct the deployment profiles used by Kubernetes tests
-    INFRA_ARGS=(--no-default-infra)
+    INFRA_ARGS=()
     CTA_ARGS=(--cta-values presets/cta/auth/workflow-api-$[[ inputs.workflow-api-authentication ]].yaml
               --cta-values presets/cta/auth/admin-api-$[[ inputs.admin-api-authentication ]].yaml)
   - | # Which scheduler config to use
@@ -53,7 +53,6 @@ spec:
       CTA_ARGS+=(--catalogue-secret cta-oracle-catalogue-connection-string)
     else
       CATALOGUE_CONFIG=presets/cta/catalogue/postgres.yaml
-      INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
     fi
   - | # Opportunistic batching overlay (pgsched only)
     if [[ "$SCHEDULER_TYPE" == "pgsched" ]] && $[[ inputs.enable-opportunistic-batching ]]; then
@@ -371,10 +370,7 @@ stress-test:
       STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml)
       if [[ "$SCHEDULER_TYPE" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
-        INFRA_ARGS=(--no-default-infra)
-        if ! $ENABLE_ORACLE_SUPPORT; then
-          INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
-        fi
+        INFRA_ARGS=()
         EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
         if [[ "$USE_VIRTUAL_DRIVES" != "true" ]]; then
           EXTRA_SPAWN_ARGS+=" --one-logical-library"

@@ -30,7 +30,6 @@ CTA and infrastructure:
       --copy-secret <name>               Copy an additional Kubernetes Secret into the deployment
                                          namespace (repeatable).
       --infra-values <file>              Override default infrastructure values (repeatable).
-      --no-default-infra                 Skip default catalogue and scheduler provisioning.
       --local-telemetry                  Deploy a local collector and Prometheus.
 
 Database initialization:
@@ -141,7 +140,6 @@ create_instance() {
   # User values and connection overrides apply to both CTA releases.
   shared_overrides=()
   infra_config=()
-  no_default_infra=false
   # Reset database content only when explicitly requested.
   reset_catalogue=false
   reset_scheduler=false
@@ -217,7 +215,6 @@ create_instance() {
           --scheduler-secret) scheduler_secret="$2" ;;
         esac
         shift ;;
-      --no-default-infra) no_default_infra=true ;;
       --infra-values)
         [[ -f "$2" ]] || die "Infrastructure values file $2 does not exist"
         infra_config+=(--values "$2")
@@ -256,23 +253,17 @@ create_instance() {
     [[ $taped_replicas =~ ^[1-9][0-9]*$ ]] || die "--taped-replicas must be a positive integer"
   fi
 
-  local infra_defaults=()
   # Explicit connection flags win over values overlays, regardless of argument order.
   if [[ -n $catalogue_secret ]]; then
     required_secrets["$catalogue_secret"]=true
     shared_overrides+=(--set-string "catalogue.existingSecret=$catalogue_secret")
-  elif [[ $no_default_infra == false ]]; then
-    infra_defaults+=(--values presets/infra/catalogue-postgres.yaml)
+    infra_config+=(--set postgres.instances.ci-catalogue-db=null)
   fi
   if [[ -n $scheduler_secret ]]; then
     required_secrets["$scheduler_secret"]=true
     shared_overrides+=(--set-string "scheduler.existingSecret=$scheduler_secret")
-  elif [[ $no_default_infra == false ]]; then
-    infra_defaults+=(--values presets/infra/scheduler-vfs.yaml)
+    infra_config+=(--set postgres.instances.ci-scheduler-db=null,secretFiles.cta-scheduler-connection-string=null,persistentVolumeClaims.scheduler-vfs-pvc=null)
   fi
-
-  # User overlays follow defaults, preserving their command-line order.
-  infra_config=("${infra_defaults[@]}" "${infra_config[@]}")
 
   # Check requested Secrets before creating deployment resources.
   local secret_name
@@ -321,11 +312,6 @@ create_instance() {
     tape_flags=(--values "$taped_config" --values "$rmcd_config")
   fi
 
-  if [[ " ${infra_config[*]} " == *" presets/infra/scheduler-vfs.yaml "* ]]; then
-    kubectl get sc local-path >/dev/null 2>&1 ||
-      die "The VFS infrastructure preset requires the local-path StorageClass."
-  fi
-
   # Create the namespace
   log_task "Creating namespace ${namespace}..."
   kubectl create namespace "${namespace}"
@@ -351,7 +337,7 @@ create_instance() {
 
   log_task "Starting deployment..."
 
-  # Presets request infrastructure resources; the chart itself does not select application backends.
+  # Chart defaults provision local connections; overlays select optional components and overrides.
   infra_flags=()
   if [[ $local_telemetry == true ]]; then
     infra_flags+=(--values presets/infra/telemetry.yaml)

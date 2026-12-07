@@ -9,3 +9,9 @@ postgres:
       secretName: cta-scheduler-connection-string
       extraSecretData:
         cta-scheduler.conf: 'postgresql:{{ .connection.uri }}'
+
+# Replace the default VFS scheduler resources.
+secretFiles:
+  cta-scheduler-connection-string: null
+persistentVolumeClaims:
+  scheduler-vfs-pvc: null

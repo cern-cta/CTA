@@ -63,15 +63,15 @@ For virtual drives, `VIRTUAL_LIBRARY_TOPOLOGY` selects a library inventory overr
 For a local deployment, pass `--virtual-drives` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
 The chart defaults to one library with ten 64 MiB tapes, a 1 GiB PVC, no simulated mount delay and no throttling.
 The script enables `virtualTapeLibrary` in `ci-infra` and selects the CTA `virtual-drives.yaml` preset, which starts two tape daemons against the default library.
-It disables rmcd and raw device access.
+It disables rmcd and the host `/dev` mount.
 Run `pytest tests/stress_test.py --namespace <namespace> --setup` from `ci/system_tests` to register the virtual libraries and tapes before the workload.
 
 For the stress workload, additionally select `--infra-values presets/infra/virtual-tapes-stress.yaml`.
 The CI stress jobs select this preset explicitly; it sets the stress tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
 
 Configure `virtualTapeLibrary` through `--infra-values <file>` using the defaults in `ci/orchestration/helm/ci-infra/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
-Infrastructure overrides layer on top of the default database presets.
-Use `--no-default-infra` to select provisioning entirely through explicit presets, or connection Secret options to omit the corresponding local defaults.
+Infrastructure overrides retain the default local catalogue and VFS scheduler resources unless their map entries are removed with `null` overrides.
+Connection Secret options disable the corresponding local component automatically.
 For direct Helm use, `virtualTapeLibrary.enabled` controls provisioning and defaults to `false`.
 The cluster must provision the requested PVCs; use ReadWriteMany storage when drives span nodes, or arrange same-node placement for ReadWriteOnce storage.
 Define media types once under `virtualTapeLibrary.mediaTypes`, then reference them from each library’s `tapes` inventory:
