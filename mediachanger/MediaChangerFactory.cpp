@@ -21,7 +21,7 @@ std::unique_ptr<MediaChangerProxy> createMediaChanger(const common::dataStructur
                                                       uint32_t maxRqstAttempts,
                                                       log::Logger& log) {
   constexpr std::string_view virtualPrefix = "virtual://";
-  if (driveInfo.devFilename.starts_with(virtualPrefix)) {
+  if (driveInfo.isVirtual()) {
     return std::make_unique<VirtualMediaChanger>(driveInfo.driveName,
                                                  driveInfo.logicalLibrary,
                                                  driveInfo.devFilename.substr(virtualPrefix.size()));

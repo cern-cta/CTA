@@ -66,7 +66,32 @@ Run `pytest tests/stress_test.py --namespace <namespace> --setup` from `ci/syste
 
 Use `--virtual-library-values <file>` to override the library chart values in `ci/orchestration/helm/virtual-tape-library/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
 The cluster must provision the requested PVCs; use ReadWriteMany storage when drives span nodes, or arrange same-node placement for ReadWriteOnce storage.
-Library indices are limited to 0–9 and each library supports up to 9,999 cartridges so VIDs fit the six-character tape label.
+Define media types once under `mediaTypes`, then reference them from each library's `tapes` inventory:
+
+```yaml
+mediaTypes:
+  STRESSTAPE:
+    capacityBytes: 1000000000
+    mountDelayMs: 0
+libraries:
+  - name: library-a
+    tapes:
+      - mediaType: STRESSTAPE
+        vidPrefix: A
+        count: 100
+  - name: library-b
+    tapes:
+      - mediaType: STRESSTAPE
+        vidPrefix: B
+        count: 100
+```
+
+Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
+Prefixes within a library must not overlap, so drives can unambiguously select the media type from the VID.
+A library can reference multiple media types.
+`--num-stress-libraries` generates a default topology with `STRESSTAPE`, 100 tapes per library and prefixes `S0` through `S9`; explicit `libraries` in a values file replace that topology.
+The script distributes `--max-drives` across the configured libraries, requiring at least one drive per library.
+Helm generates self-contained `library.toml` files for the drives and a shared `media-types.json` for catalogue setup.
 
 Virtual tapes hold their block stream in memory and save it to the PVC on unload.
 Setting a media type's `persistOnFlush` to `true` also saves on flush, at the cost of additional I/O.

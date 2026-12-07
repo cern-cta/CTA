@@ -25,7 +25,7 @@ public:
   VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir);
   ~VtlDrive() override = default;
 
-  /// Load the cartridge selected by the changer, synthesizing VOL1 for a blank tape.
+  /// Load the cartridge selected by the changer.
   /// Simulated mount delay ranges from mountDelayMs to twice that value.
   void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
 

@@ -10,6 +10,8 @@
 #include "common/log/DummyLogger.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
 #include "mediachanger/MediaChangerFactory.hpp"
+#include "taped/file/LabelSession.hpp"
+#include "taped/file/Structures.hpp"
 #include "tests/support/TempFile.hpp"
 
 #include <array>
@@ -100,7 +102,7 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   EXPECT_TRUE(writer.hasTapeInPlace());
   EXPECT_EQ(MediaState::Ready, writer.refreshDevice());
   writer.waitUntilTapeLoaded(std::chrono::seconds(1), true);
-  writer.readExactBlock(std::array<char, 80> {}.data(), 80, "VOL1");
+  EXPECT_TRUE(writer.isTapeBlank());
   writer.writeBlock("payload", 7);
   writer.unloadTape();
   EXPECT_FALSE(writer.hasTapeInPlace());
@@ -110,7 +112,7 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   changer->mountTapeReadOnly("ST0001", slot);
   VtlDrive reader(m_drive, m_lib, m_baseDir);
   reader.waitUntilTapeLoaded(std::chrono::seconds(1), true);
-  reader.positionToLogicalObject(1);
+  reader.positionToLogicalObject(0);
   char payload[7];
   reader.readExactBlock(payload, sizeof(payload), "payload");
   EXPECT_EQ(std::string(payload, sizeof(payload)), "payload");
@@ -140,16 +142,36 @@ TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
   EXPECT_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true), cta::exception::Exception);
 }
 
-TEST_F(VtlDriveTest, WaitUntilTapeLoaded_LoadsBlankTapeWithSyntheticVOL1) {
+TEST_F(VtlDriveTest, WaitUntilTapeLoaded_LeavesBlankTapeBlank) {
   VtlDrive drv(m_drive, m_lib, m_baseDir);
   mountBlankTape("ST0001");
 
   EXPECT_NO_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true));
   EXPECT_TRUE(drv.hasTapeInPlace());
 
-  // Blank tape → synthetic VOL1 label synthesised → tape is non-blank, at BOT.
-  EXPECT_FALSE(drv.isTapeBlank());
+  EXPECT_TRUE(drv.isTapeBlank());
   EXPECT_EQ(0u, drv.getPositionInfo().currentPosition);
+}
+
+TEST_F(VtlDriveTest, ExplicitLabelPersistsAcrossSessions) {
+  mountBlankTape("ST0001");
+  {
+    VtlDrive drive(m_drive, m_lib, m_baseDir);
+    drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+    ASSERT_TRUE(drive.isTapeBlank());
+    cta::tape::tapeFile::LabelSession::label(&drive, "ST0001", false);
+    drive.unloadTape();
+  }
+
+  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  EXPECT_FALSE(drive.isTapeBlank());
+  cta::tape::tapeFile::VOL1 label;
+  drive.readExactBlock(&label, sizeof(label), "VOL1");
+  EXPECT_EQ("ST0001", label.getVSN());
+  cta::tape::tapeFile::HDR1PRELABEL prelabel;
+  drive.readExactBlock(&prelabel, sizeof(prelabel), "HDR1PRELABEL");
+  EXPECT_NO_THROW(drive.readFileMark("label file mark"));
 }
 
 TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ReentryGuardIsNoop) {
@@ -173,16 +195,13 @@ TEST_F(VtlDriveTest, DataPersistsAcrossMountCycle) {
   const std::string vid = "ST0002";
   mountBlankTape(vid);
 
-  // First session: skip VOL1, write a payload block, then save.
+  // Write a payload block, then save.
   {
     VtlDrive drv(m_drive, m_lib, m_baseDir);
-    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1(80)]
-
-    char vol1buf[80] = {};
-    drv.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1, position → 1
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     const std::string payload = "persistent data block";
-    drv.writeBlock(payload.data(), payload.size());  // pos 1
+    drv.writeBlock(payload.data(), payload.size());  // pos 0
     drv.unloadTape();
   }
 
@@ -192,14 +211,11 @@ TEST_F(VtlDriveTest, DataPersistsAcrossMountCycle) {
   // Second session: reload and verify the payload survives.
   {
     VtlDrive drv2(m_drive, m_lib, m_baseDir);
-    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1, payload]
+    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);
     EXPECT_FALSE(drv2.isTapeBlank());
 
-    char vol1buf[80] = {};
-    drv2.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1 (pos 0 → 1)
-
     char buf[64] = {};
-    const ssize_t n = drv2.readBlock(buf, sizeof(buf));  // payload at pos 1
+    const ssize_t n = drv2.readBlock(buf, sizeof(buf));  // payload at pos 0
     EXPECT_EQ("persistent data block", std::string(buf, static_cast<size_t>(n)));
   }
 }
@@ -238,18 +254,15 @@ TEST_F(VtlDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
 }
 
 TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
-  // Overwrite config with a tiny capacity so ENOSPC fires after VOL1.
-  // VOL1 = 80 bytes; remaining = 100 - 80 = 20 bytes; writing 25 bytes → ENOSPC.
+  // Leave 20 bytes free, then attempt a write that exceeds the remaining capacity.
   writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, 100);
   mountBlankTape("ST0003");
 
   VtlDrive drv(m_drive, m_lib, m_baseDir);
-  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, VOL1 at tape[0], remainingSpaceAfter = 20
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
-  char vol1buf[80] = {};
-  drv.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1, position → 1
+  drv.writeBlock(std::array<char, 80> {}.data(), 80);
 
-  // getRemainingSpace(1) = tape[0].remainingSpaceAfter = 100 - 80 = 20; writing 25 → ENOSPC.
   const std::string big(25, 'X');
   try {
     drv.writeBlock(big.data(), big.size());
@@ -285,8 +298,6 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   {
     VtlDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
-    char vol1buf[80] = {};
-    drv.readBlock(vol1buf, sizeof(vol1buf));  // skip the synthetic VOL1
 
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < files; ++i) {
@@ -302,8 +313,6 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   {
     VtlDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
-    char vol1buf[80] = {};
-    drv.readBlock(vol1buf, sizeof(vol1buf));
 
     // The label blocks go through readExactBlock, which is where the read throttle lives.
     const auto start = std::chrono::steady_clock::now();
@@ -332,8 +341,6 @@ TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
     EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
 
-    char vol1buf[80] = {};
-    drv.readBlock(vol1buf, sizeof(vol1buf));
     for (int i = 0; i < 2; ++i) {
       drv.writeBlock(hdr.data(), hdr.size());
       drv.writeBlock(dat.data(), dat.size());
@@ -341,7 +348,7 @@ TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
     }
     // File marks take no space on the tape and are not payload, so they are not counted either.
     EXPECT_EQ(writtenBytes, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
-    EXPECT_EQ(sizeof(vol1buf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+    EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
     drv.unloadTape();
   }
 
@@ -352,11 +359,9 @@ TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
     EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
     EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
 
-    char vol1buf[80] = {};
-    drv.readBlock(vol1buf, sizeof(vol1buf));
     char hdrbuf[8] = {};
     drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
-    EXPECT_EQ(sizeof(vol1buf) + sizeof(hdrbuf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+    EXPECT_EQ(sizeof(hdrbuf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
     EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
   }
 }
@@ -389,13 +394,10 @@ TEST_F(VtlDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
   const std::string vid = "ST0005";
   mountBlankTape(vid);
 
-  // Write [VOL1 | HDR1 | data | FM | HDR1 | data | FM] and reload.
+  // Write [HDR1 | data | FM | HDR1 | data | FM] and reload.
   {
     VtlDrive drv(m_drive, m_lib, m_baseDir);
-    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1(80)]
-
-    char vol1buf[80] = {};
-    drv.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1, position → 1
+    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     const std::string hdr = "HDR1xxxx";
     const std::string dat = "file body";
@@ -410,10 +412,7 @@ TEST_F(VtlDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
 
   {
     VtlDrive drv2(m_drive, m_lib, m_baseDir);
-    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);  // position = 0, tape = [VOL1 | HDR1 | data | FM | ...]
-
-    char vol1buf[80] = {};
-    drv2.readBlock(vol1buf, sizeof(vol1buf));  // skip VOL1 (pos 0 → 1)
+    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     char buf[64] = {};
     drv2.readBlock(buf, sizeof(buf));                    // HDR1

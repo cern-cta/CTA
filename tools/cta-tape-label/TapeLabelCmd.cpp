@@ -63,8 +63,6 @@ int TapeLabelCmd::exceptionThrowingMain(const int argc, char* const* const argv)
 
   readAndSetConfiguration(getUsername(), cmdLineArgs.m_vid, cmdLineArgs.m_oldLabel, cmdLineArgs.m_unitName);
 
-  setProcessCapabilities("cap_sys_rawio+ep");
-
   m_catalogue->Tape()->checkTapeForLabel(m_vid);
 
   std::unique_ptr<cta::tape::drive::DriveInterface> drivePtr = createDrive();
@@ -455,19 +453,16 @@ void TapeLabelCmd::mountTape(const std::string& vid) {
 // createDrive
 //------------------------------------------------------------------------------
 std::unique_ptr<cta::tape::drive::DriveInterface> TapeLabelCmd::createDrive() {
-  cta::tape::SCSI::DeviceVector dv(m_sysWrapper);
-  cta::tape::SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(driveInfo, m_sysWrapper));
-
-  if (nullptr == drive.get()) {
-    cta::exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
+  const cta::common::dataStructures::DriveInfo driveInfo(m_unitName,
+                                                         cta::utils::getShortHostname(),
+                                                         m_logicalLibrary,
+                                                         m_devFilename,
+                                                         m_rawLibrarySlot);
+  // Only hardware access requires raw SCSI permissions.
+  if (!driveInfo.isVirtual()) {
+    setProcessCapabilities("cap_sys_rawio+ep");
   }
-
-  return drive;
+  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
 }
 
 //------------------------------------------------------------------------------

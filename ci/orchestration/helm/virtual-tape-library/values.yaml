@@ -1,19 +1,24 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Catalogue media types are defined once and referenced by each library's inventory.
+mediaTypes:
+  STRESSTAPE:
+    capacityBytes: 29760080
+    mountDelayMs: 15000
+    maxWriteRateHz: 1000
+    maxReadRateHz: 1000
+    persistOnFlush: false
+
 # Each library gets a PVC, a library.toml and blank cartridge files.
-# Names are stress-lib-N, with six-character VIDs S<N><four-digit index>.
-libraryCount: 1
-library:
-  changerTimeoutMs: 30000
-  mediaTypes:
-    - name: STRESSTAPE
-      capacityBytes: 29760080
-      mountDelayMs: 15000
-      maxWriteRateHz: 1000
-      maxReadRateHz: 1000
-      persistOnFlush: false
-      count: 100
+# VIDs are the prefix followed by a four-digit index (1 through count).
+libraries:
+  - name: stress-lib-0
+    changerTimeoutMs: 30000
+    tapes:
+      - mediaType: STRESSTAPE
+        vidPrefix: S0
+        count: 100
 
 pvc:
   namePrefix: cta-virtual-tape-library

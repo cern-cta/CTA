@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+mediaTypes:
+  SMALL:
+    capacityBytes: 1000000
+  LARGE:
+    capacityBytes: 2000000
+
+libraries:
+  - name: library-a
+    tapes:
+      - mediaType: SMALL
+        vidPrefix: A
+        count: 2
+      - mediaType: LARGE
+        vidPrefix: B
+        count: 3
+  - name: library-b
+    tapes:
+      - mediaType: SMALL
+        vidPrefix: C
+        count: 4

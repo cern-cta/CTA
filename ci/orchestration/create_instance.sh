@@ -45,7 +45,7 @@ Tape configuration:
       --max-drives <n>                   Maximum number of discovered drives to use (default: 2).
       --one-logical-library              Use one logical library for all drives.
       --no-hardware-drives               Use filesystem-backed virtual drives instead of SCSI.
-      --num-stress-libraries <n>          Virtual libraries to create (default: 1; maximum: 10).
+      --num-stress-libraries <n>          Generate a default virtual topology with n libraries (maximum: 10).
       --virtual-library-values <file>    Virtual tape library Helm values (repeatable).
 
 EOS:
@@ -86,17 +86,29 @@ check_deploy_commands() {
 }
 
 deploy_virtual_tape_library() {
-  # Use the selected storage class; storage provisioning follows the cluster's normal policy.
+  # Generated defaults come before user values, so explicit libraries take precedence.
+  if [[ -n $num_stress_libraries ]]; then
+    local topology_values
+    topology_values=$(mktemp "/tmp/${namespace}-virtual-topology-XXXXXX.json")
+    jq -n --argjson count "$num_stress_libraries" \
+      '{libraries: [range($count) | {name: "stress-lib-\(.)", tapes: [{mediaType: "STRESSTAPE", vidPrefix: "S\(.)", count: 100}]}]}' \
+      > "$topology_values"
+    virtual_library_values=(--values "$topology_values" "${virtual_library_values[@]}")
+  fi
   log_run helm upgrade --install virtual-tape-library helm/virtual-tape-library \
     --namespace "$namespace" "${virtual_library_values[@]}" \
-    --set "libraryCount=$num_stress_libraries" \
     --set-string pvc.namePrefix=cta-virtual-tape-library \
     --wait --wait-for-jobs --timeout "${chart_install_timeout}m"
 }
 
 generate_stress_drive_values() {
-  local i l lib_index drive_in_lib
-  local num_libs=$num_stress_libraries
+  local i l lib_index drive_in_lib libraries library_name
+  libraries=$(kubectl --namespace "$namespace" get configmap virtual-tape-library-library-conf -o json | \
+    jq -er '.data["libraries.json"]')
+  local num_libs
+  num_libs=$(jq 'length' <<< "$libraries")
+  (( num_libs <= max_drives )) || die "Each virtual library requires at least one drive"
+
   log_task "Generating ${max_drives} virtual drives across ${num_libs} libraries..."
 
   # Distribute drives evenly so every requested library gets at least one drive.
@@ -106,14 +118,14 @@ generate_stress_drive_values() {
   {
     echo "taped:"
     echo "  drives:"
-    # Drive naming: S{lib}D{index_within_lib} — mirrors the tape VID prefix S{lib},
-    # so everything in library N is immediately identifiable in logs and monitoring.
+    # Drive names and volume paths use the library index; logical names come from the chart.
     for i in $(seq 0 $((max_drives - 1))); do
       lib_index=$(( i % num_libs ))
       drive_in_lib=$(( i / num_libs ))
       printf "    - name: \"S%dD%04d\"\n" "$lib_index" "$drive_in_lib"
       printf "      device: \"virtual:///cta-stress-lib-%d\"\n" "$lib_index"
-      printf "      logicalLibraryName: \"stress-lib-%d\"\n" "$lib_index"
+      library_name=$(jq -r --argjson index "$lib_index" '.[$index].name' <<< "$libraries")
+      printf '      logicalLibraryName: "%s"\n' "$library_name"
       printf "      controlPath: \"smc0\"\n"
     done
     echo "  extraVolumes:"
@@ -211,7 +223,7 @@ create_instance() {
   local_telemetry=false
   one_logical_library=false
   no_hardware_drives=false
-  num_stress_libraries=1
+  num_stress_libraries=""
   virtual_library_values=()
 
   # Parse command line arguments
@@ -312,9 +324,10 @@ create_instance() {
 
   if [[ $no_hardware_drives == true ]]; then
     [[ $max_drives =~ ^[1-9][0-9]*$ ]] || die "--max-drives must be positive for virtual drives"
-    [[ $num_stress_libraries =~ ^([1-9]|10)$ ]] || die "--num-stress-libraries must be between 1 and 10"
-    (( num_stress_libraries <= max_drives )) || die "Each virtual library requires at least one drive"
-  elif [[ $num_stress_libraries != 1 || ${#virtual_library_values[@]} -gt 0 ]]; then
+    if [[ -n $num_stress_libraries ]]; then
+      [[ $num_stress_libraries =~ ^([1-9]|10)$ ]] || die "--num-stress-libraries must be between 1 and 10"
+    fi
+  elif [[ -n $num_stress_libraries || ${#virtual_library_values[@]} -gt 0 ]]; then
     die "Virtual library options require --no-hardware-drives"
   fi
 
@@ -372,9 +385,7 @@ create_instance() {
     die "Another CTA release was found. Currently, installing multiple CTA releases on the same machine is not supported."
   fi
 
-  if [[ $no_hardware_drives == true ]]; then
-    generate_stress_drive_values
-  else
+  if [[ $no_hardware_drives == false ]]; then
     generate_tape_values_files
   fi
 
@@ -389,6 +400,7 @@ create_instance() {
   kubectl label namespace "$namespace" "app.kubernetes.io/managed-by=cta-create-instance"
   if [[ $no_hardware_drives == true ]]; then
     deploy_virtual_tape_library
+    generate_stress_drive_values
   fi
   log_task "Copying secrets into namespace ${namespace}..."
   for secret_name in "${!required_secrets[@]}"; do

@@ -26,7 +26,7 @@ namespace cta::tape::drive {
 //     [uint64_t remainingSpaceAfter]
 //
 // The format is little-endian on all platforms where CTA runs (x86-64).
-// An empty file (size 0) means a blank (never-archived) tape.
+// An empty file (size 0) means a blank tape.
 
 VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
@@ -105,50 +105,6 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool /*ret
   loadTape(tapeFile);
   m_currentTapePath = tapeFile;
   m_tape.resetPosition();
-
-  // Synthesize a VOL1 label on a blank tape so WriteSession does not reject it.
-  // Inlined to avoid a ctatapedfile link dependency on ctatapeddrive.
-  //
-  // VOL1 layout (80 bytes, space-initialised):
-  //   [0..3]   label id    "VOL1"
-  //   [4..9]   VSN         VID left-justified, space-padded to 6 chars
-  //   [10]     accessibility  space
-  //   [11..23] reserved1      spaces (13 bytes)
-  //   [24..36] implID         spaces (13 bytes)
-  //   [37..50] ownerID        "CTA" + spaces (14 bytes)
-  //   [51..76] reserved2      spaces (26 bytes)
-  //   [77..78] LBPMethod      "00"  (no LBP)
-  //   [79]     lblStandard    "3"
-  if (m_tape.isTapeBlank()) {
-    struct RawVOL1 {
-      char label[4];
-      char vsn[6];
-      char accessibility[1];
-      char reserved1[13];
-      char implID[13];
-      char ownerID[14];
-      char reserved2[26];
-      char lbpMethod[2];
-      char lblStandard[1];
-    };
-
-    static_assert(sizeof(RawVOL1) == 80, "VOL1 must be exactly 80 bytes");
-
-    RawVOL1 vol1;
-    std::memset(&vol1, ' ', sizeof(vol1));
-    std::memcpy(vol1.label, "VOL1", 4);
-    std::memcpy(vol1.ownerID, "CTA", 3);
-    std::memcpy(vol1.lbpMethod, "00", 2);
-    vol1.lblStandard[0] = '3';
-
-    const size_t vidLen = std::min(vid.size(), sizeof(vol1.vsn));
-    std::memcpy(vol1.vsn, vid.data(), vidLen);
-
-    // writeBlock advances position; reset back to BOT so the caller reads
-    // from position 0 as expected.
-    m_tape.writeBlock(reinterpret_cast<const char*>(&vol1), sizeof(vol1));
-    m_tape.resetPosition();
-  }
 
   m_tape.setLoaded(true);
   // A real drive's log-page counters cover the current mount only; reset them with the cartridge.
@@ -258,8 +214,7 @@ void VtlDrive::saveTape() const {
 
 void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
   if (std::filesystem::file_size(tapePath) == 0) {
-    // Empty file = blank tape (never archived).  loadBlocks({}) leaves m_tape
-    // blank so waitUntilTapeLoaded() synthesises the VOL1 label.
+    // Empty files represent blank tapes awaiting explicit labeling.
     m_tape.loadBlocks({});
     return;
   }

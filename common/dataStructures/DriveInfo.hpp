@@ -19,6 +19,9 @@ public:
    */
   DriveInfo() = default;
 
+  /// Whether the configured device uses the filesystem-backed virtual drive.
+  bool isVirtual() const { return devFilename.starts_with("virtual://"); }
+
   /**
    * Constructor.
    *

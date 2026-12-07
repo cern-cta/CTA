@@ -15,9 +15,6 @@ read directly from each library.toml on the mounted shared volumes, so no
 manual duplication into test_params.toml is required.
 """
 
-import json
-import time
-
 import pytest
 
 from system_tests.helpers.hosts import CtaCliHost, CtaTapedHost
@@ -60,7 +57,6 @@ def skip_if_no_stress_drives(env: TestEnv) -> None:
 def stress_library_confs(env: TestEnv) -> list[StressLibraryConf]:
     """Read the library config from one taped pod per unique logical library.
 
-    Drives are split across N logical libraries (stress-lib-0 .. stress-lib-{N-1}).
     Each taped pod's DRIVE_DEVICE URI encodes its library root, and its
     LOGICAL_LIBRARY_NAME identifies which library it belongs to.  We read
     library.toml from one representative pod per library and return the configs
@@ -75,27 +71,12 @@ def stress_library_confs(env: TestEnv) -> list[StressLibraryConf]:
         lib = t.logical_library_name
         if lib not in seen:
             seen[lib] = t
-    return [seen[lib].read_stress_library_conf() for lib in sorted(seen, key=lambda n: int(n.rsplit("-", 1)[1]))]
+    return [seen[lib].read_stress_library_conf() for lib in sorted(seen)]
 
 
 # =========================================================================
 #  Setup tests
 # =========================================================================
-
-
-def test_register_stress_media_types(
-    cta_cli: CtaCliHost,
-    stress_library_confs: list[StressLibraryConf],
-) -> None:
-    """Register media types declared in library.toml (shared across all libraries)."""
-    for mt in stress_library_confs[0].media_types:
-        cta_cli.exec(
-            f"cta-admin mediatype add"
-            f" --name {mt.name}"
-            f" --capacity {mt.capacity_bytes}"
-            f" --cartridge STRESS"
-            f" --comment 'Virtual stress-test tape'"
-        )
 
 
 def test_register_stress_logical_libraries(
@@ -130,27 +111,3 @@ def test_add_stress_tapes(
                     f" --full false"
                     f" --comment 'Virtual stress tape'"
                 )
-
-
-def test_set_stress_drives_up(cta_cli: CtaCliHost, env: TestEnv) -> None:
-    """Bring all stress drives up so the scheduler can dispatch work to them."""
-    stress_pods = _stress_tapeds(env)
-    expected_drives = {pod.drive_name for pod in stress_pods}
-
-    timeout_secs = 120
-    deadline = time.monotonic() + timeout_secs
-    while True:
-        registered = {d["driveName"] for d in json.loads(cta_cli.exec_with_output("cta-admin --json drive ls"))}
-        missing = expected_drives - registered
-        if not missing:
-            break
-        if time.monotonic() >= deadline:
-            raise AssertionError(
-                f"Stress drives not registered in CTA after {timeout_secs} s. Missing: {sorted(missing)}"
-            )
-        time.sleep(2)
-
-    for pod in stress_pods:
-        drive_name = pod.drive_name
-        print(f"Bringing stress drive {drive_name} up")
-        cta_cli.exec(f"cta-admin drive up {drive_name} --reason 'stress-drive setup'")
