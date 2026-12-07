@@ -7,6 +7,8 @@ publish-docs:
   stage: deploy
   needs:
     - job: build-docs
+      # UPDATE_DEPENDENCIES omits this job; needs are validated before job rules.
+      optional: true
   rules:
     - if: '$PIPELINE_TYPE != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline"'
       when: never
@@ -45,6 +47,8 @@ deploy-mr-review-app:
     - job: check-merge-train-duplicate
       optional: true
     - job: build-docs
+      # UPDATE_DEPENDENCIES omits this job; needs are validated before job rules.
+      optional: true
   rules:
     - if: '$PIPELINE_TYPE != "DEFAULT"'
       when: never
@@ -108,10 +112,13 @@ update-dependencies:
 
 update-pipeline-image-version:
   extends: .renovate
+  # UPDATE_DEPENDENCIES omits these jobs; needs are validated before job rules.
   needs:
     - job: generate-pipeline-images-tag
+      optional: true
       artifacts: true
     - job: build-pipeline-images
+      optional: true
       artifacts: false
   rules:
     - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
