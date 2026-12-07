@@ -10,7 +10,7 @@
 #include "common/log/StringLogger.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "taped/SchedulerContext.hpp"
-#include "taped/drive/FakeDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
 
 #include <functional>
 #include <gmock/gmock.h>

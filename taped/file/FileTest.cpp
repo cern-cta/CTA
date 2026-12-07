@@ -18,7 +18,7 @@
 #include "scheduler/ArchiveJob.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveInterface.hpp"
-#include "taped/drive/FakeDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/system/Wrapper.hpp"
 #include "taped/test/TestArchiveJob.hpp"

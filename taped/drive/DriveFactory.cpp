@@ -6,8 +6,8 @@
 #include "taped/drive/DriveFactory.hpp"
 
 #include "taped/drive/DriveGeneric.hpp"
-#include "taped/drive/FakeDrive.hpp"
-#include "taped/drive/VtlDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
+#include "taped/drive/simulation/VtlDrive.hpp"
 
 #include <fcntl.h>
 

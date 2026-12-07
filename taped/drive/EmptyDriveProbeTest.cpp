@@ -5,7 +5,7 @@
 
 #include "EmptyDriveProbe.hpp"
 
-#include "FakeDrive.hpp"
+#include "simulation/FakeDrive.hpp"
 
 #include <gtest/gtest.h>
 #include <stdexcept>

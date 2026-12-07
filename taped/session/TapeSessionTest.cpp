@@ -31,7 +31,7 @@
 #include "scheduler/testingMocks/MockArchiveJob.hpp"
 #include "scheduler/testingMocks/MockArchiveMount.hpp"
 #include "scheduler/testingMocks/MockRetrieveMount.hpp"
-#include "taped/drive/FakeDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
 #include "taped/file/Exceptions.hpp"
 #include "taped/file/FileWriter.hpp"
 #include "taped/file/LabelSession.hpp"

@@ -11,7 +11,7 @@
 #include "Structures.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "scheduler/RetrieveJob.hpp"
-#include "taped/drive/FakeDrive.hpp"
+#include "taped/drive/simulation/FakeDrive.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <algorithm>
