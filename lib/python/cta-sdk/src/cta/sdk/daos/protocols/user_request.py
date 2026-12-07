@@ -12,12 +12,15 @@ import builtins
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 from itertools import groupby
-from typing import Literal
+from typing import Any, Literal, overload
 
 from cta.sdk.models import (
     MountType,
     UserRequest,
     UserRequestSummary,
+    UserRequestSummaryByLogicalLibrary,
+    UserRequestSummaryByTapePool,
+    UserRequestSummaryByVirtualOrganization,
 )
 
 GroupBy = Literal["logical_library_name", "tape_pool_name", "virtual_organization_name"]
@@ -62,12 +65,33 @@ class UserRequestDao(ABC):
         """
         ...
 
+    @overload
+    @staticmethod
+    def summary(
+        user_requests: Sequence[UserRequest],
+        group_by: Literal["tape_pool_name"],
+        order_by: OrderBy = ...,
+    ) -> builtins.list[UserRequestSummaryByTapePool]: ...
+    @overload
+    @staticmethod
+    def summary(
+        user_requests: Sequence[UserRequest],
+        group_by: Literal["logical_library_name"],
+        order_by: OrderBy = ...,
+    ) -> builtins.list[UserRequestSummaryByLogicalLibrary]: ...
+    @overload
+    @staticmethod
+    def summary(
+        user_requests: Sequence[UserRequest],
+        group_by: Literal["virtual_organization_name"],
+        order_by: OrderBy = ...,
+    ) -> builtins.list[UserRequestSummaryByVirtualOrganization]: ...
     @staticmethod
     def summary(
         user_requests: Sequence[UserRequest],
         group_by: GroupBy,
         order_by: OrderBy = "queued_byte_count",
-    ) -> builtins.list[UserRequestSummary]:
+    ) -> builtins.list[Any]:  # each overload names the subclass of its `group_by`
         """Generate a summary of requests grouped by specified criteria.
 
         This is a static utility method that aggregates request statistics and provides
@@ -80,8 +104,9 @@ class UserRequestDao(ABC):
                      or virtual_organization_name).
 
         Returns:
-            List[UserRequestSummary]: A list of UserRequestSummary objects containing aggregated
-                                 statistics for each group.
+            The aggregated statistics of each group, as the
+                [UserRequestSummary][cta.sdk.models.user_request.UserRequestSummary] subclass of `group_by`
+                (e.g. `UserRequestSummaryByTapePool` for `"tape_pool_name"`).
 
         Raises:
             ValueError: If requests in the user_requests list have mixed mount types (both ARCHIVE

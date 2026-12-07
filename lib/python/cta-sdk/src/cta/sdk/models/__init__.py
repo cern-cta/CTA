@@ -49,7 +49,13 @@ from .tape_file import TapeFile
 from .tape_pool import TapePool, TapePoolStatistics
 from .tape_session import TapeSession, TapeSessionState
 from .user_mount_rule import UserMountRule
-from .user_request import UserRequest, UserRequestSummary
+from .user_request import (
+    UserRequest,
+    UserRequestSummary,
+    UserRequestSummaryByLogicalLibrary,
+    UserRequestSummaryByTapePool,
+    UserRequestSummaryByVirtualOrganization,
+)
 from .virtual_organization import VirtualOrganization
 
 __all__ = [
@@ -103,6 +109,9 @@ __all__ = [
     "UserMountRule",
     "UserRequest",
     "UserRequestSummary",
+    "UserRequestSummaryByLogicalLibrary",
+    "UserRequestSummaryByTapePool",
+    "UserRequestSummaryByVirtualOrganization",
     "VerificationStatus",
     "VirtualOrganization",
 ]
