@@ -18,11 +18,12 @@ Dependency updates change the source definitions; the image refresh builds and p
 This keeps ordinary pipelines on their pinned image release until that adoption MR is merged, and allows image rebuilds without changing upstream version pins.
 
 Generated MRs carry `type::maintenance` and `ci: general` labels and are assigned to `GITLAB_USER_LOGIN`: the schedule owner for automatic scheduled runs, or the triggering user for manual runs and manual jobs.
-Review and merge the generated MRs through the normal GitLab workflow.
+Review and approve the generated MRs through the normal GitLab workflow.
+Renovate enables GitLab automerge without approving MRs or bypassing approval rules.
+The GitLab project must require human approval and successful pipelines before merging; these requirements are enforced by GitLab, not by `renovate.json`.
 Both pipeline types can also be started manually. On feature branches, the image refresh's `update-pipeline-image-version` job is manual and targets that branch.
 
-Renovate reads the dependency references selected by `renovate.json` and queries upstream container registries and GitHub/Git tags or releases for newer versions and updated digests. It applies the configured versioning rules and groups eligible upstream version and digest updates, including major upgrades, into one MR; automatic merging is disabled.
-Lockfile maintenance and adoption of newly built CTA pipeline images remain separate.
+Renovate reads the dependency references selected by `renovate.json` and queries upstream container registries and GitHub/Git tags or releases for newer versions and updated digests. It applies the configured versioning rules and groups eligible upstream version and digest updates, including major upgrades, into one MR.
 Upstream updates have a 14-day [release-age cooldown](https://docs.renovatebot.com/key-concepts/minimum-release-age/), matching Python and Cargo. `registry.cern.ch` and `gitlab-registry.cern.ch` are exempt. Updates without an upstream release timestamp are held. This currently affects Quay and GHCR, whose pins may need manual updating.
 
 Renovate tracks the Python interpreter selected by `.python-version`.

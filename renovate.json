@@ -9,7 +9,12 @@
     "pyenv",
     "pep621"
   ],
-  "automerge": false,
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "autoApprove": false,
+  "gitLabIgnoreApprovals": false,
+  "assignAutomerge": true,
   "labels": [
     "type::maintenance",
     "ci: general"
