@@ -9,7 +9,12 @@
     "pyenv",
     "pep621"
   ],
-  "automerge": false,
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "autoApprove": false,
+  "gitLabIgnoreApprovals": false,
+  "assignAutomerge": true,
   "labels": [
     "type::maintenance",
     "ci: general"
@@ -123,15 +128,13 @@
   ],
   "packageRules": [
     {
-      "matchDatasources": [
-        "rubygems"
-      ],
+      "description": "Review eligible upstream dependency updates together, including major versions and digest pins.",
       "matchPackageNames": [
-        "danger",
-        "danger-gitlab",
-        "faraday-retry"
+        "*"
       ],
-      "groupName": "Danger gems"
+      "groupName": "all dependencies",
+      "groupSlug": "all",
+      "separateMajorMinor": false
     },
     {
       "description": "CERN registry images do not need an additional cooldown.",
@@ -212,13 +215,6 @@
       "enabled": false
     },
     {
-      "description": "Keep the health probe release and checksum aligned across EL9, EL10 and Debian 13.",
-      "matchPackageNames": [
-        "grpc-ecosystem/grpc-health-probe"
-      ],
-      "groupName": "grpc-health-probe"
-    },
-    {
       "description": "Review Python minor upgrades explicitly.",
       "matchManagers": [
         "pyenv"
@@ -247,7 +243,6 @@
         "grpcio-health-checking",
         "protobuf"
       ],
-      "groupName": "Python gRPC",
       "rangeStrategy": "bump"
     },
     {
