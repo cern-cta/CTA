@@ -19,7 +19,6 @@
 #include <list>
 #include <map>
 #include <string>
-#include <string_view>
 #include <vector>
 
 /// Tape-drive abstractions and status types.

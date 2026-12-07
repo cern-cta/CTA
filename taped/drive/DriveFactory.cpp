@@ -7,6 +7,7 @@
 
 #include "taped/drive/DriveGeneric.hpp"
 #include "taped/drive/FakeDrive.hpp"
+#include "taped/drive/VtlDrive.hpp"
 
 #include <fcntl.h>
 
@@ -58,6 +59,14 @@ createDrive(const common::dataStructures::DriveInfo& driveInfo, System::virtualW
     }
   };
 
+  if (driveInfo.devFilename.rfind("virtual://", 0) == 0) {
+    // Virtual drives bypass SCSI discovery; construction failures belong to the opening stage.
+    setStage("Drive opening failed");
+    const auto baseDir = driveInfo.devFilename.substr(std::string("virtual://").size());
+    auto drive = std::make_unique<VtlDrive>(driveInfo.driveName, driveInfo.logicalLibrary, baseDir);
+    drive->info = driveInfo;
+    return drive;
+  }
   setStage("Drive discovery failed");
   SCSI::DeviceVector devices(sw);
   setStage("Configured drive lookup failed");
