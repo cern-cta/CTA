@@ -8,7 +8,7 @@
 #include "mediachanger-client/DmcProxy.hpp"
 #include "mediachanger-client/LibrarySlotParser.hpp"
 #include "mediachanger-client/RmcProxy.hpp"
-#include "mediachanger-client/VirtualMediaChanger.hpp"
+#include "mediachanger-client/simulation/VirtualMediaChanger.hpp"
 
 #include <string_view>
 

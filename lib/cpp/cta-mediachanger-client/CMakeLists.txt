@@ -8,7 +8,7 @@ add_library(cta-mediachanger-client SHARED
   src/IpAndPort.cpp
   src/LibrarySlot.cpp
   src/LibrarySlotParser.cpp
-  src/VirtualMediaChanger.cpp
+  src/simulation/VirtualMediaChanger.cpp
   src/MediaChangerFactory.cpp
   src/MediaChangerProxy.cpp
   src/MessageHeader.cpp

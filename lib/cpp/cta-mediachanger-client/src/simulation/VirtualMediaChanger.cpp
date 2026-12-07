@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger-client/VirtualMediaChanger.hpp"
+#include "mediachanger-client/simulation/VirtualMediaChanger.hpp"
 
 #include "common/exception/Exception.hpp"
 

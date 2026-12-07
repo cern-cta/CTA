@@ -4,8 +4,8 @@
  */
 #pragma once
 
-#include "DriveInterface.hpp"
 #include "InMemoryTape.hpp"
+#include "taped/drive/DriveInterface.hpp"
 
 #include <chrono>
 #include <filesystem>
