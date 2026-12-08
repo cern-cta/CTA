@@ -67,7 +67,7 @@ fn full_file() -> FileInfo {
         .size(4096)
         .checksums(vec![Checksum::new(
             ChecksumAlgorithm::Adler32,
-            0x0a0b_0c0d_u32.to_le_bytes().to_vec(),
+            0x0a0b_0c0d_u32.to_be_bytes().to_vec(),
         )])
         .xattr(BTreeMap::from([(
             "user.key".to_owned(),
