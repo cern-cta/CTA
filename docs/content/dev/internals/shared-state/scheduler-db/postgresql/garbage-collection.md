@@ -156,34 +156,18 @@ A mount can spend longer than the inactive limit writing and reporting a batch i
 
 The UPSERT runs inside the transaction that is already open, reusing its connection, so it adds one single row primary key statement and no extra connection, `BEGIN` or `COMMIT`. Its `ON CONFLICT ... WHERE` clause makes a refresh within 5 s of the previous one a row level no op; there is no client side timestamp that could get stuck.
 
-## Draining backlog within a cycle
+## Bounded batches and their outcomes
 
-Every cleanup and recovery routine works in bounded batches of `batch_size` rows (`LIMIT :batch_size`). One batch per routine per cycle would cap throughput at `batch_size / cycle_sleep_interval_secs`, far too low to recover a backlog after an outage, so the runner **drains**: it repeats rounds within a cycle, each round giving every still eligible routine one batch. See [routine execution](../../../components/maintenance-daemon.md#routine-execution-and-signal-handling) for the round mechanics and the eligibility gate; the rules that matter for correctness here are:
+Every cleanup and recovery routine works in bounded batches of `batch_size` rows (`LIMIT :batch_size`), one batch per routine per cycle, which caps recovery throughput at `batch_size / cycle_sleep_interval_secs` per routine. (Draining a backlog over several batches within one cycle is coming with the maintd drain loop, branch 1816; the batch outcomes below are what it will consume.) Each batch reports a `cta::RunOutcome` (`scheduler/rdbms/RunOutcome.hpp`), and the rules that matter for correctness are:
 
 | Rule | Why |
 | --- | --- |
-| Another round only on **committed** progress with more to do (`RunOutcome::drainAgain()`) | Gating on rows committed rather than rows selected is what makes a failing batch wait for the next regular cycle instead of being hammered. |
-| One batch is one unit of work in one transaction | Independent work is never aggregated into one outcome. The retention and reporting resubmission act on a single table per batch, with one routine per table, so a broken table's `deferred` cannot throttle the healthy ones to one batch per cycle. The table is passed as an enum, keeping the names inside `RelationalDB`. |
-| A fully locked page is **not** `deferred` | `SKIP LOCKED` makes it look empty (`selected == 0`) on the pending and retrieve paths, so retirement is requested and the `DELETE`'s own guards protect the heartbeat. The archive path's lock free candidate read counts those rows instead (`selected > 0`, `committed == 0`), so the drain simply ends. Either way the next pass recovers them. |
-| The budget bounds batches it **starts**, not one already running | 80% of `max_cycle_duration_secs`, leaving a reserve sized against a real batch (one transaction over at most `batch_size` rows, which the 180s left by the 900s default covers by two orders of magnitude). A batch blocked on an advisory lock, a row lock or a slow catalogue call can still carry the cycle past the ceiling; bounding that needs a statement or lock timeout on the scheduler connections, which is not set. Exposure differs: retention, heartbeat and resubmission batches select with `SKIP LOCKED` and can only block behind another maintenance process on the same named lock, while the archive rescue takes blocking row locks and makes a catalogue call. |
+| Committed and selected are reported separately | Gating decisions on rows committed rather than rows selected is what keeps a failing batch from being treated as progress, and `deferred` marks a failure or rollback that left work behind. |
+| One batch is one unit of work in one transaction | Independent work is never aggregated into one outcome. The retention and reporting resubmission act on a single table per batch, with one routine per table, so a broken table's `deferred` cannot hold up the healthy ones. The table is passed as an enum, keeping the names inside `RelationalDB`. |
+| A fully locked page is **not** `deferred` | `SKIP LOCKED` makes it look empty (`selected == 0`) on the pending and retrieve paths, so retirement is requested and the `DELETE`'s own guards protect the heartbeat. The archive path's lock free candidate read counts those rows instead (`selected > 0`, `committed == 0`), so the heartbeat stays. Either way the next pass recovers them. |
+| A batch cannot be interrupted | A batch blocked on an advisory lock, a row lock or a slow catalogue call can carry the cycle past the `max_cycle_duration_secs` liveness ceiling; bounding that needs a statement or lock timeout on the scheduler connections, which is not set. Exposure differs: retention, heartbeat and resubmission batches select with `SKIP LOCKED` and can only block behind another maintenance process on the same named lock, while the archive rescue takes blocking row locks and makes a catalogue call. |
 
-Draining changes only how often a batch runs, never what it does. Every batch is the same atomic transaction, reconciliation and under lock revalidation included, so no page is requeued without its catalogue check and no duplicate tape write can result. A crash, budget cut off or shutdown between batches leaves committed batches done and every other row in its original state, rediscovered next cycle.
-
-Which routines drain:
-
-| Routine | Drains | Why |
-| --- | --- | --- |
-| Queue cleanup, active and pending, user and repack | yes | Batch bounded recovery; a backlog follows an outage. |
-| `ResubmitInactiveReportingRoutine`, one per active table | yes | Batch bounded. |
-| `DeleteOldFailedQueuesRoutine`, one per failed table | yes | Batch bounded, and retention has to keep up with the failure rate: one batch per cycle on a slow cadence deletes at most `batch_size` rows per table per cycle however fast failures arrive. |
-| `CleanMountLastFetchTimeRoutine` | yes | Batch bounded, single table. |
-| `DeleteExpiredDiskSystemSleepEntriesRoutine` | no | One unbounded statement clears every expired row, so there is never a second batch. |
-| `DiskReportArchiveRoutine`, `DiskReportRetrieveRoutine` | no | They already drain internally until the queue is empty or `soft_timeout_secs` elapses, paced by `iter_sleep_ms`, in their own process. Folding them in would bypass that pacing. |
-| Objectstore routines | no | They keep the default `runBatch()`, so one `execute()` per cycle. |
-
-### Dead-mount discovery is shared per round
-
-`getDeadMounts` costs one `MOUNT_QUEUE_LAST_FETCH` scan plus one catalogue `DRIVE_STATE` query, which a drain would otherwise repeat on every batch. `DeadMountCache` computes it once per (drain round, inactivity limit), so the routines of one group reuse a single discovery for that round. Reuse is safe because each batch still re checks row eligibility under `FOR UPDATE SKIP LOCKED`, and recomputing per round rather than per cycle bounds staleness to one round.
+Every batch is the same atomic transaction, reconciliation and under lock revalidation included, so no page is requeued without its catalogue check and no duplicate tape write can result. A crash or shutdown between batches leaves committed batches done and every other row in its original state, rediscovered next cycle.
 
 ## Reporting and housekeeping
 

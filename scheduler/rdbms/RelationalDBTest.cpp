@@ -19,7 +19,7 @@
 // topic file sharing the fixture (RelationalDBTestFixture.hpp/.cpp):
 //   RelationalDBRepackReportTest.cpp        repack transform, failure handling, report sweeps
 //   RelationalDBFailureBatchTest.cpp        user archive/retrieve fail{Transfer,Report}Batch
-//   RelationalDBDeadMountGcTest.cpp         dead-mount GC, drain accounting, heartbeat retirement
+//   RelationalDBDeadMountGcTest.cpp         dead-mount GC, batch-outcome accounting, heartbeat retirement
 //   RelationalDBRepackLockOrderTest.cpp     two/three-connection lock-order regressions, cancel
 //   RelationalDBMultiCopySettlementTest.cpp user multi-copy settlement
 

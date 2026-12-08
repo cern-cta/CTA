@@ -6,7 +6,6 @@
 #pragma once
 
 #include "catalogue/TapeDrivesCatalogueState.hpp"
-#include "common/RunOutcome.hpp"
 #include "common/dataStructures/ArchiveFileQueueCriteriaAndFileId.hpp"
 #include "common/dataStructures/ArchiveJob.hpp"
 #include "common/dataStructures/ArchiveRequest.hpp"
@@ -26,6 +25,7 @@
 #include "rdbms/Login.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
+#include "scheduler/rdbms/RunOutcome.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
 #include <cstdint>
@@ -423,24 +423,23 @@ public:
 
   /*
    * The cleanup and recovery methods below each run ONE bounded batch and report it as a
-   * cta::RunOutcome (see common/RunOutcome.hpp for the field contract), which is what the
-   * maintenance daemon's drain loop consumes directly. Two scheduler-specific notes:
+   * cta::RunOutcome (see scheduler/rdbms/RunOutcome.hpp for the field contract), which is what the
+   * maintenance routines consume. Two scheduler-specific notes:
    *
    * A page whose rows are all LOCKED elsewhere is NOT deferred. The pending and retrieve paths
    * select with SKIP LOCKED, so such a page looks empty (selected == 0) and the caller then
    * requests heartbeat retirement; the retirement DELETE's own NOT EXISTS guard, which sees locked
    * rows too, is what keeps the heartbeat, and the next pass recovers the rows. The archive path's
    * candidate read takes no locks, so locked rows do count into selected and the under-lock
-   * revalidation simply skips them (committed 0 then ends the drain and the heartbeat stays).
+   * revalidation simply skips them (committed 0, and the heartbeat stays).
    *
    * moreToDo is set by the method itself, since the method is the one that knows the batch size.
    *
    * Independent work is never aggregated into one outcome. The retention and reporting-resubmission
    * methods each act on ONE table per call, named by the enums below, and the maintenance daemon
-   * registers one routine per table: a table whose transaction fails then defers only its own
-   * drain, instead of throttling the healthy tables to one batch per cycle. Passing the table as
-   * an enum also keeps every table name inside this class, out of any caller and out of the SQL
-   * that is built from it.
+   * registers one routine per table: a table whose transaction fails then affects only its own
+   * progress, never the healthy tables'. Passing the table as an enum also keeps every table name
+   * inside this class, out of any caller and out of the SQL that is built from it.
    */
 
   /// The failed job queue tables deleteOldFailedQueues() applies the retention to.
@@ -609,11 +608,11 @@ public:
    *
    * @param table        Which failed queue table this batch works on. One table per call, and one
    *                      routine per table, so a table whose delete fails defers only its own
-   *                      drain and never throttles the others.
+   *                      progress and never holds up the others.
    *
    * @return RunOutcome: committed == selected == rows deleted (the DELETE removes exactly the
    *         rows its LIMIT'd selection returned); deferred on rollback. Retention has to keep up
-   *         with the failure rate, so the caller drains on this.
+   *         with the failure rate, so repeating on this makes progress.
    */
   RunOutcome
   deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, FailedQueueTable table, log::LogContext& lc);

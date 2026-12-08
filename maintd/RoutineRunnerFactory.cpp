@@ -18,12 +18,9 @@
 #include "routines/scheduler/objectstore/QueueCleanupRoutine.hpp"
 #else
 #include "routines/scheduler/rdbms/AncientRowRoutines.hpp"
-#include "routines/scheduler/rdbms/DeadMountCache.hpp"
 #include "routines/scheduler/rdbms/DiskSystemSleepRoutines.hpp"
 #include "routines/scheduler/rdbms/InactiveMountQueueRoutines.hpp"
 #include "routines/scheduler/rdbms/ReportingCleanupRoutines.hpp"
-
-#include <memory>
 #endif
 
 #include <chrono>
@@ -115,25 +112,18 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                              config->batch_size));
   }
 #else
-  // One dead-mount discovery cache shared by every inactive-mount cleanup routine in this process:
-  // routines running in the same drain round and sharing an inactivity limit then reuse a single
-  // MOUNT_QUEUE_LAST_FETCH scan and catalogue drive-state query per round instead of one per batch.
-  auto deadMountCache = std::make_shared<DeadMountCache>(m_resources.getSchedDb());
   // Add User Archive and Retrieve Active Queue Cleanup
   if (routinesConfig.routineEnabled(Routine::UserActiveQueueCleanup)) {
     const auto& config = routinesConfig.user_active_queue_cleanup;
     routines.push_back(std::make_unique<ArchiveInactiveMountActiveQueueRoutine>(m_lc,
                                                                                 m_resources.getSchedDb(),
-                                                                                deadMountCache,
                                                                                 config->batch_size,
                                                                                 config->age_for_collection_secs));
     routines.push_back(std::make_unique<RetrieveInactiveMountActiveQueueRoutine>(m_lc,
                                                                                  m_resources.getSchedDb(),
-                                                                                 deadMountCache,
                                                                                  config->batch_size,
                                                                                  config->age_for_collection_secs));
-    // One routine per active queue table: each gets its own drain, so a failure on one table
-    // cannot throttle the other back to a single batch per cycle.
+    // One routine per active queue table, so a failure on one table cannot hold up the other.
     for (const auto table : RelationalDB::allReportingQueueTables()) {
       routines.push_back(std::make_unique<ResubmitInactiveReportingRoutine>(m_lc,
                                                                             m_resources.getSchedDb(),
@@ -147,13 +137,11 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     const auto& config = routinesConfig.repack_active_queue_cleanup;
     routines.push_back(std::make_unique<RepackArchiveInactiveMountActiveQueueRoutine>(m_lc,
                                                                                       m_resources.getSchedDb(),
-                                                                                      deadMountCache,
                                                                                       config->batch_size,
                                                                                       config->age_for_collection_secs));
     routines.push_back(
       std::make_unique<RepackRetrieveInactiveMountActiveQueueRoutine>(m_lc,
                                                                       m_resources.getSchedDb(),
-                                                                      deadMountCache,
                                                                       config->batch_size,
                                                                       config->age_for_collection_secs));
   }
@@ -162,12 +150,10 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     const auto& config = routinesConfig.user_pending_queue_cleanup;
     routines.push_back(std::make_unique<ArchiveInactiveMountPendingQueueRoutine>(m_lc,
                                                                                  m_resources.getSchedDb(),
-                                                                                 deadMountCache,
                                                                                  config->batch_size,
                                                                                  config->age_for_collection_secs));
     routines.push_back(std::make_unique<RetrieveInactiveMountPendingQueueRoutine>(m_lc,
                                                                                   m_resources.getSchedDb(),
-                                                                                  deadMountCache,
                                                                                   config->batch_size,
                                                                                   config->age_for_collection_secs));
   }
@@ -177,13 +163,11 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     routines.push_back(
       std::make_unique<RepackArchiveInactiveMountPendingQueueRoutine>(m_lc,
                                                                       m_resources.getSchedDb(),
-                                                                      deadMountCache,
                                                                       config->batch_size,
                                                                       config->age_for_collection_secs));
     routines.push_back(
       std::make_unique<RepackRetrieveInactiveMountPendingQueueRoutine>(m_lc,
                                                                        m_resources.getSchedDb(),
-                                                                       deadMountCache,
                                                                        config->batch_size,
                                                                        config->age_for_collection_secs));
   }

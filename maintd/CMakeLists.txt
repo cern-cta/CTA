@@ -33,18 +33,10 @@ target_link_libraries(ctamaintd
 
 add_library(ctamaintdunittests SHARED
   MaintdConfigTest.cpp
-  RoutineRunnerTest.cpp
 )
-if(CTA_USE_PGSCHED)
-  # DeadMountCache pulls in the PostgreSQL scheduler RelationalDB, so its test is pgsched-only.
-  target_sources(ctamaintdunittests PRIVATE
-    routines/scheduler/rdbms/DeadMountCacheTest.cpp
-  )
-endif()
 target_link_libraries(ctamaintdunittests
   ctacommon
   cta-runtime
-  ctamaintd
 )
 set_property(TARGET ctamaintdunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctamaintdunittests PROPERTY VERSION "${CTA_LIBVERSION}")

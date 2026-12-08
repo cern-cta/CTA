@@ -8,55 +8,32 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs the enabled routines, then sleeps for `routines.cycle_sleep_interval_secs`. Within a cycle it **drains**: each round gives every still eligible routine one batch, so a long backlog in one routine cannot starve the others. Each round starts with a different routine, rotating by one, so that the routines a budget cut lands on vary instead of the same tail losing out every time; round one starts at the first routine, keeping declaration order in the usual single-round cycle.
+`maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 
-```mermaid
-graph TB
-  subgraph R1["Round 1: every routine, exempt from the budget"]
-    direction LR
-    A1["RoutineA"] --> B1["RoutineB"] --> C1["RoutineC"]
-  end
-  subgraph R2["Round 2: only those still eligible, starting one further along"]
-    direction LR
-    C2["RoutineC"] --> A2["RoutineA"]
-  end
-  subgraph R3["Round 3"]
-    direction LR
-    A3["RoutineA"]
-  end
-  R1 -- "B drained" --> R2
-  R2 -- "C drained" --> R3
-  R3 -- "nothing eligible, or budget spent" --> SLEEP["sleep cycle_sleep_interval_secs"]
-  SLEEP --> R1
-```
+`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines. A PostgreSQL cleanup group spanning several independent tables is registered as one routine per table, so one failing table cannot hold up the others; the table is part of the routine name, which is what logs and telemetry are attributed to.
 
-Eligibility for the next round is decided per run, from the `cta::RunOutcome` the routine returns. The type is named for a run, not a batch, because only the PostgreSQL cleanup paths work in bounded batches; an objectstore routine's run is one unbounded pass:
 
 ```mermaid
 graph LR
-  RUN["one run of the routine"] --> GATE{"drainAgain()"}
-  GATE -- "committed > 0 and moreToDo" --> AGAIN["eligible next round"]
-  GATE -- "nothing committed, no more to do, deferred, or threw" --> STOP["done until the next cycle"]
+
+ra1["RoutineA"]
+rb1["RoutineB"]
+rc1["RoutineC"]
+
+
+ra2["RoutineA"]
+rb2["RoutineB"]
+rc2["RoutineC"]
+
+subgraph main Thread
+direction LR
+START:::hidden --> ra1 --> rb1 --> rc1
+rc1 -- sleep --> ra2
+ra2 --> rb2 --> rc2 --> END:::hidden
+end
+
+classDef hidden display: none;
 ```
-
-| | |
-| --- | --- |
-| Budget | 80% of `routines.max_cycle_duration_secs`, the liveness ceiling. Never consulted when no routine reports backlog, so an objectstore deployment never evaluates it. Limits only the **starting** of batches: one already running, blocked on a lock or a slow catalogue call, can still carry the cycle past the ceiling. |
-| First round | Exempt from the budget, so every routine is guaranteed one batch per cycle however little budget is left. Later rounds check before each batch. |
-| No backlog reported | One batch per cycle. This is `IRoutine::runBatch()`'s default and covers every objectstore routine. |
-| Logging | Every batch logs start and finish at INFO with routine name and round. A multi-round cycle adds one summary: rounds, batches, `committedRows`, `drainedRoutines` (`name=batches/committedRows` for those that took more than one), `budgetReached`. |
-| `SIGTERM` | Observed between batches, and interrupts the inter-cycle sleep. |
-
-For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md) and [Draining backlog within a cycle](../shared-state/scheduler-db/postgresql/garbage-collection.md#draining-backlog-within-a-cycle).
-
-`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the backend selected at build time; implementations live in `maintd/routines/`. The runner logs an exception from a routine and continues with the rest.
-
-| Routine shape | `runBatch()` |
-| --- | --- |
-| PostgreSQL cleanup, recovery, retention | Overridden: one batch, returning the scheduler method's outcome unchanged. A group spanning several independent tables is registered as one routine per table, so each drains on its own and one failing table cannot throttle the others. The table is part of the routine name, which is what logs and batch telemetry are attributed to. |
-| Expired disk system sleep rows | Default: one unbounded statement clears them all, so there is never a second batch. |
-| Disk reporting | Default: it drains internally against its own `soft_timeout_secs`. |
-| Objectstore | Default, unchanged by draining. |
 
 In addition to the main thread, the `maintd` process also spawns a dedicated SignalReactor thread whose job it is to capture incoming signals (e.g. `SIGTERM`, `SIGHUP`) and execute the function associated with said signal. This ensures that the logic for dealing with signals is not spread out through all of the code.
 
