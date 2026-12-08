@@ -203,19 +203,13 @@ std::list<std::string> ReadtpCmd::readListFromFile(const std::string& filename) 
 // createDrive
 //------------------------------------------------------------------------------
 std::unique_ptr<cta::tape::drive::DriveInterface> ReadtpCmd::createDrive() {
-  cta::tape::SCSI::DeviceVector dv(m_sysWrapper);
-  cta::tape::SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(driveInfo, m_sysWrapper));
-
-  if (nullptr == drive.get()) {
-    cta::exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
-  }
-
-  return drive;
+  const cta::common::dataStructures::DriveInfo driveInfo(m_unitName,
+                                                         cta::utils::getShortHostname(),
+                                                         m_logicalLibrary,
+                                                         m_devFilename,
+                                                         m_rawLibrarySlot);
+  // Let the shared factory select virtual drives or discover hardware drives.
+  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
 }
 
 //------------------------------------------------------------------------------
