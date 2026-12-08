@@ -160,7 +160,7 @@ client
     .await?;
 ```
 
-Two helpers are provided fir use in `get` methods:
+Two helpers are provided for use in `get` methods:
 
 - **`exactly_one`** is for an `ls` that filters on the server. It returns
   `AdminError::NotFound` when there is no record and `AdminError::MoreThanOne`
