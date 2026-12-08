@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import json
 import shlex
 import tomllib
 from dataclasses import dataclass
@@ -107,8 +106,8 @@ class CtaTapedHost(RemoteHost):
     # TODO: Read setup inventory from deployment configuration instead of through taped pods.
     def read_virtual_media_types(self) -> dict[str, CatalogueMediaTypeConf]:
         """Read the shared catalogue media types provisioned by the infrastructure chart."""
-        path = self.virtual_library_root / "config" / "media-types.json"
-        data = json.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
+        path = self.virtual_library_root / "config" / "media-types.toml"
+        data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
         return {
             name: CatalogueMediaTypeConf(capacity_bytes=definition["capacityBytes"], cartridge=definition["cartridge"])
             for name, definition in data.items()

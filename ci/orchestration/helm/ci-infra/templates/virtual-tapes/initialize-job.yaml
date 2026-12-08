@@ -55,7 +55,7 @@ spec:
 
               mkdir -p "$config" "$contents/slots" "$contents/changer" "$contents/drives"
               cp "/config/${LIBRARY}.toml" "$config/library.toml"
-              cp /config/media-types.json /data/config/media-types.json
+              cp /config/media-types.toml /data/config/media-types.toml
               while read -r vid; do
                 touch "$contents/slots/${vid}.tape"
               done < "/config/${LIBRARY}.vids"
