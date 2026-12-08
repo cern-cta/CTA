@@ -12,6 +12,7 @@
 #include "common/log/Logger.hpp"
 #include "common/log/StringLogger.hpp"
 #include "common/utils/utils.hpp"
+#include "rdbms/StmtPool.hpp"
 #include "scheduler/RetrieveMount.hpp"
 #include "scheduler/rdbms/RelationalDBTest.hpp"
 #include "scheduler/rdbms/RelationalDBTestFactory.hpp"
@@ -1590,6 +1591,54 @@ TEST_P(RelationalDBTest, archiveMountHeartbeatRefreshedOnReportNotJustFetch) {
     ASSERT_EQ(deadAfter.archiveActive.end(),
               std::find(deadAfter.archiveActive.begin(), deadAfter.archiveActive.end(), mountId));
   }
+}
+
+// Regression for the bounded prepared-statement cache (rdbms::StmtPool::MAX_NB_CACHED_STMTS) on a
+// REAL PostgreSQL connection. Churning one more distinct SQL text than the cap INSIDE an open
+// transaction triggers the cache flush mid-transaction; the destroyed wrappers must only defer
+// their server-side DEALLOCATEs (PostgresConn::deferDeallocateStmt()), or the flush would run
+// synchronous commands inside the caller's transaction - a failure there aborts the whole
+// transaction, which is how the original inline deallocation broke the retrieve failure-reporting
+// chain in the system tests. Pins that the surrounding transaction still commits its work, and
+// that the deferred server-side statements are really released at the commit.
+TEST_P(RelationalDBTest, statementCacheFlushInsideATransactionIsDeferredAndHarmless) {
+  using namespace cta;
+
+  auto& db = getDb();
+
+  auto conn = db.getRelationalDB().getConn();
+  const auto countPrepared = [&conn]() {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM PG_PREPARED_STATEMENTS");
+    auto rset = stmt.executeQuery();
+    rset.next();
+    return rset.columnUint64("CNT");
+  };
+
+  conn.executeNonQuery("BEGIN");
+  conn.executeNonQuery("CREATE TABLE STMT_CACHE_FLUSH_TEST(ID BIGINT)");
+  // One more distinct SQL text than the cap: the flush fires inside this transaction.
+  for (uint64_t i = 0; i <= rdbms::StmtPool::MAX_NB_CACHED_STMTS; i++) {
+    auto stmt = conn.createStmt("INSERT INTO STMT_CACHE_FLUSH_TEST(ID) VALUES (" + std::to_string(i) + ")");
+    stmt.executeNonQuery();
+  }
+  // The flush deferred its DEALLOCATEs, so the server still holds the churned statements and -
+  // crucially - the transaction is still healthy enough to run them and commit.
+  const uint64_t preparedBeforeCommit = countPrepared();
+  EXPECT_GT(preparedBeforeCommit, rdbms::StmtPool::MAX_NB_CACHED_STMTS);
+  conn.commit();
+
+  // Every row made it: the mid-transaction flush aborted nothing.
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM STMT_CACHE_FLUSH_TEST");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(rdbms::StmtPool::MAX_NB_CACHED_STMTS + 1, rset.columnUint64("CNT"));
+  }
+  // The commit was the safe point: the deferred server-side statements are gone, only the small
+  // live set remains.
+  EXPECT_LT(countPrepared(), rdbms::StmtPool::MAX_NB_CACHED_STMTS / 2);
+
+  conn.executeNonQuery("DROP TABLE STMT_CACHE_FLUSH_TEST");
 }
 
 static cta::RelationalDBTestFactory RelationalDBTestFactoryStatic;
