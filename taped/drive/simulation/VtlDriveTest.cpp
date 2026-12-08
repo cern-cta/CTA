@@ -9,9 +9,11 @@
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
 #include "common/log/DummyLogger.hpp"
+#include "common/simulation/VirtualLibraryConfig.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
 #include "mediachanger/MediaChangerFactory.hpp"
 #include "mediachanger/simulation/VirtualMediaChanger.hpp"
+#include "runtime/config/ConfigLoader.hpp"
 #include "taped/file/LabelSession.hpp"
 #include "taped/file/Structures.hpp"
 #include "tests/support/TempFile.hpp"
@@ -44,15 +46,15 @@ void writeLibraryConf(const fs::path& baseDir,
   std::ofstream f(confDir / "library.toml");
   f << "[library]\n"
     << "name = \"" << lib << "\"\n"
-    << "changerTimeoutMs = 0\n"
-    << "mountDelayMs = " << mountDelayMs << "\n\n"
-    << "[[library.mediaTypes]]\n"
+    << "changer_timeout_ms = 0\n"
+    << "mount_delay_ms = " << mountDelayMs << "\n\n"
+    << "[[library.media_types]]\n"
     << "name = \"ST\"\n"
-    << "vidPrefix = \"" << vidPrefix << "\"\n"
-    << "capacityBytes = " << capacityBytes << "\n"
-    << "maxWriteRateHz = " << maxWriteRateHz << "\n"
-    << "maxReadRateHz = " << maxReadRateHz << "\n"
-    << "persistOnFlush = " << (persistOnFlush ? "true" : "false") << "\n"
+    << "vid_prefix = \"" << vidPrefix << "\"\n"
+    << "capacity_bytes = " << capacityBytes << "\n"
+    << "max_write_rate_hz = " << maxWriteRateHz << "\n"
+    << "max_read_rate_hz = " << maxReadRateHz << "\n"
+    << "persist_on_flush = " << (persistOnFlush ? "true" : "false") << "\n"
     << "count = 10\n";
 }
 
@@ -193,7 +195,8 @@ TEST_F(VtlDriveTest, ConstructionParsesLibraryConf) {
 TEST_F(VtlDriveTest, ConstructionThrowsIfConfMissing) {
   const fs::path badBase = m_baseDir / "nonexistent";
   fs::create_directories(badBase / "contents" / m_lib / "drives" / m_drive);
-  EXPECT_THROW(VtlDrive(m_drive, m_lib, badBase), cta::exception::Exception);
+  EXPECT_THROW(VtlDrive(m_drive, m_lib, badBase), cta::exception::UserError);
+  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, badBase), cta::exception::UserError);
 }
 
 TEST_F(VtlDriveTest, NoTapeInPlaceAfterConstruction) {
@@ -369,11 +372,70 @@ TEST_F(VtlDriveTest, MountDelayKeepsCartridgeAndLockInChanger) {
   EXPECT_NO_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true));
 }
 
-TEST_F(VtlDriveTest, ChangerRejectsInvalidLibraryMountDelay) {
+TEST_F(VtlDriveTest, BothConsumersRejectInvalidLibraryMountDelay) {
   std::ofstream conf(m_baseDir / "config" / m_lib / "library.toml");
-  conf << "[library]\nmountDelayMs = -1\n";
+  conf << "[library]\nmount_delay_ms = -1\n";
   conf.close();
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+  EXPECT_THROW(VtlDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+}
+
+TEST_F(VtlDriveTest, LibraryConfigDefaultsApplyToBothConsumers) {
+  const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
+  std::ofstream conf(confPath);
+  conf << R"([library]
+name = "test-lib"
+[[library.media_types]]
+name = "ST"
+vid_prefix = "ST"
+capacity_bytes = 1024
+count = 1
+)";
+  conf.close();
+  const auto config = cta::runtime::loadFromToml<cta::common::simulation::VirtualLibraryFileConfig>(confPath.string());
+  EXPECT_EQ(0, config.library.mount_delay_ms);
+  EXPECT_EQ(30'000, config.library.changer_timeout_ms);
+  ASSERT_EQ(1, config.library.media_types.size());
+  EXPECT_EQ(0, config.library.media_types[0].max_write_rate_hz);
+  EXPECT_EQ(0, config.library.media_types[0].max_read_rate_hz);
+  EXPECT_FALSE(config.library.media_types[0].persist_on_flush);
+  EXPECT_NO_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir));
+  EXPECT_NO_THROW(VtlDrive(m_drive, m_lib, m_baseDir));
+}
+
+TEST_F(VtlDriveTest, BothConsumersRejectDuplicatePrefixes) {
+  const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
+  std::ofstream conf(confPath, std::ios::app);
+  conf << R"(
+[[library.media_types]]
+name = "duplicate"
+vid_prefix = "ST"
+capacity_bytes = 1024
+count = 1
+)";
+  conf.close();
+  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+  EXPECT_THROW(VtlDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+}
+
+TEST_F(VtlDriveTest, LibraryConfigReportsNestedValidationWithSourcePath) {
+  const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
+  std::ofstream conf(confPath);
+  conf << R"([library]
+name = "test-lib"
+[[library.media_types]]
+)";
+  conf.close();
+  try {
+    cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+    FAIL() << "Expected invalid inventory to be rejected";
+  } catch (const cta::exception::UserError& e) {
+    const auto message = e.getMessageValue();
+    EXPECT_NE(message.find(confPath.string()), std::string::npos);
+    for (const auto* field : {"name", "vid_prefix", "capacity_bytes", "count"}) {
+      EXPECT_NE(message.find(std::string("library.media_types[0].") + field), std::string::npos);
+    }
+  }
 }
 
 TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {

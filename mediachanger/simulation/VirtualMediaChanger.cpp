@@ -6,15 +6,14 @@
 #include "mediachanger/simulation/VirtualMediaChanger.hpp"
 
 #include "common/exception/Exception.hpp"
-#include "common/exception/UserError.hpp"
+#include "common/simulation/VirtualLibraryConfig.hpp"
+#include "runtime/config/ConfigLoader.hpp"
 
 #include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <fcntl.h>
-#include <limits>
 #include <thread>
-#include <toml++/toml.hpp>
 #include <unistd.h>
 #include <utility>
 
@@ -26,9 +25,9 @@ namespace {
 struct ChangerGuard {
   const std::filesystem::path m_lockPath;
 
-  ChangerGuard(std::filesystem::path lockPath, int timeoutMs) : m_lockPath(std::move(lockPath)) {
+  ChangerGuard(std::filesystem::path lockPath, uint32_t timeoutMs) : m_lockPath(std::move(lockPath)) {
     constexpr int kRetryMs = 50;
-    for (int waited = 0;; waited += kRetryMs) {
+    for (uint64_t waited = 0;; waited += kRetryMs) {
       int fd = ::open(m_lockPath.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
       if (fd >= 0) {
         ::close(fd);
@@ -66,24 +65,13 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
                                          std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
       m_layout(std::move(baseDir), std::move(logicalLibrary)) {
+  const auto config =
+    runtime::loadFromToml<common::simulation::VirtualLibraryFileConfig>(m_layout.configFile().string());
+  m_changerTimeoutMs = config.library.changer_timeout_ms;
+  m_mountDelayMs = config.library.mount_delay_ms;
+
   std::filesystem::create_directories(m_layout.driveDirectory(m_driveName));
   std::filesystem::create_directories(m_layout.changerDirectory());
-
-  const auto confPath = m_layout.configFile();
-  if (std::filesystem::exists(confPath)) {
-    const auto tbl = toml::parse_file(confPath.string());
-    if (auto v = tbl["library"]["changerTimeoutMs"].value<int>()) {
-      m_changerTimeoutMs = *v;
-    }
-    const auto delayNode = tbl["library"]["mountDelayMs"];
-    if (delayNode) {
-      const auto delay = delayNode.value<int64_t>();
-      if (!delay || *delay < 0 || *delay > std::numeric_limits<uint32_t>::max()) {
-        throw cta::exception::UserError(confPath.string() + ": mountDelayMs must be an integer in [0, 4294967295]");
-      }
-      m_mountDelayMs = static_cast<uint32_t>(*delay);
-    }
-  }
 }
 
 void VirtualMediaChanger::mountTapeReadOnly(const std::string& vid, const LibrarySlot& /*slot*/) {

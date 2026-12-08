@@ -30,6 +30,7 @@ set_property(TARGET ctamediachanger PROPERTY   VERSION "${CTA_LIBVERSION}")
 
 target_link_libraries (ctamediachanger
   ctacommon
+  ctaruntime
 )
 
 install (TARGETS ctamediachanger DESTINATION ${CMAKE_INSTALL_LIBDIR})
