@@ -5,6 +5,7 @@
 #pragma once
 
 #include "InMemoryTape.hpp"
+#include "common/simulation/VirtualLibraryLayout.hpp"
 #include "taped/drive/DriveInterface.hpp"
 
 #include <chrono>
@@ -195,8 +196,7 @@ private:
   std::filesystem::path mountedTapePath() const;
 
   const std::string m_driveName;
-  const std::string m_logicalLibrary;
-  const std::filesystem::path m_baseDir;
+  const common::simulation::VirtualLibraryLayout m_layout;
 
   InMemoryTape m_tape;
   bool m_unloaded = false;

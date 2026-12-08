@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "common/simulation/VirtualLibraryLayout.hpp"
 #include "mediachanger/MediaChangerProxy.hpp"
 
 #include <filesystem>
@@ -26,8 +27,7 @@ private:
   void mountTape(const std::string& vid);
 
   std::string m_driveName;
-  std::string m_logicalLibrary;
-  std::filesystem::path m_baseDir;
+  common::simulation::VirtualLibraryLayout m_layout;
   int m_changerTimeoutMs = 30'000;
 };
 

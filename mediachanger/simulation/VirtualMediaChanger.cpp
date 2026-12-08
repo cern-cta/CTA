@@ -24,7 +24,7 @@ namespace {
 struct ChangerGuard {
   const std::filesystem::path m_lockPath;
 
-  ChangerGuard(const std::filesystem::path& changerDir, int timeoutMs) : m_lockPath(changerDir / ".lock") {
+  ChangerGuard(std::filesystem::path lockPath, int timeoutMs) : m_lockPath(std::move(lockPath)) {
     constexpr int kRetryMs = 50;
     for (int waited = 0;; waited += kRetryMs) {
       int fd = ::open(m_lockPath.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
@@ -63,13 +63,11 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
                                          std::string logicalLibrary,
                                          std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
-      m_logicalLibrary(std::move(logicalLibrary)),
-      m_baseDir(std::move(baseDir)) {
-  const auto contentsBase = m_baseDir / "contents" / m_logicalLibrary;
-  std::filesystem::create_directories(contentsBase / "drives" / m_driveName);
-  std::filesystem::create_directories(contentsBase / "changer");
+      m_layout(std::move(baseDir), std::move(logicalLibrary)) {
+  std::filesystem::create_directories(m_layout.driveDirectory(m_driveName));
+  std::filesystem::create_directories(m_layout.changerDirectory());
 
-  const auto confPath = m_baseDir / "config" / m_logicalLibrary / "library.toml";
+  const auto confPath = m_layout.configFile();
   if (std::filesystem::exists(confPath)) {
     const auto tbl = toml::parse_file(confPath.string());
     if (auto v = tbl["library"]["changerTimeoutMs"].value<int>()) {
@@ -87,9 +85,7 @@ void VirtualMediaChanger::mountTapeReadWrite(const std::string& vid, const Libra
 }
 
 void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot& /*slot*/) {
-  const auto contentsBase = m_baseDir / "contents" / m_logicalLibrary;
-  const auto driveDir = contentsBase / "drives" / m_driveName;
-  const auto changerDir = contentsBase / "changer";
+  const auto driveDir = m_layout.driveDirectory(m_driveName);
 
   std::filesystem::path drivePath;
   if (vid.empty()) {
@@ -109,29 +105,27 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
       return;  // nothing in the drive to eject
     }
   } else {
-    drivePath = driveDir / (vid + ".tape");
+    drivePath = m_layout.driveTapePath(m_driveName, vid);
     if (!std::filesystem::exists(drivePath)) {
       return;
     }
   }
 
   const auto actualVid = drivePath.stem().string();
-  const auto changerTape = changerDir / (actualVid + ".tape");
-  const auto slotPath = contentsBase / "slots" / (actualVid + ".tape");
+  const auto changerTape = m_layout.changerTapePath(actualVid);
+  const auto slotPath = m_layout.slotTapePath(actualVid);
 
-  const ChangerGuard guard(changerDir, m_changerTimeoutMs);
+  const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
   std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
 }
 
 void VirtualMediaChanger::mountTape(const std::string& vid) {
-  const auto contentsBase = m_baseDir / "contents" / m_logicalLibrary;
-  const auto slotPath = contentsBase / "slots" / (vid + ".tape");
-  const auto changerDir = contentsBase / "changer";
-  const auto changerTape = changerDir / (vid + ".tape");
-  const auto drivePath = contentsBase / "drives" / m_driveName / (vid + ".tape");
+  const auto slotPath = m_layout.slotTapePath(vid);
+  const auto changerTape = m_layout.changerTapePath(vid);
+  const auto drivePath = m_layout.driveTapePath(m_driveName, vid);
 
-  const ChangerGuard guard(changerDir, m_changerTimeoutMs);
+  const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
   if (!std::filesystem::exists(slotPath)) {
     throw cta::exception::Exception("Virtual tape is not in its slot: " + slotPath.string());
   }

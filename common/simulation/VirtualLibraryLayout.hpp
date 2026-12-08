@@ -1,0 +1,49 @@
+/*
+ * SPDX-FileCopyrightText: 2026 CERN
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <utility>
+
+namespace cta::common::simulation {
+
+/// Paths shared by virtual drives and media changers; constructing a layout performs no filesystem I/O.
+/// Library names, drive names and VIDs are expected to be single path components.
+class VirtualLibraryLayout {
+public:
+  VirtualLibraryLayout(std::filesystem::path baseDir, std::string logicalLibrary)
+      : m_baseDir(std::move(baseDir)),
+        m_logicalLibrary(std::move(logicalLibrary)) {}
+
+  std::filesystem::path configFile() const { return m_baseDir / "config" / m_logicalLibrary / "library.toml"; }
+
+  std::filesystem::path slotsDirectory() const { return contentsDirectory() / "slots"; }
+
+  std::filesystem::path changerDirectory() const { return contentsDirectory() / "changer"; }
+
+  std::filesystem::path changerLock() const { return changerDirectory() / ".lock"; }
+
+  std::filesystem::path driveDirectory(const std::string& driveName) const {
+    return contentsDirectory() / "drives" / driveName;
+  }
+
+  std::filesystem::path slotTapePath(const std::string& vid) const { return slotsDirectory() / (vid + ".tape"); }
+
+  std::filesystem::path changerTapePath(const std::string& vid) const { return changerDirectory() / (vid + ".tape"); }
+
+  std::filesystem::path driveTapePath(const std::string& driveName, const std::string& vid) const {
+    return driveDirectory(driveName) / (vid + ".tape");
+  }
+
+private:
+  std::filesystem::path contentsDirectory() const { return m_baseDir / "contents" / m_logicalLibrary; }
+
+  std::filesystem::path m_baseDir;
+  std::string m_logicalLibrary;
+};
+
+}  // namespace cta::common::simulation
