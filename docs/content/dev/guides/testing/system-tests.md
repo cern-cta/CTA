@@ -150,6 +150,20 @@ cta-dev test lifecycle
 
 The preset limits buffering and job fetching so the busy tape-daemon restart tests leave a scheduler backlog, and disables automatic drive recovery so the tests control when work resumes.
 CI applies this preset automatically.
+
+For virtual drives, also select the lifecycle infrastructure preset:
+
+```bash
+cta-dev deploy --virtual-drives \
+  --infra-values presets/infra/virtual-tapes-lifecycle.yaml \
+  --cta-values presets/cta/tests/lifecycle.yaml
+cta-dev test lifecycle
+```
+
+The infrastructure preset increases each of the ten default tapes to 256 MiB and the library PVC to 4 GiB.
+This provides space for the separate 1 GiB archive and retrieve restart datasets, which remain on tape across test cases.
+The lifecycle CI job includes this capacity preset; it only takes effect when virtual drives are enabled.
+
 Restart tests require Kubernetes and interrupt services; run them without concurrent transfer tests.
 The SIGTERM check signals the daemon inside its pod and verifies a clean container restart, rather than pod deletion.
 
