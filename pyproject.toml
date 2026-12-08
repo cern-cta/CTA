@@ -3,7 +3,7 @@
 
 # The repository is a workspace, not an installable Python distribution.
 [tool.uv.workspace]
-  members = ["lib/python/cta*", "tools/cta-cli"]
+  members = ["lib/python/cta*", "tools/cta-cli", "tools/cta-tas"]
 
 [tool.uv]
   # Cooldown period of 14 days
@@ -78,6 +78,7 @@
     "ci",
     "lib/python",
     "tools/cta-cli/tests",
+    "tools/cta-tas/tests",
     "tools/cta-udev/tests",
   ]
 
@@ -105,6 +106,7 @@
     "ci/*",
     "lib/python/*/src/*",
     "tools/cta-cli/src/*",
+    "tools/cta-tas/src/*",
     "tools/cta-udev/src/*",
   ]
 
