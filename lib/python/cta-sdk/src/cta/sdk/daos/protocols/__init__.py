@@ -20,14 +20,14 @@ from .logical_library import LogicalLibraryDao
 from .media_type import MediaTypeDao
 from .mount_policy import MountPolicyDao
 from .physical_library import PhysicalLibraryDao
+from .queue import QueueDao
 from .recycle_bin_tape_file import RecycleBinTapeFileDao
-from .repack_request import RepackRequestDao
+from .repack_queue import RepackQueueDao
 from .storage_class import StorageClassDao
 from .tape import TapeDao
 from .tape_file import TapeFileDao
 from .tape_pool import TapePoolDao
 from .user_mount_rule import UserMountRuleDao
-from .user_request import UserRequestDao
 from .virtual_organization import VirtualOrganizationDao
 
 __all__ = [
@@ -44,13 +44,13 @@ __all__ = [
     "MediaTypeDao",
     "MountPolicyDao",
     "PhysicalLibraryDao",
+    "QueueDao",
     "RecycleBinTapeFileDao",
-    "RepackRequestDao",
+    "RepackQueueDao",
     "StorageClassDao",
     "TapeDao",
     "TapeFileDao",
     "TapePoolDao",
     "UserMountRuleDao",
-    "UserRequestDao",
     "VirtualOrganizationDao",
 ]

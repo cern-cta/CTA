@@ -12,15 +12,15 @@ from .metadata import EntryLog
 
 
 class RepackState(Enum):
-    """Possible Repack UserRequest states.
+    """Possible repack queue states.
 
     Attributes:
         COMPLETE: All the Retrieve and Archive subrequest are completed have been reported as successful.
         STARTING: A job was taken by a tape drive
         RUNNING: The first Retrieve or Archive subrequest has been reported as successful or failed.
         FAILED: All the Retrieve and Archive subrequests are completed but at least one has failed.
-        PENDING: UserRequest waiting to be popped by the maintenance daemon.
-        TO_EXPAND: UserRequest waiting to be popped by the maintenance daemon.
+        PENDING: Repack waiting to be popped by the maintenance daemon.
+        TO_EXPAND: Repack waiting to be popped by the maintenance daemon.
     """
 
     # Enum supplies the member name, not self, to this hook.
@@ -98,8 +98,8 @@ class RepackStartInfo:
 
 
 @dataclass(eq=False)
-class RepackRequest:
-    """RepackRequest a group of UserRequests of vo REPACK to repack a tape.
+class RepackQueue:
+    """The repack of a tape: a group of requests of the REPACK virtual organization.
 
     Attributes:
         vid: Tape volume identifier.
@@ -131,7 +131,7 @@ class RepackRequest:
 
     @override
     def __str__(self) -> str:
-        return f"RepackRequest({self.vid})"
+        return f"RepackQueue({self.vid})"
 
     @override
     def __hash__(self) -> int:
@@ -139,7 +139,7 @@ class RepackRequest:
 
     @override
     def __eq__(self, other: object):
-        if not isinstance(other, RepackRequest):
+        if not isinstance(other, RepackQueue):
             return False
         return self.vid == other.vid
 

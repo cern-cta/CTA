@@ -18,14 +18,14 @@ from cta.sdk.daos.mock import (
     MediaTypeDaoMock,
     MountPolicyDaoMock,
     PhysicalLibraryDaoMock,
+    QueueDaoMock,
     RecycleBinTapeFileDaoMock,
-    RepackRequestDaoMock,
+    RepackQueueDaoMock,
     StorageClassDaoMock,
     TapeDaoMock,
     TapeFileDaoMock,
     TapePoolDaoMock,
     UserMountRuleDaoMock,
-    UserRequestDaoMock,
     VirtualOrganizationDaoMock,
 )
 from cta.sdk.daos.mock._handler import CtaMockHandler
@@ -198,10 +198,10 @@ class CtaClientMock(CtaClient):
 
     @property
     @override
-    def repack_request(self) -> RepackRequestDaoMock:
-        if "_repack_request" not in self.__dict__:
-            self._repack_request = RepackRequestDaoMock(self._mock_handler)
-        return self._repack_request
+    def repack_queue(self) -> RepackQueueDaoMock:
+        if "_repack_queue" not in self.__dict__:
+            self._repack_queue = RepackQueueDaoMock(self._mock_handler)
+        return self._repack_queue
 
     @property
     @override
@@ -212,7 +212,7 @@ class CtaClientMock(CtaClient):
 
     @property
     @override
-    def user_request(self) -> UserRequestDaoMock:
-        if "_user_request" not in self.__dict__:
-            self._user_request = UserRequestDaoMock(self._mock_handler)
-        return self._user_request
+    def queue(self) -> QueueDaoMock:
+        if "_queue" not in self.__dict__:
+            self._queue = QueueDaoMock(self._mock_handler)
+        return self._queue

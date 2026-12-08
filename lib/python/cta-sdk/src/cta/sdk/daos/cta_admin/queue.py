@@ -7,11 +7,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, override
 
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.daos.protocols import UserRequestDao
-from cta.sdk.models import RequestType, UserRequest
+from cta.sdk.daos.protocols import QueueDao
+from cta.sdk.models import Queue, RequestType
 
 
-class UserRequestDaoCtaAdmin(UserRequestDao):
+class QueueDaoCtaAdmin(QueueDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
         self._wrapper = cta_admin_wrapper
 
@@ -20,8 +20,8 @@ class UserRequestDaoCtaAdmin(UserRequestDao):
         return "queue"
 
     @staticmethod
-    def raw_data_to_resource(raw_data: dict[str, Any]) -> UserRequest:
-        return UserRequest(
+    def raw_data_to_resource(raw_data: dict[str, Any]) -> Queue:
+        return Queue(
             RequestType.RETRIEVE if raw_data["mountType"] == "RETRIEVE" else RequestType.ARCHIVE,
             tape_pool_name=raw_data["tapepool"],
             vid=r if (r := raw_data["vid"]) else None,
@@ -48,7 +48,7 @@ class UserRequestDaoCtaAdmin(UserRequestDao):
         )
 
     @override
-    def list(self, *, request_type: RequestType | None = None) -> Iterator[UserRequest]:
+    def list(self, *, request_type: RequestType | None = None) -> Iterator[Queue]:
         yield from (
             self.raw_data_to_resource(json.loads(line))
             for line in self._wrapper.run_streaming_command([*self._wrapper.base_command, "showqueues"])

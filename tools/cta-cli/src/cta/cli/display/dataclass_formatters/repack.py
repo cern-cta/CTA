@@ -4,11 +4,11 @@
 from typing import override
 
 from cta.cli.display.formatters import DataClassBaseFormatter
-from cta.sdk.models import RepackRequest
+from cta.sdk.models import RepackQueue
 
 
-class RepackRequestFormatter(DataClassBaseFormatter[RepackRequest], dataclass_type=RepackRequest):
-    """Custom Dataclass Formatter for [RepackRequest][cta.sdk.models.repack_request.RepackRequest]."""
+class RepackQueueFormatter(DataClassBaseFormatter[RepackQueue], dataclass_type=RepackQueue):
+    """Custom Dataclass Formatter for [RepackQueue][cta.sdk.models.repack_queue.RepackQueue]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

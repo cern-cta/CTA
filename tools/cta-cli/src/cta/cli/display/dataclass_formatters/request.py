@@ -5,11 +5,11 @@ from typing import override
 
 from cta.cli.display.encoders import encode_table_header
 from cta.cli.display.formatters import DataClassBaseFormatter, TableHeaders
-from cta.sdk.models import UserRequestSummary
+from cta.sdk.models import QueueSummary
 
 
-class UserRequestSummaryFormatter(DataClassBaseFormatter[UserRequestSummary], dataclass_type=UserRequestSummary):
-    """Custom Dataclass Formatter for [UserRequestSummary][cta.sdk.models.user_request.UserRequestSummary]."""
+class QueueSummaryFormatter(DataClassBaseFormatter[QueueSummary], dataclass_type=QueueSummary):
+    """Custom Dataclass Formatter for [QueueSummary][cta.sdk.models.queue.QueueSummary]."""
 
     @override
     def _default_raw_columns_names(

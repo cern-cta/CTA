@@ -40,7 +40,7 @@ def create(
     no_recall: bool,
 ):
     """Create CTA tape repack."""
-    obj.cta_client.repack_request.create(
+    obj.cta_client.repack_queue.create(
         name,
         mount_policy_name=mount_policy,
         operation=operation,
@@ -48,14 +48,14 @@ def create(
         max_files_to_select=max_files_to_select,
         no_recall=no_recall,
     )
-    print(f"RepackRequest({name}) CREATED")
+    print(f"RepackQueue({name}) CREATED")
 
 
 @repack.command("list", aliases=["ls"])
 @click.pass_obj
 def list_command(obj: AppContext):
     """List CTA tape repacks in CTA."""
-    print_dataclasses(obj.cta_client.repack_request.list(), display_config=obj.config.display)
+    print_dataclasses(obj.cta_client.repack_queue.list(), display_config=obj.config.display)
 
 
 @repack.command()
@@ -63,7 +63,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get tape repack registered in CTA."""
-    print_dataclasses(obj.cta_client.repack_request.get(name), display_config=obj.config.display)
+    print_dataclasses(obj.cta_client.repack_queue.get(name), display_config=obj.config.display)
 
 
 @repack.command(aliases=["rm"])
@@ -71,5 +71,5 @@ def get(obj: AppContext, name: str):
 @click.pass_obj
 def delete(obj: AppContext, name: str):
     """Remove a CTA tape repack."""
-    obj.cta_client.repack_request.delete(name)
-    print(f"RepackRequest({name}) DELETED")
+    obj.cta_client.repack_queue.delete(name)
+    print(f"RepackQueue({name}) DELETED")

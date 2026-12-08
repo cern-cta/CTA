@@ -44,14 +44,14 @@ from .logical_library import LogicalLibraryDaoMock
 from .media_type import MediaTypeDaoMock
 from .mount_policy import MountPolicyDaoMock
 from .physical_library import PhysicalLibraryDaoMock
+from .queue import QueueDaoMock
 from .recycle_bin_tape_file import RecycleBinTapeFileDaoMock
-from .repack_request import RepackRequestDaoMock
+from .repack_queue import RepackQueueDaoMock
 from .storage_class import StorageClassDaoMock
 from .tape import TapeDaoMock
 from .tape_file import TapeFileDaoMock
 from .tape_pool import TapePoolDaoMock
 from .user_mount_rule import UserMountRuleDaoMock
-from .user_request import UserRequestDaoMock
 from .virtual_organization import VirtualOrganizationDaoMock
 
 __all__ = [
@@ -68,13 +68,13 @@ __all__ = [
     "MediaTypeDaoMock",
     "MountPolicyDaoMock",
     "PhysicalLibraryDaoMock",
+    "QueueDaoMock",
     "RecycleBinTapeFileDaoMock",
-    "RepackRequestDaoMock",
+    "RepackQueueDaoMock",
     "StorageClassDaoMock",
     "TapeDaoMock",
     "TapeFileDaoMock",
     "TapePoolDaoMock",
     "UserMountRuleDaoMock",
-    "UserRequestDaoMock",
     "VirtualOrganizationDaoMock",
 ]

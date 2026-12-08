@@ -21,7 +21,7 @@ use crate::admin::{
     test_support::{Reply, cta_admin_jsonl, parse, serve, single_call},
 };
 
-mod user_request {
+mod queue {
     use super::*;
 
     #[tokio::test]
@@ -30,7 +30,7 @@ mod user_request {
         let (client, _) = serve(Reply::records(records.into_iter().map(Data::SqItem))).await;
 
         let retrieves: Vec<_> = client
-            .user_requests()
+            .queues()
             .list()
             .request_type(RequestType::Retrieve)
             .call()
@@ -40,7 +40,7 @@ mod user_request {
             .await
             .unwrap();
         let archives: Vec<_> = client
-            .user_requests()
+            .queues()
             .list()
             .request_type(RequestType::Archive)
             .call()
@@ -125,7 +125,7 @@ mod failed_request {
     }
 }
 
-mod repack_request {
+mod repack_queue {
     use super::*;
 
     #[tokio::test]
@@ -133,7 +133,7 @@ mod repack_request {
         let (client, calls) = serve(Reply::success()).await;
 
         client
-            .repack_requests()
+            .repack_queues()
             .create("V01001")
             .mount_policy_name("mp")
             .no_recall(true)
@@ -161,7 +161,7 @@ mod repack_request {
         let (client, calls) = serve(Reply::success()).await;
 
         client
-            .repack_requests()
+            .repack_queues()
             .create("V01001")
             .mount_policy_name("mp")
             .call()
@@ -177,7 +177,7 @@ mod repack_request {
         let reply = Reply::records([Data::RelsItem(records[1].clone())]);
         let (request, cmd) = run(
             reply,
-            |c| async move { c.repack_requests().get("I72052").await },
+            |c| async move { c.repack_queues().get("I72052").await },
         )
         .await;
         assert_eq!(request.vid, "I72052");
@@ -187,10 +187,10 @@ mod repack_request {
             Sent::new(Cmd::Repack, SubCmd::SubcmdLs).str(StrKey::Vid, "I72052")
         );
 
-        let cmd = listed(|c| async move { c.repack_requests().list().await }).await;
+        let cmd = listed(|c| async move { c.repack_queues().list().await }).await;
         assert_eq!(cmd, Sent::new(Cmd::Repack, SubCmd::SubcmdLs));
 
-        let cmd = sent(|c| async move { c.repack_requests().delete("I72052").await }).await;
+        let cmd = sent(|c| async move { c.repack_queues().delete("I72052").await }).await;
         assert_eq!(
             cmd,
             Sent::new(Cmd::Repack, SubCmd::SubcmdRm).str(StrKey::Vid, "I72052")

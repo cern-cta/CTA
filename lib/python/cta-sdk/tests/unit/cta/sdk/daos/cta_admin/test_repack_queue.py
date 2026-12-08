@@ -7,18 +7,18 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from cta.sdk.daos.cta_admin import RepackRequestDaoCtaAdmin
+from cta.sdk.daos.cta_admin import RepackQueueDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.models import (
     EntryLog,
     RepackOperation,
-    RepackRequest,
+    RepackQueue,
     RepackStartInfo,
     RepackState,
     RepackStatistics,
 )
 
-Dao = tuple[RepackRequestDaoCtaAdmin, MagicMock]
+Dao = tuple[RepackQueueDaoCtaAdmin, MagicMock]
 
 
 @pytest.fixture(scope="module")
@@ -27,8 +27,8 @@ def raw_data() -> str:
 
 
 @pytest.fixture(scope="module")
-def ref_obj() -> RepackRequest:
-    return RepackRequest(
+def ref_obj() -> RepackQueue:
+    return RepackQueue(
         vid="I71576",
         tape_pool_name="test_IT_rucio",
         state=RepackState.FAILED,
@@ -63,10 +63,10 @@ def ref_obj() -> RepackRequest:
     )
 
 
-class TestRepackRequestDaoCtaAdmin:
+class TestRepackQueueDaoCtaAdmin:
     @pytest.fixture(autouse=True)
     def set_cta_admin_wrapper(self, mock_wrapper: tuple[CtaAdminWrapper, tuple[MagicMock, MagicMock]]):
-        self.manager = RepackRequestDaoCtaAdmin(mock_wrapper[0])
+        self.manager = RepackQueueDaoCtaAdmin(mock_wrapper[0])
         self.mock_run = mock_wrapper[1][0]
         self.mock_stream_run = mock_wrapper[1][1]
 
@@ -115,7 +115,7 @@ class TestRepackRequestDaoCtaAdmin:
         )
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(1)}], indirect=True)
-    def test_get_command(self, ref_obj: RepackRequest):
+    def test_get_command(self, ref_obj: RepackQueue):
         return_obj = self.manager.get("test_vid")
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "repack", "ls", "--vid", "test_vid"])
         assert asdict(return_obj) == asdict(ref_obj)

@@ -60,7 +60,7 @@ class FailedRequest:
         tape_file: The tape copy concerned, when the request is for a file on tape (retrieve requests).
         tape_pool_name: Name of the tape pool the file is archived to (archive requests)
         total_retries: Total number of retries attempted
-        logs: UserRequest logs
+        logs: Request logs
     """
 
     id: Final[str]

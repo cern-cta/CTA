@@ -12,8 +12,8 @@ from .request_type import RequestType
 
 
 @dataclass(eq=False)
-class UserRequest:
-    """Represent a request within CTA.
+class Queue:
+    """A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves).
 
     Attributes:
         request_type: Archive or retrieve queue
@@ -24,7 +24,7 @@ class UserRequest:
         queued_file_count: Number of files queued
         queued_byte_count: Number of bytes queued
         oldest_age: Age of the oldest file in request
-        priority: UserRequest priority
+        priority: Queue priority
         min_age: Minimum age for files in request
         mount_count: Current number of mounts
         transferred_file_count: Current number of files mounted
@@ -63,7 +63,7 @@ class UserRequest:
 
     @override
     def __eq__(self, other: object):
-        if not isinstance(other, UserRequest):
+        if not isinstance(other, Queue):
             return False
         return (
             self.request_type == other.request_type
@@ -73,11 +73,11 @@ class UserRequest:
 
     @override
     def __str__(self):
-        return f"UserRequest({self.request_type},{self.tape_pool_name if self.vid is None else self.vid})"
+        return f"Queue({self.request_type},{self.tape_pool_name if self.vid is None else self.vid})"
 
 
 @dataclass
-class UserRequestSummary(ABC):
+class QueueSummary(ABC):
     """Abstract Class to Grouped request information.
 
     Each concrete class has to define the `group_by` class attribute to work
@@ -98,21 +98,21 @@ class UserRequestSummary(ABC):
         highest_priority: Highest priority in group
     """
 
-    _registry: ClassVar[dict[str, type[UserRequestSummary]]] = {}
+    _registry: ClassVar[dict[str, type[QueueSummary]]] = {}
     group_by: ClassVar[str]
     """Key than subclasses need to specify"""
 
     def __post_init__(self):
         """Prevent instantiation of the abstract base class."""
-        if type(self) is UserRequestSummary:
-            raise TypeError("UserRequestSummary is abstract and cannot be instantiated")
+        if type(self) is QueueSummary:
+            raise TypeError("QueueSummary is abstract and cannot be instantiated")
 
     @classmethod
     def __init_subclass__(cls, **kwargs: Any) -> None:
         """
         Register the subclass for lookup by name.
 
-        Use the [grouped_by][cta.sdk.models.user_request.UserRequestSummary.grouped_by] method for lookup.
+        Use the [grouped_by][cta.sdk.models.queue.QueueSummary.grouped_by] method for lookup.
         """
         super().__init_subclass__(**kwargs)
 
@@ -137,32 +137,32 @@ class UserRequestSummary(ABC):
 
     @overload
     @classmethod
-    def grouped_by(cls, key: Literal["tape_pool_name"]) -> type[UserRequestSummaryByTapePool]: ...
+    def grouped_by(cls, key: Literal["tape_pool_name"]) -> type[QueueSummaryByTapePool]: ...
     @overload
     @classmethod
-    def grouped_by(cls, key: Literal["logical_library_name"]) -> type[UserRequestSummaryByLogicalLibrary]: ...
+    def grouped_by(cls, key: Literal["logical_library_name"]) -> type[QueueSummaryByLogicalLibrary]: ...
     @overload
     @classmethod
-    def grouped_by(cls, key: Literal["virtual_organization_name"]) -> type[UserRequestSummaryByVirtualOrganization]: ...
+    def grouped_by(cls, key: Literal["virtual_organization_name"]) -> type[QueueSummaryByVirtualOrganization]: ...
     @overload
     @classmethod
     def grouped_by(
         cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
-    ) -> type[UserRequestSummary]: ...
+    ) -> type[QueueSummary]: ...
     @classmethod
     def grouped_by(
         cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
-    ) -> type[UserRequestSummary]:
-        """Get a real UserRequestSummary with the corresponding grouping key set.
+    ) -> type[QueueSummary]:
+        """Get a real QueueSummary with the corresponding grouping key set.
 
         Returns:
-            type["UserRequestSummary"]: Concrete UserRequestSummary with `group_by` set
+            type["QueueSummary"]: Concrete QueueSummary with `group_by` set
         """
         return cls._registry[key]
 
 
 @dataclass
-class UserRequestSummaryByTapePool(UserRequestSummary):
+class QueueSummaryByTapePool(QueueSummary):
     """User Request Summary with "tape_pool_name" as `group_by`."""
 
     group_by: ClassVar[str] = "tape_pool_name"
@@ -170,12 +170,12 @@ class UserRequestSummaryByTapePool(UserRequestSummary):
 
 
 @dataclass
-class UserRequestSummaryByLogicalLibrary(UserRequestSummary):
+class QueueSummaryByLogicalLibrary(QueueSummary):
     group_by: ClassVar[str] = "logical_library_name"
     """`logical_library_name` as grouping key"""
 
 
 @dataclass
-class UserRequestSummaryByVirtualOrganization(UserRequestSummary):
+class QueueSummaryByVirtualOrganization(QueueSummary):
     group_by: ClassVar[str] = "virtual_organization_name"
     """`virtual_organization_name` as grouping key"""

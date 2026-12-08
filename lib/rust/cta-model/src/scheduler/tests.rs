@@ -111,17 +111,17 @@ mod failed_request {
     }
 }
 
-mod repack_request {
+mod repack_queue {
     use super::*;
 
     #[test]
     fn converts_the_records() {
-        let repacks = convert::<RepackLsItem, RepackRequest>(cta_admin_jsonl!("repacks.jsonl"));
+        let repacks = convert::<RepackLsItem, RepackQueue>(cta_admin_jsonl!("repacks.jsonl"));
 
         assert_eq!(repacks.len(), 2);
         assert_eq!(
             repacks[0],
-            RepackRequest {
+            RepackQueue {
                 vid: "I71576".into(),
                 tape_pool_name: "test_IT_rucio".into(),
                 state: RepackState::Failed,
@@ -178,17 +178,17 @@ mod repack_request {
     }
 }
 
-mod user_request {
+mod queue {
     use super::*;
 
     #[test]
     fn converts_the_records() {
-        let requests = convert::<ShowQueuesItem, UserRequest>(cta_admin_jsonl!("requests.jsonl"));
+        let requests = convert::<ShowQueuesItem, Queue>(cta_admin_jsonl!("requests.jsonl"));
 
         assert_eq!(requests.len(), 3);
         assert_eq!(
             requests[0],
-            UserRequest {
+            Queue {
                 request_type: RequestType::Archive,
                 tape_pool_name: "backup_HDFS".into(),
                 vid: None,
@@ -218,7 +218,7 @@ mod user_request {
 
     #[test]
     fn summary() {
-        let requests = convert::<ShowQueuesItem, UserRequest>(cta_admin_jsonl!("requests.jsonl"));
+        let requests = convert::<ShowQueuesItem, Queue>(cta_admin_jsonl!("requests.jsonl"));
 
         let summaries =
             summarize(&requests, GroupBy::TapePoolName, OrderBy::QueuedByteCount).unwrap();
@@ -227,7 +227,7 @@ mod user_request {
         assert_eq!(summaries[0].group_value, "vo_AMS");
         assert_eq!(
             summaries[1],
-            UserRequestSummary {
+            QueueSummary {
                 group_by: GroupBy::TapePoolName,
                 group_value: "backup_HDFS".into(),
                 min_age: Duration::from_secs(14_400),
@@ -249,8 +249,7 @@ mod user_request {
 
     #[test]
     fn summary_counts_the_tapes_of_retrieves() {
-        let mut requests =
-            convert::<ShowQueuesItem, UserRequest>(cta_admin_jsonl!("requests.jsonl"));
+        let mut requests = convert::<ShowQueuesItem, Queue>(cta_admin_jsonl!("requests.jsonl"));
         for (request, vid) in requests.iter_mut().zip(["V1", "V2", "V2"]) {
             request.request_type = RequestType::Retrieve;
             request.vid = Some(vid.into());
@@ -267,8 +266,7 @@ mod user_request {
 
     #[test]
     fn summary_rejects_mixed_directions() {
-        let mut requests =
-            convert::<ShowQueuesItem, UserRequest>(cta_admin_jsonl!("requests.jsonl"));
+        let mut requests = convert::<ShowQueuesItem, Queue>(cta_admin_jsonl!("requests.jsonl"));
         requests[1].request_type = RequestType::Retrieve;
 
         assert_eq!(

@@ -120,7 +120,7 @@ impl From<RepackDestinationInfos> for RepackDestination {
 /// A request to move the files of a tape to other tapes (`repack ls`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(vid)]
-pub struct RepackRequest {
+pub struct RepackQueue {
     /// Volume identifier of the tape being repacked
     pub vid: String,
     /// Tape pool of the tape
@@ -147,7 +147,7 @@ pub struct RepackRequest {
     pub archive_statistics: RepackStatistics,
 }
 
-impl RepackRequest {
+impl RepackQueue {
     /// The progress of the repack (between 0 and 1): half for the retrieves, half for the archives.
     #[must_use]
     pub fn progress(&self) -> f64 {
@@ -161,7 +161,7 @@ impl RepackRequest {
     }
 }
 
-impl TryFrom<RepackLsItem> for RepackRequest {
+impl TryFrom<RepackLsItem> for RepackQueue {
     type Error = ConversionError;
 
     fn try_from(item: RepackLsItem) -> Result<Self, Self::Error> {

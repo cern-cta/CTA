@@ -11,32 +11,32 @@ operations and configuration options for tape data optimization.
 from collections.abc import Iterator
 from typing import Protocol
 
-from cta.sdk.models import RepackOperation, RepackRequest
+from cta.sdk.models import RepackOperation, RepackQueue
 
 
-class RepackRequestDao(Protocol):
+class RepackQueueDao(Protocol):
     """Data access object protocol for repack request management.
 
     Provides CRUD operations for repack requests that consolidate or reorganize tape data,
     including custom move and add copies operations.
     """
 
-    def get(self, vid: str, /) -> RepackRequest:
+    def get(self, vid: str, /) -> RepackQueue:
         """Retrieve a specific repack request by volume ID.
 
         Args:
             vid: The tape volume ID to retrieve repack status for.
 
         Returns:
-            RepackRequest: The repack request object containing operation details.
+            RepackQueue: The repack request object containing operation details.
         """
         ...
 
-    def list(self) -> Iterator[RepackRequest]:
+    def list(self) -> Iterator[RepackQueue]:
         """List all repack requests.
 
         Yields:
-            RepackRequest: A repack request in the system.
+            RepackQueue: A repack request in the system.
         """
         ...
 

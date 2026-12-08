@@ -7,11 +7,11 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
-from cta.sdk.daos.cta_admin import UserRequestDaoCtaAdmin
+from cta.sdk.daos.cta_admin import QueueDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import RequestType, UserRequest, UserRequestSummary
+from cta.sdk.models import Queue, QueueSummary, RequestType
 
-Dao = tuple[UserRequestDaoCtaAdmin, MagicMock]
+Dao = tuple[QueueDaoCtaAdmin, MagicMock]
 
 
 @pytest.fixture(scope="module")
@@ -20,8 +20,8 @@ def raw_data() -> str:
 
 
 @pytest.fixture(scope="module")
-def ref_obj() -> UserRequest:
-    return UserRequest(
+def ref_obj() -> Queue:
+    return Queue(
         request_type=RequestType.ARCHIVE,
         tape_pool_name="backup_HDFS",
         vid=None,
@@ -47,12 +47,12 @@ def ref_obj() -> UserRequest:
 class TestRequestDaoCtaAdmin:
     @pytest.fixture(autouse=True)
     def set_cta_admin_wrapper(self, mock_wrapper: tuple[CtaAdminWrapper, tuple[MagicMock, MagicMock]]):
-        self.manager = UserRequestDaoCtaAdmin(mock_wrapper[0])
+        self.manager = QueueDaoCtaAdmin(mock_wrapper[0])
         self.mock_run = mock_wrapper[1][0]
         self.mock_stream_run = mock_wrapper[1][1]
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
-    def test_list_command(self, ref_obj: UserRequest):
+    def test_list_command(self, ref_obj: Queue):
         return_objs = list(self.manager.list(request_type=RequestType.ARCHIVE))
         self.mock_stream_run.assert_called_once_with(
             [
@@ -68,8 +68,8 @@ class TestRequestDaoCtaAdmin:
     def test_summary_command(self):
         return_objs = self.manager.list(request_type=RequestType.ARCHIVE)
 
-        return_obj = UserRequestDaoCtaAdmin.summary(list(return_objs), "tape_pool_name")
-        assert return_obj[1] == UserRequestSummary.grouped_by("tape_pool_name")(
+        return_obj = QueueDaoCtaAdmin.summary(list(return_objs), "tape_pool_name")
+        assert return_obj[1] == QueueSummary.grouped_by("tape_pool_name")(
             "backup_HDFS",
             timedelta(seconds=14400),
             timedelta(seconds=7945),
