@@ -8,32 +8,37 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
-
-`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines.
-
+`maintd/RoutineRunner.cpp` runs every enabled routine once per cycle, in declaration order, then sleeps for `routines.cycle_sleep_interval_secs` — **unless a routine reported remaining backlog**, in which case the sleep is skipped and the next cycle starts immediately, so a backlog is worked off at back-to-back cycles instead of one batch per sleep interval. Each cycle stays bounded by one batch per routine, so the liveness ceiling (`routines.max_cycle_duration_secs`) keeps its plain per-cycle meaning.
 
 ```mermaid
 graph LR
-
-ra1["RoutineA"]
-rb1["RoutineB"]
-rc1["RoutineC"]
-
-
-ra2["RoutineA"]
-rb2["RoutineB"]
-rc2["RoutineC"]
-
-subgraph main Thread
-direction LR
-START:::hidden --> ra1 --> rb1 --> rc1
-rc1 -- sleep --> ra2
-ra2 --> rb2 --> rc2 --> END:::hidden
-end
-
-classDef hidden display: none;
+  CYCLE["one cycle:<br/>RoutineA → RoutineB → RoutineC<br/>(one batch each)"] --> GATE{"any routine<br/>reported backlog?"}
+  GATE -- "no" --> SLEEP["sleep cycle_sleep_interval_secs"]
+  GATE -- "yes: skip the sleep" --> CYCLE
+  SLEEP --> CYCLE
 ```
+
+Backlog is decided per run, from the `cta::RunOutcome` the routine returns: `drainAgain()` means committed progress on a full batch with nothing deferred. The type is named for a run, not a batch, because only cleanup paths working in bounded batches ever report backlog; a routine whose run is one unbounded pass returns the default:
+
+```mermaid
+graph LR
+  RUN["one run of the routine"] --> GATE{"drainAgain()"}
+  GATE -- "committed > 0 and moreToDo" --> AGAIN["skip the sleep after this cycle"]
+  GATE -- "nothing committed, no more to do, deferred, or threw" --> STOP["no effect on the cadence"]
+```
+
+| | |
+| --- | --- |
+| No backlog reported | One batch per cycle at the configured cadence. This is `IRoutine::runBatch()`'s default, which wraps `execute()`. |
+| Failures | A batch that throws or reports `deferred` never reads as backlog, so a failing routine cannot pin the daemon at full speed; it is retried at the configured cadence. |
+| Logging | Every batch logs start and finish at INFO with routine name and cycle. A cycle that ends with backlog logs one line with its `committedRows`, and increments `cta.maintd.cycle.backlog.count`. |
+| `SIGTERM` | Observed between batches, and interrupts the inter-cycle sleep. |
+
+A routine opts in by overriding `IRoutine::runBatch()` to run one bounded batch and report its outcome. No routine overrides it yet, so every cycle currently sleeps; the PostgreSQL cleanup and recovery routines are the intended adopters, as their work is batch bounded. The cost of a fast pass is that routines with no backlog still run their one (empty) batch per cycle; sibling routines sharing an expensive discovery query can memoise it per cycle, keyed on the `cycleSeq` argument.
+
+For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
+
+`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the backend selected at build time; implementations live in `maintd/routines/`. The runner logs an exception from a routine and continues with the rest.
 
 In addition to the main thread, the `maintd` process also spawns a dedicated SignalReactor thread whose job it is to capture incoming signals (e.g. `SIGTERM`, `SIGHUP`) and execute the function associated with said signal. This ensures that the logic for dealing with signals is not spread out through all of the code.
 

@@ -17,14 +17,25 @@
 #include <signal.h>
 #include <string>
 #include <sys/prctl.h>
-#include <thread>
 
 namespace cta::maintd {
+
+namespace {
 
 // Don't say this out loud
 int64_t nowSecs() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+
+void logProgramStopping(cta::log::LogContext& lc) {
+  lc.logger()(cta::log::INFO,
+              std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
+              {
+                {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
+  });
+}
+
+}  // namespace
 
 RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<std::unique_ptr<IRoutine>> routines)
     : m_config(routinesConfig),
@@ -34,23 +45,56 @@ RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<s
 // RoutineRunner::stop
 //------------------------------------------------------------------------------
 void RoutineRunner::stop() {
+  m_stopRequested = true;
   m_running = false;
+  // Wake an inter-cycle sleep so shutdown does not wait out the interval. The flag is set before
+  // the notify and re-read under the lock by the sleeper, so a stop racing the start of a sleep
+  // cannot be missed.
+  { std::lock_guard<std::mutex> lock(m_sleepMutex); }
+  m_sleepCondition.notify_all();
 }
 
-void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) const {
+void RoutineRunner::sleepBetweenCycles() {
+  std::unique_lock<std::mutex> lock(m_sleepMutex);
+  m_sleepCondition.wait_for(lock, std::chrono::seconds(m_config.cycle_sleep_interval_secs), [this] {
+    return m_stopRequested.load();
+  });
+}
+
+RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
-  params.add("routine", routine.getName());
+  params.add("routine", routine.getName()).add("cycle", cycleSeq);
+  // The instruments are only instantiated once telemetry is configured; skip them otherwise.
+  auto recordBatch = [&routine](const char* outcomeValue) {
+    if (cta::telemetry::metrics::ctaMaintdRoutineRunCount) {
+      cta::telemetry::metrics::ctaMaintdRoutineRunCount->Add(1,
+                                                             {
+                                                               {cta::semconv::attr::kCtaRoutineName, routine.getName()},
+                                                               {cta::semconv::attr::kCtaRunOutcome,  outcomeValue     }
+      });
+    }
+  };
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
-    routine.execute();
+    RunOutcome outcome = routine.runBatch(cycleSeq);
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
-    cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
-      t.msecs(),
-      {
-        {cta::semconv::attr::kCtaRoutineName, routine.getName()}
-    },
-      opentelemetry::context::RuntimeContext::GetCurrent());
+    if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
+      cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
+        t.msecs(),
+        {
+          {cta::semconv::attr::kCtaRoutineName, routine.getName()}
+      },
+        opentelemetry::context::RuntimeContext::GetCurrent());
+    }
+    // A deferral outranks progress, so "progress" counts clean productive batches only and a
+    // deferral is never hidden behind one. A batch is one transaction over one unit of work, so in
+    // practice a deferral comes with nothing committed; the ordering is what keeps that true if a
+    // future batch ever reports both.
+    recordBatch(outcome.deferred       ? cta::semconv::attr::CtaRunOutcomeValues::kDeferred :
+                outcome.madeProgress() ? cta::semconv::attr::CtaRunOutcomeValues::kProgress :
+                                         cta::semconv::attr::CtaRunOutcomeValues::kIdle);
+    return outcome;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
@@ -61,6 +105,9 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
+  recordBatch(cta::semconv::attr::CtaRunOutcomeValues::kException);
+  // An exception already means no committed progress and no reason to hurry the next cycle.
+  return {};
 }
 
 //------------------------------------------------------------------------------
@@ -71,35 +118,59 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
   if (m_routines.empty()) {
     throw exception::UserError("No routines enabled.");
   }
+  // A stop() between construction and here must not be overwritten by m_running = true, or a whole
+  // cycle runs after shutdown was already asked for.
+  if (m_stopRequested) {
+    logProgramStopping(lc);
+    return;
+  }
   m_running = true;
   lc.logger()(cta::log::INFO,
               std::string("Started ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  while (m_running) {
+  // Monotonic across the whole run, so per-cycle state (e.g. a discovery memo shared by sibling
+  // routines) is never reused across cycles. 0 is reserved for a direct, non-runner execute() call.
+  uint64_t cycleSeq = 0;
+  while (!m_stopRequested) {
+    ++cycleSeq;
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
+    // One batch per routine per cycle. A routine whose batch committed progress on a full page
+    // (RunOutcome::drainAgain()) has backlog: the runner then skips the inter-cycle sleep, so a
+    // backlog is worked off at back-to-back cycles instead of batch_size rows per sleep interval.
+    // Every cycle still runs every routine exactly once, in declaration order, and stays bounded by
+    // the number of routines, so the liveness ceiling (max_cycle_duration_secs) keeps its plain
+    // per-cycle meaning. A routine that never reports backlog (the default runBatch(), which covers
+    // every objectstore routine) can never shorten the sleep.
+    bool backlogRemains = false;
+    uint64_t committedTotal = 0;
     for (const auto& routine : m_routines) {
-      safeRunRoutine(*routine, lc);
-      if (!m_running) {
-        lc.logger()(cta::log::INFO,
-                    std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
-                    {
-                      {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
-        });
+      const RunOutcome outcome = safeRunRoutine(*routine, cycleSeq, lc);
+      if (m_stopRequested) {
+        m_running = false;
+        logProgramStopping(lc);
         return;
       }
+      backlogRemains = backlogRemains || outcome.drainAgain();
+      committedTotal += outcome.committed;
     }
     m_sleepStartTime = nowSecs();
-    std::this_thread::sleep_for(std::chrono::seconds(m_config.cycle_sleep_interval_secs));
+    if (backlogRemains) {
+      log::ScopedParamContainer(lc)
+        .add("cycle", cycleSeq)
+        .add("committedRows", committedTotal)
+        .log(log::INFO, "In RoutineRunner::run(): backlog remains; starting the next cycle without sleeping.");
+      if (cta::telemetry::metrics::ctaMaintdCycleBacklogCount) {
+        cta::telemetry::metrics::ctaMaintdCycleBacklogCount->Add(1);
+      }
+      continue;
+    }
+    sleepBetweenCycles();
   }
-  lc.logger()(cta::log::INFO,
-              std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
-              {
-                {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
-  });
-  return;
+  m_running = false;
+  logProgramStopping(lc);
 }
 
 /**

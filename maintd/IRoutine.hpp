@@ -5,7 +5,10 @@
 
 #pragma once
 
+#include "common/RunOutcome.hpp"
 #include "common/log/LogContext.hpp"
+
+#include <cstdint>
 
 namespace cta::maintd {
 
@@ -28,6 +31,27 @@ public:
    * timeout, the service file should be updated with the new value.
    */
   virtual void execute() = 0;
+
+  /**
+   * Run one batch and report what it did, so the runner can decide whether to skip the inter-cycle
+   * sleep and start the next cycle immediately.
+   *
+   * The default below is what leaves every existing routine unchanged, structurally rather than by
+   * a backend check: it runs execute() once, and a default RunOutcome has committed == 0, so
+   * RunOutcome::drainAgain() is false and the routine never shortens the sleep - one execute() per
+   * cycle, at the configured cadence.
+   * Opting in therefore takes an override that returns committed > 0 with moreToDo; a routine that
+   * does neither has no code path to a faster cadence. RoutineRunnerTest's
+   * DefaultRunBatchRunsExecuteOncePerCycle pins this, and compiles in both backend builds.
+   *
+   * @param cycleSeq  Monotonic cycle number, never 0 when called by the runner. A routine sharing
+   *                  per-cycle state with its siblings (e.g. a discovery query memoised across one
+   *                  cycle) can key on it; others ignore it.
+   */
+  virtual RunOutcome runBatch([[maybe_unused]] uint64_t cycleSeq) {
+    execute();
+    return {};
+  }
 };
 
 }  // namespace cta::maintd

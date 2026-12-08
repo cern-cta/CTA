@@ -57,6 +57,8 @@ Resource attributes describe the entity that produced the telemetry (service/pro
 | `cta.taped.mount.type`                  | UpDownCounter | 1    | Number of drive sessions with the given mount type.                                         | `cta.taped.mount.type`                                              |
 | `cta.taped.drive.status`                | UpDownCounter | 1    | Number of drives in a given state.                                                          | `cta.taped.drive.state`                                             |
 | `cta.maintd.routine.duration`           | Histogram     | ms   | Duration to execute a routine of the given type.                                            | `cta.routine.name`                                                  |
+| `cta.maintd.routine.run.count`          | Counter       | 1    | Number of routine runs executed by the maintenance runner, by routine and outcome. Outcomes are `exception`, `deferred` (a failure or rollback left work behind), `progress` (committed work) and `idle` (completed cleanly, committed nothing). | `cta.routine.name` <br> `cta.run.outcome`                         |
+| `cta.maintd.cycle.backlog.count`        | Counter       | 1    | Number of maintenance cycles that ended with backlog remaining and started the next cycle without sleeping. A sustained rate means maintd is recovering a backlog. |                                                                     |
 | `cta.rmcd.request.duration` | Histogram | s | Duration of an RMC request handler, including internal retries. | `rpc.method` <br> (`error.type`) |
 | `cta.rmcd.scsi.command.duration` | Histogram | s | Duration of one SCSI command attempt, including device setup, recorded for each successful or failed attempt. | `cta.rmcd.scsi.command.name` <br> (`error.type`) |
 
@@ -86,7 +88,8 @@ Resource attributes describe the entity that produced the telemetry (service/pro
 | `cta.io.medium`                | Medium used for io (`disk` or `tape`).                                                                 |
 | `cta.taped.drive.state`        | State that the drive is in                                                                             |
 | `cta.taped.mount.type`         | Type of mount.                                                                                         |
-| `cta.maintd.routine.name`      | Name of the routine executed by maintd.                                                                |
+| `cta.routine.name`             | Name of the routine executed by maintd.                                                                |
+| `cta.run.outcome`              | Outcome of one routine run: `progress`, `idle`, `deferred` or `exception`.                             |
 | `db.namespace`                 | Database namespace (schema or logical grouping).                                                       |
 | `db.system.name`               | Name of the database system (e.g., `postgresql`, `oracle`).                                            |
 | `event.name`                   | Name of the event being tracked (e.g., frontend or scheduler event).                                   |
