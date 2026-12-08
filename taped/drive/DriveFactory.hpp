@@ -18,6 +18,7 @@ namespace cta::tape::drive {
 std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw);
 
 /// Create a VtlDrive for virtual://<base_dir>, otherwise discover and open a hardware drive.
+/// The returned drive's info is initialized from driveInfo.
 /// When supplied, stage identifies the discovery, lookup or opening step for exception diagnostics.
 std::unique_ptr<DriveInterface> createDrive(const cta::common::dataStructures::DriveInfo& driveInfo,
                                             System::virtualWrapper& sw,

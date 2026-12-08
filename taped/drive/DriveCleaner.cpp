@@ -332,7 +332,6 @@ std::unique_ptr<drive::DriveInterface> DriveCleaner::createDrive(System::virtual
     ex.getMessage() << "Failed to instantiate drive object";
     throw ex;
   }
-  drive->info = m_driveInfo;
   return drive;
 }
 

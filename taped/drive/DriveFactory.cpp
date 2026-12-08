@@ -61,18 +61,23 @@ std::unique_ptr<DriveInterface> createDrive(const cta::common::dataStructures::D
       *stage = s;
     }
   };
+  std::unique_ptr<DriveInterface> drive;
   if (driveInfo.isVirtual()) {
     // Virtual drives bypass SCSI discovery; construction failures belong to the opening stage.
     setStage("Drive opening failed");
     const auto baseDir = driveInfo.devFilename.substr(std::string("virtual://").size());
-    return std::make_unique<VtlDrive>(driveInfo.driveName, driveInfo.logicalLibrary, baseDir);
+    drive = std::make_unique<VtlDrive>(driveInfo.driveName, driveInfo.logicalLibrary, baseDir);
+  } else {
+    setStage("Drive discovery failed");
+    SCSI::DeviceVector dv(sw);
+    setStage("Configured drive lookup failed");
+    const SCSI::DeviceInfo di = dv.findBySymlink(driveInfo.devFilename);
+    setStage("Drive opening failed");
+    drive = createDrive(di, sw);
   }
-  setStage("Drive discovery failed");
-  SCSI::DeviceVector dv(sw);
-  setStage("Configured drive lookup failed");
-  const SCSI::DeviceInfo di = dv.findBySymlink(driveInfo.devFilename);
-  setStage("Drive opening failed");
-  return createDrive(di, sw);
+
+  drive->info = driveInfo;
+  return drive;
 }
 
 }  // namespace cta::tape::drive

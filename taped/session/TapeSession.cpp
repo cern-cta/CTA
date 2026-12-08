@@ -472,7 +472,6 @@ std::unique_ptr<drive::DriveInterface> TapeSession::findDrive(log::LogContext& l
     if (!drive) {
       throw exception::Exception("Drive creation returned no drive");
     }
-    drive->info = m_driveInfo;
     return drive;
   } catch (...) {
     // Record the operation stage and cause before propagating the original exception.
