@@ -101,7 +101,7 @@ virtualTapeLibrary:
 ```
 
 Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
-Prefixes within a library must not overlap, so drives can unambiguously select the media type from the VID.
+Drives select the media type using the longest matching VID prefix.
 A library can reference multiple media types.
 Set each library’s `mountDurationMinMs` and `mountDurationMaxMs` to bound the uniformly sampled robot transport time during mounting, excluding time waiting for the robot.
 Equal bounds give a fixed duration; both zero disable the delay, and the maximum must be at least the minimum.
@@ -136,7 +136,8 @@ Generated TOML keys use snake_case; Helm values retain their camelCase names.
 PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name, so reordering libraries preserves their storage assignments.
 The deployment script waits for infrastructure initialization Jobs before starting CTA services.
 Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
-Initialization provisions fresh storage once and refuses existing library directories, including partially initialized ones.
+Initialization creates cartridge files directly from the configured prefixes and counts, and refuses existing library directories, including partially initialized ones.
+System-test setup assumes a clean library and registers cartridges discovered in `slots/`, using the library configuration to select each cartridge’s media type.
 Completed Jobs do not rerun when configuration changes; use a fresh deployment and storage when changing the library inventory or drive configuration.
 
 Virtual tapes hold their block stream in memory and save it to the PVC on unload.

@@ -113,6 +113,14 @@ class CtaTapedHost(RemoteHost):
             for name, definition in data.items()
         }
 
+    def list_virtual_tapes_in_slots(self) -> list[str]:
+        """Discover cartridge VIDs in storage slots for clean-deployment setup."""
+        slots = self.virtual_library_root / "contents" / self.logical_library_name / "slots"
+        filenames = self.exec_with_output(
+            f"find {shlex.quote(str(slots))} -maxdepth 1 -type f -name '*.tape' -printf '%f\\n'"
+        )
+        return sorted(Path(filename).stem for filename in filenames.splitlines())
+
     def read_virtual_library_conf(self) -> VirtualLibraryConf:
         """Read and parse the library.toml from the shared volume mounted in this pod."""
         conf_path = self.virtual_library_root / "config" / self.logical_library_name / "library.toml"

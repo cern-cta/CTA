@@ -39,12 +39,5 @@ data:
     persist_on_flush = {{ $mediaType.persistOnFlush | default false }}
     count = {{ int .count }}
     {{- end }}
-  {{ $library.name }}.vids: |
-    {{- range $library.tapes }}
-    {{- $prefix := .vidPrefix }}
-    {{- range untilStep 1 (int (add .count 1)) 1 }}
-    {{ printf "%s%04d" $prefix . }}
-    {{- end }}
-    {{- end }}
 {{- end }}
 {{- end }}

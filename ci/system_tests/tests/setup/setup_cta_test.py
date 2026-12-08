@@ -5,11 +5,9 @@
 import json
 import shlex
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
-
-import pytest
 
 from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, CtaRmcdHost, CtaTapedHost, DiskInstanceHost
+from system_tests.helpers.hosts.cta_taped_host import VirtualLibraryConf
 from system_tests.helpers.test_env import TestEnv
 
 # =========================================================================
@@ -84,7 +82,8 @@ def test_add_media_types(env: TestEnv, cta_cli: CtaCliHost) -> None:
     for name, capacity, density, cartridge, comment in media_types:
         add_media_type(name=name, capacity=capacity, density=density, cartridge=cartridge, comment=comment)
 
-    # Every virtual library carries the same shared media-type definitions.
+    # Add any media types for the virtual drives
+    # They all share the same config, so one virtual taped process is enough
     virtual_drive = next((taped for taped in env.cta_taped if taped.is_virtual), None)
     if virtual_drive:
         for name, media_type in virtual_drive.read_virtual_media_types().items():
@@ -147,60 +146,45 @@ def test_configure_disk_instance_in_catalogue(
         cta_cli.exec(command)
 
 
-@dataclass
-class Tape:
-    vid: str
-    media_type: str
-    logical_library: str
-
-
-@pytest.fixture(scope="session")
-def tape_inventory(env: TestEnv) -> list[Tape]:
-    """Discover tapes and their catalogue assignments for both drive backends."""
-    hardware_libraries = [taped.logical_library_name for taped in env.cta_taped if not taped.is_virtual]
-    hardware_vids = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
-    if hardware_vids and not hardware_libraries:
-        raise ValueError("Hardware tapes were discovered, but no hardware drives are configured")
-
-    # Preserve the hardware allocation policy: one library entry per configured drive.
-    tapes = [
-        Tape(vid=vid, media_type="LTO8", logical_library=hardware_libraries[index % len(hardware_libraries)])
-        for index, vid in enumerate(hardware_vids)
-    ]
-
-    # Read each virtual library once, regardless of how many drives it contains.
-    virtual_libraries: dict[str, CtaTapedHost] = {}
-    for taped in env.cta_taped:
-        if taped.is_virtual:
-            virtual_libraries.setdefault(taped.logical_library_name, taped)
-    for library, taped in sorted(virtual_libraries.items()):
-        conf = taped.read_virtual_library_conf()
-        for media_type in conf.media_types:
-            tapes.extend(
-                Tape(vid=f"{media_type.vid_prefix}{index:04d}", media_type=media_type.name, logical_library=library)
-                for index in range(1, media_type.count + 1)
-            )
-    return tapes
-
-
 def test_register_tapes_in_catalogue(
-    tape_inventory: list[Tape],
     cta_cli: CtaCliHost,
     cta_default_tape_pool: str,
+    env: TestEnv,
+    virtual_library_configs: dict[str, VirtualLibraryConf],
 ) -> None:
-    for tape in tape_inventory:
-        print(f"Registering tape {tape.vid} in logical library {tape.logical_library}")
+    def add_tape(*, vid: str, media_type: str, logical_library: str) -> None:
+        print(f"Registering tape {vid} in logical library {logical_library}")
         cta_cli.exec(
             "cta-admin tape add "
-            f"--mediatype {shlex.quote(tape.media_type)} "
+            f"--mediatype {shlex.quote(media_type)} "
             "--purchaseorder order "
             "--vendor vendor "
-            f"--logicallibrary {shlex.quote(tape.logical_library)} "
+            f"--logicallibrary {shlex.quote(logical_library)} "
             f"--tapepool {shlex.quote(cta_default_tape_pool)} "
-            f"--vid {shlex.quote(tape.vid)} "
+            f"--vid {shlex.quote(vid)} "
             "--full false "
             "--comment ctasystest"
         )
+
+    # "hardware" (mhvtl) tapes are discovered through the cta-smc output
+    hardware_vids = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
+    hardware_libraries = [taped.logical_library_name for taped in env.cta_taped if not taped.is_virtual]
+    if hardware_vids and not hardware_libraries:
+        raise ValueError("Hardware tapes were discovered, but no hardware drives are configured")
+
+    # Distribute the available tapes evenly across the available logical libraries
+    for index, vid in enumerate(hardware_vids):
+        add_tape(vid=vid, media_type="LTO8", logical_library=hardware_libraries[index % len(hardware_libraries)])
+
+    # Setup starts with a clean library: register the cartridges actually present in its slots.
+    for library, conf in sorted(virtual_library_configs.items()):
+        taped = next(taped for taped in env.cta_taped if taped.is_virtual and taped.logical_library_name == library)
+        media_types = sorted(conf.media_types, key=lambda media_type: len(media_type.vid_prefix), reverse=True)
+        for vid in taped.list_virtual_tapes_in_slots():
+            media_type = next((media_type for media_type in media_types if vid.startswith(media_type.vid_prefix)), None)
+            if media_type is None:
+                raise ValueError(f"No media type matches tape {vid} in virtual library {library}")
+            add_tape(vid=vid, media_type=media_type.name, logical_library=library)
 
 
 # =========================================================================
