@@ -6,6 +6,7 @@
 use std::mem::discriminant;
 
 use cta_grpc_common::{EndpointConfig, Error as RpcError, JwtAuth};
+use cta_model::tape::TapePool;
 use cta_protobuf::cta::{
     admin::{AdminCmd, TapePoolLsItem},
     xrd::{
@@ -199,6 +200,29 @@ mod streaming {
 
         let items: Vec<_> = client
             .stream(tape_pool::Ls::default())
+            .await
+            .unwrap()
+            .collect()
+            .await;
+
+        assert_eq!(items.len(), 1, "{items:#?}");
+        assert!(matches!(&items[0], Err(AdminError::InvalidResponse { .. })));
+    }
+
+    /// A record that cannot be converted into the domain type ends the stream, like any other error
+    #[tokio::test]
+    async fn conversion_error_ends_the_stream() {
+        let valid = parse::<TapePoolLsItem>(cta_admin_jsonl!("tape_pools.jsonl"));
+        let frames = vec![
+            success_header(),
+            // no creation log: cannot be converted
+            data(Data::TplsItem(TapePoolLsItem::default())),
+            data(Data::TplsItem(valid[0].clone())),
+        ];
+        let (client, _) = serve(Reply::Stream(frames, None)).await;
+
+        let items: Vec<_> = client
+            .stream_as::<_, TapePool>(tape_pool::Ls::default())
             .await
             .unwrap()
             .collect()
