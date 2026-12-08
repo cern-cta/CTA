@@ -62,8 +62,11 @@ public:
    * that is an unbounded leak on both sides of the socket - in production it grew cta-maintd by
    * gigabytes over days until the OOM killer fired.
    *
-   * When returning a statement would exceed the cap, the whole cache is cleared first (each
-   * destroyed wrapper deallocates its server-side statement). A full flush rather than LRU because
+   * When returning a statement would exceed the cap, the whole cache is cleared first. A destroyed
+   * wrapper only QUEUES its server-side statement for deallocation - the connection releases the
+   * queued names at its next safe point (see PostgresConn::deferDeallocateStmt()), because a flush
+   * can fire while the connection is inside the caller's transaction or an async command, where an
+   * inline DEALLOCATE would abort or interrupt it. A full flush rather than LRU because
    * the workloads are bimodal: fixed-SQL users (the catalogue, most scheduler statements) cache a
    * set far below the cap and never trigger it, while a unique-SQL-per-call path never re-uses an
    * entry whatever the eviction policy - the only cost of a flush is re-preparing the fixed set,
