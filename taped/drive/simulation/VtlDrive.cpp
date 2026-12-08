@@ -65,7 +65,11 @@ bool VtlDrive::hasTapeInPlace() {
 }
 
 MediaState VtlDrive::refreshDevice() {
-  return hasTapeInPlace() ? MediaState::Ready : MediaState::Absent;
+  if (hasTapeInPlace()) {
+    return MediaState::Ready;
+  }
+  // An interrupted move still requires robotic cleanup, even without a readable cartridge.
+  return std::filesystem::exists(m_layout.driveLock(m_driveName)) ? MediaState::NotReady : MediaState::Absent;
 }
 
 void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool /*retryWhenAbsent*/) {

@@ -10,6 +10,7 @@
 #include "common/log/DummyLogger.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
 #include "mediachanger/MediaChangerFactory.hpp"
+#include "mediachanger/simulation/VirtualMediaChanger.hpp"
 #include "taped/file/LabelSession.hpp"
 #include "taped/file/Structures.hpp"
 #include "tests/support/TempFile.hpp"
@@ -119,6 +120,67 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   reader.unloadTape();
   changer->dismountTape("ST0001", slot);
   EXPECT_EQ(MediaState::Absent, reader.refreshDevice());
+}
+
+TEST_F(VtlDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  std::ofstream(slotsDir() / "ST0001.tape");
+  std::ofstream(slotsDir() / "ST0002.tape");
+  changer.mountTapeReadWrite("ST0001", slot);
+  EXPECT_TRUE(fs::exists(layout.driveLock(m_drive)));
+  EXPECT_THROW(changer.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
+  EXPECT_TRUE(fs::exists(slotsDir() / "ST0002.tape"));
+  EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
+
+  changer.dismountTape("", slot);
+  EXPECT_FALSE(fs::exists(layout.driveLock(m_drive)));
+  changer.mountTapeReadWrite("ST0002", slot);
+  EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
+}
+
+TEST_F(VtlDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  std::ofstream(slotsDir() / "ST0001.tape");
+  std::ofstream(layout.driveLock(m_drive));
+  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  EXPECT_EQ(MediaState::NotReady, drive.refreshDevice());
+  EXPECT_THROW(changer.dismountTape("ST0001", slot), cta::exception::Exception);
+  EXPECT_THROW(changer.mountTapeReadWrite("ST0001", slot), cta::exception::Exception);
+  changer.dismountTape("", slot);
+  EXPECT_FALSE(fs::exists(layout.driveLock(m_drive)));
+  EXPECT_EQ(MediaState::Absent, drive.refreshDevice());
+
+  mountBlankTape("ST0002");
+  EXPECT_THROW(changer.mountTapeReadWrite("ST0001", slot), cta::exception::Exception);
+  EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
+}
+
+TEST_F(VtlDriveTest, ChangerDistinguishesInUseAndMissingVolumes) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  const auto expectFailure = [&](const std::string& message) {
+    try {
+      changer.mountTapeReadOnly("ST0001", slot);
+      FAIL() << "Expected mount to fail";
+    } catch (const cta::exception::Exception& e) {
+      EXPECT_NE(e.getMessageValue().find(message), std::string::npos);
+    }
+  };
+  expectFailure("volume not in library");
+
+  std::ofstream(layout.changerTapePath("ST0001"));
+  expectFailure("volume in use");
+  EXPECT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
+
+  fs::create_directories(layout.driveDirectory("other"));
+  fs::rename(layout.changerTapePath("ST0001"), layout.driveTapePath("other", "ST0001"));
+  expectFailure("volume in use");
+  EXPECT_TRUE(fs::exists(layout.driveTapePath("other", "ST0001")));
 }
 
 TEST_F(VtlDriveTest, ConstructionParsesLibraryConf) {

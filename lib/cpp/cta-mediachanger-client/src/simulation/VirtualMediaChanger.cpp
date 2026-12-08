@@ -85,6 +85,7 @@ void VirtualMediaChanger::mountTapeReadWrite(const std::string& vid, const Libra
 }
 
 void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot& /*slot*/) {
+  const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
   const auto driveDir = m_layout.driveDirectory(m_driveName);
 
   std::filesystem::path drivePath;
@@ -102,11 +103,16 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
       drivePath = entry.path();
     }
     if (drivePath.empty()) {
-      return;  // nothing in the drive to eject
+      std::filesystem::remove(m_layout.driveLock(m_driveName));
+      return;  // Cleanup also clears an orphaned occupancy marker.
     }
   } else {
     drivePath = m_layout.driveTapePath(m_driveName, vid);
     if (!std::filesystem::exists(drivePath)) {
+      if (std::filesystem::exists(m_layout.driveLock(m_driveName))) {
+        throw cta::exception::Exception("VirtualMediaChanger::dismountTape: occupied drive does not contain vid=" + vid
+                                        + "; retry with an empty VID for cleanup");
+      }
       return;
     }
   }
@@ -115,9 +121,9 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
   const auto changerTape = m_layout.changerTapePath(actualVid);
   const auto slotPath = m_layout.slotTapePath(actualVid);
 
-  const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
   std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
+  std::filesystem::remove(m_layout.driveLock(m_driveName));
 }
 
 void VirtualMediaChanger::mountTape(const std::string& vid) {
@@ -126,9 +132,42 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
   const auto drivePath = m_layout.driveTapePath(m_driveName, vid);
 
   const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
-  if (!std::filesystem::exists(slotPath)) {
-    throw cta::exception::Exception("Virtual tape is not in its slot: " + slotPath.string());
+  // Match rmcd's cartridge lookup before attempting a move into the destination.
+  if (std::filesystem::exists(changerTape)) {
+    throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume in use: vid=" + vid
+                                    + " location=" + changerTape.string());
   }
+  for (const auto& drive : std::filesystem::directory_iterator(m_layout.drivesDirectory())) {
+    if (drive.is_directory()) {
+      const auto tapePath = m_layout.driveTapePath(drive.path().filename().string(), vid);
+      if (std::filesystem::exists(tapePath)) {
+        throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume in use: vid=" + vid
+                                        + " location=" + tapePath.string());
+      }
+    }
+  }
+  if (!std::filesystem::exists(slotPath)) {
+    throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume not in library: vid=" + vid);
+  }
+
+  const auto driveLock = m_layout.driveLock(m_driveName);
+  bool occupied = std::filesystem::exists(driveLock);
+  for (const auto& entry : std::filesystem::directory_iterator(m_layout.driveDirectory(m_driveName))) {
+    occupied = occupied || entry.path().extension() == ".tape";
+  }
+  if (occupied) {
+    throw cta::exception::Exception(
+      "VirtualMediaChanger::mountTape: Medium Destination Element Full: drive=" + m_driveName + " vid=" + vid);
+  }
+
+  // This persistent marker represents occupancy, including an interrupted mount.
+  // Dismount (also used by the cleaner session) clears it after ejecting the cartridge.
+  const int fd = ::open(driveLock.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
+  if (fd < 0) {
+    throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive occupancy marker at "
+                                    + driveLock.string() + ": " + std::strerror(errno));
+  }
+  ::close(fd);
   std::filesystem::rename(slotPath, changerTape);   // slots/  → changer/
   std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/
 }
