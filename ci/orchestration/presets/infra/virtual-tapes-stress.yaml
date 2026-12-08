@@ -15,7 +15,8 @@ virtualTapeLibrary:
 
   libraries:
     - name: library-0
-      mountDelayMs: 15000
+      mountDurationMinMs: 15000
+      mountDurationMaxMs: 30000
       changerTimeoutMs: 600000
       tapes:
         - mediaType: VIRTUALTAPE

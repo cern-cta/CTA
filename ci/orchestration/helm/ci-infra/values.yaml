@@ -95,8 +95,10 @@ virtualTapeLibrary:
   # VIDs are the prefix followed by a four-digit index (1 through count).
   libraries:
     - name: library-0
-      # Robot transport delay between this value and twice that value; zero disables it.
-      mountDelayMs: 0
+      # Uniform robot transport duration during mounting, excluding time waiting for the robot.
+      # Equal bounds give a fixed duration; both zero disable the delay. Maximum must be >= minimum.
+      mountDurationMinMs: 0
+      mountDurationMaxMs: 0
       # Maximum wait to acquire the robot, including other mounts' transport delays.
       changerTimeoutMs: 30000
       # Optional binding to a particular PersistentVolume.

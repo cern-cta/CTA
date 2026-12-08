@@ -24,7 +24,8 @@ data:
   {{ $library.name }}.toml: |
     [library]
     name = {{ $library.name | quote }}
-    mount_delay_ms = {{ dig "mountDelayMs" 0 $library | int64 }}
+    mount_duration_min_ms = {{ dig "mountDurationMinMs" 0 $library | int64 }}
+    mount_duration_max_ms = {{ dig "mountDurationMaxMs" 0 $library | int64 }}
     changer_timeout_ms = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
     {{- range $library.tapes }}
     {{- $mediaType := index $virtual.mediaTypes .mediaType }}

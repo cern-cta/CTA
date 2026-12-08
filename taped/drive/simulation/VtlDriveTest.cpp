@@ -37,7 +37,8 @@ void writeLibraryConf(const fs::path& baseDir,
                       const std::string& lib,
                       const std::string& vidPrefix,
                       uint64_t capacityBytes,
-                      uint32_t mountDelayMs = 0,
+                      uint32_t mountDurationMinMs = 0,
+                      uint32_t mountDurationMaxMs = 0,
                       uint32_t maxWriteRateHz = 0,
                       uint32_t maxReadRateHz = 0,
                       bool persistOnFlush = false) {
@@ -47,7 +48,8 @@ void writeLibraryConf(const fs::path& baseDir,
   f << "[library]\n"
     << "name = \"" << lib << "\"\n"
     << "changer_timeout_ms = 0\n"
-    << "mount_delay_ms = " << mountDelayMs << "\n\n"
+    << "mount_duration_min_ms = " << mountDurationMinMs << "\n"
+    << "mount_duration_max_ms = " << mountDurationMaxMs << "\n\n"
     << "[[library.media_types]]\n"
     << "name = \"ST\"\n"
     << "vid_prefix = \"" << vidPrefix << "\"\n"
@@ -303,7 +305,7 @@ TEST_F(VtlDriveTest, FlushDoesNotPersistByDefault) {
 }
 
 TEST_F(VtlDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
-  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, 0, 0, /*persistOnFlush=*/true);
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, 0, 0, 0, /*persistOnFlush=*/true);
   const std::string vid = "ST0004";
   mountBlankTape(vid);
 
@@ -340,8 +342,8 @@ TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
   }
 }
 
-TEST_F(VtlDriveTest, MountDelayKeepsCartridgeAndLockInChanger) {
-  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 1000);
+TEST_F(VtlDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 1000, 1000);
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   cta::mediachanger::VirtualMediaChanger other("other", m_lib, m_baseDir);
@@ -372,12 +374,27 @@ TEST_F(VtlDriveTest, MountDelayKeepsCartridgeAndLockInChanger) {
   EXPECT_NO_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true));
 }
 
-TEST_F(VtlDriveTest, BothConsumersRejectInvalidLibraryMountDelay) {
+TEST_F(VtlDriveTest, BothConsumersRejectInvalidMountDuration) {
   std::ofstream conf(m_baseDir / "config" / m_lib / "library.toml");
-  conf << "[library]\nmount_delay_ms = -1\n";
+  conf << "[library]\nmount_duration_min_ms = -1\n";
   conf.close();
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
   EXPECT_THROW(VtlDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+}
+
+TEST_F(VtlDriveTest, BothConsumersRejectReversedMountDurationRange) {
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 20, 10);
+  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+  EXPECT_THROW(VtlDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+}
+
+TEST_F(VtlDriveTest, MountDurationRangeAllowsZeroMinimum) {
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, 10);
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  std::ofstream(slotsDir() / "ST0001.tape");
+  EXPECT_NO_THROW(changer.mountTapeReadWrite("ST0001", slot));
+  EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 }
 
 TEST_F(VtlDriveTest, LibraryConfigDefaultsApplyToBothConsumers) {
@@ -393,7 +410,8 @@ count = 1
 )";
   conf.close();
   const auto config = cta::runtime::loadFromToml<cta::common::simulation::VirtualLibraryFileConfig>(confPath.string());
-  EXPECT_EQ(0, config.library.mount_delay_ms);
+  EXPECT_EQ(0, config.library.mount_duration_min_ms);
+  EXPECT_EQ(0, config.library.mount_duration_max_ms);
   EXPECT_EQ(30'000, config.library.changer_timeout_ms);
   ASSERT_EQ(1, config.library.media_types.size());
   EXPECT_EQ(0, config.library.media_types[0].max_write_rate_hz);
@@ -447,7 +465,7 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   constexpr auto minInterval = std::chrono::milliseconds(1000 / rateHz);
   const auto expected = (files - 1) * minInterval;
 
-  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, rateHz, rateHz);
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 0, 0, rateHz, rateHz);
   const std::string vid = m_vidPrefix + "00001";
   mountBlankTape(vid);
 

@@ -68,7 +68,8 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
   const auto config =
     runtime::loadFromToml<common::simulation::VirtualLibraryFileConfig>(m_layout.configFile().string());
   m_changerTimeoutMs = config.library.changer_timeout_ms;
-  m_mountDelayMs = config.library.mount_delay_ms;
+  m_mountDurationMinMs = config.library.mount_duration_min_ms;
+  m_mountDurationMaxMs = config.library.mount_duration_max_ms;
 
   std::filesystem::create_directories(m_layout.driveDirectory(m_driveName));
   std::filesystem::create_directories(m_layout.changerDirectory());
@@ -168,8 +169,8 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
   ::close(fd);
   std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/
   // The robot remains occupied while transporting the cartridge.
-  if (m_mountDelayMs > 0) {
-    std::uniform_int_distribution<uint64_t> delay(m_mountDelayMs, 2ULL * m_mountDelayMs);
+  if (m_mountDurationMaxMs > 0) {
+    std::uniform_int_distribution<uint32_t> delay(m_mountDurationMinMs, m_mountDurationMaxMs);
     std::this_thread::sleep_for(std::chrono::milliseconds(delay(m_rng)));
   }
   std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/

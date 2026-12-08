@@ -85,13 +85,15 @@ virtualTapeLibrary:
       capacityBytes: 1000000000
   libraries:
     - name: library-a
-      mountDelayMs: 0
+      mountDurationMinMs: 0
+      mountDurationMaxMs: 0
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: A
           count: 100
     - name: library-b
-      mountDelayMs: 0
+      mountDurationMinMs: 0
+      mountDurationMaxMs: 0
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: B
@@ -101,6 +103,8 @@ virtualTapeLibrary:
 Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
 Prefixes within a library must not overlap, so drives can unambiguously select the media type from the VID.
 A library can reference multiple media types.
+Set each library’s `mountDurationMinMs` and `mountDurationMaxMs` to bound the uniformly sampled robot transport time during mounting, excluding time waiting for the robot.
+Equal bounds give a fixed duration; both zero disable the delay, and the maximum must be at least the minimum.
 Configure virtual tape daemons through `--cta-values` using `taped.virtualLibraries`:
 
 ```yaml

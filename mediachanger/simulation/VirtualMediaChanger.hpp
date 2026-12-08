@@ -31,7 +31,8 @@ private:
   std::string m_driveName;
   common::simulation::VirtualLibraryLayout m_layout;
   uint32_t m_changerTimeoutMs = 30'000;
-  uint32_t m_mountDelayMs = 0;
+  uint32_t m_mountDurationMinMs = 0;
+  uint32_t m_mountDurationMaxMs = 0;
   std::mt19937 m_rng {std::random_device {}()};
 };
 

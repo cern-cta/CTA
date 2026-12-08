@@ -7,28 +7,32 @@ virtualTapeLibrary:
   # Allow a queue of 25 drives at up to 30 seconds per robot mount.
   libraries:
     - name: library-0
-      mountDelayMs: 15000
+      mountDurationMinMs: 15000
+      mountDurationMaxMs: 30000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: S0
           count: 100
     - name: library-1
-      mountDelayMs: 15000
+      mountDurationMinMs: 15000
+      mountDurationMaxMs: 30000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: S1
           count: 100
     - name: library-2
-      mountDelayMs: 15000
+      mountDurationMinMs: 15000
+      mountDurationMaxMs: 30000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: S2
           count: 100
     - name: library-3
-      mountDelayMs: 15000
+      mountDurationMinMs: 15000
+      mountDurationMaxMs: 30000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: VIRTUALTAPE
