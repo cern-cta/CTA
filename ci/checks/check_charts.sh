@@ -98,6 +98,8 @@ render cta-tools tools-liquibase \
 
 # Exercise optional infrastructure provisioning and telemetry.
 render ci-infra infra-virtual-tapes -f presets/infra/virtual-tapes.yaml
+render ci-infra infra-virtual-tapes-lifecycle \
+  -f presets/infra/virtual-tapes.yaml -f presets/infra/virtual-tapes-lifecycle.yaml
 render ci-infra infra-virtual-tapes-stress -f presets/infra/virtual-tapes-stress.yaml
 render ci-infra infra-virtual-tapes-stress-scale \
   -f presets/infra/virtual-tapes-stress.yaml -f presets/infra/virtual-tapes-stress-scale.yaml
