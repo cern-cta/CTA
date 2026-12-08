@@ -5,9 +5,9 @@
 
 #pragma once
 
-#include "common/RunOutcome.hpp"
 #include "common/log/LogContext.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
+#include "scheduler/rdbms/RunOutcome.hpp"
 #include "scheduler/rdbms/postgres/Enums.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 

@@ -3084,8 +3084,8 @@ RunOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
       .log(log::ERR,
            "In RelationalDB::deleteOldFailedQueues(): Failed to delete old rows from the failed queue table.");
     txn.abort();
-    // Only this table's drain is deferred to the next cycle. The other failed tables are driven by
-    // their own routines, so they keep draining.
+    // Only this table's batch is deferred to the next cycle. The other failed tables are driven by
+    // their own routines, so they keep making progress.
     outcome.deferred = true;
   }
   return outcome;
@@ -3166,7 +3166,7 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
       .add("table", tbl)
       .log(log::ERR, "In RelationalDB::resubmitInactiveReporting(): Failed to reactivate reports for reporting.");
     txn.abort();
-    // Only this table's drain is deferred - see deleteOldFailedQueues() for the reasoning.
+    // Only this table's batch is deferred - see deleteOldFailedQueues() for the reasoning.
     outcome.deferred = true;
   }
   return outcome;

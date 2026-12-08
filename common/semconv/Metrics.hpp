@@ -152,16 +152,6 @@ static constexpr const char* kMetricCtaMaintdRoutineDuration = "cta.maintd.routi
 static constexpr const char* descrCtaMaintdRoutineDuration = "Duration to execute a routine of the given type";
 static constexpr const char* unitCtaMaintdRoutineDuration = "ms";
 
-static constexpr const char* kMetricCtaMaintdRoutineRunCount = "cta.maintd.routine.run.count";
-static constexpr const char* descrCtaMaintdRoutineRunCount =
-  "Number of routine runs executed by the drain loop, by routine and outcome";
-static constexpr const char* unitCtaMaintdRoutineRunCount = "1";
-
-static constexpr const char* kMetricCtaMaintdDrainBudgetReachedCount = "cta.maintd.drain.budget_reached.count";
-static constexpr const char* descrCtaMaintdDrainBudgetReachedCount =
-  "Number of maintenance cycles whose drain stopped at the time budget with backlog remaining";
-static constexpr const char* unitCtaMaintdDrainBudgetReachedCount = "1";
-
 // -------------------- RMCD --------------------
 
 static constexpr const char* kMetricCtaRmcdRequestDuration = "cta.rmcd.request.duration";

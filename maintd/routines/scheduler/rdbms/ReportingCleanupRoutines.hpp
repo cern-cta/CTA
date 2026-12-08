@@ -15,18 +15,15 @@ namespace cta::maintd {
  * @brief Periodic routine that reactivates stale reporting rows of ONE active queue table.
  *
  * Sets IS_REPORTING back to false so rows abandoned by a dead reporting process become eligible for
- * reporting again. One instance per active queue table (archive, retrieve), each with its own
- * drain, so a failure on one table does not throttle the other - the same reasoning as
+ * reporting again, one bounded batch per cycle. One instance per active queue table (archive,
+ * retrieve), so a failure on one table does not hold up the other - the same reasoning as
  * DeleteOldFailedQueuesRoutine.
  */
 class ResubmitInactiveReportingRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute() final { runBatch(0); }
-
-  // Reactivate one batch of stale reporting rows and report backlog for the runner's drain loop.
-  RunOutcome runBatch(uint64_t roundSeq) final;
+  void execute() final;
 
   virtual ~ResubmitInactiveReportingRoutine() = default;
 
