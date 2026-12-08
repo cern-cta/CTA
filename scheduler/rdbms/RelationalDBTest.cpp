@@ -1531,6 +1531,51 @@ TEST_P(RelationalDBTest, createArchiveMountSetsNextMountTypeBeforeLockRelease) {
   ASSERT_EQ("vidB", optDrive->nextVid.value_or(""));
 }
 
+// Regression test (#1814): createArchiveMount() must take the mount's VO from the potential
+// mount, where the Scheduler has already resolved an ArchiveForRepack mount to the default repack
+// VO, not from the tape (whose VO is the pool's original owner). Taking the tape's VO reported
+// repack archive sessions under the owner's VO in the drive state (cta-admin dr ls) and the
+// tape-session logs, while repack retrieves correctly reported the repack VO - the asymmetry this
+// pins. Reporting only: the VO drive-limit accounting re-derives the VO from the mount type and
+// was never affected. OStoreDB's createArchiveMount has always used the potential mount's VO.
+TEST_P(RelationalDBTest, createArchiveMountTakesVoFromThePotentialMountNotTheTape) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+
+  queueArchiveJob(getDb(), lc, 112, "tapePoolVo", "VO", 1000);
+  getDb().waitSubthreadsComplete();
+
+  auto mountInfo = getDb().getMountInfo(lc);
+  ASSERT_EQ(1u, mountInfo->potentialMounts.size());
+  // The Scheduler resolves the potential mount's VO (sortAndGetTapesForMountInfo) before creating
+  // the mount; for a repack archive mount that resolution is the default repack VO. Model exactly
+  // that: the potential mount carries the resolved VO, the tape still carries the owner's.
+  auto potentialMount = mountInfo->potentialMounts.front();
+  potentialMount.vo = "REPACK";
+
+  catalogue::TapeForWriting tape;
+  tape.vid = "vidVO";
+  tape.tapePool = potentialMount.tapePool;
+  tape.vo = "ALICE";
+  tape.mediaType = "T10k";
+  tape.vendor = "Oracle";
+  tape.capacityInBytes = 1'000'000'000ULL;
+  tape.labelFormat = common::dataStructures::Label::Format::CTA;
+
+  auto mount = mountInfo->createArchiveMount(potentialMount, tape, "drive", "library", "host");
+  ASSERT_NE(nullptr, mount);
+  EXPECT_EQ("REPACK", mount->mountInfo.vo);
+
+  // The drive state the mount pre-announced must carry the same resolved VO: it is what
+  // cta-admin dr ls shows.
+  auto& catalogue = getDb().getCatalogue();
+  const auto optDrive = catalogue.DriveState()->getTapeDrive("drive");
+  ASSERT_TRUE(optDrive.has_value());
+  EXPECT_EQ("REPACK", optDrive->nextVo.value_or(""));
+}
+
 // Regression test: a mount busy reporting an already-fetched batch must not look inactive to
 // the dead-mount reclaim routine for not having fetched new work recently -
 // refreshMountLivenessHeartbeat() must also run on report, not just on fetch. Before the fix,
