@@ -235,7 +235,10 @@
                 "maxLength": 63,
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
               },
-              "mountDelayMs": {
+              "mountDurationMinMs": {
+                "$ref": "#/definitions/uint32"
+              },
+              "mountDurationMaxMs": {
                 "$ref": "#/definitions/uint32"
               },
               "changerTimeoutMs": {

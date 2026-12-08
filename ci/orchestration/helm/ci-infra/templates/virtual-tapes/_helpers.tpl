@@ -22,6 +22,11 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace 
 {{- $names := dict -}}
 {{- $prefixes := dict -}}
 {{- range .libraries -}}
+{{- $mountMin := dig "mountDurationMinMs" 0 . | int64 -}}
+{{- $mountMax := dig "mountDurationMaxMs" 0 . | int64 -}}
+{{- if lt $mountMax $mountMin -}}
+{{- fail (printf "library %s: mountDurationMaxMs must be >= mountDurationMinMs" .name) -}}
+{{- end -}}
 {{- if hasKey $names .name -}}
 {{- fail (printf "duplicate library name: %s" .name) -}}
 {{- end -}}
