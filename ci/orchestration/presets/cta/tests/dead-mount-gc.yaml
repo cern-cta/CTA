@@ -6,8 +6,7 @@
 # queue-cleanup routine groups (user/repack x active/pending) to pick them up within seconds.
 # userActiveQueueCleanup also carries the stuck-reporting resubmit. schedulerMaintenanceCleanup
 # (daily cycle, 14-day retention in the dev preset) is likewise brought down to seconds so the
-# failed-queue aging test can observe it, and its batch size down to 20 so the drain test can seed
-# five batches worth of rows cheaply.
+# failed-queue aging test can observe it.
 maintd:
   routines:
     userActiveQueueCleanup:
@@ -25,6 +24,5 @@ maintd:
     schedulerMaintenanceCleanup:
       sleepIntervalSecs: 5
       ageForDeletionSecs: 5
-      batchSize: 20
     repackReport:
       replicas: 0
