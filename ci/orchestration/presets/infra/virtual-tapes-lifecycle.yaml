@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+virtualTapeLibrary:
+  # The restart cases retain separate 1 GiB datasets across the suite.
+  mediaTypes:
+    VIRTUALTAPE:
+      capacityBytes: 268435456
+  pvc:
+    size: 4Gi
