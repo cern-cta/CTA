@@ -10,19 +10,24 @@
 maintd:
   routines:
     userActiveQueueCleanup:
-      sleepIntervalSecs: 5
-      ageForCollectionSecs: 5
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
     userPendingQueueCleanup:
-      sleepIntervalSecs: 5
-      ageForCollectionSecs: 5
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
     repackActiveQueueCleanup:
-      sleepIntervalSecs: 5
-      ageForCollectionSecs: 5
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
     repackPendingQueueCleanup:
-      sleepIntervalSecs: 5
-      ageForCollectionSecs: 5
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
     schedulerMaintenanceCleanup:
-      sleepIntervalSecs: 5
-      ageForDeletionSecs: 5
+      config:
+        sleepIntervalSecs: 5
+        ageForDeletionSecs: 5
     repackReport:
       replicas: 0
