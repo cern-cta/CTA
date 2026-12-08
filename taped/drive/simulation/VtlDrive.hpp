@@ -12,7 +12,6 @@
 #include <filesystem>
 #include <limits>
 #include <map>
-#include <random>
 #include <string>
 
 namespace cta::tape::drive {
@@ -27,7 +26,6 @@ public:
   ~VtlDrive() override = default;
 
   /// Load the cartridge selected by the changer.
-  /// Simulated mount delay ranges from mountDelayMs to twice that value.
   void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
 
   MediaState refreshDevice() override;
@@ -182,7 +180,6 @@ public:
   // Per-media-type properties derived from library.toml at construction time.
   struct MediaTypeInfo {
     uint64_t capacityBytes = std::numeric_limits<uint64_t>::max();
-    uint32_t mountDelayMs = 0;
     // Adaptive-throttle ceilings in files/sec (one HDR1 block per file).
     // 0 = disabled (transfer at RAM speed).
     uint32_t maxWriteRateHz = 0;
@@ -232,9 +229,6 @@ private:
 
   /// Sleep for the remaining file interval; idle time does not accumulate throttle debt.
   static void throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last);
-
-  // Per-drive RNG for jittering mount delay; seeded from drive name XOR current time.
-  std::mt19937 m_rng;
 
   // Magic word and format version written at the beginning of each .tape file.
   static constexpr uint32_t k_magic = 0x43544150;  // 'CTAP'
