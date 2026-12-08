@@ -20,6 +20,7 @@ data:
   {{ $library.name }}.toml: |
     [library]
     name = {{ $library.name | quote }}
+    mountDelayMs = {{ dig "mountDelayMs" 0 $library | int64 }}
     changerTimeoutMs = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
     {{- range $library.tapes }}
     {{- $mediaType := index $virtual.mediaTypes .mediaType }}
@@ -28,7 +29,6 @@ data:
     name = {{ .mediaType | quote }}
     capacityBytes = {{ int64 $mediaType.capacityBytes }}
     vidPrefix = {{ .vidPrefix | quote }}
-    mountDelayMs = {{ $mediaType.mountDelayMs | default 0 | int64 }}
     maxWriteRateHz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
     maxReadRateHz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
     persistOnFlush = {{ $mediaType.persistOnFlush | default false }}

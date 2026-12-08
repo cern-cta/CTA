@@ -7,6 +7,7 @@
 
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
+#include "common/exception/UserError.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
 #include "mediachanger/MediaChangerFactory.hpp"
@@ -19,7 +20,9 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <gtest/gtest.h>
+#include <thread>
 
 namespace unitTests {
 
@@ -41,12 +44,12 @@ void writeLibraryConf(const fs::path& baseDir,
   std::ofstream f(confDir / "library.toml");
   f << "[library]\n"
     << "name = \"" << lib << "\"\n"
-    << "changerTimeoutMs = 5000\n\n"
+    << "changerTimeoutMs = 0\n"
+    << "mountDelayMs = " << mountDelayMs << "\n\n"
     << "[[library.mediaTypes]]\n"
     << "name = \"ST\"\n"
     << "vidPrefix = \"" << vidPrefix << "\"\n"
     << "capacityBytes = " << capacityBytes << "\n"
-    << "mountDelayMs = " << mountDelayMs << "\n"
     << "maxWriteRateHz = " << maxWriteRateHz << "\n"
     << "maxReadRateHz = " << maxReadRateHz << "\n"
     << "persistOnFlush = " << (persistOnFlush ? "true" : "false") << "\n"
@@ -334,11 +337,43 @@ TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
   }
 }
 
-TEST_F(VtlDriveTest, MountDelayRespectsReadinessTimeout) {
-  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 100);
-  mountBlankTape("ST0001");
+TEST_F(VtlDriveTest, MountDelayKeepsCartridgeAndLockInChanger) {
+  writeLibraryConf(m_baseDir, m_lib, m_vidPrefix, k_defaultCapacity, 1000);
+  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::mediachanger::VirtualMediaChanger other("other", m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  std::ofstream(layout.slotTapePath("ST0001"));
+  std::ofstream(layout.slotTapePath("ST0002"));
+  const auto start = std::chrono::steady_clock::now();
+  auto mount = std::async(std::launch::async, [&] { changer.mountTapeReadWrite("ST0001", slot); });
+  // Observe the intermediate state rather than relying on a fixed scheduling delay.
+  const auto deadline = start + std::chrono::seconds(5);
+  while (!fs::exists(layout.changerTapePath("ST0001"))
+         && mount.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready
+         && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
+  EXPECT_TRUE(fs::exists(layout.changerLock()));
+  EXPECT_FALSE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
+  EXPECT_THROW(other.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
+  mount.get();
+  EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(1000));
+  EXPECT_FALSE(fs::exists(layout.changerLock()));
+  EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
+  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
+  EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0002")));
+
   VtlDrive drive(m_drive, m_lib, m_baseDir);
-  EXPECT_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(1), true), MediaNotReady);
+  EXPECT_NO_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true));
+}
+
+TEST_F(VtlDriveTest, ChangerRejectsInvalidLibraryMountDelay) {
+  std::ofstream conf(m_baseDir / "config" / m_lib / "library.toml");
+  conf << "[library]\nmountDelayMs = -1\n";
+  conf.close();
+  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
 TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {

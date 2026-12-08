@@ -6,11 +6,13 @@
 #include "mediachanger/simulation/VirtualMediaChanger.hpp"
 
 #include "common/exception/Exception.hpp"
+#include "common/exception/UserError.hpp"
 
 #include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <fcntl.h>
+#include <limits>
 #include <thread>
 #include <toml++/toml.hpp>
 #include <unistd.h>
@@ -72,6 +74,14 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
     const auto tbl = toml::parse_file(confPath.string());
     if (auto v = tbl["library"]["changerTimeoutMs"].value<int>()) {
       m_changerTimeoutMs = *v;
+    }
+    const auto delayNode = tbl["library"]["mountDelayMs"];
+    if (delayNode) {
+      const auto delay = delayNode.value<int64_t>();
+      if (!delay || *delay < 0 || *delay > std::numeric_limits<uint32_t>::max()) {
+        throw cta::exception::UserError(confPath.string() + ": mountDelayMs must be an integer in [0, 4294967295]");
+      }
+      m_mountDelayMs = static_cast<uint32_t>(*delay);
     }
   }
 }
@@ -168,7 +178,12 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
                                     + driveLock.string() + ": " + std::strerror(errno));
   }
   ::close(fd);
-  std::filesystem::rename(slotPath, changerTape);   // slots/  → changer/
+  std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/
+  // The robot remains occupied while transporting the cartridge.
+  if (m_mountDelayMs > 0) {
+    std::uniform_int_distribution<uint64_t> delay(m_mountDelayMs, 2ULL * m_mountDelayMs);
+    std::this_thread::sleep_for(std::chrono::milliseconds(delay(m_rng)));
+  }
   std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/
 }
 

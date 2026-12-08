@@ -8,7 +8,9 @@
 #include "common/simulation/VirtualLibraryLayout.hpp"
 #include "mediachanger/MediaChangerProxy.hpp"
 
+#include <cstdint>
 #include <filesystem>
+#include <random>
 
 namespace cta::mediachanger {
 
@@ -29,6 +31,8 @@ private:
   std::string m_driveName;
   common::simulation::VirtualLibraryLayout m_layout;
   int m_changerTimeoutMs = 30'000;
+  uint32_t m_mountDelayMs = 0;
+  std::mt19937 m_rng {std::random_device {}()};
 };
 
 }  // namespace cta::mediachanger
