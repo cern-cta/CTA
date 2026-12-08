@@ -6,13 +6,13 @@
 #include "VtlDrive.hpp"
 
 #include "common/exception/Exception.hpp"
-#include "common/exception/UserError.hpp"
+#include "common/simulation/VirtualLibraryConfig.hpp"
+#include "runtime/config/ConfigLoader.hpp"
 
 #include <cstring>
 #include <fstream>
 #include <map>
 #include <thread>
-#include <toml++/toml.hpp>
 
 namespace cta::tape::drive {
 
@@ -251,51 +251,14 @@ void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
 }
 
 void VtlDrive::parseLibraryConf() {
-  const auto confPath = m_layout.configFile();
-
-  toml::table tbl;
-  try {
-    tbl = toml::parse_file(confPath.string());
-  } catch (const toml::parse_error& e) {
-    throw cta::exception::UserError("VtlDrive: failed to parse " + confPath.string() + ": "
-                                    + std::string(e.description()));
-  }
-
-  const auto* mediaTypes = tbl["library"]["mediaTypes"].as_array();
-  if (!mediaTypes) {
-    return;
-  }
-
-  for (const auto& entry : *mediaTypes) {
-    const auto* mt = entry.as_table();
-    if (!mt) {
-      continue;
-    }
-    const auto prefix = (*mt)["vidPrefix"].value<std::string>();
-    if (!prefix) {
-      continue;
-    }
-    MediaTypeInfo info;
-    if (auto cap = (*mt)["capacityBytes"].value<uint64_t>()) {
-      info.capacityBytes = *cap;
-    }
-    const auto readRate = [&](const char* key) -> uint32_t {
-      const auto node = (*mt)[key];
-      if (!node) {
-        return 0;
-      }
-      const auto value = node.value<int64_t>();
-      if (!value || *value < 0 || *value > std::numeric_limits<uint32_t>::max()) {
-        throw cta::exception::UserError(confPath.string() + ": " + key + " must be an integer in [0, 4294967295]");
-      }
-      return static_cast<uint32_t>(*value);
-    };
-    info.maxWriteRateHz = readRate("maxWriteRateHz");
-    info.maxReadRateHz = readRate("maxReadRateHz");
-    if (auto persist = (*mt)["persistOnFlush"].value<bool>()) {
-      info.persistOnFlush = *persist;
-    }
-    m_mediaTypes[*prefix] = info;
+  const auto config =
+    runtime::loadFromToml<common::simulation::VirtualLibraryFileConfig>(m_layout.configFile().string());
+  for (const auto& mediaType : config.library.media_types) {
+    m_mediaTypes.emplace(mediaType.vid_prefix,
+                         MediaTypeInfo {mediaType.capacity_bytes,
+                                        mediaType.max_write_rate_hz,
+                                        mediaType.max_read_rate_hz,
+                                        mediaType.persist_on_flush});
   }
 }
 
