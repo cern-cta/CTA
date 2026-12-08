@@ -147,7 +147,7 @@ TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) 
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
 }
 
-// The committed/selected accounting that will drive the maintd drain loop (branch 1816): with batchSize smaller than
+// The committed/selected accounting that will drive the maintd runner's sleep skipping (branch 1816): with batchSize smaller than
 // the backlog, the first batch is FULL (selected == batchSize) with committed progress so the loop
 // keeps going; the next batch is SHORT (selected < batchSize) which ends the drain; the final batch
 // is EMPTY so the mount's heartbeat may retire. Never deferred on the happy path.
@@ -573,7 +573,7 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
 }
 
 // Both retention routines are batch bounded, so they must report a FULL batch while rows remain:
-// that is the only signal that lets the maintd drain loop (branch 1816) give them another batch in
+// that is the only signal that lets the maintd runner (branch 1816) skip the sleep and re-run them in
 // the same cycle instead of deleting at most batch_size rows per cycle. Walks a backlog down to
 // empty one batch at a time and checks the reported outcome at each step.
 TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) {
@@ -612,7 +612,7 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_EQ(2u, failedFirst.selected);
   EXPECT_EQ(2u, failedFirst.committed);
   EXPECT_TRUE(failedFirst.moreToDo);
-  EXPECT_TRUE(failedFirst.drainAgain());  // the re-run signal for the maintd drain loop
+  EXPECT_TRUE(failedFirst.drainAgain());  // the sleep-skip signal for the maintd runner
 
   const auto failedSecond =
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
