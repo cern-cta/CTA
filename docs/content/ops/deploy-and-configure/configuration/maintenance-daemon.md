@@ -32,7 +32,7 @@ Explicit values in an existing deployment continue to override the compiled defa
 Each group defaults to a `batch_size` of 2,000 rows per cleanup operation.
 The age settings determine when work becomes eligible.
 Each routine runs one batch of at most `batch_size` rows per cycle, then maintd waits `cycle_sleep_interval_secs` (10 by default) before the next cycle.
-`batch_size` therefore bounds both one transaction and the work per routine per cycle, so the recovery rate after an incident is `batch_size / cycle_sleep_interval_secs` per routine: raising `batch_size` trades larger transactions for faster backlog recovery. (Draining a backlog over several batches within one cycle is coming with the maintd drain loop, branch 1816.)
+`batch_size` therefore bounds both one transaction and the work per routine per cycle, so the recovery rate after an incident is `batch_size / cycle_sleep_interval_secs` per routine: raising `batch_size` trades larger transactions for faster backlog recovery. (Branch 1816 removes the sleep from that rate while backlog remains, so recovery runs at back-to-back cycles.)
 
 A group that covers several tables runs one routine per table, so one table failing cannot hold up the others. `batch_size` therefore applies per table, and the table appears in the routine name, in the logs and in the `cta.routine.name` attribute of the maintenance metrics.
 

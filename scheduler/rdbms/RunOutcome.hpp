@@ -23,8 +23,9 @@ namespace cta {
  * only the first may retire a mount's heartbeat - this distinction is what cleanAndEmpty() guards.
  *
  * Today the maintenance routines run one batch per cycle and consume only cleanAndEmpty();
- * `moreToDo` and drainAgain() are reported for the maintd drain loop (branch 1816), which gives a
- * routine further batches within the same cycle, and are pinned by the GC unit tests meanwhile.
+ * `moreToDo` and drainAgain() are reported for the maintd runner of branch 1816, which skips the
+ * inter-cycle sleep while any routine reports backlog, and are pinned by the GC unit tests
+ * meanwhile.
  */
 struct RunOutcome {
   /// Rows this run's bounded SELECT returned.
