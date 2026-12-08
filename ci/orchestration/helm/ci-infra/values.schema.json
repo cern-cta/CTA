@@ -207,9 +207,6 @@
                 "minimum": 1,
                 "maximum": 9223372036854775807
               },
-              "mountDelayMs": {
-                "$ref": "#/definitions/uint32"
-              },
               "maxWriteRateHz": {
                 "$ref": "#/definitions/uint32"
               },
@@ -237,6 +234,9 @@
                 "type": "string",
                 "maxLength": 63,
                 "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+              },
+              "mountDelayMs": {
+                "$ref": "#/definitions/uint32"
               },
               "changerTimeoutMs": {
                 "type": "integer",

@@ -31,9 +31,7 @@ namespace cta::tape::drive {
 VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
       m_layout(std::move(baseDir), std::move(logicalLibraryName)),
-      m_tape(std::numeric_limits<uint64_t>::max()),
-      m_rng(std::hash<std::string> {}(m_driveName)
-            ^ static_cast<size_t>(std::chrono::steady_clock::now().time_since_epoch().count())) {
+      m_tape(std::numeric_limits<uint64_t>::max()) {
   // m_tape defaults to loaded=true (convenient for most drives), but a VtlDrive
   // starts with an empty slot: no tape is present until the media changer mounts
   // one and waitUntilTapeLoaded() is called.
@@ -72,7 +70,7 @@ MediaState VtlDrive::refreshDevice() {
   return std::filesystem::exists(m_layout.driveLock(m_driveName)) ? MediaState::NotReady : MediaState::Absent;
 }
 
-void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool /*retryWhenAbsent*/) {
+void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /*retryWhenAbsent*/) {
   // Cleanup may request readiness again; do not discard unsaved blocks.
   if (!m_currentTapePath.empty()) {
     return;
@@ -88,17 +86,6 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool /*ret
 
   // Look up per-media-type properties from the VID prefix.
   const MediaTypeInfo info = infoForVid(vid);
-
-  // Simulate mount latency independently for each drive.
-  if (info.mountDelayMs > 0) {
-    const uint64_t maxDelay = 2ULL * info.mountDelayMs;
-    std::uniform_int_distribution<uint64_t> dist(info.mountDelayMs, maxDelay);
-    const auto delay = std::chrono::milliseconds(dist(m_rng));
-    if (delay > timeout) {
-      throw MediaNotReady("Virtual mount delay exceeds readiness timeout for drive " + m_driveName);
-    }
-    std::this_thread::sleep_for(delay);
-  }
 
   m_tape.setCapacity(info.capacityBytes);
   m_maxWriteRateHz = info.maxWriteRateHz;
@@ -292,7 +279,7 @@ void VtlDrive::parseLibraryConf() {
     if (auto cap = (*mt)["capacityBytes"].value<uint64_t>()) {
       info.capacityBytes = *cap;
     }
-    const auto readRateOrDelay = [&](const char* key) -> uint32_t {
+    const auto readRate = [&](const char* key) -> uint32_t {
       const auto node = (*mt)[key];
       if (!node) {
         return 0;
@@ -303,9 +290,8 @@ void VtlDrive::parseLibraryConf() {
       }
       return static_cast<uint32_t>(*value);
     };
-    info.mountDelayMs = readRateOrDelay("mountDelayMs");
-    info.maxWriteRateHz = readRateOrDelay("maxWriteRateHz");
-    info.maxReadRateHz = readRateOrDelay("maxReadRateHz");
+    info.maxWriteRateHz = readRate("maxWriteRateHz");
+    info.maxReadRateHz = readRate("maxReadRateHz");
     if (auto persist = (*mt)["persistOnFlush"].value<bool>()) {
       info.persistOnFlush = *persist;
     }

@@ -85,8 +85,6 @@ virtualTapeLibrary:
       cartridge: VIRTUAL
       # Capacity per tape (64 MiB).
       capacityBytes: 67108864
-      # Random mount delay between this value and twice this value; zero disables it.
-      mountDelayMs: 0
       # Maximum files per second per drive; zero disables throttling.
       maxWriteRateHz: 0
       maxReadRateHz: 0
@@ -97,6 +95,9 @@ virtualTapeLibrary:
   # VIDs are the prefix followed by a four-digit index (1 through count).
   libraries:
     - name: library-0
+      # Robot transport delay between this value and twice that value; zero disables it.
+      mountDelayMs: 0
+      # Maximum wait to acquire the robot, including other mounts' transport delays.
       changerTimeoutMs: 30000
       # Optional binding to a particular PersistentVolume.
       volumeName: ""
