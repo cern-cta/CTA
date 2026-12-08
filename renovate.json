@@ -125,6 +125,19 @@
         "\"(?<depName>grpcio-tools)==(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)\""
       ],
       "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the devcontainer uv installer on the same release as the pipeline images' uv image.",
+      "managerFilePatterns": [
+        ".devcontainer/devcontainer.json"
+      ],
+      "matchStrings": [
+        "https://astral[.]sh/uv/(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)/install[.]sh"
+      ],
+      "depNameTemplate": "ghcr.io/astral-sh/uv",
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ],
   "packageRules": [
