@@ -33,10 +33,12 @@ target_link_libraries(ctamaintd
 
 add_library(ctamaintdunittests SHARED
   MaintdConfigTest.cpp
+  RoutineRunnerTest.cpp
 )
 target_link_libraries(ctamaintdunittests
   ctacommon
   cta-runtime
+  ctamaintd
 )
 set_property(TARGET ctamaintdunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctamaintdunittests PROPERTY VERSION "${CTA_LIBVERSION}")

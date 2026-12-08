@@ -14,4 +14,16 @@ namespace cta::telemetry::metrics {
  */
 extern std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaMaintdRoutineDuration;
 
+/**
+ * Number of routine batches executed by the maintenance runner, by routine and outcome
+ * (progress | idle | deferred | exception).
+ */
+extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdRoutineRunCount;
+
+/**
+ * Number of maintenance cycles that ended with backlog remaining and started the next cycle
+ * without sleeping.
+ */
+extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdCycleBacklogCount;
+
 }  // namespace cta::telemetry::metrics
