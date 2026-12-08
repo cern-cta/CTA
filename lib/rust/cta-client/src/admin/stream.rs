@@ -62,31 +62,35 @@ pub(super) fn records<T: 'static>(
     stream: Streaming<StreamResponse>,
     item: fn(Data) -> Result<T, Box<Data>>,
 ) -> impl Stream<Item = Result<T, AdminError>> + Send {
+    until_error(stream.filter_map(move |frame| match frame {
+        Ok(StreamResponse {
+            contents: Some(Contents::Data(data)),
+        }) => data.data.map(|data| {
+            item(data).map_err(|other| {
+                AdminError::invalid_response(format!("unexpected record: {other:?}"))
+            })
+        }),
+        Ok(StreamResponse {
+            contents: Some(Contents::Header(_)),
+        }) => Some(Err(AdminError::invalid_response(
+            "second stream header received",
+        ))),
+        // frames without a payload carry nothing to report
+        Ok(StreamResponse { contents: None }) => None,
+        Err(status) => Some(Err(status.into())),
+    }))
+}
+
+/// Iterate over `stream`, ending after its first error.
+pub(super) fn until_error<T>(
+    stream: impl Stream<Item = Result<T, AdminError>> + Send,
+) -> impl Stream<Item = Result<T, AdminError>> + Send {
     let mut failed = false;
-    stream
-        .filter_map(move |frame| match frame {
-            Ok(StreamResponse {
-                contents: Some(Contents::Data(data)),
-            }) => data.data.map(|data| {
-                item(data).map_err(|other| {
-                    AdminError::invalid_response(format!("unexpected record: {other:?}"))
-                })
-            }),
-            Ok(StreamResponse {
-                contents: Some(Contents::Header(_)),
-            }) => Some(Err(AdminError::invalid_response(
-                "second stream header received",
-            ))),
-            // frames without a payload carry nothing to report
-            Ok(StreamResponse { contents: None }) => None,
-            Err(status) => Some(Err(status.into())),
-        })
-        // `Streaming` already ends after a failed status; this also ends the stream after a protocol error
-        .map_while(move |item| {
-            if failed {
-                return None;
-            }
-            failed = item.is_err();
-            Some(item)
-        })
+    stream.map_while(move |item| {
+        if failed {
+            return None;
+        }
+        failed = item.is_err();
+        Some(item)
+    })
 }

@@ -18,7 +18,7 @@ use tonic::{service::interceptor::InterceptedService, transport::Channel};
 use super::{
     AdminError,
     commands::{StreamingAdminCmd, UnaryAdminCmd},
-    stream::{check_header, check_response_type, records, request},
+    stream::{check_header, check_response_type, records, request, until_error},
 };
 
 type Service = InterceptedService<Channel, AuthorizationInterceptor>;
@@ -121,11 +121,11 @@ impl AdminClient {
         C::Item: serde::Serialize,
     {
         let items = self.stream(cmd).await?;
-        Ok(Box::pin(items.map(|item| {
+        Ok(Box::pin(until_error(items.map(|item| {
             serde_json::to_value(item?).map_err(|e| {
                 AdminError::invalid_response_from("cannot serialize the record as JSON", e)
             })
-        })))
+        }))))
     }
 
     /// Same as [`Self::stream`], but converts each record into the domain type `T` (see [`cta_model`]).
@@ -139,9 +139,9 @@ impl AdminClient {
         T: TryFrom<C::Item, Error = ConversionError> + Send + 'static,
     {
         let items = self.stream(cmd).await?;
-        Ok(Box::pin(
+        Ok(Box::pin(until_error(
             items.map(|item| T::try_from(item?).map_err(AdminError::from)),
-        ))
+        )))
     }
 }
 
