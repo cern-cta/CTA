@@ -156,8 +156,10 @@ Point 1 has a sharp edge: its requeue bucket cannot retry the *report* (Note 1, 
 [catalogue reconciliation](garbage-collection.md#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing)
 later replays the completion instead of re-writing the already-catalogued copy to tape).
 `cta::utils::retryWithBackoff()` (`common/utils/RetryWithBackoff.hpp`) softens this by retrying the
-write itself after a `cta::exception::Exception`. The report worker waits 10 seconds before the
-first retry and 30 seconds before the second, so 40 seconds of waiting if both delays are used.
+write itself after a `cta::exception::Exception`, per a `BackoffPolicy` of retry count, first delay
+and delay multiplier. The call site uses two retries from 10 seconds with a multiplier of 3: the
+report worker waits 10 seconds before the first retry and 30 seconds before the second, so 40
+seconds of waiting if both delays are used.
 It logs each retry and rethrows the last exception if both retries fail. It wraps exactly one call site,
 `ArchiveMount::reportJobsBatchTransferred()`'s `set(Repack)JobBatchTransferred()` call, and is
 deliberately restricted to background/worker-thread work; it must never wrap a frontend-synchronous

@@ -12,31 +12,43 @@
 #include <chrono>
 #include <string>
 #include <thread>
-#include <vector>
 
 namespace cta::utils {
 
 /**
- * Runs fn() and, if it throws a cta::exception::Exception, retries after each delay in
- * delaysBetweenAttempts (sleeping the CALLING thread), re-throwing the last exception once every
- * attempt has been exhausted. Logs a WARNING before each retry and an ERR if all attempts fail.
+ * Retry schedule for retryWithBackoff(): how many retries, and how the delay between them grows.
+ * The delay before retry N is firstDelay * delayMultiplier^(N-1), so 1.0 retries at a constant
+ * interval and the conventional exponential backoff is 2.0 or more. The caller blocks for up to
+ * the sum of the whole schedule, so keep it short enough for the path that runs it.
+ */
+struct BackoffPolicy {
+  /// Retries after the initial attempt; total attempts = maxRetries + 1.
+  size_t maxRetries;
+  /// Delay before the first retry.
+  std::chrono::milliseconds firstDelay;
+  /// Factor applied to the delay after each retry; must be >= 1.0.
+  double delayMultiplier = 2.0;
+};
+
+/**
+ * Runs fn() and, if it throws a cta::exception::Exception, retries it per the policy (sleeping the
+ * CALLING thread between attempts), re-throwing the last exception once every attempt has been
+ * exhausted. Logs a WARNING before each retry and an ERR if all attempts fail.
  *
- * Only ever call this from a background/recovery path that can tolerate blocking for up to the
- * sum of delaysBetweenAttempts - never from a latency-sensitive synchronous path such as a
- * frontend RPC, where a caller is already waiting on a response and a long retry would only
- * delay an eventual client-side failure rather than help it.
+ * Only ever call this from a background/recovery path that can tolerate blocking for the policy's
+ * whole schedule - never from a latency-sensitive synchronous path such as a frontend RPC, where a
+ * caller is already waiting on a response and a long retry would only delay an eventual
+ * client-side failure rather than help it.
  */
 template<typename F>
-void retryWithBackoff(F&& fn,
-                      const std::vector<std::chrono::milliseconds>& delaysBetweenAttempts,
-                      cta::log::LogContext& lc,
-                      const std::string& description) {
+void retryWithBackoff(F&& fn, const BackoffPolicy& policy, cta::log::LogContext& lc, const std::string& description) {
+  std::chrono::milliseconds delay = policy.firstDelay;
   for (size_t attempt = 0;; ++attempt) {
     try {
       fn();
       return;
     } catch (const cta::exception::Exception& ex) {
-      if (attempt >= delaysBetweenAttempts.size()) {
+      if (attempt >= policy.maxRetries) {
         cta::log::ScopedParamContainer(lc)
           .add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
           .add("attempts", attempt + 1)
@@ -46,9 +58,11 @@ void retryWithBackoff(F&& fn,
       cta::log::ScopedParamContainer(lc)
         .add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
         .add("attempt", attempt + 1)
-        .add("nextRetryInMs", delaysBetweenAttempts[attempt].count())
+        .add("nextRetryInMs", delay.count())
         .log(cta::log::WARNING, description + ": attempt failed, retrying after backoff.");
-      std::this_thread::sleep_for(delaysBetweenAttempts[attempt]);
+      std::this_thread::sleep_for(delay);
+      delay =
+        std::chrono::milliseconds(static_cast<int64_t>(static_cast<double>(delay.count()) * policy.delayMultiplier));
     }
   }
 }
