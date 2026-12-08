@@ -14,8 +14,12 @@ metadata:
   labels:
     {{- include "ci-infra.virtualTapeLibrary.labels" (dict "root" . "component" "configuration") | nindent 4 }}
 data:
-  media-types.json: |
-    {{- $virtual.mediaTypes | toPrettyJson | nindent 4 }}
+  media-types.toml: |
+    {{- range $name, $mediaType := $virtual.mediaTypes }}
+    [{{ $name | toJson }}]
+    cartridge = {{ $mediaType.cartridge | toJson }}
+    capacityBytes = {{ int64 $mediaType.capacityBytes }}
+    {{- end }}
 {{- range $library := $virtual.libraries }}
   {{ $library.name }}.toml: |
     [library]
