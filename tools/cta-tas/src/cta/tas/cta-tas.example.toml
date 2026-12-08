@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Example cta-tas configuration, usually installed as /etc/cta/cta-tas.toml.
+
+# CTA instance whose sessions are scanned, matched against the `instance` column of tape_session_finished.
+instance = "production"
+# Sessions and previously raised alerts are examined over this many hours.
+rolling_window_hours = 24
+
+[logging]
+  level = "INFO"
+  # file_path = "/var/log/cta/cta-tas.log"
+
+# Unset connection parameters fall back to the PG* environment variables and ~/.pgpass;
+# prefer ~/.pgpass or PGPASSWORD to storing the password here.
+[database]
+  host   = "monitoring-db.example.org"
+  port   = 5432
+  dbname = "monitoring"
+  user   = "cta_tas"
+  # password = ""
+  # sslmode  = "verify-full"
+  schema = "retention_3m"
+
+# Used only by jobs with `action = true`.
+[cta_admin]
+  exec_path = "/usr/bin/cta-admin"
+  timeout   = 60
+
+  # check: consecutive_failures | mount_count | errors
+  # target: tape | drive
+  # threshold_failure: minimum matching sessions; threshold_units: minimum distinct drives (tape jobs) or tapes
+  # (drive jobs) among them.
+
+[[jobs]]
+  name              = "consecutive_session_failed_tape"
+  check             = "consecutive_failures"
+  target            = "tape"
+  threshold_failure = 3
+  threshold_units   = 2
+  action            = true
+
+[[jobs]]
+  name              = "consecutive_session_failed_drive"
+  check             = "consecutive_failures"
+  target            = "drive"
+  threshold_failure = 3
+  threshold_units   = 2
+  action            = true
+
+[[jobs]]
+  name              = "too_many_mounts_tape"
+  check             = "mount_count"
+  target            = "tape"
+  threshold_failure = 50
+
+[[jobs]]
+  name              = "too_many_tape_alerts_tape"
+  check             = "errors"
+  target            = "tape"
+  threshold_failure = 3
+  threshold_units   = 2
+  error_names       = ["Error_checkingTapeAlert"]
+
+[[jobs]]
+  name              = "too_many_tape_position_errors_tape"
+  check             = "errors"
+  target            = "tape"
+  threshold_failure = 3
+  threshold_units   = 2
+  error_names       = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
+
+[[jobs]]
+  name              = "too_many_tape_position_errors_drive"
+  check             = "errors"
+  target            = "drive"
+  threshold_failure = 3
+  threshold_units   = 2
+  error_names       = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
