@@ -211,6 +211,11 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
       uint64_t nrows = schedulerdb::postgres::RetrieveJobQueueRow::updateJobStatus(txn, newStatus, jobIDs, m_isRepack);
 
       if (nrows != jobIDs.size()) {
+        // Some jobs can legitimately be gone by now (cancelled or deleted, e.g. by a repack
+        // cancellation whose cascade removed the queue rows), so the mismatch is logged and
+        // otherwise ignored: the rows that WERE updated are genuine successes and must still
+        // commit below. An early return here would hand the whole batch to ~Transaction()'s
+        // rollback, un-reporting every success in it and leaving the rows to the dead-mount GC.
         log::ScopedParamContainer(lc)
           .add("updatedRows", nrows)
           .add("jobListSize", jobIDs.size())
@@ -218,11 +223,6 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
           .log(log::ERR,
                "In RetrieveMount::updateRetrieveJobStatusWrapper(): Failed to update all jobs to target status. "
                "Could be due to previous job cancellation.");
-        // For some cancelled/deleted jobs (e.g. repack) which were cancelled and
-        // do not exist anymore in the DB we need to ignore these errors.
-        // This is why we are not aborting the txn here and letting it silently
-        // ignore these cases.
-        return;
       }
       // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
       // throttle) so a reporting-only mount stays discoverable - see ArchiveMount's equivalent.

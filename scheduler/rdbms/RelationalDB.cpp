@@ -1724,7 +1724,7 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
     auto batch_rset = schedulerdb::postgres::RetrieveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(
       txn,
       c_repackRetrieveReportBatchSize);
-    auto nrows = 0;
+    uint64_t nrows = 0;
     while (batch_rset.next()) {
       rrIDs.emplace_back(batch_rset.columnUint64NoOpt("REPACK_REQUEST_ID"));
       flcnts.emplace_back(batch_rset.columnUint64NoOpt("FILE_COUNT"));
@@ -1793,7 +1793,7 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     auto batch_rset = schedulerdb::postgres::ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(
       txn,
       c_repackArchiveReportBatchSize);
-    auto nrows = 0;
+    uint64_t nrows = 0;
     /* A swept group is not uniformly a failure. moveFailedRepackJobBatchToFailedQueueTable() only
      * acts once every copy of the file has settled, and it deliberately takes the whole group -
      * so a multi-copy file whose first copy failed while its second reached tape and the catalogue
