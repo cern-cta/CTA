@@ -36,14 +36,14 @@ from cta.sdk.daos.protocols import (
     MediaTypeDao,
     MountPolicyDao,
     PhysicalLibraryDao,
+    QueueDao,
     RecycleBinTapeFileDao,
-    RepackRequestDao,
+    RepackQueueDao,
     StorageClassDao,
     TapeDao,
     TapeFileDao,
     TapePoolDao,
     UserMountRuleDao,
-    UserRequestDao,
     VirtualOrganizationDao,
 )
 from cta.sdk.models import CtaVersion
@@ -315,26 +315,26 @@ class CtaClient(Protocol):
         ...
 
     @property
-    def repack_request(self) -> RepackRequestDao:
+    def repack_queue(self) -> RepackQueueDao:
         """Tape repack request manager.
 
         Provides access to manage tape repack operations, which consolidate
         data on partially-full tapes.
 
         Returns:
-            RepackRequestDao: Manager for repack requests
+            RepackQueueDao: Manager for repack requests
         """
         ...
 
     @property
-    def user_request(self) -> UserRequestDao:
+    def queue(self) -> QueueDao:
         """Archive/retrieve request manager.
 
         Provides access to query and manage archive and retrieve requests
         submitted by users or applications.
 
         Returns:
-            UserRequestDao: Manager for requests
+            QueueDao: Manager for requests
         """
         ...
 

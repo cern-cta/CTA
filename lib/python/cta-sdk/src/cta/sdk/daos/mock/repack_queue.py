@@ -6,10 +6,10 @@ from datetime import timedelta
 from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.daos.protocols import RepackRequestDao
+from cta.sdk.daos.protocols import RepackQueueDao
 from cta.sdk.models import (
     RepackOperation,
-    RepackRequest,
+    RepackQueue,
     RepackStartInfo,
     RepackState,
     RepackStatistics,
@@ -17,8 +17,8 @@ from cta.sdk.models import (
 )
 
 
-class RepackRequestDaoMock(RepackRequestDao):
-    resource_type = RepackRequest
+class RepackQueueDaoMock(RepackQueueDao):
+    resource_type = RepackQueue
 
     def __init__(self, mock_handler: CtaMockHandler):
         self._handler = mock_handler
@@ -35,12 +35,12 @@ class RepackRequestDaoMock(RepackRequestDao):
         max_files_to_select: int | None = None,
         operation: RepackOperation = RepackOperation.BOTH,
     ) -> None:
-        # `RepackRequest` has no field for mount_policy_name, no_recall, max_files_to_select or
+        # `RepackQueue` has no field for mount_policy_name, no_recall, max_files_to_select or
         # operation, so those only steer the request that the real scheduler would run;
         # here they are accepted for signature compatibility but not persisted.
         tape = self._handler.get(Tape, vid)
 
-        repack_request = RepackRequest(
+        repack_queue = RepackQueue(
             vid,
             tape_pool_name=tape.tape_pool_name,
             state=RepackState.PENDING,
@@ -73,10 +73,10 @@ class RepackRequestDaoMock(RepackRequestDao):
                 failed_byte_count=0,
             ),
         )
-        self._handler.create(repack_request)
+        self._handler.create(repack_queue)
 
     @override
-    def get(self, vid: str, /) -> RepackRequest:
+    def get(self, vid: str, /) -> RepackQueue:
         return self._handler.get(self.resource_type, vid)
 
     @override
@@ -84,5 +84,5 @@ class RepackRequestDaoMock(RepackRequestDao):
         self._handler.delete(self.resource_type, vid)
 
     @override
-    def list(self) -> Iterator[RepackRequest]:
+    def list(self) -> Iterator[RepackQueue]:
         yield from self._handler.iter(self.resource_type)

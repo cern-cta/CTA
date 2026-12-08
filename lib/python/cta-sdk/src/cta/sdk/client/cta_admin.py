@@ -19,14 +19,14 @@ from cta.sdk.daos.cta_admin import (
     MediaTypeDaoCtaAdmin,
     MountPolicyDaoCtaAdmin,
     PhysicalLibraryDaoCtaAdmin,
+    QueueDaoCtaAdmin,
     RecycleBinTapeFileDaoCtaAdmin,
-    RepackRequestDaoCtaAdmin,
+    RepackQueueDaoCtaAdmin,
     StorageClassDaoCtaAdmin,
     TapeDaoCtaAdmin,
     TapeFileDaoCtaAdmin,
     TapePoolDaoCtaAdmin,
     UserMountRuleDaoCtaAdmin,
-    UserRequestDaoCtaAdmin,
     VirtualOrganizationDaoCtaAdmin,
 )
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
@@ -216,10 +216,10 @@ class CtaClientCtaAdmin(CtaClient):
 
     @property
     @override
-    def repack_request(self) -> RepackRequestDaoCtaAdmin:
-        if "_repack_request" not in self.__dict__:
-            self._repack_request = RepackRequestDaoCtaAdmin(self._cta_admin_wrapper)
-        return self._repack_request
+    def repack_queue(self) -> RepackQueueDaoCtaAdmin:
+        if "_repack_queue" not in self.__dict__:
+            self._repack_queue = RepackQueueDaoCtaAdmin(self._cta_admin_wrapper)
+        return self._repack_queue
 
     @property
     @override
@@ -230,7 +230,7 @@ class CtaClientCtaAdmin(CtaClient):
 
     @property
     @override
-    def user_request(self) -> UserRequestDaoCtaAdmin:
-        if "_user_request" not in self.__dict__:
-            self._user_request = UserRequestDaoCtaAdmin(self._cta_admin_wrapper)
-        return self._user_request
+    def queue(self) -> QueueDaoCtaAdmin:
+        if "_queue" not in self.__dict__:
+            self._queue = QueueDaoCtaAdmin(self._cta_admin_wrapper)
+        return self._queue

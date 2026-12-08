@@ -20,14 +20,14 @@ from .logical_library import LogicalLibraryDaoCtaAdmin
 from .media_type import MediaTypeDaoCtaAdmin
 from .mount_policy import MountPolicyDaoCtaAdmin
 from .physical_library import PhysicalLibraryDaoCtaAdmin
+from .queue import QueueDaoCtaAdmin
 from .recycle_bin_tape_file import RecycleBinTapeFileDaoCtaAdmin
-from .repack_request import RepackRequestDaoCtaAdmin
+from .repack_queue import RepackQueueDaoCtaAdmin
 from .storage_class import StorageClassDaoCtaAdmin
 from .tape import TapeDaoCtaAdmin
 from .tape_file import TapeFileDaoCtaAdmin
 from .tape_pool import TapePoolDaoCtaAdmin
 from .user_mount_rule import UserMountRuleDaoCtaAdmin
-from .user_request import UserRequestDaoCtaAdmin
 from .virtual_organization import VirtualOrganizationDaoCtaAdmin
 
 __all__ = [
@@ -44,13 +44,13 @@ __all__ = [
     "MediaTypeDaoCtaAdmin",
     "MountPolicyDaoCtaAdmin",
     "PhysicalLibraryDaoCtaAdmin",
+    "QueueDaoCtaAdmin",
     "RecycleBinTapeFileDaoCtaAdmin",
-    "RepackRequestDaoCtaAdmin",
+    "RepackQueueDaoCtaAdmin",
     "StorageClassDaoCtaAdmin",
     "TapeDaoCtaAdmin",
     "TapeFileDaoCtaAdmin",
     "TapePoolDaoCtaAdmin",
     "UserMountRuleDaoCtaAdmin",
-    "UserRequestDaoCtaAdmin",
     "VirtualOrganizationDaoCtaAdmin",
 ]

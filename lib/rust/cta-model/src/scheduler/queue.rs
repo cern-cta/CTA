@@ -22,7 +22,7 @@ use crate::{
 /// A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(request_type, tape_pool_name, vid)]
-pub struct UserRequest {
+pub struct Queue {
     /// Direction of the transfers
     pub request_type: RequestType,
     /// Tape pool the requests are for
@@ -63,7 +63,7 @@ pub struct UserRequest {
     pub tapes_capacity: u64,
 }
 
-impl TryFrom<ShowQueuesItem> for UserRequest {
+impl TryFrom<ShowQueuesItem> for Queue {
     type Error = ConversionError;
 
     fn try_from(item: ShowQueuesItem) -> Result<Self, Self::Error> {
@@ -97,17 +97,17 @@ impl TryFrom<ShowQueuesItem> for UserRequest {
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum GroupBy {
-    /// [`UserRequest::tape_pool_name`]
+    /// [`Queue::tape_pool_name`]
     TapePoolName,
-    /// [`UserRequest::logical_library_name`]
+    /// [`Queue::logical_library_name`]
     LogicalLibraryName,
-    /// [`UserRequest::virtual_organization_name`]
+    /// [`Queue::virtual_organization_name`]
     VirtualOrganizationName,
 }
 
 impl GroupBy {
     /// The value of the grouping field of `request`.
-    fn value(self, request: &UserRequest) -> &str {
+    fn value(self, request: &Queue) -> &str {
         match self {
             Self::TapePoolName => &request.tape_pool_name,
             Self::LogicalLibraryName => &request.logical_library_name,
@@ -122,35 +122,35 @@ impl GroupBy {
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum OrderBy {
-    /// [`UserRequestSummary::min_age`]
+    /// [`QueueSummary::min_age`]
     MinAge,
-    /// [`UserRequestSummary::oldest_age`]
+    /// [`QueueSummary::oldest_age`]
     OldestAge,
-    /// [`UserRequestSummary::queued_file_count`]
+    /// [`QueueSummary::queued_file_count`]
     QueuedFileCount,
-    /// [`UserRequestSummary::queued_byte_count`]
+    /// [`QueueSummary::queued_byte_count`]
     QueuedByteCount,
-    /// [`UserRequestSummary::mount_count`]
+    /// [`QueueSummary::mount_count`]
     MountCount,
-    /// [`UserRequestSummary::transferred_file_count`]
+    /// [`QueueSummary::transferred_file_count`]
     TransferredFileCount,
-    /// [`UserRequestSummary::transferred_byte_count`]
+    /// [`QueueSummary::transferred_byte_count`]
     TransferredByteCount,
-    /// [`UserRequestSummary::tapes_count`]
+    /// [`QueueSummary::tapes_count`]
     TapesCount,
-    /// [`UserRequestSummary::tapes_file_count`]
+    /// [`QueueSummary::tapes_file_count`]
     TapesFileCount,
-    /// [`UserRequestSummary::tapes_byte_count`]
+    /// [`QueueSummary::tapes_byte_count`]
     TapesByteCount,
-    /// [`UserRequestSummary::tapes_capacity`]
+    /// [`QueueSummary::tapes_capacity`]
     TapesCapacity,
-    /// [`UserRequestSummary::highest_priority`]
+    /// [`QueueSummary::highest_priority`]
     HighestPriority,
 }
 
 impl OrderBy {
     /// The sort key of `summary`.
-    fn value(self, summary: &UserRequestSummary) -> u64 {
+    fn value(self, summary: &QueueSummary) -> u64 {
         match self {
             Self::MinAge => summary.min_age.as_secs(),
             Self::OldestAge => summary.oldest_age.as_secs(),
@@ -171,7 +171,7 @@ impl OrderBy {
 /// The queues sharing a value of a field, summed up (see [`summarize`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(group_by, group_value)]
-pub struct UserRequestSummary {
+pub struct QueueSummary {
     /// The field the queues are grouped by
     pub group_by: GroupBy,
     /// Its value in this group
@@ -215,10 +215,10 @@ pub struct MixedRequestTypesError;
 ///
 /// [`MixedRequestTypesError`] when archive and retrieve queues are mixed.
 pub fn summarize(
-    requests: &[UserRequest],
+    requests: &[Queue],
     group_by: GroupBy,
     order_by: OrderBy,
-) -> Result<Vec<UserRequestSummary>, MixedRequestTypesError> {
+) -> Result<Vec<QueueSummary>, MixedRequestTypesError> {
     let Some(first) = requests.first() else {
         return Ok(Vec::new());
     };
@@ -228,7 +228,7 @@ pub fn summarize(
     {
         return Err(MixedRequestTypesError);
     }
-    let mut groups: BTreeMap<&str, Vec<&UserRequest>> = BTreeMap::new();
+    let mut groups: BTreeMap<&str, Vec<&Queue>> = BTreeMap::new();
     for request in requests {
         groups
             .entry(group_by.value(request))
@@ -239,7 +239,7 @@ pub fn summarize(
         .into_iter()
         .map(|(value, members)| {
             let tapes: HashSet<_> = members.iter().map(|r| r.vid.as_deref()).collect();
-            UserRequestSummary {
+            QueueSummary {
                 group_by,
                 group_value: value.to_owned(),
                 min_age: members.iter().map(|r| r.min_age).min().unwrap_or_default(),

@@ -27,6 +27,7 @@ from cta.sdk.models import (
     EntryLog,
     Metadata,
     MountType,
+    Queue,
     RequestType,
     Tape,
     TapeMetadata,
@@ -36,7 +37,6 @@ from cta.sdk.models import (
     TapeSessionState,
     TapeState,
     TapeStatistics,
-    UserRequest,
 )
 
 CREATION_TIME = datetime(2024, 1, 1, 9, 0, 0)
@@ -157,8 +157,8 @@ def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
     return TapePool(name=name, statistics=statistics, metadata=metadata, **defaults)
 
 
-def make_user_request(**overrides: Any) -> UserRequest:
-    """Build a [UserRequest][cta.sdk.models.user_request.UserRequest]."""
+def make_queue(**overrides: Any) -> Queue:
+    """Build a [Queue][cta.sdk.models.queue.Queue]."""
     defaults: dict[str, Any] = {
         "request_type": RequestType.ARCHIVE,
         "tape_pool_name": "test_pool",
@@ -181,7 +181,7 @@ def make_user_request(**overrides: Any) -> UserRequest:
         "tapes_capacity": 10_000,
     }
     defaults.update(overrides)
-    return UserRequest(**defaults)
+    return Queue(**defaults)
 
 
 @pytest.fixture

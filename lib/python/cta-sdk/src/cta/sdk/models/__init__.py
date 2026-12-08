@@ -5,7 +5,7 @@
 
 Dataclass models represents CTA resource or sub information of CTA resource.
 Most of resources are mapped one to one with what is present in the catalogue
-but some of them represent object store resource like RepackRequest.
+but some of them represent object store resource like RepackQueue.
 
 Warning:
     The attributes typed with Final keyword represents the primary (composite or not) key of
@@ -36,10 +36,17 @@ from .metadata import EntryLog, Metadata
 from .mount_policy import MountPolicy
 from .mount_type import MountType
 from .physical_library import PhysicalLibrary, PhysicalLibraryState
+from .queue import (
+    Queue,
+    QueueSummary,
+    QueueSummaryByLogicalLibrary,
+    QueueSummaryByTapePool,
+    QueueSummaryByVirtualOrganization,
+)
 from .recycle_bin_tape_file import RecycleBinTapeFile
-from .repack_request import (
+from .repack_queue import (
     RepackOperation,
-    RepackRequest,
+    RepackQueue,
     RepackStartInfo,
     RepackState,
     RepackStatistics,
@@ -51,13 +58,6 @@ from .tape_file import TapeFile
 from .tape_pool import TapePool, TapePoolStatistics
 from .tape_session import TapeSession, TapeSessionState
 from .user_mount_rule import UserMountRule
-from .user_request import (
-    UserRequest,
-    UserRequestSummary,
-    UserRequestSummaryByLogicalLibrary,
-    UserRequestSummaryByTapePool,
-    UserRequestSummaryByVirtualOrganization,
-)
 from .virtual_organization import VirtualOrganization
 
 __all__ = [
@@ -93,9 +93,14 @@ __all__ = [
     "MountType",
     "PhysicalLibrary",
     "PhysicalLibraryState",
+    "Queue",
+    "QueueSummary",
+    "QueueSummaryByLogicalLibrary",
+    "QueueSummaryByTapePool",
+    "QueueSummaryByVirtualOrganization",
     "RecycleBinTapeFile",
     "RepackOperation",
-    "RepackRequest",
+    "RepackQueue",
     "RepackStartInfo",
     "RepackState",
     "RepackStatistics",
@@ -111,11 +116,6 @@ __all__ = [
     "TapeState",
     "TapeStatistics",
     "UserMountRule",
-    "UserRequest",
-    "UserRequestSummary",
-    "UserRequestSummaryByLogicalLibrary",
-    "UserRequestSummaryByTapePool",
-    "UserRequestSummaryByVirtualOrganization",
     "VerificationStatus",
     "VirtualOrganization",
 ]

@@ -5,24 +5,24 @@
 
 use bon::bon;
 use cta_client_macros::admin_dao;
-use cta_model::scheduler::{RepackOperation, RepackRequest};
+use cta_model::scheduler::{RepackOperation, RepackQueue};
 
 use crate::admin::{AdminError, AdminStream, commands::repack, dao::exactly_one};
 
-/// Repack requests: see [`RepackRequest`].
+/// Repack requests: see [`RepackQueue`].
 #[admin_dao]
-pub struct RepackRequests;
+pub struct RepackQueues;
 
 #[bon]
-impl RepackRequests {
+impl RepackQueues {
     /// The repack request of the tape `vid`.
-    pub async fn get(&self, vid: &str) -> Result<RepackRequest, AdminError> {
+    pub async fn get(&self, vid: &str) -> Result<RepackQueue, AdminError> {
         let cmd = repack::Ls::builder().vid(vid).build();
         exactly_one(self.client.stream_as(cmd).await?, "repack request", vid).await
     }
 
     /// All the repack requests.
-    pub async fn list(&self) -> Result<AdminStream<RepackRequest>, AdminError> {
+    pub async fn list(&self) -> Result<AdminStream<RepackQueue>, AdminError> {
         self.client.stream_as(repack::Ls::default()).await
     }
 

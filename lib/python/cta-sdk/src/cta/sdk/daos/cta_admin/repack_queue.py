@@ -7,10 +7,10 @@ from typing import Any, override
 
 from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
-from cta.sdk.daos.protocols import RepackRequestDao
+from cta.sdk.daos.protocols import RepackQueueDao
 from cta.sdk.models import (
     RepackOperation,
-    RepackRequest,
+    RepackQueue,
     RepackStartInfo,
     RepackState,
     RepackStatistics,
@@ -23,7 +23,7 @@ _OPERATION_FLAGS: dict[RepackOperation, dict[str, Any]] = {
 }
 
 
-class RepackRequestDaoCtaAdmin(RepackRequestDao):
+class RepackQueueDaoCtaAdmin(RepackQueueDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
         self._wrapper = cta_admin_wrapper
 
@@ -32,8 +32,8 @@ class RepackRequestDaoCtaAdmin(RepackRequestDao):
         return "repack"
 
     @staticmethod
-    def raw_data_to_resource(raw_data: dict[str, Any]) -> RepackRequest:
-        return RepackRequest(
+    def raw_data_to_resource(raw_data: dict[str, Any]) -> RepackQueue:
+        return RepackQueue(
             raw_data["vid"],
             tape_pool_name=raw_data["tapepool"],
             state=RepackState["TO_EXPAND" if raw_data["status"] == "ToExpand" else raw_data["status"].upper()],
@@ -72,11 +72,11 @@ class RepackRequestDaoCtaAdmin(RepackRequestDao):
         )
 
     @override
-    def get(self, vid: str, /) -> RepackRequest:
+    def get(self, vid: str, /) -> RepackQueue:
         return self.raw_data_to_resource(self._wrapper.get(self.resource_type, {"vid": vid}))
 
     @override
-    def list(self) -> Iterator[RepackRequest]:
+    def list(self) -> Iterator[RepackQueue]:
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override

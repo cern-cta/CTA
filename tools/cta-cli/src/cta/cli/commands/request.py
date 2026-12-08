@@ -14,7 +14,7 @@ from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_dataclasses
-from cta.sdk.daos.protocols.user_request import GroupBy, OrderBy
+from cta.sdk.daos.protocols.queue import GroupBy, OrderBy
 from cta.sdk.models import RequestType
 
 GroupByAlias = Literal["ll", "tp", "vo"]
@@ -43,7 +43,7 @@ def request():
 @click.pass_obj
 def list_command(obj: AppContext, request_type: RequestType | None):
     """List CTA requests by type."""
-    queues = obj.cta_client.user_request.list(request_type=request_type)
+    queues = obj.cta_client.queue.list(request_type=request_type)
     print_dataclasses(queues, display_config=obj.config.display)
 
 
@@ -77,8 +77,8 @@ def summary(
     order_by: OrderBy,
 ):
     """Show request summary grouped by tape pool, library, or virtual organization."""
-    queues = list(obj.cta_client.user_request.list(request_type=request_type))
-    summary = obj.cta_client.user_request.summary(
+    queues = list(obj.cta_client.queue.list(request_type=request_type))
+    summary = obj.cta_client.queue.summary(
         queues,
         group_by=group_by,
         order_by=order_by,

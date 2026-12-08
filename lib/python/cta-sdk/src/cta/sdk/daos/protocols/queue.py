@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""UserRequest Dao protocol.
+"""Queue Dao protocol.
 
 This module defines operations for managing scheduler requests (archive and retrieve operations),
 which represent jobs queued for execution by the CTA scheduler. Provides methods to list and
@@ -15,12 +15,12 @@ from itertools import groupby
 from typing import Any, Literal, overload
 
 from cta.sdk.models import (
+    Queue,
+    QueueSummary,
+    QueueSummaryByLogicalLibrary,
+    QueueSummaryByTapePool,
+    QueueSummaryByVirtualOrganization,
     RequestType,
-    UserRequest,
-    UserRequestSummary,
-    UserRequestSummaryByLogicalLibrary,
-    UserRequestSummaryByTapePool,
-    UserRequestSummaryByVirtualOrganization,
 )
 
 GroupBy = Literal["logical_library_name", "tape_pool_name", "virtual_organization_name"]
@@ -41,7 +41,7 @@ OrderBy = Literal[
 ]
 
 
-class UserRequestDao(ABC):
+class QueueDao(ABC):
     """Data access object protocol for scheduler request management.
 
     Provides operations for querying archive and retrieve requests queued in the scheduler,
@@ -54,41 +54,41 @@ class UserRequestDao(ABC):
     """
 
     @abstractmethod
-    def list(self, *, request_type: RequestType | None = None) -> Iterator[UserRequest]:
+    def list(self, *, request_type: RequestType | None = None) -> Iterator[Queue]:
         """List scheduler requests with optional type filtering.
 
         Args:
             request_type: Filter by request type (ARCHIVE or RETRIEVE, optional).
 
         Yields:
-            UserRequest: Request objects matching the specified criteria.
+            Queue: Request objects matching the specified criteria.
         """
         ...
 
     @overload
     @staticmethod
     def summary(
-        user_requests: Sequence[UserRequest],
+        queues: Sequence[Queue],
         group_by: Literal["tape_pool_name"],
         order_by: OrderBy = ...,
-    ) -> builtins.list[UserRequestSummaryByTapePool]: ...
+    ) -> builtins.list[QueueSummaryByTapePool]: ...
     @overload
     @staticmethod
     def summary(
-        user_requests: Sequence[UserRequest],
+        queues: Sequence[Queue],
         group_by: Literal["logical_library_name"],
         order_by: OrderBy = ...,
-    ) -> builtins.list[UserRequestSummaryByLogicalLibrary]: ...
+    ) -> builtins.list[QueueSummaryByLogicalLibrary]: ...
     @overload
     @staticmethod
     def summary(
-        user_requests: Sequence[UserRequest],
+        queues: Sequence[Queue],
         group_by: Literal["virtual_organization_name"],
         order_by: OrderBy = ...,
-    ) -> builtins.list[UserRequestSummaryByVirtualOrganization]: ...
+    ) -> builtins.list[QueueSummaryByVirtualOrganization]: ...
     @staticmethod
     def summary(
-        user_requests: Sequence[UserRequest],
+        queues: Sequence[Queue],
         group_by: GroupBy,
         order_by: OrderBy = "queued_byte_count",
     ) -> builtins.list[Any]:  # each overload names the subclass of its `group_by`
@@ -99,33 +99,31 @@ class UserRequestDao(ABC):
         same type (ARCHIVE or RETRIEVE).
 
         Args:
-            user_requests: A list of requests to summarize (all of same type).
+            queues: A list of requests to summarize (all of same type).
             group_by: The attribute to group by (logical_library_name, tape_pool_name,
                      or virtual_organization_name).
 
         Returns:
             The aggregated statistics of each group, as the
-                [UserRequestSummary][cta.sdk.models.user_request.UserRequestSummary] subclass of `group_by`
-                (e.g. `UserRequestSummaryByTapePool` for `"tape_pool_name"`).
+                [QueueSummary][cta.sdk.models.queue.QueueSummary] subclass of `group_by`
+                (e.g. `QueueSummaryByTapePool` for `"tape_pool_name"`).
 
         Raises:
-            ValueError: If requests in the user_requests list have mixed request types (both ARCHIVE
+            ValueError: If requests in the queues list have mixed request types (both ARCHIVE
                        and RETRIEVE).
         """
-        if not user_requests:
+        if not queues:
             return []
 
-        first_request = user_requests[0]
+        first_request = queues[0]
 
-        if any(first_request.request_type != q.request_type for q in user_requests):
-            raise ValueError("Only treat same type of user_requests, RETRIEVE or ARCHIVE")
+        if any(first_request.request_type != q.request_type for q in queues):
+            raise ValueError("Only treat same type of queues, RETRIEVE or ARCHIVE")
 
-        grouped_requests: list[UserRequestSummary] = []
-        cls = UserRequestSummary.grouped_by(group_by)
+        grouped_requests: list[QueueSummary] = []
+        cls = QueueSummary.grouped_by(group_by)
 
-        for k, elts in groupby(
-            sorted(user_requests, key=lambda q: getattr(q, group_by)), key=lambda q: getattr(q, group_by)
-        ):
+        for k, elts in groupby(sorted(queues, key=lambda q: getattr(q, group_by)), key=lambda q: getattr(q, group_by)):
             tapes = set()
             group_request = cls(group_id=k)
 
