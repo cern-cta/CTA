@@ -30,6 +30,7 @@ Stmt StmtPool::getStmt(wrapper::ConnWrapper& conn, const std::string& sql) {
     }
     auto stmt = std::move(stmtList.back());
     stmtList.pop_back();
+    m_nbStmts--;
 
     // If there are no more cached prepared statements then remove the empty list from the cache
     if (stmtList.empty()) {
@@ -45,12 +46,7 @@ Stmt StmtPool::getStmt(wrapper::ConnWrapper& conn, const std::string& sql) {
 //------------------------------------------------------------------------------
 uint64_t StmtPool::getNbStmts() const {
   threading::MutexLocker locker(m_stmtsMutex);
-
-  uint64_t nbStmts = 0;
-  for (const auto& [sql, stmtList] : m_stmts) {
-    nbStmts += stmtList.size();
-  }
-  return nbStmts;
+  return m_nbStmts;
 }
 
 //------------------------------------------------------------------------------
@@ -59,16 +55,27 @@ uint64_t StmtPool::getNbStmts() const {
 void StmtPool::returnStmt(std::unique_ptr<wrapper::StmtWrapper> stmt) {
   threading::MutexLocker locker(m_stmtsMutex);
 
+  // Keep the cache, and with it the connection's server-side prepared statements, bounded: a
+  // caller that generates a different SQL text per call would otherwise grow it one entry per
+  // call for the lifetime of the pooled connection. See MAX_NB_CACHED_STMTS for why a full flush.
+  if (m_nbStmts >= MAX_NB_CACHED_STMTS) {
+    m_stmts.clear();
+    m_nbStmts = 0;
+  }
+
   stmt->clear();
 
   m_stmts[stmt->getSql()].emplace_back(std::move(stmt));
+  m_nbStmts++;
 }
 
 //------------------------------------------------------------------------------
 // clear
 //------------------------------------------------------------------------------
 void StmtPool::clear() {
+  threading::MutexLocker locker(m_stmtsMutex);
   m_stmts.clear();
+  m_nbStmts = 0;
 }
 
 }  // namespace cta::rdbms
