@@ -27,9 +27,11 @@ public:
 
   std::filesystem::path changerLock() const { return changerDirectory() / ".lock"; }
 
-  std::filesystem::path driveDirectory(const std::string& driveName) const {
-    return contentsDirectory() / "drives" / driveName;
-  }
+  std::filesystem::path drivesDirectory() const { return contentsDirectory() / "drives"; }
+
+  std::filesystem::path driveLock(const std::string& driveName) const { return driveDirectory(driveName) / ".lock"; }
+
+  std::filesystem::path driveDirectory(const std::string& driveName) const { return drivesDirectory() / driveName; }
 
   std::filesystem::path slotTapePath(const std::string& vid) const { return slotsDirectory() / (vid + ".tape"); }
 
