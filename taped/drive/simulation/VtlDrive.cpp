@@ -30,8 +30,7 @@ namespace cta::tape::drive {
 
 VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
-      m_logicalLibrary(std::move(logicalLibraryName)),
-      m_baseDir(std::move(baseDir)),
+      m_layout(std::move(baseDir), std::move(logicalLibraryName)),
       m_tape(std::numeric_limits<uint64_t>::max()),
       m_rng(std::hash<std::string> {}(m_driveName)
             ^ static_cast<size_t>(std::chrono::steady_clock::now().time_since_epoch().count())) {
@@ -43,7 +42,7 @@ VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::f
 }
 
 std::filesystem::path VtlDrive::mountedTapePath() const {
-  const auto driveDir = m_baseDir / "contents" / m_logicalLibrary / "drives" / m_driveName;
+  const auto driveDir = m_layout.driveDirectory(m_driveName);
 
   if (!std::filesystem::exists(driveDir)) {
     return {};
@@ -261,7 +260,7 @@ void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
 }
 
 void VtlDrive::parseLibraryConf() {
-  const auto confPath = m_baseDir / "config" / m_logicalLibrary / "library.toml";
+  const auto confPath = m_layout.configFile();
 
   toml::table tbl;
   try {
