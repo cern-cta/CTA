@@ -51,6 +51,27 @@ public:
    */
   void clear();
 
+  /**
+   * Cap on the number of cached statements per pool (i.e. per connection), and therefore also on
+   * the named server-side prepared statements a pooled connection accumulates.
+   *
+   * The cache is keyed by SQL text with no other eviction, so code that generates a DIFFERENT SQL
+   * text per call (e.g. an inlined id list, as the PostgreSQL scheduler's batch paths do) adds one
+   * never-reused entry per call: a client-side statement wrapper holding the SQL and parameter
+   * buffers, plus the server-side prepared statement it names. On a long-lived pooled connection
+   * that is an unbounded leak on both sides of the socket - in production it grew cta-maintd by
+   * gigabytes over days until the OOM killer fired.
+   *
+   * When returning a statement would exceed the cap, the whole cache is cleared first (each
+   * destroyed wrapper deallocates its server-side statement). A full flush rather than LRU because
+   * the workloads are bimodal: fixed-SQL users (the catalogue, most scheduler statements) cache a
+   * set far below the cap and never trigger it, while a unique-SQL-per-call path never re-uses an
+   * entry whatever the eviction policy - the only cost of a flush is re-preparing the fixed set,
+   * which is negligible at the cap's trigger frequency. Statements currently in use are not in the
+   * pool and are unaffected.
+   */
+  static constexpr uint64_t MAX_NB_CACHED_STMTS = 512;
+
 private:
   friend Stmt;
 
@@ -73,6 +94,12 @@ private:
    * statement, hence the map to vector of statements.
    */
   std::map<std::string, std::vector<std::unique_ptr<wrapper::StmtWrapper>>> m_stmts;
+
+  /**
+   * The total number of statements cached in m_stmts, maintained so the cap check and getNbStmts()
+   * need no walk over the map.
+   */
+  uint64_t m_nbStmts = 0;
 
 };  // class StmtPool
 
