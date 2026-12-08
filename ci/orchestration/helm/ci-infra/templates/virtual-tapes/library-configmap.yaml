@@ -18,24 +18,24 @@ data:
     {{- range $name, $mediaType := $virtual.mediaTypes }}
     [{{ $name | toJson }}]
     cartridge = {{ $mediaType.cartridge | toJson }}
-    capacityBytes = {{ int64 $mediaType.capacityBytes }}
+    capacity_bytes = {{ int64 $mediaType.capacityBytes }}
     {{- end }}
 {{- range $library := $virtual.libraries }}
   {{ $library.name }}.toml: |
     [library]
     name = {{ $library.name | quote }}
-    mountDelayMs = {{ dig "mountDelayMs" 0 $library | int64 }}
-    changerTimeoutMs = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
+    mount_delay_ms = {{ dig "mountDelayMs" 0 $library | int64 }}
+    changer_timeout_ms = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
     {{- range $library.tapes }}
     {{- $mediaType := index $virtual.mediaTypes .mediaType }}
 
-    [[library.mediaTypes]]
+    [[library.media_types]]
     name = {{ .mediaType | quote }}
-    capacityBytes = {{ int64 $mediaType.capacityBytes }}
-    vidPrefix = {{ .vidPrefix | quote }}
-    maxWriteRateHz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
-    maxReadRateHz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
-    persistOnFlush = {{ $mediaType.persistOnFlush | default false }}
+    capacity_bytes = {{ int64 $mediaType.capacityBytes }}
+    vid_prefix = {{ .vidPrefix | quote }}
+    max_write_rate_hz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
+    max_read_rate_hz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
+    persist_on_flush = {{ $mediaType.persistOnFlush | default false }}
     count = {{ int .count }}
     {{- end }}
   {{ $library.name }}.vids: |

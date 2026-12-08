@@ -83,14 +83,15 @@ virtualTapeLibrary:
     VIRTUALTAPE:
       cartridge: VIRTUAL
       capacityBytes: 1000000000
-      mountDelayMs: 0
   libraries:
     - name: library-a
+      mountDelayMs: 0
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: A
           count: 100
     - name: library-b
+      mountDelayMs: 0
       tapes:
         - mediaType: VIRTUALTAPE
           vidPrefix: B
@@ -125,7 +126,8 @@ To reproduce the 100-daemon scale topology, add these overrides to `--virtual-dr
 ```
 
 The library presets provision four libraries with 100 tapes each; the CTA preset assigns 25 daemons to each library.
-Helm generates self-contained `library.toml` files for the drives and a shared `media-types.toml` for catalogue setup.
+Helm generates self-contained `library.toml` files for the drives and changer, and a shared `media-types.toml` for catalogue setup.
+Generated TOML keys use snake_case; Helm values retain their camelCase names.
 
 PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name, so reordering libraries preserves their storage assignments.
 The deployment script waits for infrastructure initialization Jobs before starting CTA services.

@@ -109,7 +109,7 @@ class CtaTapedHost(RemoteHost):
         path = self.virtual_library_root / "config" / "media-types.toml"
         data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
         return {
-            name: CatalogueMediaTypeConf(capacity_bytes=definition["capacityBytes"], cartridge=definition["cartridge"])
+            name: CatalogueMediaTypeConf(capacity_bytes=definition["capacity_bytes"], cartridge=definition["cartridge"])
             for name, definition in data.items()
         }
 
@@ -122,11 +122,11 @@ class CtaTapedHost(RemoteHost):
         media_types = [
             MediaTypeConf(
                 name=mt["name"],
-                capacity_bytes=mt["capacityBytes"],
-                vid_prefix=mt["vidPrefix"],
+                capacity_bytes=mt["capacity_bytes"],
+                vid_prefix=mt["vid_prefix"],
                 count=mt["count"],
             )
-            for mt in lib.get("mediaTypes", [])
+            for mt in lib.get("media_types", [])
         ]
         return VirtualLibraryConf(
             name=lib["name"],
