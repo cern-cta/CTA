@@ -1497,7 +1497,21 @@ uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
     return ArchiveJobQueueRow::updateRepackJobSuccess(txn, jobIds);
   }
 
-  // USER terminal failure. Statement 1 writes the terminal status + report counters, expanding to
+  // USER terminal failure. The same lock-order rule as the repack branch above applies: the UPDATE
+  // below expands to every sibling by ARCHIVE_REQUEST_ID and would otherwise lock those rows in
+  // plan order, inverting against the sorted group lock every other group toucher takes first
+  // (updateMultiCopyJobSuccess()'s and failTransferBatchExceedRetries()'s
+  // lockArchiveRequestGroupRows(), cancellation's pre-lock) - a lock-order cycle PostgreSQL
+  // resolves by aborting one side (40P01). Pre-locking ALL the batch's request groups in the
+  // canonical order first, single-copy ones included, makes this path follow the same global
+  // acquisition order, so no cycle can form.
+  std::set<uint64_t> requestIds;
+  for (const auto* row : jobs) {
+    requestIds.insert(row->reqId);
+  }
+  lockArchiveRequestGroupRows(txn, requestIds);
+
+  // Statement 1 writes the terminal status + report counters, expanding to
   // every sibling by ARCHIVE_REQUEST_ID for a multi-copy request so the request settles atomically;
   // statement 2 moves exactly those rows to ARCHIVE_FAILED_QUEUE. Must stay two statements: a
   // chained UPDATE...RETURNING->DELETE runs under one command id, so PostgreSQL skips the DELETE of
@@ -1634,6 +1648,31 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
     }
     const std::string s = std::to_string(i);
     values_rows += "(:JID" + s + "::BIGINT, :TRR" + s + "::SMALLINT, :RFL" + s + "::TEXT)";
+  }
+
+  // Pre-lock the batch's rows in the canonical order before the UPDATE below, which would
+  // otherwise lock them in VALUES order. With more than one row that can invert against a
+  // canonical-order locker of the same table (group settlement, cancellation, the rescue's
+  // pre-locks) and deadlock (40P01) - the same rule every other multi-row writer in this file
+  // follows. Locking only this batch's own rows is enough: the order is consistent with the
+  // global (request, job) order the group lockers use, so no cycle can form.
+  if (jobs.size() > 1) {
+    std::string ids;
+    for (const auto* row : jobs) {
+      if (!ids.empty()) {
+        ids += ",";
+      }
+      ids += std::to_string(row->jobId);  // decimal, generated from uint64 - safe to inline
+    }
+    const std::string lockSql =
+      "SELECT JOB_ID FROM " + repack_prefix + "ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + ids + ") ORDER BY "
+      + (isRepack ? "REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID" : "ARCHIVE_REQUEST_ID, JOB_ID") + " FOR UPDATE";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+    auto lockRset = lockStmt.executeQuery();
+    while (lockRset.next()) {
+      // Draining is the point - see lockArchiveRequestGroupRows()'s comment.
+    }
   }
 
   // Reset IS_REPORTING so the flagging loop will pick these jobs up for another attempt.

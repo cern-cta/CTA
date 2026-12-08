@@ -7,8 +7,10 @@
 #include "common/utils/Timer.hpp"
 #include "scheduler/rdbms/RelationalDBTestFixture.hpp"
 
+#include <chrono>
 #include <list>
 #include <memory>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -726,5 +728,145 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
 // updateRepackJobSuccess()'s pre-fix ReadyForDeletion replay did, by the identical mechanism (no
 // STATUS guard on the target selection), and is fixed the same way (the new :STATUS_ALREADY_SUCCESS
 // exclusion on the final UPDATE's WHERE, symmetric with the pre-existing :STATUS_FAILED4 one).
+
+// Two-connection lock-order regression for failReportBatchExceedRetries()'s USER branch, the same
+// probe technique as the repack tracking-row test (see RelationalDBRepackLockOrderTest.cpp): its
+// group-wide UPDATE expands to every sibling by ARCHIVE_REQUEST_ID, so it must pre-lock the group
+// in the canonical (ARCHIVE_REQUEST_ID, JOB_ID) order every other group toucher uses, or it can
+// acquire the higher JOB_ID first and deadlock (40P01) against a concurrent settlement holding the
+// lower one. Connection 1 pre-locks the HIGHER sibling; once the worker blocks there, a NOWAIT
+// probe of the LOWER sibling must fail, proving the worker already holds it (canonical order).
+// Sorting the caller's VALUES list could not provide this guarantee: PostgreSQL does not promise
+// to lock an UPDATE's rows in input order, and the expansion locks sibling rows that are not in
+// the input at all.
+TEST_P(RelationalDBTest, archiveReportExceedRetriesLocksTheGroupInCanonicalOrder) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  queueMultiCopyArchiveJob(db, lc, 994010, "tapePoolSettleL", "SETTLE-L", 1000);
+  db.waitSubthreadsComplete();
+
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("UPDATE ARCHIVE_PENDING_QUEUE SET MAX_REPORT_RETRIES = 0");
+    stmt.executeNonQuery();
+  }
+
+  auto mountInfo = db.getMountInfo(lc);
+  ASSERT_EQ(1u, mountInfo->potentialMounts.size());
+  catalogue::TapeForWriting tape;
+  tape.vid = "V-SETTLE-L";
+  tape.tapePool = "tapePoolSettleL";
+  tape.mediaType = "LTO9";
+  tape.vendor = "vendor";
+  tape.vo = "vo";
+  tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
+  auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
+  ASSERT_NE(nullptr, mount);
+
+  // Both copies dispatched, so the whole group sits in ARCHIVE_ACTIVE_QUEUE and the exceed branch
+  // will sweep it (group fully present) - after locking it.
+  auto jobs = collectArchiveJobBatch(*mount, 2, lc);
+  ASSERT_EQ(2u, jobs.size());
+  for (auto& job : jobs) {
+    job->prepareFailReport("simulated exhausted bookkeeping write retries");
+  }
+
+  uint64_t lowJobId = 0;
+  uint64_t highJobId = 0;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE ORDER BY JOB_ID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    lowJobId = rset.columnUint64("JOB_ID");
+    ASSERT_TRUE(rset.next());
+    highJobId = rset.columnUint64("JOB_ID");
+    ASSERT_FALSE(rset.next());
+  }
+
+  // Connection 1 locks the HIGHER sibling, where a canonically ordered worker comes to wait.
+  auto conn1 = db.getRelationalDB().getConn();
+  conn1.executeNonQuery("BEGIN");
+  uint64_t conn1Pid = 0;
+  {
+    auto stmt = conn1.createStmt("SELECT PG_BACKEND_PID() AS PID");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    conn1Pid = rset.columnUint64("PID");
+  }
+  {
+    auto stmt = conn1.createStmt("SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :ID FOR UPDATE");
+    stmt.bindUint64(":ID", highJobId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+  }
+
+  // The worker runs the production exceed path over the whole batch. catch (...) so an unexpected
+  // exception fails via the final checks instead of std::terminate()ing the test binary.
+  std::vector<SchedulerDatabase::ArchiveJob*> batch;
+  for (auto& job : jobs) {
+    batch.push_back(job.get());
+  }
+  std::thread worker([&mount, &batch] {
+    try {
+      auto workerLogger = makeLogger();
+      cta::log::LogContext workerLc(*workerLogger);
+      mount->failReportBatch(batch, workerLc);
+    } catch (...) {}
+  });
+
+  // Wait for a session blocked BY conn1 (polled from a separate autocommit connection: activity
+  // views snapshot per transaction, and pg_blocking_pids() scopes the wait to OUR worker).
+  bool sawLockWait = false;
+  {
+    auto pollConn = db.getRelationalDB().getConn();
+    for (int i = 0; i < 100 && !sawLockWait; i++) {
+      auto stmt = pollConn.createStmt("SELECT COUNT(*) AS C FROM PG_STAT_ACTIVITY "
+                                      "WHERE WAIT_EVENT_TYPE = 'Lock' "
+                                      "AND CAST(:BLOCKER_PID AS INTEGER) = ANY(PG_BLOCKING_PIDS(PID))");
+      stmt.bindUint64(":BLOCKER_PID", conn1Pid);
+      auto rset = stmt.executeQuery();
+      rset.next();
+      sawLockWait = rset.columnUint64("C") > 0;
+      if (!sawLockWait) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      }
+    }
+  }
+
+  bool probeThrew = false;
+  if (sawLockWait) {
+    try {
+      auto stmt = conn1.createStmt("SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE "
+                                   "WHERE JOB_ID = :ID FOR UPDATE NOWAIT");
+      stmt.bindUint64(":ID", lowJobId);
+      auto rset = stmt.executeQuery();
+      rset.next();
+    } catch (...) {
+      probeThrew = true;  // lock_not_available: the waiting worker already holds the lower sibling
+    }
+  }
+
+  conn1.rollback();  // also clears the aborted-transaction state the failed NOWAIT probe left
+  worker.join();
+
+  ASSERT_TRUE(sawLockWait);
+  EXPECT_TRUE(probeThrew) << "worker waited on the higher JOB_ID without holding the lower sibling - "
+                             "failReportBatchExceedRetries() is not taking the canonical group pre-lock";
+
+  // The group was fully present, so once unblocked the sweep moves both rows to the failed queue -
+  // this would also catch a deadlock-aborted batch.
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM ARCHIVE_FAILED_QUEUE");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(2u, rset.columnUint64("CNT"));
+  }
+}
 
 }  // namespace unitTests
