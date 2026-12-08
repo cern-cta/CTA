@@ -177,6 +177,39 @@ mod recycle_bin {
 mod checksum {
     use super::*;
 
+    /// A checksum blob holds its value least significant byte first; the model holds it most significant first.
+    #[test]
+    fn blob_bytes_are_reversed() {
+        let blob = cta_protobuf::cta::common::checksum_blob::Checksum {
+            r#type: cta_protobuf::cta::common::checksum_blob::checksum::Type::Adler32.into(),
+            value: vec![0xab, 0x01, 0x88, 0x05],
+        };
+
+        let checksum = Checksum::try_from(&blob).unwrap();
+
+        assert_eq!(checksum.value, [0x05, 0x88, 0x01, 0xab]);
+        assert_eq!(checksum.hex_value(), "058801ab");
+        assert_eq!(checksum.blob_value(), blob.value);
+    }
+
+    /// The same checksum, from a blob or from the hexadecimal string of `cta-admin`, converts to the same value.
+    #[test]
+    fn blob_and_hex_agree() {
+        let blob = cta_protobuf::cta::common::checksum_blob::Checksum {
+            r#type: cta_protobuf::cta::common::checksum_blob::checksum::Type::Adler32.into(),
+            value: vec![0xab, 0x01, 0x88, 0x05],
+        };
+        let admin = cta_protobuf::cta::admin::Checksum {
+            r#type: cta_protobuf::cta::common::checksum_blob::checksum::Type::Adler32.into(),
+            value: "058801ab".into(),
+        };
+
+        assert_eq!(
+            Checksum::try_from(&blob).unwrap(),
+            Checksum::try_from(&admin).unwrap()
+        );
+    }
+
     mod hex_to_byte_array {
         use super::*;
 

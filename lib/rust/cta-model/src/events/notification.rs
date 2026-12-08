@@ -53,7 +53,7 @@ fn metadata(file: &FileInfo) -> Metadata {
                 .iter()
                 .map(|checksum| Checksum {
                     r#type: ProtoChecksumType::from(checksum.r#type).into(),
-                    value: checksum.value.clone(),
+                    value: checksum.blob_value(),
                 })
                 .collect(),
         }),

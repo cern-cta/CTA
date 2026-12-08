@@ -162,11 +162,14 @@ impl ChecksumAlgorithm {
 }
 
 /// An enum-based, unambiguous, representation of a checksum
+///
+/// The value is held most significant byte first: the order
+/// in which `cta-admin` prints it and EOS stores it
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct Checksum {
     /// The type of the checksum
     pub r#type: ChecksumAlgorithm,
-    /// The content, as a vector of bytes
+    /// The content, most significant byte first
     pub value: Vec<u8>,
 }
 
@@ -180,6 +183,12 @@ impl Checksum {
     #[must_use]
     pub fn hex_value(&self) -> String {
         self.value.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// The value in the byte order of a CTA checksum blob, least significant byte first.
+    #[must_use]
+    pub fn blob_value(&self) -> Vec<u8> {
+        self.value.iter().rev().copied().collect()
     }
 }
 
@@ -196,7 +205,7 @@ impl TryFrom<&cta_protobuf::cta::admin::Checksum> for Checksum {
     }
 }
 
-/// The checksums of the checksum blobs (`cta.common.ChecksumBlob`) carry their value as bytes.
+/// The checksums of the checksum blobs (`cta.common.ChecksumBlob`) carry their value as bytes, least significant first.
 impl TryFrom<&cta_protobuf::cta::common::checksum_blob::Checksum> for Checksum {
     type Error = ChecksumAlgorithmError;
 
@@ -205,7 +214,7 @@ impl TryFrom<&cta_protobuf::cta::common::checksum_blob::Checksum> for Checksum {
     ) -> Result<Self, Self::Error> {
         Ok(Self {
             r#type: src.r#type().try_into()?,
-            value: src.value.clone(),
+            value: src.value.iter().rev().copied().collect(),
         })
     }
 }

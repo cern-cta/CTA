@@ -31,7 +31,7 @@
 //!     .disk_file_id("42")
 //!     .path("/eos/atlas/file")
 //!     .size(1_024)
-//!     .checksums(vec![Checksum::new(ChecksumAlgorithm::Adler32, 0x0a0b_0c0d_u32.to_le_bytes().to_vec())])
+//!     .checksums(vec![Checksum::new(ChecksumAlgorithm::Adler32, 0x0a0b_0c0d_u32.to_be_bytes().to_vec())])
 //!     .build();
 //! let event = Archive::builder()
 //!     .file(file)
