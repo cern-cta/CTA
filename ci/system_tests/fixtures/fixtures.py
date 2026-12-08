@@ -264,6 +264,12 @@ def cta_taped(env: TestEnv) -> CtaTapedHost:
 
 @pytest.fixture(scope="session")
 def cta_rmcd(env: TestEnv) -> CtaRmcdHost:
+    if not env.cta_rmcd:
+        # Only virtual-only deployments intentionally omit rmcd.
+        if env.cta_taped and all(taped.is_virtual for taped in env.cta_taped):
+            pytest.skip("This test requires rmcd, which is not deployed with virtual-only drives")
+        pytest.fail("No rmcd host found; expected at least one unless all tape daemons use virtual drives")
+
     return env.cta_rmcd[0]
 
 
