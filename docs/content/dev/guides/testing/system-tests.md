@@ -125,7 +125,7 @@ To reproduce the 100-daemon scale topology, add these overrides to `--virtual-dr
 ```
 
 The library presets provision four libraries with 100 tapes each; the CTA preset assigns 25 daemons to each library.
-Helm generates self-contained `library.toml` files for the drives and a shared `media-types.json` for catalogue setup.
+Helm generates self-contained `library.toml` files for the drives and a shared `media-types.toml` for catalogue setup.
 
 PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name, so reordering libraries preserves their storage assignments.
 The deployment script waits for infrastructure initialization Jobs before starting CTA services.
