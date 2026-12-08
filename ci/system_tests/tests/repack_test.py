@@ -4,9 +4,10 @@
 
 import contextlib
 import json
+import shlex
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -613,24 +614,85 @@ def test_archive_1152_files(
     )
 
 
+def _finished_tape_sessions(cta_taped: CtaTapedHost, mount_type: str) -> list[dict[str, Any]]:
+    log_file = shlex.quote(str(cta_taped.log_file_path))
+    lines = cta_taped.exec_with_output(f"grep -aF 'tape_session_finished' {log_file} || true")
+    records = [json.loads(line) for line in lines.splitlines() if line.strip()]
+    return [record for record in records if record.get("mountType") == mount_type]
+
+
+@contextlib.contextmanager
+def _assert_repack_sessions_report_repack_vo(cta_taped: CtaTapedHost, repack_vo_name: str) -> Generator[None]:
+    """Assert that the wrapped repack's own tape sessions report the repack VO, not the pool owner's (#1814).
+
+    Earlier tests in this module already completed repacks, so the taped log holds older
+    tape_session_finished records that would satisfy a whole-log check while the wrapped repack's
+    sessions are still unmounting - and could even mask a wrongly-attributed new session. The
+    per-mount-type record counts are therefore snapshotted BEFORE the repack, and the check waits
+    until the repack has finished at least one NEW Retrieve and one NEW ArchiveForRepack session,
+    then asserts the VO on exactly those new records. Session-finished records are written at
+    unmount, which can trail the repack's Complete status by a while, hence the poll. Monitoring
+    aggregates per-VO volume from these records, which is what went wrong when pgsched reported
+    repack archive sessions under the owner's VO.
+    """
+    archive_baseline = len(_finished_tape_sessions(cta_taped, "ArchiveForRepack"))
+    retrieve_baseline = len(_finished_tape_sessions(cta_taped, "Retrieve"))
+
+    yield
+
+    new_archive: list[dict[str, Any]] = []
+    new_retrieve: list[dict[str, Any]] = []
+    with Timeout(120) as t:
+        while not t.expired:
+            new_archive = _finished_tape_sessions(cta_taped, "ArchiveForRepack")[archive_baseline:]
+            new_retrieve = _finished_tape_sessions(cta_taped, "Retrieve")[retrieve_baseline:]
+            if new_archive and new_retrieve:
+                break
+            time.sleep(2)
+    assert new_archive, "the repack's ArchiveForRepack session never appeared in the taped log"
+    assert new_retrieve, "the repack's Retrieve session never appeared in the taped log"
+    wrong_archive = [(r.get("mountId"), r.get("vo")) for r in new_archive if r.get("vo") != repack_vo_name]
+    assert not wrong_archive, (
+        f"new ArchiveForRepack sessions reported a VO other than {repack_vo_name}: {wrong_archive}"
+    )
+    # The retrieve half of a repack already reported the repack VO before the #1814 fix - pin it so
+    # the two directions cannot drift apart again. All retrieves inside the wrapped block are
+    # repack retrieves: this module runs a single drive and nothing else is queued.
+    wrong_retrieve = [(r.get("mountId"), r.get("vo")) for r in new_retrieve if r.get("vo") != repack_vo_name]
+    assert not wrong_retrieve, (
+        f"new repack Retrieve sessions reported a VO other than {repack_vo_name}: {wrong_retrieve}"
+    )
+
+
 def test_repack_move_only(
-    cta_cli: CtaCliHost, disk_instance_name: str, repack_buffer_dir: Path, repack_mp_name: str
+    cta_cli: CtaCliHost,
+    cta_taped: CtaTapedHost,
+    disk_instance_name: str,
+    repack_buffer_dir: Path,
+    repack_mp_name: str,
+    repack_vo_name: str,
 ) -> None:
     vid_to_repack = cta_cli.get_first_vid_containing_files()
     cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f'Launching the repack test "just move" on VID {vid_to_repack}')
-    _submit_repack_request(
-        cta_cli,
-        vid_to_repack=vid_to_repack,
-        disk_instance_name=disk_instance_name,
-        repack_buffer_dir=repack_buffer_dir,
-        mount_policy_name=repack_mp_name,
-        move_only=True,
-    )
-
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-    cta_cli.reclaim_tape(vid_to_repack)
+    try:
+        with _assert_repack_sessions_report_repack_vo(cta_taped, repack_vo_name):
+            _submit_repack_request(
+                cta_cli,
+                vid_to_repack=vid_to_repack,
+                disk_instance_name=disk_instance_name,
+                repack_buffer_dir=repack_buffer_dir,
+                mount_policy_name=repack_mp_name,
+                move_only=True,
+            )
+    finally:
+        # Always run, even when the VO assertion in the context manager's exit fails: skipping
+        # these would leave the tape REPACKING with the request still queued and break the
+        # order-dependent tests that follow. A cleanup failure here does not mask the assertion -
+        # Python chains both exceptions in the traceback.
+        cta_cli.remove_repack_request(vid_to_repack)
+        cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+        cta_cli.reclaim_tape(vid_to_repack)
 
 
 def test_repack_with_user_provided_files(
