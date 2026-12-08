@@ -1296,95 +1296,96 @@ vidFound:
         << " vid=" << ret.selectedVid << " copyNb=" << bestCopyNb;
     throw RetrieveRequestHasNoCopies(err.str());
   }
-jobFound: {
-  // We are ready to enqueue the request. Let's make the data safe and do the rest behind the scenes.
-  // Reference the request in the process's agent.
-  double vidSelectionTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-  m_agentReference->addToOwnership(rReq->getAddressIfSet(), m_objectStore);
-  double agentReferencingTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-  rReq->setOwner(m_agentReference->getAgentAddress());
-  // "Select" an arbitrary copy number. This is needed to serialize the object.
-  rReq->setActiveCopyNumber(criteria.archiveFile.tapeFiles.begin()->copyNb);
-  rReq->insert();
-  double insertionTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-  m_taskQueueSize++;
-  uint64_t taskQueueSize = m_taskQueueSize;
-  // Prepare the logs to avoid multithread access on the object.
-  log::ScopedParamContainer params(logContext);
-  params.add("tapeVid", ret.selectedVid)
-    .add("jobObject", rReq->getAddressIfSet())
-    .add("fileId", rReq->getArchiveFile().archiveFileID)
-    .add("diskInstance", rReq->getArchiveFile().diskInstance)
-    .add("diskFilePath", rReq->getArchiveFile().diskFileInfo.path)
-    .add("diskFileId", rReq->getArchiveFile().diskFileId)
-    .add("vidSelectionTime", vidSelectionTime)
-    .add("agentReferencingTime", agentReferencingTime)
-    .add("insertionTime", insertionTime);
-  delayIfNecessary(logContext);
-  auto rReqPtr = rReq.release();
-  auto* taskMutexAddr = taskMutex.release();
-  auto* et = new EnqueueingTask([rReqPtr, job, ret, taskMutexAddr, this] {
-    std::unique_ptr<cta::threading::Mutex> taskMutex(taskMutexAddr);
-    std::unique_ptr<objectstore::RetrieveRequest> rReq(rReqPtr);
-    cta::threading::MutexLocker taskLock(*taskMutex);
-    // This unique_ptr's destructor will ensure the OStoreDB object is not deleted before the thread exits.
-    auto scopedCounterDecrement = [this](void*) {
-      m_taskQueueSize--;
-      m_taskPostingSemaphore.release();
-    };
-    // A bit ugly, but we need a non-null pointer for the "deleter" to be called.
-    std::unique_ptr<void, decltype(scopedCounterDecrement)> scopedCounterDecrementerInstance((void*) 1,
-                                                                                             scopedCounterDecrement);
-    log::LogContext logContext(m_logger);
-    utils::Timer timer;
-    // Add the request to the queue (with a shared access).
-    auto nonConstJob = job;
-    objectstore::ScopedExclusiveLock rReqL(*rReq);
-    double rLockTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-    rReq->fetch();
-    auto sharedLock =
-      ostoredb::MemRetrieveQueue::sharedAddToQueue(nonConstJob, ret.selectedVid, *rReq, *this, logContext);
-    double qTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-    // The object ownership was set in SharedAdd.
-    // We need to extract the owner before inserting. After, we would need to hold a lock.
-    auto owner = rReq->getOwner();
-    rReq->commit();
-    double cTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-    // The lock on the queue is released here (has to be after the request commit for consistency.
-    sharedLock.reset();
-    double qUnlockTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-    rReqL.release();
-    double rUnlockTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-    // And remove reference from the agent
-    m_agentReference->removeFromOwnership(rReq->getAddressIfSet(), m_objectStore);
-    double agOwnershipResetTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-    log::ScopedParamContainer(logContext)
-      .add("tapeVid", ret.selectedVid)
-      .add("queueObject", owner)
+jobFound:
+  {
+    // We are ready to enqueue the request. Let's make the data safe and do the rest behind the scenes.
+    // Reference the request in the process's agent.
+    double vidSelectionTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+    m_agentReference->addToOwnership(rReq->getAddressIfSet(), m_objectStore);
+    double agentReferencingTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+    rReq->setOwner(m_agentReference->getAgentAddress());
+    // "Select" an arbitrary copy number. This is needed to serialize the object.
+    rReq->setActiveCopyNumber(criteria.archiveFile.tapeFiles.begin()->copyNb);
+    rReq->insert();
+    double insertionTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+    m_taskQueueSize++;
+    uint64_t taskQueueSize = m_taskQueueSize;
+    // Prepare the logs to avoid multithread access on the object.
+    log::ScopedParamContainer params(logContext);
+    params.add("tapeVid", ret.selectedVid)
       .add("jobObject", rReq->getAddressIfSet())
       .add("fileId", rReq->getArchiveFile().archiveFileID)
       .add("diskInstance", rReq->getArchiveFile().diskInstance)
       .add("diskFilePath", rReq->getArchiveFile().diskFileInfo.path)
       .add("diskFileId", rReq->getArchiveFile().diskFileId)
-      .add("requestLockTime", rLockTime)
-      .add("queueingTime", qTime)
-      .add("commitTime", cTime)
-      .add("queueUnlockTime", qUnlockTime)
-      .add("requestUnlockTime", rUnlockTime)
-      .add("agentOwnershipResetTime", agOwnershipResetTime)
-      .add("totalTime", rLockTime + qTime + cTime + qUnlockTime + rUnlockTime + agOwnershipResetTime)
-      .log(log::INFO, "In OStoreDB::queueRetrieve(): added job to queue (enqueueing finished).");
-  });
-  taskLock.unlock();
-  m_enqueueingTasksQueue.push(et);
-  double taskPostingTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
-  params.add("taskPostingTime", taskPostingTime)
-    .add("taskQueueSize", taskQueueSize)
-    .add("totalTime", vidSelectionTime + agentReferencingTime + insertionTime + taskPostingTime)
-    .log(log::INFO,
-         "In OStoreDB::queueRetrieve(): recorded request for queueing "
-         "(enqueueing posted to thread pool).");
-}
+      .add("vidSelectionTime", vidSelectionTime)
+      .add("agentReferencingTime", agentReferencingTime)
+      .add("insertionTime", insertionTime);
+    delayIfNecessary(logContext);
+    auto rReqPtr = rReq.release();
+    auto* taskMutexAddr = taskMutex.release();
+    auto* et = new EnqueueingTask([rReqPtr, job, ret, taskMutexAddr, this] {
+      std::unique_ptr<cta::threading::Mutex> taskMutex(taskMutexAddr);
+      std::unique_ptr<objectstore::RetrieveRequest> rReq(rReqPtr);
+      cta::threading::MutexLocker taskLock(*taskMutex);
+      // This unique_ptr's destructor will ensure the OStoreDB object is not deleted before the thread exits.
+      auto scopedCounterDecrement = [this](void*) {
+        m_taskQueueSize--;
+        m_taskPostingSemaphore.release();
+      };
+      // A bit ugly, but we need a non-null pointer for the "deleter" to be called.
+      std::unique_ptr<void, decltype(scopedCounterDecrement)> scopedCounterDecrementerInstance((void*) 1,
+                                                                                               scopedCounterDecrement);
+      log::LogContext logContext(m_logger);
+      utils::Timer timer;
+      // Add the request to the queue (with a shared access).
+      auto nonConstJob = job;
+      objectstore::ScopedExclusiveLock rReqL(*rReq);
+      double rLockTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+      rReq->fetch();
+      auto sharedLock =
+        ostoredb::MemRetrieveQueue::sharedAddToQueue(nonConstJob, ret.selectedVid, *rReq, *this, logContext);
+      double qTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+      // The object ownership was set in SharedAdd.
+      // We need to extract the owner before inserting. After, we would need to hold a lock.
+      auto owner = rReq->getOwner();
+      rReq->commit();
+      double cTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+      // The lock on the queue is released here (has to be after the request commit for consistency.
+      sharedLock.reset();
+      double qUnlockTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+      rReqL.release();
+      double rUnlockTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+      // And remove reference from the agent
+      m_agentReference->removeFromOwnership(rReq->getAddressIfSet(), m_objectStore);
+      double agOwnershipResetTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+      log::ScopedParamContainer(logContext)
+        .add("tapeVid", ret.selectedVid)
+        .add("queueObject", owner)
+        .add("jobObject", rReq->getAddressIfSet())
+        .add("fileId", rReq->getArchiveFile().archiveFileID)
+        .add("diskInstance", rReq->getArchiveFile().diskInstance)
+        .add("diskFilePath", rReq->getArchiveFile().diskFileInfo.path)
+        .add("diskFileId", rReq->getArchiveFile().diskFileId)
+        .add("requestLockTime", rLockTime)
+        .add("queueingTime", qTime)
+        .add("commitTime", cTime)
+        .add("queueUnlockTime", qUnlockTime)
+        .add("requestUnlockTime", rUnlockTime)
+        .add("agentOwnershipResetTime", agOwnershipResetTime)
+        .add("totalTime", rLockTime + qTime + cTime + qUnlockTime + rUnlockTime + agOwnershipResetTime)
+        .log(log::INFO, "In OStoreDB::queueRetrieve(): added job to queue (enqueueing finished).");
+    });
+    taskLock.unlock();
+    m_enqueueingTasksQueue.push(et);
+    double taskPostingTime = timer.secs(cta::utils::Timer::reset_t::resetCounter);
+    params.add("taskPostingTime", taskPostingTime)
+      .add("taskQueueSize", taskQueueSize)
+      .add("totalTime", vidSelectionTime + agentReferencingTime + insertionTime + taskPostingTime)
+      .log(log::INFO,
+           "In OStoreDB::queueRetrieve(): recorded request for queueing "
+           "(enqueueing posted to thread pool).");
+  }
   return ret;
 }
 

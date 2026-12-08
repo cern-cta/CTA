@@ -315,15 +315,16 @@ public:
         log::INFO,
         "In ContainerTraits<Q,C>::popNextBatchFromContainerAndSwitchStatus(): did one round of elements retrieval.");
     }
-logAndReturn: {
-  log::ScopedParamContainer params(lc);
-  params.add("C", ContainerTraits<Q, C>::c_containerTypeName);
-  ret.addToLog(params);
-  timingList.addToLog(params);
-  params.add("schedulerDbTime", totalTime.secs());
-  lc.log(log::INFO,
-         "In ContainerTraits<Q,C>::popNextBatchFromContainerAndSwitchStatus(): elements retrieval complete.");
-}
+logAndReturn:
+    {
+      log::ScopedParamContainer params(lc);
+      params.add("C", ContainerTraits<Q, C>::c_containerTypeName);
+      ret.addToLog(params);
+      timingList.addToLog(params);
+      params.add("schedulerDbTime", totalTime.secs());
+      lc.log(log::INFO,
+             "In ContainerTraits<Q,C>::popNextBatchFromContainerAndSwitchStatus(): elements retrieval complete.");
+    }
     return ret;
   }
 
@@ -478,17 +479,18 @@ logAndReturn: {
       }
       timingList += localTimingList;
     }
-logAndReturn: {
-  log::ScopedParamContainer params(lc);
-  params.add("C", ContainerTraits<Q, C>::c_containerTypeName).add(ContainerTraits<Q, C>::c_identifierType, contId);
-  ret.addToLog(params);
-  timingList.addToLog(params);
-  params.add("schedulerDbTime", totalTime.secs());
-  params.add("iterationCount", iterationCount);
-  if (ret.elements.size()) {
-    lc.log(log::INFO, "In Algorithms::popNextBatch(): elements retrieval complete.");
-  }
-}
+logAndReturn:
+    {
+      log::ScopedParamContainer params(lc);
+      params.add("C", ContainerTraits<Q, C>::c_containerTypeName).add(ContainerTraits<Q, C>::c_identifierType, contId);
+      ret.addToLog(params);
+      timingList.addToLog(params);
+      params.add("schedulerDbTime", totalTime.secs());
+      params.add("iterationCount", iterationCount);
+      if (ret.elements.size()) {
+        lc.log(log::INFO, "In Algorithms::popNextBatch(): elements retrieval complete.");
+      }
+    }
     return ret;
   }
 
