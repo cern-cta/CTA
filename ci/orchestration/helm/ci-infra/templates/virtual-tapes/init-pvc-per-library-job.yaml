@@ -56,9 +56,14 @@ spec:
               mkdir -p "$config" "$contents/slots" "$contents/changer" "$contents/drives"
               cp "/config/${LIBRARY}.toml" "$config/library.toml"
               cp /config/media-types.toml /data/config/media-types.toml
-              while read -r vid; do
+              {{- range $library.tapes }}
+              index=1
+              while [ "$index" -le {{ int .count }} ]; do
+                vid=$(printf '%s%04d' {{ .vidPrefix | quote }} "$index")
                 touch "$contents/slots/${vid}.tape"
-              done < "/config/${LIBRARY}.vids"
+                index=$((index + 1))
+              done
+              {{- end }}
               echo "Initialized virtual tape library ${LIBRARY}."
           volumeMounts:
             - name: data

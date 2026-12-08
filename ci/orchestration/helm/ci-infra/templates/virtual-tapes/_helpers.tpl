@@ -17,36 +17,26 @@ app.kubernetes.io/managed-by: {{ .root.Release.Service | quote }}
 helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace "+" "_" | quote }}
 {{- end -}}
 
-{{/* Cross-reference checks complement the structural checks in values.schema.json. */}}
+{{/* Validate the inventory used to provision virtual libraries. */}}
 {{- define "ci-infra.virtualTapeLibrary.validate" -}}
 {{- $names := dict -}}
 {{- $prefixes := dict -}}
 {{- range .libraries -}}
-{{- $mountMin := dig "mountDurationMinMs" 0 . | int64 -}}
-{{- $mountMax := dig "mountDurationMaxMs" 0 . | int64 -}}
-{{- if lt $mountMax $mountMin -}}
-{{- fail (printf "library %s: mountDurationMaxMs must be >= mountDurationMinMs" .name) -}}
-{{- end -}}
+{{/* Library names must be unique */}}
 {{- if hasKey $names .name -}}
 {{- fail (printf "duplicate library name: %s" .name) -}}
 {{- end -}}
 {{- $_ := set $names .name true -}}
-{{- $libraryPrefixes := dict -}}
 {{- range .tapes -}}
+{{/* Each inventory entry must reference a media type defined in virtualTapeLibrary.mediaTypes */}}
 {{- if not (hasKey $.mediaTypes .mediaType) -}}
 {{- fail (printf "undefined media type: %s" .mediaType) -}}
 {{- end -}}
+{{/* Prefixes must be unique across all libraries: each generates VIDs starting at <prefix>0001 */}}
 {{- if hasKey $prefixes .vidPrefix -}}
 {{- fail (printf "duplicate VID prefix: %s" .vidPrefix) -}}
 {{- end -}}
-{{- $prefix := .vidPrefix -}}
-{{- range $other, $_ := $libraryPrefixes -}}
-{{- if or (hasPrefix $other $prefix) (hasPrefix $prefix $other) -}}
-{{- fail (printf "VID prefixes must not overlap: %s and %s" $prefix $other) -}}
-{{- end -}}
-{{- end -}}
 {{- $_ := set $prefixes .vidPrefix true -}}
-{{- $_ := set $libraryPrefixes .vidPrefix true -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
