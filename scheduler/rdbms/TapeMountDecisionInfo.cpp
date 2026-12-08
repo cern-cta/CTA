@@ -72,7 +72,13 @@ TapeMountDecisionInfo::createArchiveMount(const cta::SchedulerDatabase::Potentia
     am.mountInfo.tapePool = tape.tapePool;
     am.mountInfo.logicalLibrary = logicalLibrary;
     am.mountInfo.vid = tape.vid;
-    am.mountInfo.vo = tape.vo;
+    // The potential mount's VO, not the tape's: the Scheduler has already resolved it to the
+    // default repack VO for an ArchiveForRepack mount (and to the tape pool's VO otherwise) -
+    // the same source the retrieve path below and OStoreDB's createArchiveMount use. Taking
+    // tape.vo here reported repack archive sessions under the original owner's VO in the drive
+    // state and the session logs. Reporting only: the VO drive-limit accounting never reads the
+    // stored VO - it re-derives it from the mount type (Scheduler::sortAndGetTapesForMountInfo).
+    am.mountInfo.vo = mount.vo;
     am.mountInfo.mediaType = tape.mediaType;
     am.mountInfo.labelFormat = tape.labelFormat;
     am.mountInfo.vendor = tape.vendor;
@@ -90,7 +96,9 @@ TapeMountDecisionInfo::createArchiveMount(const cta::SchedulerDatabase::Potentia
       drive.nextMountType = mount.type;
       drive.nextVid = tape.vid;
       drive.nextTapePool = tape.tapePool;
-      drive.nextVo = tape.vo;
+      // Same reasoning as mountInfo.vo above: the repack-resolved VO, so the drive state
+      // (what cta-admin dr ls shows) matches the mount.
+      drive.nextVo = mount.vo;
       if (!drive.lastModificationLog.has_value()) {
         drive.lastModificationLog = common::dataStructures::EntryLog("NO_USER", drive.host, ::time(nullptr));
       }
