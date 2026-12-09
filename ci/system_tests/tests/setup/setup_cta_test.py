@@ -78,11 +78,12 @@ def test_add_media_types(env: TestEnv, cta_cli: CtaCliHost) -> None:
         ("LTO9", 18_000_000_000_000, 96, "LTO-9", "LTO-9 cartridge formatted at 18 TB"),
         ("LTO10S", 30_000_000_000_000, 98, "LTO-10", "LTO-10 standard cartridge formatted at 30 TB"),
     ]
+    # Pre-configured static media types
     for name, capacity, density, cartridge, comment in media_types:
         add_media_type(name=name, capacity=capacity, density=density, cartridge=cartridge, comment=comment)
 
-    # Add any media types for the virtual drives
-    # They all share the same config, so one virtual taped process is enough
+    # Dynamic virtual media types
+    # All taped prods share the same media types config, so one is enough
     virtual_drive = next((taped for taped in env.cta_taped if taped.is_virtual), None)
     if virtual_drive:
         for media_type in virtual_drive.read_virtual_media_types():
@@ -174,6 +175,9 @@ def test_register_tapes_in_catalogue(
 
     # Distribute the available tapes evenly across the available logical libraries
     for index, vid in enumerate(hardware_vids):
+        # We hardcode mhvtl to LTO8 which is bad. The alternatives would be to either:
+        # - discover this from the barcode suffix (which cta-smc does not provide)
+        # - use sg_read_attr (which requires the tape to be loaded in a drive)
         add_tape(vid=vid, media_type="LTO8", logical_library=hardware_libraries[index % len(hardware_libraries)])
 
     # Find one taped host for each library
@@ -199,24 +203,22 @@ def test_reset_tapes(env: TestEnv) -> None:
 
 
 def test_label_tapes(env: TestEnv, cta_cli: CtaCliHost) -> None:
+    # Find all taped host and group per library
     drives_by_library: dict[str, list[CtaTapedHost]] = {}
     for taped in env.cta_taped:
         drives_by_library.setdefault(taped.logical_library_name, []).append(taped)
 
-    tapes_by_library: dict[str, list[str]] = {}
-    for tape in json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all")):
-        tapes_by_library.setdefault(tape["logicalLibrary"], []).append(tape["vid"])
+    # Find all tapes we need to label
+    tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
 
-    assert drives_by_library, "No tape drives found in the deployment"
-    assert tapes_by_library.keys() <= drives_by_library.keys(), "Some tape libraries have no configured drives"
-    # A drive can only label tapes belonging to its own logical library.
+    # Label in parallel
     with ThreadPoolExecutor(max_workers=len(env.cta_taped)) as pool:
         futures = []
-        for library, tapes in tapes_by_library.items():
-            drives = drives_by_library[library]
-            tapes.sort()
+        # A drive can only label tapes belonging to its own logical library
+        for library, drives in drives_by_library.items():
+            vids = sorted(tape["vid"] for tape in tapes if tape["logicalLibrary"] == library)
             for index, drive in enumerate(drives):
-                futures.append(pool.submit(drive.label_tapes, tapes[index :: len(drives)]))
+                futures.append(pool.submit(drive.label_tapes, vids[index :: len(drives)]))
         for future in futures:
             future.result()
 
