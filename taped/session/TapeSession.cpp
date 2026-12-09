@@ -114,7 +114,7 @@ struct TapeSession::ExecutionState {
 TapeSession::TapeSession(log::Logger& log,
                          System::virtualWrapper& sysWrapper,
                          const common::dataStructures::DriveInfo& driveInfo,
-                         mediachanger::MediaChangerFacade& mc,
+                         mediachanger::MediaChangerProxy& mc,
                          TapeMount& tapeMount,
                          const TransfersConfig& transfersConfig,
                          const uint32_t tapeLoadTimeoutSecs,

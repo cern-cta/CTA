@@ -11,7 +11,7 @@
 cta::mediachanger::CmdLineTool::CmdLineTool(std::istream& inStream,
                                             std::ostream& outStream,
                                             std::ostream& errStream,
-                                            MediaChangerFacade& mc)
+                                            MediaChangerProxy& mc)
     : m_in(inStream),
       m_out(outStream),
       m_err(errStream),

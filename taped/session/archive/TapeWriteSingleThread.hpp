@@ -37,7 +37,7 @@ public:
    * Constructor
    */
   TapeWriteSingleThread(cta::tape::drive::DriveInterface& drive,
-                        cta::mediachanger::MediaChangerFacade& mediaChanger,
+                        cta::mediachanger::MediaChangerProxy& mediaChanger,
                         TapeSessionTracker& tracker,
                         const VolumeInfo& volInfo,
                         const cta::log::LogContext& logContext,

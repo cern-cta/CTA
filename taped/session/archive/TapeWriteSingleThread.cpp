@@ -22,7 +22,7 @@ namespace cta::tape::daemon {
 // Constructor for TapeWriteSingleThread
 //------------------------------------------------------------------------------
 TapeWriteSingleThread::TapeWriteSingleThread(drive::DriveInterface& drive,
-                                             mediachanger::MediaChangerFacade& mediaChanger,
+                                             mediachanger::MediaChangerProxy& mediaChanger,
                                              TapeSessionTracker& tracker,
                                              const VolumeInfo& volInfo,
                                              const log::LogContext& logContext,

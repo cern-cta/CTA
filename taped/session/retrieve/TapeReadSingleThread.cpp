@@ -25,7 +25,7 @@ namespace cta::tape::daemon {
 // Constructor for TapeReadSingleThread
 //------------------------------------------------------------------------------
 TapeReadSingleThread::TapeReadSingleThread(drive::DriveInterface& drive,
-                                           mediachanger::MediaChangerFacade& mediaChanger,
+                                           mediachanger::MediaChangerProxy& mediaChanger,
                                            TapeSessionTracker& tracker,
                                            const VolumeInfo& volInfo,
                                            uint64_t maxFilesRequest,
