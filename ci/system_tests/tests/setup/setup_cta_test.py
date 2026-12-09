@@ -177,14 +177,10 @@ def test_register_tapes_in_catalogue(
         add_tape(vid=vid, media_type="LTO8", logical_library=hardware_libraries[index % len(hardware_libraries)])
 
     # Setup starts with a clean library: register the cartridges actually present in its slots.
-    for library, conf in sorted(virtual_library_configs.items()):
+    for library in sorted(virtual_library_configs):
         taped = next(taped for taped in env.cta_taped if taped.is_virtual and taped.logical_library_name == library)
-        media_types = sorted(conf.media_types, key=lambda media_type: len(media_type.vid_prefix), reverse=True)
         for vid in taped.list_virtual_tapes_in_slots():
-            media_type = next((media_type for media_type in media_types if vid.startswith(media_type.vid_prefix)), None)
-            if media_type is None:
-                raise ValueError(f"No media type matches tape {vid} in virtual library {library}")
-            add_tape(vid=vid, media_type=media_type.name, logical_library=library)
+            add_tape(vid=vid, media_type=taped.read_virtual_tape_media_type(vid), logical_library=library)
 
 
 # =========================================================================

@@ -21,6 +21,12 @@ public:
 
   std::filesystem::path configFile() const { return m_baseDir / "config" / m_logicalLibrary / "library.toml"; }
 
+  std::filesystem::path mediaTypesFile() const { return m_baseDir / "config" / "media-types.toml"; }
+
+  std::filesystem::path tapeConfigFile(const std::string& vid) const {
+    return m_baseDir / "config" / m_logicalLibrary / "tapes" / (vid + ".toml");
+  }
+
   std::filesystem::path slotsDirectory() const { return contentsDirectory() / "slots"; }
 
   std::filesystem::path changerDirectory() const { return contentsDirectory() / "changer"; }
