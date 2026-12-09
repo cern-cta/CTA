@@ -3,14 +3,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+// Currently cta-smc reuses the entire RMCD config just to read the port
+// We should remove this in the future. I think just an env variable and a --port option should suffice
 #include "app/cta-rmcd/RmcdConfig.hpp"
-#include "app/cta-rmcd/rbtsubr_constants.hpp"
-#include "app/cta-rmcd/rmc_constants.hpp"
-#include "app/cta-rmcd/smc_constants.hpp"
+#include "lib/cpp/cta-rmc/rbtsubr_constants.hpp"
 #include "lib/cpp/cta-rmc/serrno.hpp"
 #include "lib/cpp/cta-rmc/spectra_like_libs.hpp"
 #include "rmc_api.hpp"
+#include "rmc_constants.hpp"
 #include "runtime/config/ConfigLoader.hpp"
+#include "smc_constants.hpp"
 
 #include <ctype.h>
 #include <errno.h>

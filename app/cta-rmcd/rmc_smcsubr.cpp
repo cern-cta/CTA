@@ -5,9 +5,9 @@
 
 #include "rmc_smcsubr.hpp"
 
+#include "lib/cpp/cta-rmc/rbtsubr_constants.hpp"
 #include "lib/cpp/cta-rmc/serrno.hpp"
 #include "lib/cpp/cta-rmc/smc_struct.hpp"
-#include "rbtsubr_constants.hpp"
 #include "rmc_constants.hpp"
 #include "rmc_send_scsi_cmd.hpp"
 #include "rmc_sendrep.hpp"
