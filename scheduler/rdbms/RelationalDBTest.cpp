@@ -1592,6 +1592,54 @@ TEST_P(RelationalDBTest, archiveMountHeartbeatRefreshedOnReportNotJustFetch) {
   }
 }
 
+// Array binds against a real PostgreSQL server, in the exact shape the scheduler queue code uses
+// (issue #735): decimal JOB_ID strings bound as one TEXT array and cast element-wise to BIGINT[].
+// One placeholder carries the whole batch, so the SQL text - and with it the prepared statement,
+// its plan and the per-connection statement-cache entry - is identical for every batch, where the
+// previous inlined id lists minted a new never-reused statement per batch (the #1811 growth).
+TEST_P(RelationalDBTest, schedulerBatchesBindJobIdArraysInsteadOfInliningThem) {
+  using namespace cta;
+
+  auto& db = getDb();
+  auto conn = db.getRelationalDB().getConn();
+  conn.executeNonQuery("CREATE TABLE BIND_ARRAY_TEST(JOB_ID BIGINT)");
+  conn.executeNonQuery("INSERT INTO BIND_ARRAY_TEST(JOB_ID) SELECT GENERATE_SERIES(1, 10)");
+
+  const std::vector<std::string> jobIds = {"2", "3", "5", "7"};
+  {
+    auto stmt = conn.createStmt("DELETE FROM BIND_ARRAY_TEST WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])");
+    stmt.bindStringArray(":JOB_IDS", jobIds);
+    stmt.executeNonQuery();
+    ASSERT_EQ(4u, stmt.getNbAffectedRows());
+  }
+  {
+    // The same SQL text with a different batch re-uses the cached statement rather than preparing
+    // a new one: the pool holds exactly one entry for it after both executions.
+    auto stmt = conn.createStmt("DELETE FROM BIND_ARRAY_TEST WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])");
+    stmt.bindStringArray(":JOB_IDS", {"8"});
+    stmt.executeNonQuery();
+    ASSERT_EQ(1u, stmt.getNbAffectedRows());
+  }
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM BIND_ARRAY_TEST");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(5u, rset.columnUint64("CNT"));
+  }
+  {
+    // The server holds exactly ONE prepared statement for the two differently-sized batches above:
+    // the batch is parameter data, not statement text. An inlined id list would show one
+    // pg_prepared_statements row per batch here - the #1811 growth. The LIKE pattern is bound
+    // rather than inlined so this counting statement cannot match itself.
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM PG_PREPARED_STATEMENTS WHERE STATEMENT LIKE :PATTERN");
+    stmt.bindString(":PATTERN", "DELETE FROM BIND_ARRAY_TEST%");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(1u, rset.columnUint64("CNT"));
+  }
+  conn.executeNonQuery("DROP TABLE BIND_ARRAY_TEST");
+}
+
 static cta::RelationalDBTestFactory RelationalDBTestFactoryStatic;
 INSTANTIATE_TEST_CASE_P(RelationalDBTest,
                         RelationalDBTest,

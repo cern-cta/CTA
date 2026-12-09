@@ -167,21 +167,13 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
     return 0;
   }
   ArchiveJobStatus newStatus = ArchiveJobStatus::AJS_ToReportToUserForSuccess;
-  std::string jobids_sqlpart;
-  for (const auto& piece : jobIDs) {
-    if (!jobids_sqlpart.empty()) {
-      jobids_sqlpart += ",";
-    }
-    jobids_sqlpart += piece;
-  }
+  // One array parameter instead of an inlined id list, so the SQL text (and its prepared
+  // statement and cache entry) is the same for every batch - see issue #735.
   std::string sql = R"SQL(
       WITH target_success_multicopy AS (
         SELECT JOB_ID, ARCHIVE_REQUEST_ID, STATUS, REQUEST_JOB_COUNT
         FROM ARCHIVE_ACTIVE_QUEUE scj
-        WHERE scj.JOB_ID IN (
-      )SQL";
-  sql += jobids_sqlpart;
-  sql += R"SQL( )
+        WHERE scj.JOB_ID = ANY(:JOB_IDS::BIGINT[])
       ),
       ready_for_reporting_to_disk AS (
         SELECT combined.ARCHIVE_REQUEST_ID
@@ -212,6 +204,7 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
       WHERE aj2.ARCHIVE_REQUEST_ID = tsm.ARCHIVE_REQUEST_ID;
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindStringArray(":JOB_IDS", jobIDs);
   stmt.bindString(":STATUS_READY_FOR_REPORTING", to_string(newStatus));
   stmt.bindString(":STATUS_COND_REPLICAS", to_string(ArchiveJobStatus::AJS_WaitReplicasBeforeReportingSuccessToDisk));
   stmt.bindString(":STATUS_WAIT_FOR_ALL_BEFORE_REPORT",
@@ -229,22 +222,16 @@ uint64_t ArchiveJobQueueRow::updateJobStatus(Transaction& txn,
   if (jobIDs.empty()) {
     return 0;
   }
-  std::string sqlpart;
-  for (const auto& piece : jobIDs) {
-    sqlpart += piece + ",";
-  }
-  if (!sqlpart.empty()) {
-    sqlpart.pop_back();
-  }
+  // One array parameter instead of an inlined id list - constant SQL text, see issue #735.
   if (newStatus == ArchiveJobStatus::AJS_Complete || newStatus == ArchiveJobStatus::AJS_Failed
       || newStatus == ArchiveJobStatus::ReadyForDeletion) {
     std::string sql = R"SQL(
         DELETE FROM ARCHIVE_ACTIVE_QUEUE
         WHERE
-          JOB_ID IN (
-        )SQL";
-    sql += sqlpart + std::string(")");
+          JOB_ID = ANY(:JOB_IDS::BIGINT[])
+      )SQL";
     auto stmt1 = txn.getConn().createStmt(sql);
+    stmt1.bindStringArray(":JOB_IDS", jobIDs);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteArchive);
     stmt1.executeNonQuery();
     auto nrows = stmt1.getNbAffectedRows();
@@ -252,8 +239,10 @@ uint64_t ArchiveJobQueueRow::updateJobStatus(Transaction& txn,
     return nrows;
   }
   std::string sql = "UPDATE ARCHIVE_ACTIVE_QUEUE SET STATUS = :NEWSTATUS1::ARCHIVE_JOB_STATUS, ";
-  sql += "        LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT WHERE JOB_ID IN (" + sqlpart + ")";
+  sql += "        LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT "
+         "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   auto stmt2 = txn.getConn().createStmt(sql);
+  stmt2.bindStringArray(":JOB_IDS", jobIDs);
   stmt2.bindString(":NEWSTATUS1", to_string(newStatus));
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateArchive);
   stmt2.executeNonQuery();
@@ -265,13 +254,6 @@ uint64_t ArchiveJobQueueRow::updateJobStatus(Transaction& txn,
 uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std::vector<std::string>& jobIDs) {
   if (jobIDs.empty()) {
     return 0;
-  }
-  std::string sqlpart;
-  for (const auto& piece : jobIDs) {
-    if (!sqlpart.empty()) {
-      sqlpart += ",";
-    }
-    sqlpart += piece;
   }
   /* Settles reported repack archive jobs against their sibling copies.
    *
@@ -303,16 +285,16 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
       UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE rscj
     SET STATUS = :STATUS_READY_FOR_DELETION1::ARCHIVE_JOB_STATUS
   )SQL";
-  sql += " WHERE rscj.JOB_ID IN (" + sqlpart + ") AND rscj.REQUEST_JOB_COUNT = 1";
+  // Two placeholders bound to the same array below: the batch appears twice in the statement and
+  // ParamNameToIdx rejects a repeated :NAME, so each textual occurrence needs its own name. One
+  // constant SQL text for every batch - see issue #735.
+  sql += " WHERE rscj.JOB_ID = ANY(:JOB_IDS1::BIGINT[]) AND rscj.REQUEST_JOB_COUNT = 1";
   sql += R"SQL(
   ),
   target_success_multicopy AS (
       SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID, STATUS, REQUEST_JOB_COUNT
       FROM REPACK_ARCHIVE_ACTIVE_QUEUE rscj2
-      WHERE rscj2.REQUEST_JOB_COUNT > 1 AND rscj2.JOB_ID IN (
-  )SQL";
-  sql += sqlpart;
-  sql += R"SQL( )
+      WHERE rscj2.REQUEST_JOB_COUNT > 1 AND rscj2.JOB_ID = ANY(:JOB_IDS2::BIGINT[])
   ),
   ready_for_deletion AS (
     SELECT combined.REPACK_REQUEST_ID, combined.ARCHIVE_FILE_ID
@@ -344,6 +326,8 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     AND (aj2.JOB_ID = tsm.JOB_ID OR rfd.REPACK_REQUEST_ID IS NOT NULL);
   )SQL";
   auto stmt1 = txn.getConn().createStmt(sql);
+  stmt1.bindStringArray(":JOB_IDS1", jobIDs);
+  stmt1.bindStringArray(":JOB_IDS2", jobIDs);
   stmt1.bindString(":STATUS_COND_REPLICAS", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
   stmt1.bindString(":STATUS_SUCCESS", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
   stmt1.bindString(":STATUS_READY_FOR_DELETION1", to_string(ArchiveJobStatus::ReadyForDeletion));
@@ -377,19 +361,12 @@ rdbms::Rset ArchiveJobQueueRow::deleteSuccessfulRepackArchiveJobBatch(Transactio
     WITH DELETED_ROWS AS (
         DELETE FROM REPACK_ARCHIVE_ACTIVE_QUEUE
   )SQL";
-  if (!jobIDs.empty()) {
-    std::string sqlpart;
-    for (const auto& jid : jobIDs) {
-      sqlpart += jid + ",";
-    }
-    if (!sqlpart.empty()) {
-      sqlpart.pop_back();
-    }
-    sql += std::string("WHERE JOB_ID IN (") + sqlpart + std::string(")");
-  } else {
+  if (jobIDs.empty()) {
     rdbms::Rset rset;
     return rset;
   }
+  // One array parameter instead of an inlined id list - constant SQL text, see issue #735.
+  sql += "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   sql += R"SQL(
         RETURNING REPACK_REQUEST_ID, VID, SIZE_IN_BYTES
     )
@@ -401,6 +378,7 @@ rdbms::Rset ArchiveJobQueueRow::deleteSuccessfulRepackArchiveJobBatch(Transactio
     GROUP BY REPACK_REQUEST_ID, VID;
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindStringArray(":JOB_IDS", jobIDs);
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteRepackArchive);
   auto rset = stmt.executeQuery();
   return rset;
@@ -495,14 +473,8 @@ uint64_t ArchiveJobQueueRow::requeueFailedJob(Transaction& txn,
   bool userowjid = true;
   if (jobIDs.has_value() && !jobIDs.value().empty()) {
     userowjid = false;
-    std::string sqlpart;
-    for (const auto& jid : jobIDs.value()) {
-      sqlpart += jid + ",";
-    }
-    if (!sqlpart.empty()) {
-      sqlpart.pop_back();
-    }
-    sql += std::string("WHERE JOB_ID IN (") + sqlpart + std::string(")");
+    // One array parameter instead of an inlined id list - constant SQL text, see issue #735.
+    sql += "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   } else {
     sql += R"SQL(
         WHERE JOB_ID = :JOB_ID
@@ -644,6 +616,8 @@ uint64_t ArchiveJobQueueRow::requeueFailedJob(Transaction& txn,
   stmt.bindString(":FAILURE_LOG", failureLogs.value_or(""));
   if (userowjid) {
     stmt.bindUint64(":JOB_ID", jobId);
+  } else {
+    stmt.bindStringArray(":JOB_IDS", std::vector<std::string>(jobIDs.value().begin(), jobIDs.value().end()));
   }
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveArchiveBackToPending);
   stmt.executeNonQuery();
@@ -662,18 +636,11 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
         DELETE FROM
   )SQL";
   sql += repack_prefix + "ARCHIVE_ACTIVE_QUEUE ";
-  if (!jobIDs.empty()) {
-    std::string sqlpart;
-    for (const auto& jid : jobIDs) {
-      sqlpart += jid + ",";
-    }
-    if (!sqlpart.empty()) {
-      sqlpart.pop_back();
-    }
-    sql += std::string("WHERE JOB_ID IN (") + sqlpart + std::string(")");
-  } else {
+  if (jobIDs.empty()) {
     return 0;
   }
+  // One array parameter instead of an inlined id list - constant SQL text, see issue #735.
+  sql += "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   sql += R"SQL(
         RETURNING *
     )
@@ -771,6 +738,7 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
         FROM MOVED_ROWS M;
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindStringArray(":JOB_IDS", std::vector<std::string>(jobIDs.begin(), jobIDs.end()));
   stmt.bindString(":STATUS", to_string(newStatus));
   stmt.bindString(":FAILURE_LOG", "UNPROCESSED_TASK_QUEUE_JOB_REQUEUED");
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveArchiveBackToPending);
@@ -812,28 +780,23 @@ uint64_t ArchiveJobQueueRow::moveJobToFailedQueueTable(Transaction& txn) {
 }
 
 uint64_t ArchiveJobQueueRow::moveJobBatchToFailedQueueTable(Transaction& txn, const std::vector<std::string>& jobIDs) {
-  std::string sqlpart;
-  for (const auto& piece : jobIDs) {
-    if (!sqlpart.empty()) {
-      sqlpart += ",";
-    }
-    sqlpart += piece;
-  }
+  // One array parameter instead of an inlined id list - constant SQL text, see issue #735. This
+  // rewrite also drops a stray '"' that the previous string concatenation appended after the
+  // final semicolon, which made the statement unexecutable.
   std::string sql = R"SQL(
     WITH REQUESTS_TO_MOVE AS (
         SELECT DISTINCT ARCHIVE_REQUEST_ID
         FROM ARCHIVE_ACTIVE_QUEUE
-            WHERE job_id IN (
-         )SQL";
-  sql += sqlpart;
-  sql += R"SQL()
+            WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])
     ),
     MOVED_ROWS AS (
         DELETE FROM ARCHIVE_ACTIVE_QUEUE
             WHERE ARCHIVE_REQUEST_ID IN ( SELECT ARCHIVE_REQUEST_ID FROM REQUESTS_TO_MOVE )
         RETURNING *
-    ) INSERT INTO ARCHIVE_FAILED_QUEUE SELECT * FROM MOVED_ROWS;")SQL";
+    ) INSERT INTO ARCHIVE_FAILED_QUEUE SELECT * FROM MOVED_ROWS;
+  )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindStringArray(":JOB_IDS", jobIDs);
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveArchiveToFailed);
   //txn.setRowCountForTelemetry(jobIDs.size());
   stmt.executeNonQuery();

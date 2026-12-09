@@ -226,14 +226,10 @@ uint64_t RetrieveJobQueueRow::updateJobStatus(Transaction& txn,
   if (jobIDs.empty()) {
     return 0;
   }
-  std::string sqlpart;
-  for (const auto& piece : jobIDs) {
-    sqlpart += piece + ",";
-  }
-  if (!sqlpart.empty()) {
-    sqlpart.pop_back();
-  }
-
+  // The batch goes through ONE array parameter (bound below) instead of being inlined into the
+  // SQL: a constant statement text is prepared and planned once per connection and its
+  // statement-cache entry is reused, where an inlined list minted a new never-reused cache entry
+  // and server-side prepared statement per batch (issue #735, the #1811 memory growth).
   std::string repack_table_name_prefix = isRepack ? "REPACK_" : "";
 
   // DISABLE DELETION FOR DEBUGGING
@@ -245,10 +241,10 @@ uint64_t RetrieveJobQueueRow::updateJobStatus(Transaction& txn,
     sql += repack_table_name_prefix + "RETRIEVE_ACTIVE_QUEUE ";
     sql += R"SQL(
         WHERE
-          JOB_ID IN (
-        )SQL";
-    sql += sqlpart + std::string(")");
+          JOB_ID = ANY(:JOB_IDS::BIGINT[])
+      )SQL";
     auto stmt2 = txn.getConn().createStmt(sql);
+    stmt2.bindStringArray(":JOB_IDS", jobIDs);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteRetrieve);
     stmt2.executeNonQuery();
     auto nrows = stmt2.getNbAffectedRows();
@@ -266,9 +262,10 @@ uint64_t RetrieveJobQueueRow::updateJobStatus(Transaction& txn,
   // }
   std::string sql = "UPDATE ";
   sql += repack_table_name_prefix + "RETRIEVE_ACTIVE_QUEUE ";
-  sql += " SET STATUS = :STATUS, LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT WHERE JOB_ID IN ("
-         + sqlpart + ")";
+  sql += " SET STATUS = :STATUS, LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT "
+         "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   auto stmt1 = txn.getConn().createStmt(sql);
+  stmt1.bindStringArray(":JOB_IDS", jobIDs);
   stmt1.bindString(":STATUS", to_string(newStatus));
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRetrieve);
   stmt1.executeNonQuery();
@@ -349,14 +346,9 @@ uint64_t RetrieveJobQueueRow::requeueFailedJob(Transaction& txn,
   bool userowjid = true;
   if (jobIDs.has_value() && !jobIDs.value().empty()) {
     userowjid = false;
-    std::string sqlpart;
-    for (const auto& jid : jobIDs.value()) {
-      sqlpart += jid + ",";
-    }
-    if (!sqlpart.empty()) {
-      sqlpart.pop_back();
-    }
-    sql += std::string("WHERE JOB_ID IN (") + sqlpart + std::string(")");
+    // One array parameter instead of an inlined id list, so the SQL text (and its prepared
+    // statement and cache entry) is the same for every batch - see issue #735.
+    sql += "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   } else {
     sql += R"SQL(
         WHERE JOB_ID = :JOB_ID
@@ -522,6 +514,8 @@ uint64_t RetrieveJobQueueRow::requeueFailedJob(Transaction& txn,
   stmt.bindString(":FAILURE_LOG", failureLogs.value_or(""));
   if (userowjid) {
     stmt.bindUint64(":JOB_ID", jobId);
+  } else {
+    stmt.bindStringArray(":JOB_IDS", std::vector<std::string>(jobIDs.value().begin(), jobIDs.value().end()));
   }
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveRetrieveToPending);
   stmt.executeNonQuery();
@@ -540,18 +534,11 @@ uint64_t RetrieveJobQueueRow::requeueJobBatch(Transaction& txn,
         DELETE FROM
   )SQL";
   sql += repack_table_name_prefix + "RETRIEVE_ACTIVE_QUEUE ";
-  if (!jobIDs.empty()) {
-    std::string sqlpart;
-    for (const auto& jid : jobIDs) {
-      sqlpart += jid + ",";
-    }
-    if (!sqlpart.empty()) {
-      sqlpart.pop_back();
-    }
-    sql += std::string("WHERE JOB_ID IN (") + sqlpart + std::string(")");
-  } else {
+  if (jobIDs.empty()) {
     return 0;
   }
+  // One array parameter instead of an inlined id list - constant SQL text, see issue #735.
+  sql += "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])";
   sql += R"SQL(
         RETURNING *
     )
@@ -669,6 +656,7 @@ uint64_t RetrieveJobQueueRow::requeueJobBatch(Transaction& txn,
   )SQL";
 
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindStringArray(":JOB_IDS", std::vector<std::string>(jobIDs.begin(), jobIDs.end()));
   stmt.bindString(":STATUS", to_string(newStatus));
   stmt.bindString(":FAILURE_LOG", "UNPROCESSED_TASK_QUEUE_JOB_REQUEUED");
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveRetrieveToPending);
@@ -1260,24 +1248,15 @@ uint64_t RetrieveJobQueueRow::moveJobToFailedQueueTable(Transaction& txn) {
 uint64_t RetrieveJobQueueRow::moveJobBatchToFailedQueueTable(Transaction& txn,
                                                              const std::vector<std::string>& jobIDs,
                                                              bool isRepack) {
-  std::string sqlpart;
-  for (const auto& piece : jobIDs) {
-    sqlpart += piece + ",";
-  }
-  if (!sqlpart.empty()) {
-    sqlpart.pop_back();
-  }
   std::string repack_table_name_prefix = isRepack ? "REPACK_" : "";
   std::string sql = R"SQL(
     WITH MOVED_ROWS AS (
         DELETE FROM
   )SQL";
   sql += repack_table_name_prefix + "RETRIEVE_ACTIVE_QUEUE ";
+  // One array parameter instead of an inlined id list - constant SQL text, see issue #735.
   sql += R"SQL(
-          WHERE JOB_ID IN (
-  )SQL";
-  sql += sqlpart + ")";
-  sql += R"SQL(
+          WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])
         RETURNING *
     ) INSERT INTO
   )SQL";
@@ -1286,6 +1265,7 @@ uint64_t RetrieveJobQueueRow::moveJobBatchToFailedQueueTable(Transaction& txn,
   SELECT * FROM MOVED_ROWS
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindStringArray(":JOB_IDS", jobIDs);
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveFailedRetrieve);
   stmt.executeNonQuery();
   auto nrows = stmt.getNbAffectedRows();

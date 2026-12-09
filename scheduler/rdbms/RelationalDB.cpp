@@ -2369,20 +2369,11 @@ uint64_t RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64
   // Getting the JOB IDs of dead mounts to requeue from ACTIVE to PENDING TABLE
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock(queueTypePrefix + "handleInactiveMountPendingQueues");
-  std::string mount_ids_array = "";
-  for (size_t i = 0; i < deadMountIds.size(); ++i) {
-    const auto& deadMountId = deadMountIds[i];
-    mount_ids_array += std::to_string(deadMountId);
-    if (i < deadMountIds.size() - 1) {
-      mount_ids_array += ", ";
-    }
-  }
   try {
+    // One array parameter instead of inlined mount ids - constant SQL text, see issue #735.
     std::string sql = R"SQL(
       WITH TMP_INACTIVE_MOUNT_IDS(MOUNT_ID) AS (
-        SELECT unnest(ARRAY[
-    )SQL";
-    sql += mount_ids_array + R"SQL( ]::BIGINT[]) AS MOUNT_ID
+        SELECT unnest(:MOUNT_IDS::BIGINT[]) AS MOUNT_ID
       ),
       JOB_IDS_FOR_UPDATE AS ( SELECT a.job_id AS JOB_ID
           FROM
@@ -2399,6 +2390,7 @@ uint64_t RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64
       FROM JOB_IDS_FOR_UPDATE jid WHERE pq.JOB_ID = jid.JOB_ID
     )SQL";
     auto stmt = txn.getConn().createStmt(sql);
+    stmt.bindUint64Array(":MOUNT_IDS", deadMountIds);
     stmt.bindUint64(":LIMIT", batchSize);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateInactiveMountInPendingQueue);
     stmt.executeNonQuery();
@@ -2431,22 +2423,13 @@ uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_
   }
   std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
   // Getting the JOB IDs of dead mounts to requeue from ACTIVE to PENDING TABLE
-  std::string mount_ids_array = "";
-  for (size_t i = 0; i < deadMountIds.size(); ++i) {
-    const auto& deadMountId = deadMountIds[i];
-    mount_ids_array += std::to_string(deadMountId);
-    if (i < deadMountIds.size() - 1) {
-      mount_ids_array += ", ";
-    }
-  }
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock(queueTypePrefix + "handleInactiveMountActiveQueues");
   try {
+    // One array parameter instead of inlined mount ids - constant SQL text, see issue #735.
     std::string sql = R"SQL(
       WITH TMP_INACTIVE_MOUNT_IDS(MOUNT_ID) AS (
-        SELECT unnest(ARRAY[
-    )SQL";
-    sql += mount_ids_array + R"SQL( ]::BIGINT[]) AS MOUNT_ID
+        SELECT unnest(:MOUNT_IDS::BIGINT[]) AS MOUNT_ID
       ) SELECT a.job_id AS JOB_ID
           FROM
     )SQL";
@@ -2460,6 +2443,7 @@ uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_
         FOR UPDATE SKIP LOCKED
     )SQL";
     auto stmt = txn.getConn().createStmt(sql);
+    stmt.bindUint64Array(":MOUNT_IDS", deadMountIds);
     if (isArchive) {
       auto status = isRepack ? schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack :
                                schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser;
@@ -2688,29 +2672,21 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
   } else {
     queue_type += "_ACTIVE";
   }
-  std::string mount_ids_array = "";
-  for (size_t i = 0; i < deadMountIds.size(); ++i) {
-    const auto& deadMountId = deadMountIds[i];
-    mount_ids_array += std::to_string(deadMountId);
-    if (i < deadMountIds.size() - 1) {
-      mount_ids_array += ", ";
-    }
-  }
   std::string sql;
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanMountLastFetchTimes");
   try {
+    // One array parameter instead of inlined mount ids - constant SQL text, see issue #735.
     sql = R"SQL(
       WITH TMP_MOUNT_IDS(MOUNT_ID) AS (
-        SELECT unnest(ARRAY[
-    )SQL";
-    sql += mount_ids_array + R"SQL( ]::BIGINT[]) AS MOUNT_ID
+        SELECT unnest(:MOUNT_IDS::BIGINT[]) AS MOUNT_ID
       ) DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
           USING TMP_MOUNT_IDS tm
           WHERE mf.MOUNT_ID = tm.MOUNT_ID
             AND mf.QUEUE_TYPE = :QUEUE_TYPE
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
+    stmt.bindUint64Array(":MOUNT_IDS", deadMountIds);
     stmt.bindString(":QUEUE_TYPE", queue_type);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteMountLastFetchTimes);
     stmt.executeNonQuery();
@@ -2719,7 +2695,7 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
     txn.commit();
     cta::log::ScopedParamContainer(lc)
       .add("deletedRows", nrows)
-      .add("mountIDs", mount_ids_array)
+      .add("mountIDs", deadMountIds.size())
       .log(cta::log::INFO,
            "In RelationalDB::cleanMountLastFetchTimes(): Deleted rows from mount last fetch time table.");
   } catch (exception::Exception& ex) {
