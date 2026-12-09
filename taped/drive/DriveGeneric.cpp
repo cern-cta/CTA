@@ -6,7 +6,6 @@
 #include "DriveGeneric.hpp"
 
 #include "DriveInterface.hpp"
-#include "FakeDrive.hpp"
 #include "common/checksum/CRC.hpp"
 #include "common/exception/MemException.hpp"
 #include "common/utils/Timer.hpp"
@@ -63,49 +62,6 @@ std::optional<SCSI::SenseInfo> testUnitReady(System::virtualWrapper& wrapper, in
 }
 
 }  // namespace
-
-std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw) {
-  // For now we need this code as we can only determine that the drive
-  // is an mhVTL drive from the serial number and that information is
-  // not available in the sysfs of the device.
-  int fd = -1;
-  std::string serialNumber = "";
-
-  try {
-    cta::exception::Errnum::throwOnMinusOne(fd = sw.open(di.nst_dev.c_str(), O_RDWR | O_NONBLOCK),
-                                            std::string("Could not open device file: ") + di.nst_dev);
-    serialNumber = getSerialNumber(fd, sw);
-  } catch (cta::exception::Errnum&) {
-    // This code can throw in case we are dealing with a VIRTUAL drive.
-    // Do nothing and continue.
-  }
-
-  // Close the fd
-  if (fd != -1) {
-    sw.close(fd);
-  }
-
-  if (std::string::npos != di.product.find("MHVTL") || std::string::npos != serialNumber.find("MHVTL")) {
-    return std::make_unique<DriveMHVTL>(di, sw);
-  } else if (std::string::npos != di.product.find("T10000")) {
-    return std::make_unique<DriveT10000>(di, sw);
-  } else if (std::string::npos != di.product.find("ULT") || std::string::npos != di.product.find("Ultrium")) {
-    return std::make_unique<DriveLTO>(di, sw);
-  } else if (std::string::npos != di.product.find("03592")) {
-    return std::make_unique<DriveIBM3592>(di, sw);
-  } else if (std::string::npos != di.product.find("VIRTUAL")) {
-    /* In case of a VIRTUAL drive, it could have been pre-allocated
-     * for testing purposes (with "pre-cooked" contents). */
-    drive::DriveInterface* ret = sw.getDriveByPath(di.nst_dev);
-    if (ret) {
-      return std::unique_ptr<DriveInterface>(ret);
-    } else {
-      return std::make_unique<FakeDrive>();
-    }
-  } else {
-    throw cta::exception::Exception(std::string("Unsupported drive type: ") + di.product);
-  }
-}
 
 std::string getSerialNumber(const int& fd, System::virtualWrapper& sw) {
   SCSI::Structures::inquiryCDB_t cdb;

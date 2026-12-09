@@ -17,6 +17,7 @@
 #include "runtime/config/ConfigLoader.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/TapedUtils.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/file/Exceptions.hpp"
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/file/LabelSession.hpp"
@@ -448,19 +449,12 @@ void TapeLabelCmd::mountTape(const std::string& vid) {
 // createDrive
 //------------------------------------------------------------------------------
 std::unique_ptr<cta::tape::drive::DriveInterface> TapeLabelCmd::createDrive() {
-  cta::tape::SCSI::DeviceVector dv(m_sysWrapper);
-  cta::tape::SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(driveInfo, m_sysWrapper));
-
-  if (nullptr == drive.get()) {
-    cta::exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
-  }
-
-  return drive;
+  const cta::common::dataStructures::DriveInfo driveInfo(m_unitName,
+                                                         cta::utils::getShortHostname(),
+                                                         m_logicalLibrary,
+                                                         m_devFilename,
+                                                         m_rawLibrarySlot);
+  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
 }
 
 //------------------------------------------------------------------------------

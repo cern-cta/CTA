@@ -4,6 +4,7 @@
  */
 
 #include "DriveInterface.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/system/Wrapper.hpp"
 

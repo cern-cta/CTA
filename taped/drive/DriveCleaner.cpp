@@ -12,6 +12,7 @@
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
@@ -325,19 +326,7 @@ void DriveCleaner::logAndClearTapeAlerts(drive::DriveInterface& drive) noexcept 
 }
 
 std::unique_ptr<drive::DriveInterface> DriveCleaner::createDrive(System::virtualWrapper& sysWrapper) {
-  SCSI::DeviceVector dv(sysWrapper);
-  SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_driveInfo.devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<drive::DriveInterface> drive(drive::createDrive(driveInfo, sysWrapper));
-
-  if (nullptr == drive.get()) {
-    exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
-  }
-
-  return drive;
+  return drive::createDrive(m_driveInfo, sysWrapper);
 }
 
 std::optional<std::string> DriveCleaner::readVolumeLabel(drive::DriveInterface& drive) {

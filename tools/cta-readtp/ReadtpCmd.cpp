@@ -13,6 +13,7 @@
 #include "common/Constants.hpp"
 #include "common/exception/EncryptionException.hpp"
 #include "common/log/DummyLogger.hpp"
+#include "common/utils/utils.hpp"
 #include "disk/DiskFile.hpp"
 #include "mediachanger/LibrarySlotParser.hpp"
 #include "rdbms/Login.hpp"
@@ -20,6 +21,7 @@
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/TapedUtils.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 #include "taped/file/FileReaderFactory.hpp"
 #include "taped/file/ReadSession.hpp"
@@ -195,19 +197,12 @@ std::list<std::string> ReadtpCmd::readListFromFile(const std::string& filename) 
 // createDrive
 //------------------------------------------------------------------------------
 std::unique_ptr<cta::tape::drive::DriveInterface> ReadtpCmd::createDrive() {
-  cta::tape::SCSI::DeviceVector dv(m_sysWrapper);
-  cta::tape::SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(driveInfo, m_sysWrapper));
-
-  if (nullptr == drive.get()) {
-    cta::exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
-  }
-
-  return drive;
+  const cta::common::dataStructures::DriveInfo driveInfo(m_unitName,
+                                                         cta::utils::getShortHostname(),
+                                                         m_logicalLibrary,
+                                                         m_devFilename,
+                                                         m_rawLibrarySlot);
+  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
 }
 
 //------------------------------------------------------------------------------
