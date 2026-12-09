@@ -1154,7 +1154,7 @@ build_cta() {
   local package_version
   package_version=$(python3 "${project_root}/ci/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
 
-  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version" || return $?
+  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version"
 
   # Forward terminal input, including Ctrl-C, while preserving Ninja's progress display.
   podman exec --interactive --tty "${build_container_name}" \

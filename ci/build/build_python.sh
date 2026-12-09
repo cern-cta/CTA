@@ -9,7 +9,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 usage() {
   echo "Usage: $0 [--cta-version <source version>]"
-  echo "Build the Python artifact bundle in build/python (requires uv and initialized protobuf sources)."
+  echo "Build the Python artifact bundle in build/python."
 }
 
 while [[ $# -gt 0 ]]; do
