@@ -5,8 +5,8 @@
 
 #pragma once
 
+#include "app/cta-rmcd/rmc_constants.hpp"
 #include "lib/cpp/cta-rmc/smc_struct.hpp"
-#include "mediachanger/rmcd/rmc_constants.hpp"
 
 int rmc_dismount(const char* const server,
                  const unsigned short port,

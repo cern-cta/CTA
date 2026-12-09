@@ -10,7 +10,7 @@ the tape market.
 RMC consists of four software components:
 
 mediachanger/          RMC client library for rmcd (linked by the tape server)
-mediachanger/rmcd      Remote Media Changer Daemon
+app/cta-rmcd           Remote Media Changer Daemon
 tools/cta-smc          SCSI Media Changer, client for rmcd (command-line tool)
 lib/cpp/cta-rmc        Common library functions shared by rmcd and smc
 

@@ -16,7 +16,7 @@
     "app/cta-admin-api",
     "taped",
     "maintd",
-    "mediachanger/rmcd",
+    "app/cta-rmcd",
     "lib/python",
     "lib/telemetry",
   ]

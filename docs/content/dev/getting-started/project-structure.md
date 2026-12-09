@@ -18,13 +18,13 @@ This reorganization is not yet complete. The map below describes where code live
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Service applications, including the administrative and workflow APIs. |
+| `app/` | Service applications, including the administrative and workflow APIs and the media changer daemon. |
 | `catalogue/` | Catalogue interfaces, implementations, schema tooling, and tests. |
 | `scheduler/` | Scheduling logic, jobs, mounts, and backend implementations in `OStoreDB/` and `rdbms/`. |
 | `objectstore/` | Persistent objects, queues, and storage machinery used by the objectstore scheduler backend. |
 | `taped/` | Tape daemon, sessions, drive access, SCSI, tape files, and recommended access order. |
 | `maintd/` | Maintenance daemon and background work. |
-| `mediachanger/` | Media-changer interfaces and communication, including the daemon in `rmcd/`. |
+| `mediachanger/` | Tape-facing media-changer interfaces and communication. |
 | `disk/` | Disk-file access and transfer support. |
 | `common/` | Shared types and utilities, including authentication, configuration, logging, and checksums. |
 | `rdbms/` | Shared relational database access. This is distinct from catalogue and scheduler implementations in their own `rdbms/` directories. |

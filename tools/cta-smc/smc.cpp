@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "app/cta-rmcd/RmcdConfig.hpp"
+#include "app/cta-rmcd/rbtsubr_constants.hpp"
+#include "app/cta-rmcd/rmc_constants.hpp"
+#include "app/cta-rmcd/smc_constants.hpp"
 #include "lib/cpp/cta-rmc/serrno.hpp"
 #include "lib/cpp/cta-rmc/spectra_like_libs.hpp"
-#include "mediachanger/rmcd/RmcdConfig.hpp"
-#include "mediachanger/rmcd/rbtsubr_constants.hpp"
-#include "mediachanger/rmcd/rmc_constants.hpp"
-#include "mediachanger/rmcd/smc_constants.hpp"
 #include "rmc_api.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 

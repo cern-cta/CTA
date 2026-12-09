@@ -1,3 +1,3 @@
 --8<--
-mediachanger/rmcd/cta-rmcd.1cta.md
+app/cta-rmcd/cta-rmcd.1cta.md
 --8<--
