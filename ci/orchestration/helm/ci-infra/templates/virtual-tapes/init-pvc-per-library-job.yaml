@@ -53,13 +53,14 @@ spec:
                 exit 1
               fi
 
-              mkdir -p "$config" "$contents/slots" "$contents/changer" "$contents/drives"
+              mkdir -p "$config/tapes" "$contents/slots" "$contents/changer" "$contents/drives"
               cp "/config/${LIBRARY}.toml" "$config/library.toml"
               cp /config/media-types.toml /data/config/media-types.toml
               {{- range $library.tapes }}
               index=1
               while [ "$index" -le {{ int .count }} ]; do
                 vid=$(printf '%s%04d' {{ .vidPrefix | quote }} "$index")
+                printf 'media_type = %s\n' {{ .mediaType | toJson | squote }} > "$config/tapes/${vid}.toml"
                 touch "$contents/slots/${vid}.tape"
                 index=$((index + 1))
               done

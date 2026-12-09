@@ -21,7 +21,7 @@ namespace cta::tape::drive {
 /// The media changer moves cartridge files between slots and drive directories.
 class VtlDrive : public DriveInterface {
 public:
-  /// Read configuration from baseDir/config/<logicalLibraryName>/library.toml.
+  /// Read shared media types from baseDir/config/media-types.toml.
   VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir);
   ~VtlDrive() override = default;
 
@@ -177,7 +177,7 @@ public:
 
   void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int) override { files.reverse(); }
 
-  // Per-media-type properties derived from library.toml at construction time.
+  // Per-media-type properties loaded at construction time.
   struct MediaTypeInfo {
     uint64_t capacityBytes = std::numeric_limits<uint64_t>::max();
     // Adaptive-throttle ceilings in files/sec (one HDR1 block per file).
@@ -199,8 +199,7 @@ private:
   bool m_unloaded = false;
   lbpToUse m_lbpToUse = lbpToUse::disabled;
 
-  // Maps VID prefix (e.g. "ST") → MediaTypeInfo for that media type.
-  // Populated by parseLibraryConf() at construction.
+  // Media-type properties indexed by name, loaded once at construction.
   std::map<std::string, MediaTypeInfo> m_mediaTypes;
 
   // Full path to the *.tape file in drives/<driveName>/ after waitUntilTapeLoaded().
@@ -241,13 +240,10 @@ private:
   // An empty file leaves m_tape empty (blank tape).
   void loadTape(const std::filesystem::path& tapePath);
 
-  // Parse baseDir/config/<lib>/library.toml.  Populates m_mediaTypes.
-  // Throws if the file is missing or malformed.
-  void parseLibraryConf();
+  // Load shared media-type definitions; throws if missing or invalid.
+  void parseMediaTypes();
 
-  // Look up MediaTypeInfo for a given VID by longest-prefix match.
-  // Returns a default-constructed MediaTypeInfo (unlimited capacity, no delay)
-  // if no prefix matches.
+  // Resolve cartridge metadata; throws if missing, invalid or referencing an unknown type.
   MediaTypeInfo infoForVid(const std::string& vid) const;
 };
 

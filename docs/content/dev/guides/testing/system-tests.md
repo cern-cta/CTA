@@ -130,7 +130,10 @@ To reproduce the 100-daemon scale topology, add these overrides to `--virtual-dr
 ```
 
 The library presets provision four libraries with 100 tapes each; the CTA preset assigns 25 daemons to each library.
-Helm generates self-contained `library.toml` files for the drives and changer, and a shared `media-types.toml` for catalogue setup.
+Helm generates `config/<library>/library.toml` with robot timing settings, and `config/media-types.toml` with catalogue properties and simulation settings.
+The shared media-type file uses a `[[media_types]]` list with explicit names and nested `[media_types.simulation]` settings.
+Each cartridge has stationary metadata in `config/<library>/tapes/<VID>.toml`, containing `media_type = "SIM_TEST"` (or another configured name).
+Taped resolves this reference against the shared definitions; VIDs do not encode media types.
 Generated TOML keys use snake_case; Helm values retain their camelCase names.
 
 Libraries are keyed by logical library name, so Helm overrides can update one library without replacing the others.
@@ -141,8 +144,8 @@ For example, `SIM_LIB_1` uses `ci-virtual-tapes-sim-lib-1` with infrastructure r
 Helm rejects logical names that normalize to the same Kubernetes name, such as `SIM_LIB_1` and `sim-lib-1`.
 The deployment script waits for infrastructure initialization Jobs before starting CTA services.
 Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
-Initialization creates cartridge files directly from the configured prefixes and counts, and refuses existing library directories, including partially initialized ones.
-System-test setup assumes a clean library and registers cartridges discovered in `slots/`, using the library configuration to select each cartridge’s media type.
+Initialization creates empty cartridge files and their TOML metadata from the configured prefixes, counts and media types, and refuses existing library directories, including partially initialized ones.
+System-test setup assumes a clean library and registers cartridges discovered in `slots/`, reading each cartridge’s metadata to select its catalogue media type.
 Completed Jobs do not rerun when configuration changes; use a fresh deployment and storage when changing the library inventory or drive configuration.
 
 Virtual tapes hold their block stream in memory and save it to the PVC on unload.

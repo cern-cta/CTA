@@ -21,21 +21,10 @@ class CatalogueMediaTypeConf:
 
 
 @dataclass
-class MediaTypeConf:
-    """Properties of one media type as declared in library.toml."""
-
-    name: str
-    capacity_bytes: int
-    vid_prefix: str
-    count: int
-
-
-@dataclass
 class VirtualLibraryConf:
     """Parsed contents of a virtual library.toml file."""
 
     name: str
-    media_types: list[MediaTypeConf]
 
 
 class CtaTapedHost(RemoteHost):
@@ -109,8 +98,10 @@ class CtaTapedHost(RemoteHost):
         path = self.virtual_library_root / "config" / "media-types.toml"
         data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
         return {
-            name: CatalogueMediaTypeConf(capacity_bytes=definition["capacity_bytes"], cartridge=definition["cartridge"])
-            for name, definition in data.items()
+            definition["name"]: CatalogueMediaTypeConf(
+                capacity_bytes=definition["capacity_bytes"], cartridge=definition["cartridge"]
+            )
+            for definition in data["media_types"]
         }
 
     def list_virtual_tapes_in_slots(self) -> list[str]:
@@ -127,16 +118,10 @@ class CtaTapedHost(RemoteHost):
         raw = self.exec_with_output(f"cat {shlex.quote(str(conf_path))}")
         data = tomllib.loads(raw)
         lib = data["library"]
-        media_types = [
-            MediaTypeConf(
-                name=mt["name"],
-                capacity_bytes=mt["capacity_bytes"],
-                vid_prefix=mt["vid_prefix"],
-                count=mt["count"],
-            )
-            for mt in lib.get("media_types", [])
-        ]
-        return VirtualLibraryConf(
-            name=lib["name"],
-            media_types=media_types,
-        )
+        return VirtualLibraryConf(name=lib["name"])
+
+    def read_virtual_tape_media_type(self, vid: str) -> str:
+        """Resolve a cartridge's type from its stationary metadata."""
+        path = self.virtual_library_root / "config" / self.logical_library_name / "tapes" / f"{vid}.toml"
+        data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
+        return data["media_type"]
