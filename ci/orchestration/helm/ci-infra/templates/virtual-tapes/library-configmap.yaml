@@ -20,10 +20,10 @@ data:
     cartridge = {{ $mediaType.cartridge | toJson }}
     capacity_bytes = {{ int64 $mediaType.capacityBytes }}
     {{- end }}
-{{- range $library := $virtual.libraries }}
-  {{ $library.name }}.toml: |
+{{- range $libraryName, $library := $virtual.libraries }}
+  {{ $libraryName }}.toml: |
     [library]
-    name = {{ $library.name | quote }}
+    name = {{ $libraryName | quote }}
     mount_duration_min_ms = {{ dig "mountDurationMinMs" 0 $library | int64 }}
     mount_duration_max_ms = {{ dig "mountDurationMaxMs" 0 $library | int64 }}
     changer_timeout_ms = {{ dig "changerTimeoutMs" 30000 $library | int64 }}

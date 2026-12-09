@@ -5,7 +5,7 @@ virtualTapeLibrary:
   enabled: true
   # Single-library stress workload.
   mediaTypes:
-    VIRTUALTAPE:
+    SIM_TEST:
       capacityBytes: 29760080
       maxWriteRateHz: 1000
       maxReadRateHz: 1000
@@ -14,11 +14,11 @@ virtualTapeLibrary:
     size: 50Gi
 
   libraries:
-    - name: library-0
+    library-0:
       mountDurationMinMs: 15000
       mountDurationMaxMs: 30000
       changerTimeoutMs: 600000
       tapes:
-        - mediaType: VIRTUALTAPE
+        - mediaType: SIM_TEST
           vidPrefix: S0
           count: 100
