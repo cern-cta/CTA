@@ -91,10 +91,11 @@ virtualTapeLibrary:
       # Also save on flush; tapes always save on unload.
       persistOnFlush: false
 
+  # Logical names are preserved; PVC/Job names use lowercase with underscores replaced by hyphens.
   # Each library gets a PVC, a library.toml and blank cartridge files.
   # VIDs are the prefix followed by a four-digit index (1 through count).
   libraries:
-    library-0:
+    SIM_LIB_1:
       # Uniform robot transport duration during mounting.
       # Equal bounds give a fixed duration; both zero disable the delay. Maximum must be >= minimum.
       mountDurationMinMs: 0
