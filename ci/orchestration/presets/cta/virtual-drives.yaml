@@ -6,9 +6,9 @@ rmcd:
   enabled: false
 taped:
   virtualLibraries:
-    - name: library-0
+    - name: SIM_LIB_1
       replicas: 2
-      existingClaim: ci-virtual-tapes-library-0
+      existingClaim: ci-virtual-tapes-sim-lib-1
   mountHostDev: false
   config:
     rmcd:

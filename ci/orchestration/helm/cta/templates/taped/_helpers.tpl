@@ -13,7 +13,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $names := dict -}}
 {{- range $library := $taped.virtualLibraries -}}
 {{- $name := required "taped.virtualLibraries entries require a name" $library.name -}}
-{{- if or (not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name)) (hasKey $names $name) -}}
+{{- if or (not (regexMatch "^[A-Za-z0-9]([-A-Za-z0-9_]*[A-Za-z0-9])?$" $name)) (hasKey $names $name) -}}
 {{- fail (printf "invalid or duplicate virtual library name: %s" $name) -}}
 {{- end -}}
 {{- $_ := set $names $name true -}}

@@ -4,15 +4,15 @@
 # Pair with the infrastructure virtual-tapes-stress and virtual-tapes-stress-scale presets.
 taped:
   virtualLibraries:
-    - name: library-0
+    - name: SIM_LIB_1
       replicas: 25
-      existingClaim: ci-virtual-tapes-library-0
-    - name: library-1
+      existingClaim: ci-virtual-tapes-sim-lib-1
+    - name: SIM_LIB_2
       replicas: 25
-      existingClaim: ci-virtual-tapes-library-1
-    - name: library-2
+      existingClaim: ci-virtual-tapes-sim-lib-2
+    - name: SIM_LIB_3
       replicas: 25
-      existingClaim: ci-virtual-tapes-library-2
-    - name: library-3
+      existingClaim: ci-virtual-tapes-sim-lib-3
+    - name: SIM_LIB_4
       replicas: 25
-      existingClaim: ci-virtual-tapes-library-3
+      existingClaim: ci-virtual-tapes-sim-lib-4

@@ -84,15 +84,14 @@ virtualTapeLibrary:
       cartridge: GENERIC
       capacityBytes: 1000000000
   libraries:
-    library-0: null  # Remove the default library when replacing the inventory.
-    library-a:
+    SIM_LIB_1:
       mountDurationMinMs: 0
       mountDurationMaxMs: 0
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: A
           count: 100
-    library-b:
+    SIM_LIB_2:
       mountDurationMinMs: 0
       mountDurationMaxMs: 0
       tapes:
@@ -111,9 +110,9 @@ Configure virtual tape daemons through `--cta-values` using `taped.virtualLibrar
 ```yaml
 taped:
   virtualLibraries:
-    - name: library-0:
+    - name: SIM_LIB_1
       replicas: 2
-      existingClaim: ci-virtual-tapes-library-0
+      existingClaim: ci-virtual-tapes-sim-lib-1
 ```
 
 Each group names a provisioned library and its PVC; each daemon mounts only that PVC.
@@ -135,8 +134,11 @@ Helm generates self-contained `library.toml` files for the drives and changer, a
 Generated TOML keys use snake_case; Helm values retain their camelCase names.
 
 Libraries are keyed by logical library name, so Helm overrides can update one library without replacing the others.
-Set an unwanted library entry to `null` to remove it, including the default `library-0` when defining a different inventory.
-PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name.
+Set an unwanted library entry to `null` to remove it, including the default `SIM_LIB_1` when defining a different inventory.
+Logical library names retain their case and underscores in CTA configuration and simulator paths.
+PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and the library name lowercased with underscores replaced by hyphens.
+For example, `SIM_LIB_1` uses `ci-virtual-tapes-sim-lib-1` with infrastructure release `ci`; use that PVC name in `taped.virtualLibraries[].existingClaim`.
+Helm rejects logical names that normalize to the same Kubernetes name, such as `SIM_LIB_1` and `sim-lib-1`.
 The deployment script waits for infrastructure initialization Jobs before starting CTA services.
 Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
 Initialization creates cartridge files directly from the configured prefixes and counts, and refuses existing library directories, including partially initialized ones.

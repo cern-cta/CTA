@@ -431,9 +431,9 @@ taped:
   # Alternative to explicit drives: replicas share their library PVC, mounted only in that group.
   # Each name must match a library provisioned in the existing claim.
   # virtualLibraries:
-  #   - name: library-0
+  #   - name: SIM_LIB_1
   #     replicas: 2
-  #     existingClaim: ci-virtual-tapes-library-0
+  #     existingClaim: ci-virtual-tapes-sim-lib-1
   virtualLibraries: []
 
   config:

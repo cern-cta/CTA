@@ -14,7 +14,7 @@ virtualTapeLibrary:
     size: 50Gi
 
   libraries:
-    library-0:
+    SIM_LIB_1:
       mountDurationMinMs: 15000
       mountDurationMaxMs: 30000
       changerTimeoutMs: 600000
