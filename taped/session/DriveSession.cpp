@@ -15,7 +15,7 @@
 #include "common/utils/ScopeExit.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
-#include "lib/cpp/cta-mediachanger-client/MediaChangerFactory.hpp"
+#include "mediachanger-client/MediaChangerFactory.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/TapeMount.hpp"
 #include "taped/SchedulerContext.hpp"

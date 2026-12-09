@@ -6,14 +6,15 @@
 #
 
 set(CTARMC_LIB_SRC_FILES
-  Cdomainname.cpp
-  Cglobals.cpp
-  Cnetdb.cpp
-  marshall.cpp
-  serror.cpp
-  socket.cpp
-  socket_timeout.cpp
-  strerror_r_wrapper.cpp
-  spectra_like_libs.cpp)
+  src/Cdomainname.cpp
+  src/Cglobals.cpp
+  src/Cnetdb.cpp
+  src/marshall.cpp
+  src/serror.cpp
+  src/socket.cpp
+  src/socket_timeout.cpp
+  src/strerror_r_wrapper.cpp
+  src/spectra_like_libs.cpp)
 
 add_library(ctarmc ${CTARMC_LIB_SRC_FILES})
+add_public_headers(ctarmc)

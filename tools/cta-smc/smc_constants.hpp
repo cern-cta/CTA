@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "lib/cpp/cta-rmc/smc_constants.hpp"
+#include "rmc/smc_constants.hpp"
 
 enum SMCExitCode {
   USERR = 1,   //!< user error

@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "lib/cpp/cta-rmc/Cnetdb.hpp"
-#include "lib/cpp/cta-rmc/marshall.hpp"
-#include "lib/cpp/cta-rmc/net.hpp"
-#include "lib/cpp/cta-rmc/serrno.hpp"
+#include "rmc/Cnetdb.hpp"
+#include "rmc/marshall.hpp"
+#include "rmc/net.hpp"
+#include "rmc/serrno.hpp"
 #include "rmc_api.hpp"
 
 #include <errno.h>

@@ -2,14 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 set(RMCD_SRC_FILES
-  cta-rmcd.cpp
-  RmcdApp.cpp
-  rmc_serv.cpp
-  rmc_marshall_element.cpp
-  rmc_procreq.cpp
-  rmc_sendrep.cpp
-  rmc_send_scsi_cmd.cpp
-  rmc_smcsubr.cpp)
+  src/cta-rmcd.cpp
+  src/RmcdApp.cpp
+  src/rmc_serv.cpp
+  src/rmc_marshall_element.cpp
+  src/rmc_procreq.cpp
+  src/rmc_sendrep.cpp
+  src/rmc_send_scsi_cmd.cpp
+  src/rmc_smcsubr.cpp)
 
 add_executable(cta-rmcd ${RMCD_SRC_FILES})
 target_link_libraries(cta-rmcd ctarmc ctacommon ctaruntime ctatelemetryrmcd)

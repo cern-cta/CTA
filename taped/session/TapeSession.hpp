@@ -12,7 +12,7 @@
 #include "common/dataStructures/DriveDownReason.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/Logger.hpp"
-#include "lib/cpp/cta-mediachanger-client/MediaChangerProxy.hpp"
+#include "mediachanger-client/MediaChangerProxy.hpp"
 #include "scheduler/ArchiveMount.hpp"
 #include "scheduler/LabelMount.hpp"
 #include "scheduler/RetrieveMount.hpp"

@@ -13,7 +13,7 @@
 #include "common/log/DummyLogger.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "common/log/StringLogger.hpp"
-#include "lib/cpp/cta-mediachanger-client/DmcProxy.hpp"
+#include "mediachanger-client/DmcProxy.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveCleaner.hpp"
 #include "taped/drive/DriveFactory.hpp"

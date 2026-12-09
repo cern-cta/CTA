@@ -8,8 +8,8 @@
 #include "DriveGeneric.hpp"
 #include "FakeDrive.hpp"
 #include "catalogue/dummy/DummyCatalogue.hpp"
-#include "lib/cpp/cta-mediachanger-client/DmcProxy.hpp"
-#include "lib/cpp/cta-mediachanger-client/RmcProxy.hpp"
+#include "mediachanger-client/DmcProxy.hpp"
+#include "mediachanger-client/RmcProxy.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
 #include <algorithm>

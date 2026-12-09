@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "lib/cpp/cta-rmc/rmc_constants.hpp"
+#include "rmc/rmc_constants.hpp"
 
 // Delay between retryable client requests, in seconds.
 constexpr int RMC_RETRYI = 60;
