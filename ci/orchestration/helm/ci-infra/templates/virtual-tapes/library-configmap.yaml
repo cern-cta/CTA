@@ -14,6 +14,7 @@ metadata:
   labels:
     {{- include "ci-infra.virtualTapeLibrary.labels" (dict "root" . "component" "configuration") | nindent 4 }}
 data:
+  # One list for all media types
   media-types.toml: |
     {{- range $name, $mediaType := $virtual.mediaTypes }}
     [[media_types]]
@@ -25,6 +26,7 @@ data:
     max_read_rate_hz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
     persist_on_flush = {{ $mediaType.persistOnFlush | default false }}
     {{- end }}
+  # One TOML file per library
 {{- range $libraryName, $library := $virtual.libraries }}
   {{ $libraryName }}.toml: |
     [library]
