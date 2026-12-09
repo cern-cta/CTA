@@ -10,7 +10,6 @@
 #include "common/utils/Timer.hpp"
 #include "mediachanger/librmc/Cdomainname.hpp"
 #include "mediachanger/librmc/Cnetdb.hpp"
-#include "mediachanger/librmc/getconfent.hpp"
 #include "mediachanger/librmc/marshall.hpp"
 #include "mediachanger/librmc/net.hpp"
 #include "mediachanger/librmc/serrno.hpp"

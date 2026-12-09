@@ -9,7 +9,6 @@ set(CTARMC_LIB_SRC_FILES
   Cdomainname.cpp
   Cglobals.cpp
   Cnetdb.cpp
-  getconfent.cpp
   marshall.cpp
   serror.cpp
   socket.cpp

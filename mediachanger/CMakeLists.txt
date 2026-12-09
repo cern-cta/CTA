@@ -5,9 +5,7 @@ add_subdirectory(librmc)
 add_subdirectory(rmcd)
 
 set (MEDIACHANGER_LIB_SRC_FILES
-  CmdLineTool.cpp
   CommonMarshal.cpp
-  DebugBuf.cpp
   io.cpp
   IpAndPort.cpp
   LibrarySlot.cpp
