@@ -379,22 +379,42 @@ RdbmsCatalogueGetTapesItor::RdbmsCatalogueGetTapesItor(log::Logger& log,
     if (addedAWhereConstraint) {
       sql += R"SQL( AND )SQL";
     }
+    // One pass over ARCHIVE_FILE x TAPE_FILE instead of two: the per-file copy count is computed
+    // as a window over the SAME rows whose VIDs the result needs, where the previous shape
+    // aggregated with GROUP BY ... HAVING and then joined the full TAPE_FILE table a SECOND time
+    // to recover the VIDs. The window partition count equals the old GROUP BY count because
+    // ARCHIVE_FILE x STORAGE_CLASS is one row per file, so the join multiplies rows exactly once
+    // per tape copy; count <> NB_COPIES (not <) deliberately also flags over-replicated files,
+    // like the old HAVING did. COUNT(*) OVER (PARTITION BY ...) is supported by all three
+    // backends (SQLite needs >= 3.25, declared in project.json).
+    //
+    // Why halving the work matters: this filter aggregates every tape copy of every multi-copy
+    // file in the catalogue - there is no index that can serve the copy-count comparison - so at
+    // production scale it runs for HOURS. It takes no locks (plain MVCC read), but for its whole
+    // runtime it holds one of the frontend's few pooled catalogue connections, is uncancellable
+    // once submitted (a client timeout or retry just stacks another run on another connection),
+    // and its temp/IO pressure on the shared database inflates the latency of every other
+    // catalogue query. When the inbound workflow-event rate exceeds the degraded pool throughput,
+    // the frontend's request backlog grows without bound and the kernel OOM-kills the process -
+    // the 2026 production incident behind this rewrite. The single pass halves the dominant cost;
+    // it does NOT change the complexity class, so run this against a read-only replica or
+    // off-peak, never repeatedly against a loaded frontend, and never in a retry loop.
     sql += R"SQL(
       VID IN (
-        SELECT TF.VID FROM (
-          SELECT AF.ARCHIVE_FILE_ID, SC.NB_COPIES, COUNT(TF.ARCHIVE_FILE_ID) AS NB_TAPE_COPIES
+        SELECT FILE_COPIES.VID FROM (
+          SELECT
+            TF.VID AS VID,
+            SC.NB_COPIES AS NB_COPIES,
+            COUNT(*) OVER (PARTITION BY TF.ARCHIVE_FILE_ID) AS NB_TAPE_COPIES
           FROM
             ARCHIVE_FILE AF
             INNER JOIN STORAGE_CLASS SC ON AF.STORAGE_CLASS_ID = SC.STORAGE_CLASS_ID
             INNER JOIN TAPE_FILE TF ON AF.ARCHIVE_FILE_ID = TF.ARCHIVE_FILE_ID
           WHERE
             SC.NB_COPIES > 1 AND AF.CREATION_TIME <= :MAX_CREATION_TIME
-          GROUP BY
-            AF.ARCHIVE_FILE_ID, SC.NB_COPIES
-          HAVING
-            SC.NB_COPIES <> COUNT(TF.ARCHIVE_FILE_ID)
-        ) MISSING_COPIES
-        INNER JOIN TAPE_FILE TF ON MISSING_COPIES.ARCHIVE_FILE_ID = TF.ARCHIVE_FILE_ID
+        ) FILE_COPIES
+        WHERE
+          FILE_COPIES.NB_TAPE_COPIES <> FILE_COPIES.NB_COPIES
       )
     )SQL";
   }
