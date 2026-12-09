@@ -6,6 +6,7 @@
 #include "VtlDrive.hpp"
 
 #include "common/exception/Exception.hpp"
+#include "common/exception/UserError.hpp"
 #include "common/simulation/VirtualLibraryConfig.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 
@@ -36,7 +37,7 @@ VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::f
   // starts with an empty slot: no tape is present until the media changer mounts
   // one and waitUntilTapeLoaded() is called.
   m_tape.setLoaded(false);
-  parseLibraryConf();
+  parseMediaTypes();
 }
 
 std::filesystem::path VtlDrive::mountedTapePath() const {
@@ -84,7 +85,7 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /
 
   const std::string vid = tapeFile.stem().string();
 
-  // Look up per-media-type properties from the VID prefix.
+  // Resolve the stationary cartridge metadata against the shared media types.
   const MediaTypeInfo info = infoForVid(vid);
 
   m_tape.setCapacity(info.capacityBytes);
@@ -250,29 +251,27 @@ void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
   m_tape.loadBlocks(std::move(blocks));
 }
 
-void VtlDrive::parseLibraryConf() {
+void VtlDrive::parseMediaTypes() {
   const auto config =
-    runtime::loadFromToml<common::simulation::VirtualLibraryFileConfig>(m_layout.configFile().string());
-  for (const auto& mediaType : config.library.media_types) {
-    m_mediaTypes.emplace(mediaType.vid_prefix,
+    runtime::loadFromToml<common::simulation::VirtualMediaTypesConfig>(m_layout.mediaTypesFile().string());
+  for (const auto& mediaType : config.media_types) {
+    m_mediaTypes.emplace(mediaType.name,
                          MediaTypeInfo {mediaType.capacity_bytes,
-                                        mediaType.max_write_rate_hz,
-                                        mediaType.max_read_rate_hz,
-                                        mediaType.persist_on_flush});
+                                        mediaType.simulation.max_write_rate_hz,
+                                        mediaType.simulation.max_read_rate_hz,
+                                        mediaType.simulation.persist_on_flush});
   }
 }
 
 VtlDrive::MediaTypeInfo VtlDrive::infoForVid(const std::string& vid) const {
-  // Longest-prefix match so overlapping prefixes (e.g. "S" and "ST") resolve correctly.
-  std::string bestPrefix;
-  MediaTypeInfo best;
-  for (const auto& [prefix, info] : m_mediaTypes) {
-    if (vid.rfind(prefix, 0) == 0 && prefix.size() > bestPrefix.size()) {
-      bestPrefix = prefix;
-      best = info;
-    }
+  const auto path = m_layout.tapeConfigFile(vid);
+  const auto config = runtime::loadFromToml<common::simulation::VirtualTapeConfig>(path.string());
+  const auto it = m_mediaTypes.find(config.media_type);
+  if (it == m_mediaTypes.end()) {
+    throw cta::exception::UserError("Unknown media_type '" + config.media_type + "' in " + path.string()
+                                    + "; define it in " + m_layout.mediaTypesFile().string());
   }
-  return best;
+  return it->second;
 }
 
 cta::tape::drive::driveStatus VtlDrive::getDriveStatus() {
