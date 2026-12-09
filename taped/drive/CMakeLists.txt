@@ -17,7 +17,7 @@ target_link_libraries(ctatapeddrive
   ctacommon
   ctascsi
   ctacatalogue
-  ctamediachanger
+  cta-mediachanger-client
   ctatapedsystem
   ctatapedfile
   ctatapedsessionstate
@@ -28,7 +28,7 @@ add_executable(cta-test-tape-drive-read-write
   TapeDriveReadWriteTest.cpp)
 target_link_libraries(cta-test-tape-drive-read-write
   ctatapeddrive
-  ctamediachanger
+  cta-mediachanger-client
   ctascsi
   ctatapedsystem
   ctacommon

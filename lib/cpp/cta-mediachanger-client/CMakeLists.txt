@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-set (MEDIACHANGER_LIB_SRC_FILES
+# Tape-facing media-changer client.
+add_library(cta-mediachanger-client SHARED
   src/CommonMarshal.cpp
   src/io.cpp
   src/IpAndPort.cpp
@@ -16,32 +17,26 @@ set (MEDIACHANGER_LIB_SRC_FILES
   src/RmcProxy.cpp
   src/RmcUnmountMsgBody.cpp)
 
-add_library (ctamediachanger SHARED
-  ${MEDIACHANGER_LIB_SRC_FILES})
-add_public_headers(ctamediachanger)
-set_property(TARGET ctamediachanger PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctamediachanger PROPERTY   VERSION "${CTA_LIBVERSION}")
+add_public_headers(cta-mediachanger-client)
+set_property(TARGET cta-mediachanger-client PROPERTY SOVERSION "${CTA_SOVERSION}")
+set_property(TARGET cta-mediachanger-client PROPERTY VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries (ctamediachanger
-  ctacommon
-)
+target_link_libraries(cta-mediachanger-client PUBLIC ctacommon)
 
-install (TARGETS ctamediachanger DESTINATION ${CMAKE_INSTALL_LIBDIR})
-
-set (MEDIACHANGER_UNIT_TESTS_LIB_SRC_FILES
+# Unit tests
+add_library(cta-mediachanger-client-unit-tests SHARED
   test/MediaChangerFactoryTest.cpp
   test/IoTest.cpp
   test/LibrarySlotParserTest.cpp
   test/LibrarySlotTest.cpp)
 
-add_library (ctamediachangerunittests SHARED
-  ${MEDIACHANGER_UNIT_TESTS_LIB_SRC_FILES})
-set_property(TARGET ctamediachangerunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctamediachangerunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
+set_property(TARGET cta-mediachanger-client-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
+set_property(TARGET cta-mediachanger-client-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries (ctamediachangerunittests
-  ctamediachanger)
+target_link_libraries(cta-mediachanger-client-unit-tests PRIVATE cta-mediachanger-client)
 
+# Install
+install(TARGETS cta-mediachanger-client DESTINATION ${CMAKE_INSTALL_LIBDIR})
 if(CTA_BUILD_TEST_PACKAGES)
-  install (TARGETS ctamediachangerunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(TARGETS cta-mediachanger-client-unit-tests DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()

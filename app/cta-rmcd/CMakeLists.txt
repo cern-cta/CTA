@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-set(RMCD_SRC_FILES
+# Executable
+add_executable(cta-rmcd
   src/cta-rmcd.cpp
   src/RmcdApp.cpp
   src/rmc_serv.cpp
@@ -11,9 +12,9 @@ set(RMCD_SRC_FILES
   src/rmc_send_scsi_cmd.cpp
   src/rmc_smcsubr.cpp)
 
-add_executable(cta-rmcd ${RMCD_SRC_FILES})
-target_link_libraries(cta-rmcd ctarmc ctacommon ctaruntime ctatelemetryrmcd)
+target_link_libraries(cta-rmcd PRIVATE cta-rmc ctacommon ctaruntime ctatelemetryrmcd)
 
+# Config checker
 set(CTA_RMCD_EXAMPLE_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/cta-rmcd.example.toml)
 
 add_custom_target(cta-rmcd-config-check
@@ -25,10 +26,12 @@ add_custom_target(cta-rmcd-config-check
   COMMENT "Validating the cta-rmcd example configuration" VERBATIM)
 add_dependencies(cta-example-config-checks cta-rmcd-config-check)
 
-add_manpage (cta-rmcd)
+# Man pages
+add_manpage(cta-rmcd)
 
-install (TARGETS cta-rmcd DESTINATION ${CMAKE_INSTALL_BINDIR})
-install (FILES ${CMAKE_CURRENT_BINARY_DIR}/cta-rmcd.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
-install (FILES cta-rmcd.example.toml
+# Install
+install(TARGETS cta-rmcd DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cta-rmcd.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
+install(FILES ${CTA_RMCD_EXAMPLE_CONFIG}
   DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cta-rmcd/examples
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)

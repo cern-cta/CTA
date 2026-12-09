@@ -1,6 +1,6 @@
 # Media Changer Client
 
-The `ctamediachanger` library provides the media-changer interface used by `cta-taped`, `cta-readtp` and `cta-tape-label`.
+The `cta-mediachanger-client` library provides the media-changer interface used by `cta-taped`, `cta-readtp` and `cta-tape-label`.
 It contains remote and dummy/manual proxies, library-slot parsing, and the protocol and transport helpers used to request tape mounts and dismounts.
 
 The related components are:
