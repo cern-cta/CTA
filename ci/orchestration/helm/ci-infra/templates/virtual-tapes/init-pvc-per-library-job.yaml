@@ -8,8 +8,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {{- $initialization := $virtual.initialization }}
 {{- $image := $initialization.image }}
-{{- range $library := $virtual.libraries }}
-{{- $context := dict "root" $ "library" $library "component" "initialization" }}
+{{- range $libraryName, $library := $virtual.libraries }}
+{{- $context := dict "root" $ "libraryName" $libraryName "component" "initialization" }}
 ---
 apiVersion: batch/v1
 kind: Job
@@ -40,7 +40,7 @@ spec:
             {{- toYaml $initialization.resources | nindent 12 }}
           env:
             - name: LIBRARY
-              value: {{ $library.name | quote }}
+              value: {{ $libraryName | quote }}
           command:
             - sh
             - -c

@@ -3,9 +3,9 @@ SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
-{{/* Keep storage and Job identities stable when the library list is reordered. */}}
+{{/* Derive storage and Job identities from the logical library map key. */}}
 {{- define "ci-infra.virtualTapeLibrary.libraryName" -}}
-{{- include "ci-infra.fullname" (dict "root" .root "name" (printf "virtual-tapes-%s" .library.name)) -}}
+{{- include "ci-infra.fullname" (dict "root" .root "name" (printf "virtual-tapes-%s" .libraryName)) -}}
 {{- end -}}
 
 {{- define "ci-infra.virtualTapeLibrary.labels" -}}
@@ -19,14 +19,8 @@ helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version | replace 
 
 {{/* Validate the inventory used to provision virtual libraries. */}}
 {{- define "ci-infra.virtualTapeLibrary.validate" -}}
-{{- $names := dict -}}
 {{- $prefixes := dict -}}
 {{- range .libraries -}}
-{{/* Library names must be unique */}}
-{{- if hasKey $names .name -}}
-{{- fail (printf "duplicate library name: %s" .name) -}}
-{{- end -}}
-{{- $_ := set $names .name true -}}
 {{- range .tapes -}}
 {{/* Each inventory entry must reference a media type defined in virtualTapeLibrary.mediaTypes */}}
 {{- if not (hasKey $.mediaTypes .mediaType) -}}

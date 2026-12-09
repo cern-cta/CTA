@@ -81,8 +81,8 @@ virtualTapeLibrary:
   enabled: false
   # Catalogue media types are defined once and referenced by each library's inventory.
   mediaTypes:
-    VIRTUALTAPE:
-      cartridge: VIRTUAL
+    SIM_TEST:
+      cartridge: GENERIC
       # Capacity per tape (64 MiB).
       capacityBytes: 67108864
       # Maximum files per second per drive; zero disables throttling.
@@ -94,8 +94,8 @@ virtualTapeLibrary:
   # Each library gets a PVC, a library.toml and blank cartridge files.
   # VIDs are the prefix followed by a four-digit index (1 through count).
   libraries:
-    - name: library-0
-      # Uniform robot transport duration during mounting, excluding time waiting for the robot.
+    library-0:
+      # Uniform robot transport duration during mounting.
       # Equal bounds give a fixed duration; both zero disable the delay. Maximum must be >= minimum.
       mountDurationMinMs: 0
       mountDurationMaxMs: 0
@@ -104,7 +104,7 @@ virtualTapeLibrary:
       # Optional binding to a particular PersistentVolume.
       volumeName: ""
       tapes:
-        - mediaType: VIRTUALTAPE
+        - mediaType: SIM_TEST
           vidPrefix: V0
           count: 10
 
