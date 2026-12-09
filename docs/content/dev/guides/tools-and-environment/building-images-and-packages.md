@@ -6,7 +6,7 @@ Developers with an established environment should use their installed `cta-dev` 
 
 ## Requirements
 
-Use a Linux machine with working Podman, Git, Bash, `curl`, `jq`, and Python 3.9 or newer. Docker is not supported by the build scripts. Compilation and build dependencies run inside a container.
+Use a Linux machine with working Podman, Git, Bash, `curl`, `jq`, uv, and Python 3.9 or newer. Docker is not supported by the build scripts. Native compilation and its build dependencies run inside a container; uv builds Python wheels on the host.
 The build images use their distribution Python.
 Direct CMake and source-package builds require Python 3.9 or newer on `PATH`, or an explicit `-DPython3_EXECUTABLE=/path/to/python`.
 See [Python tooling and compatibility](../conventions/coding/python.md#tooling-and-compatibility).
@@ -92,7 +92,7 @@ Add feature options such as `-DCTA_WITH_ORACLE=OFF` to either configuration comm
 
 ## Build container images (optional)
 
-Image builds require uv and the initialized protobuf submodule. They rebuild the Python workspace into `build/python/`, including locked runtime requirements, and install these wheels into `cta-tools`.
+`cta-dev build` also prepares the Python workspace in `build/python/`, including locked runtime requirements. Image builds consume this bundle and install its wheels into `cta-tools`.
 Build service images from the native packages and these wheels, using the same version and build variant:
 
 ```bash

@@ -280,7 +280,7 @@ build-python:
       when: never
     - when: on_success
   script:
-    - bash ci/build/build_python.sh
+    - bash ci/build/build_python.sh --cta-version "$CTA_VERSION_BASE"
     - uv venv build/python-smoke
     - uv pip install --python build/python-smoke/bin/python --require-hashes --no-deps -r build/python/requirements.txt
     - uv pip install --python build/python-smoke/bin/python --no-deps build/python/*.whl

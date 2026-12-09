@@ -26,7 +26,8 @@ The build requires a directory containing the CTA binary packages.
 
 ### Using the build script (recommended)
 
-The helper script requires Podman, uv, and the initialized protobuf submodule. It prepares fresh Python wheels with `ci/build/build_python.sh`, then builds all image targets in parallel.
+The helper script requires Podman and prepared native packages and Python wheels. To prepare the Python bundle separately, run `bash ci/build/build_python.sh` with uv and the initialized protobuf submodule available.
+`cta-dev build` prepares both native packages and Python wheels; `cta-dev images` assembles them into images.
 The wheel bundle in `build/python/` contains the workspace distributions, locked runtime requirements, and the Python version pin. CI passes the same bundle from `build-python` to the image jobs.
 
 Example:
@@ -34,7 +35,8 @@ Example:
 ```bash
 ./ci/build/build_images.sh \
   --tag dev \
-  --rpm-src build/el9/RPM/RPMS/x86_64
+  --rpm-src build/el9/RPM/RPMS/x86_64 \
+  --python-src build/python
 ```
 
 This creates:
@@ -56,6 +58,7 @@ To enable internal CERN repositories:
 ./ci/build/build_images.sh \
   --tag dev \
   --rpm-src build/el9/RPM/RPMS/x86_64 \
+  --python-src build/python \
   --enable-internal-repos
 ```
 

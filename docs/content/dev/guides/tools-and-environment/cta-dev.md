@@ -16,8 +16,8 @@ Each stage can be run independently. The combined commands cover the common end-
 
 | Command | Stages | Typical use |
 | --- | --- | --- |
-| `build` | Build RPM or Debian packages | Compile after changing source code. |
-| `images` | Build images | Build Python wheels and assemble images from them and existing native packages. |
+| `build` | Build native packages and Python wheels | Compile after changing source code. |
+| `images` | Build images | Assemble images from existing native packages and Python wheels. |
 | `deploy` | Deploy | Replace the development instance with existing images. |
 | `test` | Test | Run [system tests](../testing/system-tests.md) against the deployed instance. |
 | `up` | Build, images, deploy | Refresh a complete development instance. |
@@ -33,7 +33,7 @@ For machine preparation and initial installation, follow [Environment Setup](../
 ```
 
 Commands require system Python 3.9 or newer.
-`install` and image builds require uv; image builds prepare the Python wheel bundle from the current checkout.
+`install` and `build` require uv; `build` prepares the Python wheel bundle from the current checkout.
 The installer prepares the shared development environment in `.venv`, the command symlink, Bash completion, and the pre-commit Git hook.
 Rerun it after dependency changes and ensure `~/.local/bin` is on `PATH`.
 

@@ -1168,6 +1168,8 @@ build_cta() {
     --jobs "${num_jobs}" \
     "${build_package_flags[@]}"
 
+  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version" || return $?
+
   write_build_state "$build_configuration_json" true
 
 }
@@ -1224,9 +1226,10 @@ images_cta() {
   [[ $oracle_support == true ]] && extra_image_build_options+=(--enable-oracle-support)
   [[ $enable_debug_image == true ]] && extra_image_build_options+=(--enable-debug-image)
   cd "${project_root}"
-  CTA_VERSION_BASE="$cta_version" ./ci/build/build_images.sh \
+  ./ci/build/build_images.sh \
     --tag "${cta_image_tag}" \
     --package-src "${package_source}" \
+    --python-src "${project_root}/build/python" \
     --dockerfile "${image_dockerfile}" \
     "${extra_image_build_options[@]}" || return $?
 
@@ -1536,6 +1539,12 @@ main() {
 
   load_cta_dev_env
   parse_options "$command" "$@"
+
+  case "$command" in
+    build|up|debug|all)
+      [[ $show_help == true ]] || command -v uv >/dev/null 2>&1 || die "uv is required to build Python packages. Install uv and retry."
+      ;;
+  esac
 
   case "$command" in
     build|images|up|debug|all)

@@ -10,10 +10,11 @@ usage() {
   echo
   echo "Usage: $0 [options] -t|--tag <image_tag> -s|--package-src <package source>"
   echo
-  echo "Builds CTA images from locally built native packages and freshly built Python wheels (requires uv)."
+  echo "Builds CTA images from prepared native packages and Python wheels."
   echo "  -t, --tag <image_tag>:          Container image tag. For example \"-t dev\""
   echo "  -s, --package-src <path>:       Path to the packages to install. Can be absolute or relative to the current directory."
   echo
+  echo "      --python-src <path>:            Path to the prepared Python artifact bundle (required)."
   echo "options:"
   echo "  -h, --help:                         Shows help output."
   echo "      --dockerfile <path>:            Path to the Dockerfile (default: 'ci/docker/cta/{defaultplatform}/prod.Dockerfile')."
@@ -27,6 +28,7 @@ project_root=$(git rev-parse --show-toplevel)
 
 # Default values
 package_src=""
+python_src=""
 image_tag=""
 default_platform=$(jq -r .dev.defaultPlatform "${project_root}/project.json")
 dockerfile_path="ci/docker/cta/${default_platform}/prod.Dockerfile"
@@ -44,6 +46,11 @@ while [[ "$#" -gt 0 ]]; do
     else
       error_usage "-s|--package-src requires an argument"
     fi
+    ;;
+  --python-src)
+    [[ $# -gt 1 ]] || die_usage "--python-src requires an argument"
+    python_src=$(realpath "$2")
+    shift
     ;;
   -t | --tag)
     if [[ $# -gt 1 ]]; then
@@ -79,8 +86,11 @@ if [[ -z "${package_src}" ]]; then
   die_usage "Missing mandatory argument -s | --package-src"
 fi
 
-# Always rebuild from this checkout so repeated image builds cannot reuse stale wheels.
-bash "${project_root}/ci/build/build_python.sh"
+[[ -n "$python_src" ]] || die_usage "Missing mandatory argument --python-src"
+for input in requirements.txt .python-version; do
+  [[ -f "$python_src/$input" ]] || die "Missing Python artifact: $python_src/$input. Build the Python bundle first."
+done
+compgen -G "$python_src/*.whl" > /dev/null || die "No Python wheels in $python_src. Build the Python bundle first."
 
 list_build_containers() {
   podman ps --all --external --format json \
@@ -212,7 +222,7 @@ build_target() {
   "${build_command[@]}" . -f "${dockerfile}" \
     -t "${image_ref}" \
     --build-context package_context="${package_src}" \
-    --build-context python_context="${project_root}/build/python" \
+    --build-context python_context="${python_src}" \
     --build-arg ENABLE_INTERNAL_REPOS=${enable_internal_repos} \
     --build-arg ENABLE_ORACLE_SUPPORT=${enable_oracle_support} \
     --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=true \
