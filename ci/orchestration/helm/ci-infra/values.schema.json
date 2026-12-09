@@ -225,16 +225,16 @@
           }
         },
         "libraries": {
-          "type": "array",
-          "minItems": 1,
-          "items": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "maxLength": 63,
+            "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+          },
+          "additionalProperties": {
             "type": "object",
             "properties": {
-              "name": {
-                "type": "string",
-                "maxLength": 63,
-                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
-              },
               "mountDurationMinMs": {
                 "$ref": "#/definitions/uint32"
               },
@@ -279,7 +279,6 @@
               }
             },
             "required": [
-              "name",
               "tapes"
             ],
             "additionalProperties": false

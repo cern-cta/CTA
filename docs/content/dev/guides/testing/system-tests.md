@@ -80,22 +80,23 @@ Define media types once under `virtualTapeLibrary.mediaTypes`, then reference th
 virtualTapeLibrary:
   enabled: true
   mediaTypes:
-    VIRTUALTAPE:
-      cartridge: VIRTUAL
+    SIM_TEST:
+      cartridge: GENERIC
       capacityBytes: 1000000000
   libraries:
-    - name: library-a
+    library-0: null  # Remove the default library when replacing the inventory.
+    library-a:
       mountDurationMinMs: 0
       mountDurationMaxMs: 0
       tapes:
-        - mediaType: VIRTUALTAPE
+        - mediaType: SIM_TEST
           vidPrefix: A
           count: 100
-    - name: library-b
+    library-b:
       mountDurationMinMs: 0
       mountDurationMaxMs: 0
       tapes:
-        - mediaType: VIRTUALTAPE
+        - mediaType: SIM_TEST
           vidPrefix: B
           count: 100
 ```
@@ -110,7 +111,7 @@ Configure virtual tape daemons through `--cta-values` using `taped.virtualLibrar
 ```yaml
 taped:
   virtualLibraries:
-    - name: library-0
+    - name: library-0:
       replicas: 2
       existingClaim: ci-virtual-tapes-library-0
 ```
@@ -133,7 +134,9 @@ The library presets provision four libraries with 100 tapes each; the CTA preset
 Helm generates self-contained `library.toml` files for the drives and changer, and a shared `media-types.toml` for catalogue setup.
 Generated TOML keys use snake_case; Helm values retain their camelCase names.
 
-PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name, so reordering libraries preserves their storage assignments.
+Libraries are keyed by logical library name, so Helm overrides can update one library without replacing the others.
+Set an unwanted library entry to `null` to remove it, including the default `library-0` when defining a different inventory.
+PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and library name.
 The deployment script waits for infrastructure initialization Jobs before starting CTA services.
 Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
 Initialization creates cartridge files directly from the configured prefixes and counts, and refuses existing library directories, including partially initialized ones.

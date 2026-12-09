@@ -7,8 +7,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- if $virtual.enabled }}
 
 {{- $pvc := $virtual.pvc }}
-{{- range $library := $virtual.libraries }}
-{{- $context := dict "root" $ "library" $library "component" "storage" }}
+{{- range $libraryName, $library := $virtual.libraries }}
+{{- $context := dict "root" $ "libraryName" $libraryName "component" "storage" }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
