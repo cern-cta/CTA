@@ -6,13 +6,13 @@
 #pragma once
 
 #include "common/utils/utils.hpp"
-#include "mediachanger/Constants.hpp"
-#include "mediachanger/MediaChangerProxy.hpp"
-#include "mediachanger/MessageHeader.hpp"
-#include "mediachanger/RmcMountMsgBody.hpp"
-#include "mediachanger/RmcUnmountMsgBody.hpp"
-#include "mediachanger/SmartFd.hpp"
-#include "mediachanger/io.hpp"
+#include "lib/cpp/cta-mediachanger-client/Constants.hpp"
+#include "lib/cpp/cta-mediachanger-client/MediaChangerProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/MessageHeader.hpp"
+#include "lib/cpp/cta-mediachanger-client/RmcMountMsgBody.hpp"
+#include "lib/cpp/cta-mediachanger-client/RmcUnmountMsgBody.hpp"
+#include "lib/cpp/cta-mediachanger-client/SmartFd.hpp"
+#include "lib/cpp/cta-mediachanger-client/io.hpp"
 
 #include <sys/types.h>
 #include <unistd.h>

@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/io.hpp"
+#include "lib/cpp/cta-mediachanger-client/io.hpp"
 
 #include "common/exception/Errnum.hpp"
-#include "mediachanger/SmartFd.hpp"
+#include "lib/cpp/cta-mediachanger-client/SmartFd.hpp"
 
 #include <fcntl.h>
 #include <gtest/gtest.h>

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/MessageHeader.hpp"
+#include "lib/cpp/cta-mediachanger-client/MessageHeader.hpp"
 
 namespace cta::mediachanger {
 

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "mediachanger/LibrarySlot.hpp"
+#include "lib/cpp/cta-mediachanger-client/LibrarySlot.hpp"
 
 #include <stdint.h>
 #include <string>

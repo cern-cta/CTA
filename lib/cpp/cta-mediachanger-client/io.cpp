@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/io.hpp"
+#include "lib/cpp/cta-mediachanger-client/io.hpp"
 
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/InvalidArgument.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger/SmartFd.hpp"
+#include "lib/cpp/cta-mediachanger-client/SmartFd.hpp"
 
 #include <arpa/inet.h>
 #include <fcntl.h>

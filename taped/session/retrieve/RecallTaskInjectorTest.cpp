@@ -11,7 +11,7 @@
 #include "common/exception/NotImplementedException.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "common/log/StringLogger.hpp"
-#include "mediachanger/DmcProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/DmcProxy.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
 #include "scheduler/testingMocks/MockRetrieveMount.hpp"
 #include "taped/drive/FakeDrive.hpp"

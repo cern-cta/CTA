@@ -10,8 +10,8 @@
 #include "common/exception/InvalidArgument.hpp"
 #include "common/exception/NoPortInRange.hpp"
 #include "common/exception/TimeOut.hpp"
-#include "mediachanger/Constants.hpp"
-#include "mediachanger/IpAndPort.hpp"
+#include "lib/cpp/cta-mediachanger-client/Constants.hpp"
+#include "lib/cpp/cta-mediachanger-client/IpAndPort.hpp"
 
 #include <arpa/inet.h>
 #include <errno.h>

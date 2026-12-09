@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/CommonMarshal.hpp"
+#include "lib/cpp/cta-mediachanger-client/CommonMarshal.hpp"
 
-#include "mediachanger/io.hpp"
+#include "lib/cpp/cta-mediachanger-client/io.hpp"
 
 #include <errno.h>
 #include <iostream>

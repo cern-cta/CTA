@@ -9,7 +9,7 @@
 #include "common/log/ExceptionLogging.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/Timer.hpp"
-#include "mediachanger/LibrarySlotParser.hpp"
+#include "lib/cpp/cta-mediachanger-client/LibrarySlotParser.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"
 

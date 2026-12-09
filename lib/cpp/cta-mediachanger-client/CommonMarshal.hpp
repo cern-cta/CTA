@@ -6,7 +6,7 @@
 #pragma once
 
 #include "common/exception/Exception.hpp"
-#include "mediachanger/MessageHeader.hpp"
+#include "lib/cpp/cta-mediachanger-client/MessageHeader.hpp"
 
 #include <errno.h>
 #include <stdint.h>

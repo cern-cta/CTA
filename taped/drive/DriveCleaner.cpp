@@ -11,7 +11,7 @@
 #include "common/semconv/Logging.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger/LibrarySlotParser.hpp"
+#include "lib/cpp/cta-mediachanger-client/LibrarySlotParser.hpp"
 #include "taped/drive/DriveFactory.hpp"
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/session/TapeSessionTracker.hpp"

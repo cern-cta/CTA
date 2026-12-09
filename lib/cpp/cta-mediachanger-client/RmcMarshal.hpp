@@ -6,8 +6,8 @@
 #pragma once
 
 #include "common/exception/Exception.hpp"
-#include "mediachanger/RmcMountMsgBody.hpp"
-#include "mediachanger/RmcUnmountMsgBody.hpp"
+#include "lib/cpp/cta-mediachanger-client/RmcMountMsgBody.hpp"
+#include "lib/cpp/cta-mediachanger-client/RmcUnmountMsgBody.hpp"
 
 namespace cta::mediachanger {
 

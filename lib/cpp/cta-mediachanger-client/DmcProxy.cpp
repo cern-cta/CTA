@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/DmcProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/DmcProxy.hpp"
 
 #include <vector>
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/LibrarySlotParser.hpp"
+#include "lib/cpp/cta-mediachanger-client/LibrarySlotParser.hpp"
 
 #include "common/exception/Exception.hpp"
 

@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/MediaChangerFactory.hpp"
+#include "lib/cpp/cta-mediachanger-client/MediaChangerFactory.hpp"
 
-#include "mediachanger/DmcProxy.hpp"
-#include "mediachanger/LibrarySlotParser.hpp"
-#include "mediachanger/RmcProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/DmcProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/LibrarySlotParser.hpp"
+#include "lib/cpp/cta-mediachanger-client/RmcProxy.hpp"
 
 namespace cta::mediachanger {
 

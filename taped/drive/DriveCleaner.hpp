@@ -8,7 +8,7 @@
 #include "DriveInterface.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/log/LogContext.hpp"
-#include "mediachanger/MediaChangerProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/scsi/Device.hpp"
 
 #include <chrono>

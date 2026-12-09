@@ -6,7 +6,7 @@
 #pragma once
 
 #include "common/log/Logger.hpp"
-#include "mediachanger/MediaChangerProxy.hpp"
+#include "lib/cpp/cta-mediachanger-client/MediaChangerProxy.hpp"
 
 namespace cta::mediachanger {
 

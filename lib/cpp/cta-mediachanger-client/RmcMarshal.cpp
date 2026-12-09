@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/RmcMarshal.hpp"
+#include "lib/cpp/cta-mediachanger-client/RmcMarshal.hpp"
 
-#include "mediachanger/Constants.hpp"
-#include "mediachanger/io.hpp"
+#include "lib/cpp/cta-mediachanger-client/Constants.hpp"
+#include "lib/cpp/cta-mediachanger-client/io.hpp"
 
 #include <string.h>
 
