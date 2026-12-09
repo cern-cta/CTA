@@ -32,8 +32,7 @@ For machine preparation and initial installation, follow [Environment Setup](../
 ./ci/cta-dev.sh install
 ```
 
-Commands require system Python 3.9 or newer.
-`install` and `build` require uv; `build` prepares the Python wheel bundle from the current checkout.
+Commands require system Python 3.9 or newer and uv.
 The installer prepares the shared development environment in `.venv`, the command symlink, Bash completion, and the pre-commit Git hook.
 Rerun it after dependency changes and ensure `~/.local/bin` is on `PATH`.
 

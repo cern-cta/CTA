@@ -92,8 +92,7 @@ Add feature options such as `-DCTA_WITH_ORACLE=OFF` to either configuration comm
 
 ## Build container images (optional)
 
-`cta-dev build` also prepares the Python workspace in `build/python/`, including locked runtime requirements. Image builds consume this bundle and install its wheels into `cta-tools`.
-Build service images from the native packages and these wheels, using the same version and build variant:
+Build service images from the native packages and Python bundle produced by `cta-dev build`, using the same version and build variant:
 
 ```bash
 ./ci/cta-dev.sh images --cta-version 6.1.0.dev1

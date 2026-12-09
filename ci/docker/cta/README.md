@@ -22,13 +22,11 @@ The CTA container images are multi-stage images. The Dockerfile defines several 
 - `cta-workflow-api`
 - `cta-tools`
 
-The build requires a directory containing the CTA binary packages.
+The build requires prepared CTA binary packages and a Python artifact bundle.
 
 ### Using the build script (recommended)
 
-The helper script requires Podman and prepared native packages and Python wheels. To prepare the Python bundle separately, run `bash ci/build/build_python.sh` with uv and the initialized protobuf submodule available.
-`cta-dev build` prepares both native packages and Python wheels; `cta-dev images` assembles them into images.
-The wheel bundle in `build/python/` contains the workspace distributions, locked runtime requirements, and the Python version pin. CI passes the same bundle from `build-python` to the image jobs.
+The helper script requires Podman and builds all image targets in parallel.
 
 Example:
 
@@ -87,7 +85,6 @@ podman build \
   .
 ```
 
-For `cta-tools`, first run `bash ci/build/build_python.sh` from the repository root and supply `build/python/` as the `python_context` named build context.
 Repeat the build with a different `--target` for the other images:
 
 ```bash
@@ -97,6 +94,8 @@ Repeat the build with a different `--target` for the other images:
 --target cta-workflow-api
 --target cta-tools
 ```
+
+For `cta-tools`, also supply the Python artifact bundle as the `python_context` build context.
 
 Example:
 

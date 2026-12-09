@@ -145,6 +145,7 @@ spec:
           ;;
       esac
     - PACKAGE_CONTEXT="${CI_PROJECT_DIR}/build/$[[ inputs.platform ]]/${PACKAGE_DIRECTORY}"
+    - PYTHON_CONTEXT="${CI_PROJECT_DIR}/build/python"
     - |
       BUILDAH_ARGS=(
         --jobs=4
@@ -152,7 +153,7 @@ spec:
         --file "${DOCKERFILE_NAME}"
         --tag "${IMAGE_REF}"
         --build-context package_context="${PACKAGE_CONTEXT}"
-        --build-context python_context="${CI_PROJECT_DIR}/build/python"
+        --build-context python_context="${PYTHON_CONTEXT}"
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]"
         --build-arg ENABLE_ORACLE_SUPPORT="${ENABLE_ORACLE_SUPPORT}"
         --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=false

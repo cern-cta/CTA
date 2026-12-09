@@ -8,13 +8,13 @@ source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
 
 usage() {
   echo
-  echo "Usage: $0 [options] -t|--tag <image_tag> -s|--package-src <package source>"
+  echo "Usage: $0 [options] -t|--tag <image_tag> -s|--package-src <package source> --python-src <python source>"
   echo
   echo "Builds CTA images from prepared native packages and Python wheels."
   echo "  -t, --tag <image_tag>:          Container image tag. For example \"-t dev\""
   echo "  -s, --package-src <path>:       Path to the packages to install. Can be absolute or relative to the current directory."
+  echo "      --python-src <path>:        Path to the Python artifact bundle. Can be absolute or relative to the current directory."
   echo
-  echo "      --python-src <path>:            Path to the prepared Python artifact bundle (required)."
   echo "options:"
   echo "  -h, --help:                         Shows help output."
   echo "      --dockerfile <path>:            Path to the Dockerfile (default: 'ci/docker/cta/{defaultplatform}/prod.Dockerfile')."
@@ -48,9 +48,12 @@ while [[ "$#" -gt 0 ]]; do
     fi
     ;;
   --python-src)
-    [[ $# -gt 1 ]] || die_usage "--python-src requires an argument"
-    python_src=$(realpath "$2")
-    shift
+    if [[ $# -gt 1 ]]; then
+      python_src=$(realpath "$2")
+      shift
+    else
+      error_usage "--python-src requires an argument"
+    fi
     ;;
   -t | --tag)
     if [[ $# -gt 1 ]]; then

@@ -1154,6 +1154,8 @@ build_cta() {
   local package_version
   package_version=$(python3 "${project_root}/ci/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
 
+  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version" || return $?
+
   # Forward terminal input, including Ctrl-C, while preserving Ninja's progress display.
   podman exec --interactive --tty "${build_container_name}" \
     .${mount_basedir}/ci/build/build_packages.sh "${package_command}" \
@@ -1167,8 +1169,6 @@ build_cta() {
     --cmake-build-type "${cmake_build_type}" \
     --jobs "${num_jobs}" \
     "${build_package_flags[@]}"
-
-  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version" || return $?
 
   write_build_state "$build_configuration_json" true
 
@@ -1215,6 +1215,7 @@ images_cta() {
   local -r binary_package_directory=$(package_directory binary)
   local -r image_dockerfile="ci/docker/cta/${platform}/prod.Dockerfile"
   local -r package_source="build/${platform}/${binary_package_directory}" # relative to project root
+  local -r python_source="build/python"
 
   print_header "BUILDING CONTAINER IMAGES"
   detect_internal_repos
@@ -1229,7 +1230,7 @@ images_cta() {
   ./ci/build/build_images.sh \
     --tag "${cta_image_tag}" \
     --package-src "${package_source}" \
-    --python-src "${project_root}/build/python" \
+    --python-src "${python_source}" \
     --dockerfile "${image_dockerfile}" \
     "${extra_image_build_options[@]}" || return $?
 
@@ -1476,7 +1477,6 @@ install_cta_dev() {
   local -r bin_dir="$HOME/.local/bin"
   local -r link_path="$bin_dir/$program_name"
   local -r script_path="$(realpath "$0")"
-  command -v uv >/dev/null 2>&1 || die "uv is required to install the development environment. Install uv and retry."
   local -r completion_src="${project_root}/ci/${program_name}.bash-completion"
   local -r completion_dir="$HOME/.local/share/bash-completion/completions"
   local -r completion_dst="${completion_dir}/${program_name}"
