@@ -101,9 +101,6 @@ private:
   /// Return std::nullopt if the VID is unknown or inspection fails; log and suppress inspection errors.
   std::optional<std::string> readVolumeLabel(drive::DriveInterface& drive);
 
-  /// Discover and open the configured drive; return ownership or propagate an error.
-  std::unique_ptr<drive::DriveInterface> createDrive(System::virtualWrapper& sysWrapper);
-
   /// Attempt unloading, logging and counting failures before continuing with robotic dismount.
   void unloadTape(drive::DriveInterface& drive);
 

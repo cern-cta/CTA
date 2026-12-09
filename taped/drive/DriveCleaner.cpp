@@ -77,7 +77,7 @@ auto DriveCleaner::cleanDrive(System::virtualWrapper& sysWrapper) -> CleanupResu
     // Account for acquisition separately so delegated cleanup is timed only once.
     CleanupTiming timing(m_tracker, &TapeCleanupStats::cleanupTime);
     try {
-      drive = createDrive(sysWrapper);
+      drive = drive::createDrive(m_driveInfo, sysWrapper);
     } catch (...) {
       driveError = exception::currentExceptionMessage();
     }
@@ -323,10 +323,6 @@ void DriveCleaner::logAndClearTapeAlerts(drive::DriveInterface& drive) noexcept 
   log::ScopedParamContainer params(m_lc);
   params.add(semconv::log::exceptionMessage, errorMessage);
   m_lc.log(log::WARNING, "Cleaner failed to get tape alerts from the drive");
-}
-
-std::unique_ptr<drive::DriveInterface> DriveCleaner::createDrive(System::virtualWrapper& sysWrapper) {
-  return drive::createDrive(m_driveInfo, sysWrapper);
 }
 
 std::optional<std::string> DriveCleaner::readVolumeLabel(drive::DriveInterface& drive) {

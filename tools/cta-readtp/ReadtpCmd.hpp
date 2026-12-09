@@ -15,7 +15,6 @@
 #include "common/log/StdoutLogger.hpp"
 #include "disk/DiskFile.hpp"
 #include "mediachanger/MediaChangerProxy.hpp"
-#include "taped/drive/DriveGeneric.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 #include "taped/session/VolumeInfo.hpp"
