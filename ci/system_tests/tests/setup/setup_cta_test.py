@@ -7,7 +7,6 @@ import shlex
 from concurrent.futures import ThreadPoolExecutor
 
 from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, CtaRmcdHost, CtaTapedHost, DiskInstanceHost
-from system_tests.helpers.hosts.cta_taped_host import VirtualLibraryConf
 from system_tests.helpers.test_env import TestEnv
 
 # =========================================================================
@@ -86,8 +85,10 @@ def test_add_media_types(env: TestEnv, cta_cli: CtaCliHost) -> None:
     # They all share the same config, so one virtual taped process is enough
     virtual_drive = next((taped for taped in env.cta_taped if taped.is_virtual), None)
     if virtual_drive:
-        for name, media_type in virtual_drive.read_virtual_media_types().items():
-            add_media_type(name=name, capacity=media_type.capacity_bytes, cartridge=media_type.cartridge)
+        for media_type in virtual_drive.read_virtual_media_types():
+            add_media_type(
+                name=media_type["name"], capacity=media_type["capacity_bytes"], cartridge=media_type["cartridge"]
+            )
 
 
 def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_cli: CtaCliHost) -> None:
@@ -150,7 +151,6 @@ def test_register_tapes_in_catalogue(
     cta_cli: CtaCliHost,
     cta_default_tape_pool: str,
     env: TestEnv,
-    virtual_library_configs: dict[str, VirtualLibraryConf],
 ) -> None:
     def add_tape(*, vid: str, media_type: str, logical_library: str) -> None:
         print(f"Registering tape {vid} in logical library {logical_library}")
@@ -176,9 +176,14 @@ def test_register_tapes_in_catalogue(
     for index, vid in enumerate(hardware_vids):
         add_tape(vid=vid, media_type="LTO8", logical_library=hardware_libraries[index % len(hardware_libraries)])
 
-    # Setup starts with a clean library: register the cartridges actually present in its slots.
-    for library in sorted(virtual_library_configs):
-        taped = next(taped for taped in env.cta_taped if taped.is_virtual and taped.logical_library_name == library)
+    # Find one taped host for each library
+    virtual_libraries: dict[str, CtaTapedHost] = {}
+    for taped in env.cta_taped:
+        if taped.is_virtual:
+            virtual_libraries.setdefault(taped.logical_library_name, taped)
+
+    # Then add the tapes for each library
+    for library, taped in sorted(virtual_libraries.items()):
         for vid in taped.list_virtual_tapes_in_slots():
             add_tape(vid=vid, media_type=taped.read_virtual_tape_media_type(vid), logical_library=library)
 

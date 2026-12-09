@@ -3,28 +3,13 @@
 
 import shlex
 import tomllib
-from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
+from typing import Any
 
 from system_tests.helpers.connections.remote_connection import RemoteConnection
 
 from .remote_host import RemoteHost
-
-
-@dataclass
-class CatalogueMediaTypeConf:
-    """Shared media-type properties used for catalogue registration."""
-
-    capacity_bytes: int
-    cartridge: str
-
-
-@dataclass
-class VirtualLibraryConf:
-    """Parsed contents of a virtual library.toml file."""
-
-    name: str
 
 
 class CtaTapedHost(RemoteHost):
@@ -45,10 +30,7 @@ class CtaTapedHost(RemoteHost):
 
     @cached_property
     def drive_device(self) -> str:
-        device: str = self.exec_with_output("printenv DRIVE_DEVICE")
-        if not device.startswith("/dev/") and not device.startswith(self._VIRTUAL_DRIVE_SCHEME):
-            device = "/dev/" + device
-        return device
+        return self.exec_with_output("printenv DRIVE_DEVICE")
 
     @cached_property
     def drive_control_path(self) -> str:
@@ -63,13 +45,6 @@ class CtaTapedHost(RemoteHost):
         raise RuntimeError(f"Could not determine drive index from DRIVE_CONTROL_PATH={control_path}")
 
     @cached_property
-    def library_device(self) -> str:
-        device: str = self.exec_with_output("printenv LIBRARY_DEVICE")
-        if not device.startswith("/dev/"):
-            device = "/dev/" + device
-        return device
-
-    @cached_property
     def logical_library_name(self) -> str:
         return self.exec_with_output("printenv LOGICAL_LIBRARY_NAME")
 
@@ -79,6 +54,8 @@ class CtaTapedHost(RemoteHost):
 
     def label_tape(self, tape: str) -> None:
         self.exec(f"cta-tape-label --vid {tape} --force")
+
+    # Virtual tape related functionality
 
     _VIRTUAL_DRIVE_SCHEME = "virtual://"
 
@@ -92,17 +69,11 @@ class CtaTapedHost(RemoteHost):
         """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
         return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))
 
-    # TODO: Read setup inventory from deployment configuration instead of through taped pods.
-    def read_virtual_media_types(self) -> dict[str, CatalogueMediaTypeConf]:
+    def read_virtual_media_types(self) -> list[dict[str, Any]]:
         """Read the shared catalogue media types provisioned by the infrastructure chart."""
         path = self.virtual_library_root / "config" / "media-types.toml"
         data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
-        return {
-            definition["name"]: CatalogueMediaTypeConf(
-                capacity_bytes=definition["capacity_bytes"], cartridge=definition["cartridge"]
-            )
-            for definition in data["media_types"]
-        }
+        return data["media_types"]
 
     def list_virtual_tapes_in_slots(self) -> list[str]:
         """Discover cartridge VIDs in storage slots for clean-deployment setup."""
@@ -111,14 +82,6 @@ class CtaTapedHost(RemoteHost):
             f"find {shlex.quote(str(slots))} -maxdepth 1 -type f -name '*.tape' -printf '%f\\n'"
         )
         return sorted(Path(filename).stem for filename in filenames.splitlines())
-
-    def read_virtual_library_conf(self) -> VirtualLibraryConf:
-        """Read and parse the library.toml from the shared volume mounted in this pod."""
-        conf_path = self.virtual_library_root / "config" / self.logical_library_name / "library.toml"
-        raw = self.exec_with_output(f"cat {shlex.quote(str(conf_path))}")
-        data = tomllib.loads(raw)
-        lib = data["library"]
-        return VirtualLibraryConf(name=lib["name"])
 
     def read_virtual_tape_media_type(self, vid: str) -> str:
         """Resolve a cartridge's type from its stationary metadata."""
