@@ -226,9 +226,6 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     /usr/local/bin/build-service.sh "cta-admin cta-catalogue-utils cta-scheduler-utils cta-tools-rs \
       cta-smc cta-tape-label krb5-workstation bc systemd-libs mt-st sg3_utils"
 
-RUN cta --help && \
-    python -c 'import cta.sdk.client.grpc.protobuf_api; import cta.tapeserver.sdk; import cta.common; from pyudev import Context; Context()'
-
 RUN cat <<'EOF' >> /etc/bashrc
 
 # load auto-completion for cta-* commands

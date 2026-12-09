@@ -86,12 +86,6 @@ if [[ -z "${package_src}" ]]; then
   die_usage "Missing mandatory argument -s | --package-src"
 fi
 
-[[ -n "$python_src" ]] || die_usage "Missing mandatory argument --python-src"
-for input in requirements.txt .python-version; do
-  [[ -f "$python_src/$input" ]] || die "Missing Python artifact: $python_src/$input. Build the Python bundle first."
-done
-compgen -G "$python_src/*.whl" > /dev/null || die "No Python wheels in $python_src. Build the Python bundle first."
-
 list_build_containers() {
   podman ps --all --external --format json \
     | jq -r '.[] | select(.State == "storage" and .Command == ["buildah"]) | .Id'

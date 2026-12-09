@@ -1540,11 +1540,8 @@ main() {
   load_cta_dev_env
   parse_options "$command" "$@"
 
-  case "$command" in
-    build|up|debug|all)
-      [[ $show_help == true ]] || command -v uv >/dev/null 2>&1 || die "uv is required to build Python packages. Install uv and retry."
-      ;;
-  esac
+  [[ $show_help == true ]] || command -v uv >/dev/null 2>&1 \
+    || die "uv is required. Install uv and retry."
 
   case "$command" in
     build|images|up|debug|all)
