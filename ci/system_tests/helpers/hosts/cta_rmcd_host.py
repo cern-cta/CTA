@@ -26,10 +26,7 @@ class CtaRmcdHost(RemoteHost):
 
     @cached_property
     def library_device(self) -> str:
-        device: str = self.exec_with_output("printenv LIBRARY_DEVICE")
-        if not device.startswith("/dev/"):
-            device = "/dev/" + device
-        return device
+        return self.exec_with_output("printenv LIBRARY_DEVICE")
 
     def list_tapes_in_library(self) -> set[str]:
         volumes = json.loads(self.exec_with_output("cta-smc -q V --json"))

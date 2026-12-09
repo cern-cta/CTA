@@ -28,7 +28,6 @@ from system_tests.helpers.hosts import (
     EosMgmHost,
     SchedulerPostgresHost,
 )
-from system_tests.helpers.hosts.cta_taped_host import VirtualLibraryConf
 from system_tests.helpers.restart_expectations import RestartExpectations
 from system_tests.helpers.test_config import TestConfig
 from system_tests.helpers.test_env import TestEnv
@@ -261,19 +260,6 @@ def disk_instance(env: TestEnv) -> DiskInstanceHost:
 @pytest.fixture(scope="session")
 def cta_taped(env: TestEnv) -> CtaTapedHost:
     return env.cta_taped[0]
-
-
-@pytest.fixture(scope="session")
-def virtual_library_configs(env: TestEnv) -> dict[str, VirtualLibraryConf]:
-    """Read each virtual library once, keyed by logical library name."""
-    configs: dict[str, VirtualLibraryConf] = {}
-    for taped in env.cta_taped:
-        if not taped.is_virtual:
-            continue
-        name = taped.logical_library_name
-        if name not in configs:
-            configs[name] = taped.read_virtual_library_conf()
-    return configs
 
 
 @pytest.fixture(scope="session")
