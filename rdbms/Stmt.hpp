@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <vector>
 
 namespace cta::rdbms {
 
@@ -163,6 +164,27 @@ public:
    * @param paramValue The value to be bound.
    */
   void bindString(const std::string& paramName, const std::optional<std::string>& paramValue);
+
+  /**
+   * Binds an SQL parameter as an ARRAY of unsigned 64-bit integers; the statement must cast the
+   * parameter to the array type it needs (e.g. ANY(:IDS::BIGINT[]) or UNNEST(:IDS::BIGINT[])).
+   * One placeholder carries the whole batch, so the SQL text stays constant across batches and
+   * the prepared statement, its plan and the per-connection statement cache entry are reused.
+   * Only backends with native array parameters support this (PostgreSQL); others throw.
+   *
+   * @param paramName The name of the parameter.
+   * @param paramValues The values to be bound as one array.
+   */
+  void bindUint64Array(const std::string& paramName, const std::vector<uint64_t>& paramValues);
+
+  /**
+   * Binds an SQL parameter as an ARRAY of strings; elements are quoted and escaped by the
+   * implementation. See bindUint64Array() for the contract.
+   *
+   * @param paramName The name of the parameter.
+   * @param paramValues The values to be bound as one array.
+   */
+  void bindStringArray(const std::string& paramName, const std::vector<std::string>& paramValues);
 
   /**
    *  Clears the prepared statement so that it is ready to be reused, without the need to bind new variables.

@@ -61,6 +61,24 @@ public:
   void bindString(const std::string& paramName, const std::optional<std::string>& paramValue) override;
 
   /**
+   * Binds the values as one PostgreSQL array literal (e.g. {1,2,3}); the statement casts the
+   * parameter to the array type it needs. See StmtWrapper::bindUint64Array().
+   *
+   * @param paramName The name of the parameter.
+   * @param paramValues The values to be bound as one array.
+   */
+  void bindUint64Array(const std::string& paramName, const std::vector<uint64_t>& paramValues) override;
+
+  /**
+   * Binds the values as one PostgreSQL array literal with every element quoted and escaped, so
+   * any string content is safe. See StmtWrapper::bindStringArray().
+   *
+   * @param paramName The name of the parameter.
+   * @param paramValues The values to be bound as one array.
+   */
+  void bindStringArray(const std::string& paramName, const std::vector<std::string>& paramValues) override;
+
+  /**
    * Binds an SQL parameter.
    *
    * @param paramName The name of the parameter.

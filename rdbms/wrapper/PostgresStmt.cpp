@@ -81,6 +81,49 @@ void PostgresStmt::bindString(const std::string& paramName, const std::optional<
 }
 
 //------------------------------------------------------------------------------
+// bindUint64Array
+//------------------------------------------------------------------------------
+void PostgresStmt::bindUint64Array(const std::string& paramName, const std::vector<uint64_t>& paramValues) {
+  // One array literal through the existing string-parameter path: the SQL text stays constant
+  // whatever the batch, so the statement is prepared (and planned) once per connection and the
+  // statement-cache entry is reused. The statement casts the parameter (e.g. ::BIGINT[]).
+  std::string literal = "{";
+  for (const auto& value : paramValues) {
+    if (literal.size() > 1) {
+      literal += ",";
+    }
+    literal += std::to_string(value);
+  }
+  literal += "}";
+  bindString(paramName, literal);
+}
+
+//------------------------------------------------------------------------------
+// bindStringArray
+//------------------------------------------------------------------------------
+void PostgresStmt::bindStringArray(const std::string& paramName, const std::vector<std::string>& paramValues) {
+  // Every element is double-quoted with backslash and double-quote escaped, which is sufficient
+  // for ANY content in a PostgreSQL array literal - delimiters, braces, spaces, empty strings and
+  // NULL-lookalikes are all inert inside quotes.
+  std::string literal = "{";
+  for (const auto& value : paramValues) {
+    if (literal.size() > 1) {
+      literal += ",";
+    }
+    literal += '"';
+    for (const char c : value) {
+      if (c == '"' || c == '\\') {
+        literal += '\\';
+      }
+      literal += c;
+    }
+    literal += '"';
+  }
+  literal += "}";
+  bindString(paramName, literal);
+}
+
+//------------------------------------------------------------------------------
 // bindUint8
 //------------------------------------------------------------------------------
 void PostgresStmt::bindUint8(const std::string& paramName, const std::optional<uint8_t>& paramValue) {

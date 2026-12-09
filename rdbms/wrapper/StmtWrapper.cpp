@@ -5,6 +5,7 @@
 
 #include "rdbms/wrapper/StmtWrapper.hpp"
 
+#include "common/exception/Exception.hpp"
 #include "rdbms/rdbms.hpp"
 
 namespace cta::rdbms::wrapper {
@@ -63,6 +64,22 @@ void StmtWrapper::bindBool(const std::string& paramName, const std::optional<boo
   } else {
     bindString(paramName, std::nullopt);
   }
+}
+
+//------------------------------------------------------------------------------
+// bindUint64Array
+//------------------------------------------------------------------------------
+void StmtWrapper::bindUint64Array(const std::string& paramName, const std::vector<uint64_t>&) {
+  throw exception::Exception("Array bind parameter " + paramName
+                             + " is not supported by this database backend: " + getSqlForException());
+}
+
+//------------------------------------------------------------------------------
+// bindStringArray
+//------------------------------------------------------------------------------
+void StmtWrapper::bindStringArray(const std::string& paramName, const std::vector<std::string>&) {
+  throw exception::Exception("Array bind parameter " + paramName
+                             + " is not supported by this database backend: " + getSqlForException());
 }
 
 }  // namespace cta::rdbms::wrapper

@@ -178,6 +178,28 @@ void Stmt::bindString(const std::string& paramName, const std::optional<std::str
 }
 
 //-----------------------------------------------------------------------------
+// bindUint64Array
+//-----------------------------------------------------------------------------
+void Stmt::bindUint64Array(const std::string& paramName, const std::vector<uint64_t>& paramValues) {
+  if (nullptr != m_stmt) {
+    return m_stmt->bindUint64Array(paramName, paramValues);
+  } else {
+    throw exception::Exception("Stmt does not contain a cached statement");
+  }
+}
+
+//-----------------------------------------------------------------------------
+// bindStringArray
+//-----------------------------------------------------------------------------
+void Stmt::bindStringArray(const std::string& paramName, const std::vector<std::string>& paramValues) {
+  if (nullptr != m_stmt) {
+    return m_stmt->bindStringArray(paramName, paramValues);
+  } else {
+    throw exception::Exception("Stmt does not contain a cached statement");
+  }
+}
+
+//-----------------------------------------------------------------------------
 // resetQuery
 //-----------------------------------------------------------------------------
 void Stmt::resetQuery() {

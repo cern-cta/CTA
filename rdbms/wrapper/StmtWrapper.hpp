@@ -14,6 +14,7 @@
 #include <optional>
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 namespace cta::rdbms::wrapper {
 
@@ -166,6 +167,36 @@ public:
    * @param paramValue The value to be bound.
    */
   virtual void bindString(const std::string& paramName, const std::optional<std::string>& paramValue) = 0;
+
+  /**
+   * Binds an SQL parameter as an ARRAY of unsigned 64-bit integers, so a whole batch can go
+   * through ONE placeholder and the SQL text stays constant whatever the batch size or content.
+   * A constant text is what lets the per-connection statement cache and the server-side prepared
+   * statement (and its plan) be reused across batches, instead of growing by one entry per batch
+   * as inlined id lists do.
+   *
+   * The statement must cast the parameter to the array type it needs, e.g.
+   * "WHERE JOB_ID = ANY(:JOB_IDS::BIGINT[])" or "... FROM UNNEST(:IDS::BIGINT[]) AS T(ID)".
+   * An empty vector binds an empty array, which matches nothing.
+   *
+   * Only implemented where the database has native array parameters (PostgreSQL); the default
+   * throws, so an unsupported backend fails loudly rather than corrupting a query.
+   *
+   * @param paramName The name of the parameter.
+   * @param paramValues The values to be bound as one array.
+   */
+  virtual void bindUint64Array(const std::string& paramName, const std::vector<uint64_t>& paramValues);
+
+  /**
+   * Binds an SQL parameter as an ARRAY of strings. See bindUint64Array() for the contract; the
+   * statement casts the parameter to the element type it needs (e.g. ::TEXT[] - or ::BIGINT[] for
+   * decimal id strings, which PostgreSQL parses element-wise). Elements are quoted and escaped by
+   * the implementation, so any string content is safe.
+   *
+   * @param paramName The name of the parameter.
+   * @param paramValues The values to be bound as one array.
+   */
+  virtual void bindStringArray(const std::string& paramName, const std::vector<std::string>& paramValues);
 
   /**
    *  Executes the statement and returns the result set.

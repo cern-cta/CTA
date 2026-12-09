@@ -1076,4 +1076,63 @@ TEST_P(cta_rdbms_StmtTest, insert_same_primary_twice) {
   }
 }
 
+// Array binds (issue #735): one placeholder carries a whole batch, so the SQL text stays constant
+// whatever the batch and the prepared statement, its plan and the statement-cache entry are
+// reused. PostgreSQL round-trips the arrays; every other backend must refuse loudly rather than
+// corrupt a query.
+TEST_P(cta_rdbms_StmtTest, bindArrays) {
+  using namespace cta::rdbms;
+
+  if (m_login.dbType == Login::DBTYPE_POSTGRESQL) {
+    {
+      const char* const sql = R"SQL(
+        SELECT UNNEST(:IDS::BIGINT[]) AS ID ORDER BY ID
+      )SQL";
+      auto stmt = m_conn.createStmt(sql);
+      stmt.bindUint64Array(":IDS", {7, 42, 4294967296ULL});
+      auto rset = stmt.executeQuery();
+      ASSERT_TRUE(rset.next());
+      ASSERT_EQ(7u, rset.columnUint64("ID"));
+      ASSERT_TRUE(rset.next());
+      ASSERT_EQ(42u, rset.columnUint64("ID"));
+      ASSERT_TRUE(rset.next());
+      ASSERT_EQ(4294967296ULL, rset.columnUint64("ID"));
+      ASSERT_FALSE(rset.next());
+    }
+    {
+      // Element quoting and escaping: delimiters, braces, quotes, backslashes and spaces must all
+      // come back verbatim. WITH ORDINALITY keeps the order deterministic without sorting values.
+      const std::vector<std::string> values = {"plain", "wi\"th quote", "back\\slash", "comma,brace}", "  spaced  "};
+      const char* const sql = R"SQL(
+        SELECT S FROM UNNEST(:STRS::TEXT[]) WITH ORDINALITY AS T(S, ORD) ORDER BY ORD
+      )SQL";
+      auto stmt = m_conn.createStmt(sql);
+      stmt.bindStringArray(":STRS", values);
+      auto rset = stmt.executeQuery();
+      for (const auto& expected : values) {
+        ASSERT_TRUE(rset.next());
+        ASSERT_EQ(expected, rset.columnString("S"));
+      }
+      ASSERT_FALSE(rset.next());
+    }
+    {
+      // An empty array is valid and matches nothing.
+      const char* const sql = R"SQL(
+        SELECT UNNEST(:IDS::BIGINT[]) AS ID
+      )SQL";
+      auto stmt = m_conn.createStmt(sql);
+      stmt.bindUint64Array(":IDS", {});
+      auto rset = stmt.executeQuery();
+      ASSERT_FALSE(rset.next());
+    }
+  } else {
+    const char* const sql = R"SQL(
+      SELECT ID AS ID FROM STMT_TEST WHERE ID = :IDS
+    )SQL";
+    auto stmt = m_conn.createStmt(sql);
+    ASSERT_THROW(stmt.bindUint64Array(":IDS", {1, 2}), cta::exception::Exception);
+    ASSERT_THROW(stmt.bindStringArray(":IDS", {"1", "2"}), cta::exception::Exception);
+  }
+}
+
 }  // namespace unitTests
