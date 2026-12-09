@@ -278,17 +278,13 @@ build-python:
   rules:
     - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
       when: never
-    - !reference [.python-workspace, rules]
-    # Keep the build available manually for MRs without Python-related changes.
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
-      allow_failure: true
     - when: on_success
   script:
-    # uv builds each wheel from its source archive, checking generated-file inclusion.
-    - uv build --all-packages --out-dir build/python
+    - bash ci/build/build_python.sh
     - uv venv build/python-smoke
-    - uv pip install --python build/python-smoke/bin/python build/python/*.whl
+    - uv pip install --python build/python-smoke/bin/python --require-hashes --no-deps -r build/python/requirements.txt
+    - uv pip install --python build/python-smoke/bin/python --no-deps build/python/*.whl
+    - uv pip check --python build/python-smoke/bin/python
     # Run outside the source tree so imports must come from the installed wheels.
     - |
       cd /tmp

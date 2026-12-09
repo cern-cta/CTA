@@ -10,7 +10,7 @@ usage() {
   echo
   echo "Usage: $0 [options] -t|--tag <image_tag> -s|--package-src <package source>"
   echo
-  echo "Builds CTA images from locally built packages."
+  echo "Builds CTA images from locally built native packages and freshly built Python wheels (requires uv)."
   echo "  -t, --tag <image_tag>:          Container image tag. For example \"-t dev\""
   echo "  -s, --package-src <path>:       Path to the packages to install. Can be absolute or relative to the current directory."
   echo
@@ -78,6 +78,9 @@ fi
 if [[ -z "${package_src}" ]]; then
   die_usage "Missing mandatory argument -s | --package-src"
 fi
+
+# Always rebuild from this checkout so repeated image builds cannot reuse stale wheels.
+bash "${project_root}/ci/build/build_python.sh"
 
 list_build_containers() {
   podman ps --all --external --format json \
@@ -209,6 +212,7 @@ build_target() {
   "${build_command[@]}" . -f "${dockerfile}" \
     -t "${image_ref}" \
     --build-context package_context="${package_src}" \
+    --build-context python_context="${project_root}/build/python" \
     --build-arg ENABLE_INTERNAL_REPOS=${enable_internal_repos} \
     --build-arg ENABLE_ORACLE_SUPPORT=${enable_oracle_support} \
     --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=true \

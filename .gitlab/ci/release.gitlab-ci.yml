@@ -302,7 +302,7 @@ publish-images-public:
       uv publish \
         --publish-url "$PYPI_PUBLISH_URL" \
         --check-url "${PYPI_PUBLISH_URL}/simple" \
-        build/python/*
+        build/python/*.whl build/python/*.tar.gz
 
 publish-python-private:
   extends: .publish-python

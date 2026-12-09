@@ -160,12 +160,13 @@
       "enabled": false
     },
     {
-      "description": "package_context is a local named build context, not a registry image.",
+      "description": "Named build contexts are local inputs, not registry images.",
       "matchManagers": [
         "dockerfile"
       ],
       "matchPackageNames": [
-        "package_context"
+        "package_context",
+        "python_context"
       ],
       "enabled": false
     },

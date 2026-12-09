@@ -1224,7 +1224,7 @@ images_cta() {
   [[ $oracle_support == true ]] && extra_image_build_options+=(--enable-oracle-support)
   [[ $enable_debug_image == true ]] && extra_image_build_options+=(--enable-debug-image)
   cd "${project_root}"
-  ./ci/build/build_images.sh \
+  CTA_VERSION_BASE="$cta_version" ./ci/build/build_images.sh \
     --tag "${cta_image_tag}" \
     --package-src "${package_source}" \
     --dockerfile "${image_dockerfile}" \

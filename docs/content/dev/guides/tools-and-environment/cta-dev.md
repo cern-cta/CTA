@@ -17,7 +17,7 @@ Each stage can be run independently. The combined commands cover the common end-
 | Command | Stages | Typical use |
 | --- | --- | --- |
 | `build` | Build RPM or Debian packages | Compile after changing source code. |
-| `images` | Build images | Repackage existing RPMs into service images. |
+| `images` | Build images | Build Python wheels and assemble images from them and existing native packages. |
 | `deploy` | Deploy | Replace the development instance with existing images. |
 | `test` | Test | Run [system tests](../testing/system-tests.md) against the deployed instance. |
 | `up` | Build, images, deploy | Refresh a complete development instance. |
@@ -33,7 +33,7 @@ For machine preparation and initial installation, follow [Environment Setup](../
 ```
 
 Commands require system Python 3.9 or newer.
-Only `install` requires uv to prepare the Python development environment.
+`install` and image builds require uv; image builds prepare the Python wheel bundle from the current checkout.
 The installer prepares the shared development environment in `.venv`, the command symlink, Bash completion, and the pre-commit Git hook.
 Rerun it after dependency changes and ensure `~/.local/bin` is on `PATH`.
 
@@ -82,9 +82,8 @@ cta-dev up --cta-version 6.1.0.dev1
 ```
 
 This labels the build from your checkout; it does not select a Git tag or change the source revision.
-The value is used unchanged, without adding variant or platform suffixes.
-Use `<version>-<release>` with exactly one separating hyphen and two nonempty fields containing letters, numbers, `.`, `_`, `+`, `~`, or `^`.
-CI and release tooling enforce their naming conventions separately.
+Use a neutral source version such as `6.1.0.dev1`; native packages and image tags receive their platform and backend suffixes automatically.
+Python wheels use the corresponding PEP 440 version.
 When running `build`, `images`, and `deploy` separately, pass the same version to every stage.
 
 ## Build options

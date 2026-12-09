@@ -47,10 +47,10 @@ Run the remaining commands from the repository root.
 Build the packages with a custom version:
 
 ```bash
-./ci/cta-dev.sh build --cta-version 6-local-test
+./ci/cta-dev.sh build --cta-version 6.1.0.dev1
 ```
 
-`--cta-version 6-local-test` sets the package version to `6` and its release suffix to `local-test`; the complete value also becomes the container image tag. It labels the build from your current checkout and does not select a Git tag or change the source being built. Use the same value when building the images.
+`--cta-version 6.1.0.dev1` selects the neutral source version; package revisions and backend/platform suffixes are added automatically. It labels the build from your current checkout and does not select a Git tag or change the source being built. Use the same value when building the images.
 
 Package repositories are selected automatically. For scheduler, Oracle support, platform, and other build choices, see [Build options](cta-dev.md#build-options). The same options apply when invoking `./ci/cta-dev.sh` directly.
 
@@ -92,19 +92,20 @@ Add feature options such as `-DCTA_WITH_ORACLE=OFF` to either configuration comm
 
 ## Build container images (optional)
 
-Build service images from the packages, using the same version and build variant:
+Image builds require uv and the initialized protobuf submodule. They rebuild the Python workspace into `build/python/`, including locked runtime requirements, and install these wheels into `cta-tools`.
+Build service images from the native packages and these wheels, using the same version and build variant:
 
 ```bash
-./ci/cta-dev.sh images --cta-version 6-local-test
+./ci/cta-dev.sh images --cta-version 6.1.0.dev1
 ```
 
 For another platform, pass the same `--platform` option to both `build` and `images`, for example `--platform el10` or `--platform debian13`.
 See [Build options](cta-dev.md#build-options) for supported configurations and package locations.
 
-This creates local Podman images for `cta-taped`, `cta-maintd`, `cta-rmcd`, `cta-admin-api`, `cta-workflow-api`, and `cta-tools`, under `localhost/cta/ctageneric/`, tagged `6-local-test` in this example:
+This creates local Podman images for `cta-taped`, `cta-maintd`, `cta-rmcd`, `cta-admin-api`, `cta-workflow-api`, and `cta-tools`, under `localhost/cta/ctageneric/`, tagged `6.1.0.dev1.pgcat.el9` with the default EL9 platform, objectstore scheduler, and Oracle support disabled:
 
 ```bash
-podman images --filter reference='localhost/cta/ctageneric/*:6-local-test'
+podman images --filter reference='localhost/cta/ctageneric/*:6.1.0.dev1.pgcat.el9'
 ```
 
 If Minikube or k3s is available, the command also attempts to load the images into it. Otherwise, loading is skipped and the images remain in Podman.
@@ -115,8 +116,8 @@ If you need to publish the images, tag and push them to a registry. For example:
 
 ```bash
 podman login registry.example.org
-podman tag localhost/cta/ctageneric/cta-taped:6-local-test registry.example.org/cta/cta-taped:6-local-test
-podman push registry.example.org/cta/cta-taped:6-local-test
+podman tag localhost/cta/ctageneric/cta-taped:6.1.0.dev1.pgcat.el9 registry.example.org/cta/cta-taped:6.1.0.dev1.pgcat.el9
+podman push registry.example.org/cta/cta-taped:6.1.0.dev1.pgcat.el9
 ```
 
 For deployment and configuration, see [Docker Images](../../../ops/deploy-and-configure/deployment/installation/docker-images.md) or [RPM Packages and Services](../../../ops/deploy-and-configure/deployment/installation/rpm-packages.md).

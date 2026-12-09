@@ -121,12 +121,29 @@ USER cta
 ENTRYPOINT ["/usr/bin/cta-workflow-api"]
 CMD ["--config=/etc/cta/cta-workflow-api.toml", "--config-strict", "--runtime-dir=/run/cta"]
 
+# Install the reusable wheel bundle without retaining build inputs or uv in the tools image.
+FROM base AS python-builder
+COPY --from=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d /uv /usr/local/bin/uv
+# hadolint ignore=DL3022
+COPY --from=python_context . /tmp/cta-python
+ENV UV_PYTHON_INSTALL_DIR=/opt/cta/python
+ENV UV_NO_CACHE=1
+RUN uv venv --managed-python --python "$(cat /tmp/cta-python/.python-version)" /opt/cta/venv && \
+    uv pip install --python /opt/cta/venv/bin/python --require-hashes --no-deps -r /tmp/cta-python/requirements.txt && \
+    uv pip install --python /opt/cta/venv/bin/python --no-deps /tmp/cta-python/*.whl && \
+    uv pip check --python /opt/cta/venv/bin/python
+
 FROM base AS cta-tools
+COPY --from=python-builder /opt/cta /opt/cta
+ENV PATH="/opt/cta/venv/bin:${PATH}"
 COPY --from=grpc-health-probe /grpc-health-probe /usr/local/bin/grpc-health-probe
 RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-debian13-tools \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-tools \
-    /usr/local/bin/build-service.sh cta-tools krb5-user bc
+    /usr/local/bin/build-service.sh cta-tools krb5-user bc libudev1 mt-st sg3-utils
+RUN cta --help && \
+    python -c 'import cta.sdk.client.grpc.protobuf_api; import cta.tapeserver.sdk; import cta.common; from pyudev import Context; Context()'
+
 CMD ["/bin/bash"]
 
 # Debug packages and tests belong only in this optional, larger image.

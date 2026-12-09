@@ -26,7 +26,8 @@ The build requires a directory containing the CTA binary packages.
 
 ### Using the build script (recommended)
 
-The helper script requires Podman and builds all image targets in parallel.
+The helper script requires Podman, uv, and the initialized protobuf submodule. It prepares fresh Python wheels with `ci/build/build_python.sh`, then builds all image targets in parallel.
+The wheel bundle in `build/python/` contains the workspace distributions, locked runtime requirements, and the Python version pin. CI passes the same bundle from `build-python` to the image jobs.
 
 Example:
 
@@ -83,6 +84,7 @@ podman build \
   .
 ```
 
+For `cta-tools`, first run `bash ci/build/build_python.sh` from the repository root and supply `build/python/` as the `python_context` named build context.
 Repeat the build with a different `--target` for the other images:
 
 ```bash
@@ -99,6 +101,7 @@ Example:
 podman build \
   -f prod.Dockerfile \
   --build-context package_context=/path/to/RPMS/x86_64 \
+  --build-context python_context=/path/to/CTA/build/python \
   --target cta-tools \
   -t cta/ctageneric/cta-tools:dev \
   .
