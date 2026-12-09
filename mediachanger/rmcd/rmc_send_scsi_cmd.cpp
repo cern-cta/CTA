@@ -7,7 +7,7 @@
 
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/Timer.hpp"
-#include "mediachanger/librmc/serrno.hpp"
+#include "lib/cpp/cta-rmc/serrno.hpp"
 #include "scsictl.hpp"
 #include "telemetry/metrics/RmcdMetrics.hpp"
 

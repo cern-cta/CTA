@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/librmc/serrno.hpp"
-#include "mediachanger/librmc/spectra_like_libs.hpp"
+#include "lib/cpp/cta-rmc/serrno.hpp"
+#include "lib/cpp/cta-rmc/spectra_like_libs.hpp"
 #include "mediachanger/rmcd/RmcdConfig.hpp"
 #include "mediachanger/rmcd/rbtsubr_constants.hpp"
 #include "mediachanger/rmcd/rmc_constants.hpp"

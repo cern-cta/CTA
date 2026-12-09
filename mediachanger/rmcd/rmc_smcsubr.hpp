@@ -6,7 +6,7 @@
 #pragma once
 
 #include "common/log/LogContext.hpp"
-#include "mediachanger/librmc/smc_struct.hpp"
+#include "lib/cpp/cta-rmc/smc_struct.hpp"
 
 int smc_get_geometry(const int fd, const char* const rbtdev, struct robot_info* const robot_info);
 

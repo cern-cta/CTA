@@ -5,8 +5,8 @@
 
 /*      rmc_mount - mount a cartridge on a drive */
 
-#include "mediachanger/librmc/marshall.hpp"
-#include "mediachanger/librmc/serrno.hpp"
+#include "lib/cpp/cta-rmc/marshall.hpp"
+#include "lib/cpp/cta-rmc/serrno.hpp"
 #include "rmc_api.hpp"
 
 #include <netinet/in.h>

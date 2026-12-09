@@ -4,8 +4,8 @@
  */
 #include "rmc_sendrep.hpp"
 
-#include "mediachanger/librmc/marshall.hpp"
-#include "mediachanger/librmc/net.hpp"
+#include "lib/cpp/cta-rmc/marshall.hpp"
+#include "lib/cpp/cta-rmc/net.hpp"
 #include "rmc_constants.hpp"
 
 #include <errno.h>

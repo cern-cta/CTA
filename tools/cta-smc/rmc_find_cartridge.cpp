@@ -5,8 +5,8 @@
 
 /*      rmc_find_cartridge - find cartridge(s) in a remote SCSI robot */
 
-#include "mediachanger/librmc/marshall.hpp"
-#include "mediachanger/librmc/serrno.hpp"
+#include "lib/cpp/cta-rmc/marshall.hpp"
+#include "lib/cpp/cta-rmc/serrno.hpp"
 #include "rmc_api.hpp"
 
 #include <stdlib.h>

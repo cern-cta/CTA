@@ -5,9 +5,9 @@
 
 #include "rmc_procreq.hpp"
 
-#include "mediachanger/librmc/marshall.hpp"
-#include "mediachanger/librmc/serrno.hpp"
-#include "mediachanger/librmc/smc_struct.hpp"
+#include "lib/cpp/cta-rmc/marshall.hpp"
+#include "lib/cpp/cta-rmc/serrno.hpp"
+#include "lib/cpp/cta-rmc/smc_struct.hpp"
 #include "rmc_constants.hpp"
 #include "rmc_marshall_element.hpp"
 #include "rmc_sendrep.hpp"
