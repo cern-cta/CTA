@@ -284,7 +284,7 @@ Requires: cta-runtime = %{version}-%{release}
 Provides the Remote Media Changer daemon used by CTA to control tape libraries.
 %files -n cta-rmcd
 %license COPYING
-%{_libdir}/libctamediachanger.so*
+%{_libdir}/libcta-mediachanger-client.so*
 %config(noreplace) %{_sysconfdir}/logrotate.d/cta-rmcd
 %{_mandir}/man1/cta-rmcd.1*
 %{_bindir}/cta-rmcd
@@ -653,7 +653,7 @@ Provides CTA unit and integration tests.
 %{_libdir}/libctatapeddriveunittests.so*
 %{_libdir}/libctatapedfileunittests.so*
 %{_libdir}/libctascsiunittests.so*
-%{_libdir}/libctamediachangerunittests.so*
+%{_libdir}/libcta-mediachanger-client-unit-tests.so*
 %{_libdir}/libctamaintdunittests.so*
 %{_libdir}/libcta-grpc-server-unit-tests.so*
 %{_libdir}/libcta-service-resources-unit-tests.so*

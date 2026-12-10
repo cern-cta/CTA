@@ -11,7 +11,8 @@
 #include "common/semconv/Logging.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger/LibrarySlotParser.hpp"
+#include "mediachanger-client/LibrarySlotParser.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
@@ -49,7 +50,7 @@ private:
 
 }  // namespace
 
-DriveCleaner::DriveCleaner(mediachanger::MediaChangerFacade& mc,
+DriveCleaner::DriveCleaner(mediachanger::MediaChangerProxy& mc,
                            log::Logger& log,
                            const common::dataStructures::DriveInfo& driveInfo,
                            const std::string& vid,
@@ -76,7 +77,7 @@ auto DriveCleaner::cleanDrive(System::virtualWrapper& sysWrapper) -> CleanupResu
     // Account for acquisition separately so delegated cleanup is timed only once.
     CleanupTiming timing(m_tracker, &TapeCleanupStats::cleanupTime);
     try {
-      drive = createDrive(sysWrapper);
+      drive = drive::createDrive(m_driveInfo, sysWrapper);
     } catch (...) {
       driveError = exception::currentExceptionMessage();
     }
@@ -322,22 +323,6 @@ void DriveCleaner::logAndClearTapeAlerts(drive::DriveInterface& drive) noexcept 
   log::ScopedParamContainer params(m_lc);
   params.add(semconv::log::exceptionMessage, errorMessage);
   m_lc.log(log::WARNING, "Cleaner failed to get tape alerts from the drive");
-}
-
-std::unique_ptr<drive::DriveInterface> DriveCleaner::createDrive(System::virtualWrapper& sysWrapper) {
-  SCSI::DeviceVector dv(sysWrapper);
-  SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_driveInfo.devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<drive::DriveInterface> drive(drive::createDrive(driveInfo, sysWrapper));
-
-  if (nullptr == drive.get()) {
-    exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
-  }
-
-  return drive;
 }
 
 std::optional<std::string> DriveCleaner::readVolumeLabel(drive::DriveInterface& drive) {

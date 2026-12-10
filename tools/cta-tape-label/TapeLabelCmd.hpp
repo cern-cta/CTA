@@ -8,8 +8,7 @@
 #include "common/CmdLineTool.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/StdoutLogger.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
-#include "taped/drive/DriveGeneric.hpp"
+#include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 
@@ -107,14 +106,9 @@ private:
   cta::tape::daemon::EncryptionControl m_encryptionControl {false, ""};
 
   /**
-   * Object representeing the rmc proxy
-   */
-  std::unique_ptr<cta::mediachanger::RmcProxy> m_rmcProxy;
-
-  /**
    * The object representing the media changer.
    */
-  std::unique_ptr<cta::mediachanger::MediaChangerFacade> m_mc;
+  std::unique_ptr<cta::mediachanger::MediaChangerProxy> m_mc;
 
   /**
    * Use Logical Block Protection?

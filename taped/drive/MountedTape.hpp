@@ -22,7 +22,7 @@ public:
   /// All borrowed objects, including cleanup result and tracker, must outlive the guard.
   /// Reset cleanup result before mounting; failed mount attempts trigger cleanup before rethrowing.
   /// tapeUnloadTimeout bounds cleanup readiness polling in seconds.
-  MountedTape(mediachanger::MediaChangerFacade& mediaChanger,
+  MountedTape(mediachanger::MediaChangerProxy& mediaChanger,
               const VolumeInfo& volume,
               drive::DriveInterface& drive,
               catalogue::Catalogue& catalogue,

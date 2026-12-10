@@ -12,7 +12,7 @@ Paths below are relative to the repository root.
 | Daemon lifetime | `taped/TapeDaemon` manages registration and successive drive sessions; `DriveStartupPolicy` separates startup policy from execution. |
 | Hardware ownership | `taped/session/DriveSession` prepares the drive, selects scheduler mounts, and decides whether another tape session may run. |
 | Cartridge and transfer lifetime | `taped/session/TapeSession` assembles the archive or retrieve pipeline and coordinates completion and reporting. |
-| Hardware boundary | `taped/drive/` provides drive operations, emptiness probing, and cleanup; cartridge movements go through `MediaChangerFacade`. |
+| Hardware boundary | `taped/drive/` provides drive operations, emptiness probing, and cleanup; cartridge movements go through `MediaChangerProxy`. |
 | State and diagnostics | `catalogue/TapeDrivesCatalogueState` separates desired-state requests from reported state; `TapeSessionTracker` and `TapeSessionReporter` collect and publish session progress and outcomes. |
 
 `TapeDaemon::registerDrive()` stores the scheduler backend name in drive configuration before marking registration complete.

@@ -9,7 +9,7 @@
 #include "common/log/ExceptionLogging.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/Timer.hpp"
-#include "mediachanger/LibrarySlotParser.hpp"
+#include "mediachanger-client/LibrarySlotParser.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"
 
@@ -19,7 +19,7 @@
 
 namespace cta::tape::daemon {
 
-MountedTape::MountedTape(mediachanger::MediaChangerFacade& mediaChanger,
+MountedTape::MountedTape(mediachanger::MediaChangerProxy& mediaChanger,
                          const VolumeInfo& volume,
                          drive::DriveInterface& drive,
                          catalogue::Catalogue& catalogue,

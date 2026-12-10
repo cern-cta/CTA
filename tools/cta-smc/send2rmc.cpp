@@ -3,10 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger/librmc/Cnetdb.hpp"
-#include "mediachanger/librmc/marshall.hpp"
-#include "mediachanger/librmc/net.hpp"
-#include "mediachanger/librmc/serrno.hpp"
+#include "rmc/Cnetdb.hpp"
+#include "rmc/marshall.hpp"
+#include "rmc/net.hpp"
+#include "rmc/serrno.hpp"
 #include "rmc_api.hpp"
 
 #include <errno.h>

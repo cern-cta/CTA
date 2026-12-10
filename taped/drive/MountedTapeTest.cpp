@@ -8,7 +8,8 @@
 #include "DriveGeneric.hpp"
 #include "FakeDrive.hpp"
 #include "catalogue/dummy/DummyCatalogue.hpp"
-#include "mediachanger/RmcProxy.hpp"
+#include "mediachanger-client/DmcProxy.hpp"
+#include "mediachanger-client/RmcProxy.hpp"
 #include "taped/session/TapeSessionTracker.hpp"
 
 #include <algorithm>
@@ -57,8 +58,7 @@ protected:
   MountLogger logger;
   log::LogContext lc {logger};
   catalogue::DummyCatalogue catalogue;
-  mediachanger::RmcProxy proxy {"localhost", 0, 1, 1};
-  mediachanger::MediaChangerFacade changer {proxy, logger};
+  mediachanger::DmcProxy changer {logger};
   TapeSessionTracker tracker;
   common::dataStructures::DriveInfo driveInfo {"drive", "host", "library", "device", "dummy"};
   drive::FakeDrive drive {5000, drive::FakeDrive::OnFlush};
@@ -184,6 +184,7 @@ TEST_F(MountedTapeTest, FailedCleanupIsLoggedAndNeverRetried) {
 
 TEST_F(MountedTapeTest, MountFailureWithEmptyDriveCleansOnceAndRetainsMountOnlyTiming) {
   drive.info.rawLibrarySlot = "smc0";
+  mediachanger::RmcProxy changer {"localhost", 0, 1, 1};
   EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 30, outcome, lc, tracker}), cta::exception::Exception);
   EXPECT_EQ(1, logger.cleanups);
   ASSERT_TRUE(outcome);
@@ -197,6 +198,7 @@ TEST_F(MountedTapeTest, MountFailureWithEmptyDriveCleansOnceAndRetainsMountOnlyT
 TEST_F(MountedTapeTest, CleanupFailureDoesNotReplaceMountFailure) {
   drive.setFailurePoint(drive::FakeDrive::FailurePoint::DisableLogicalBlockProtection);
   drive.info.rawLibrarySlot = "smc0";
+  mediachanger::RmcProxy changer {"localhost", 0, 1, 1};
   EXPECT_THROW((MountedTape {changer, volume, drive, catalogue, 30, outcome, lc, tracker}), cta::exception::Exception);
   EXPECT_EQ(1, logger.cleanups);
   EXPECT_FALSE(outcome && outcome->driveReusable());

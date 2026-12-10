@@ -40,7 +40,7 @@ target_link_libraries(ctatapedsession
   ctatapedsessionstate
   ctascheduler
   ctacatalogue
-  ctamediachanger
+  cta-mediachanger-client
   ctatapeddrive
   ctatapedfile
   ctatapedrao

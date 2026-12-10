@@ -31,7 +31,7 @@ add_executable(cta-test-basic-read-write
 target_link_libraries(cta-test-basic-read-write
   ctatapedfile
   ctatapeddrive
-  ctamediachanger
+  cta-mediachanger-client
   ctascsi
   ctatapedsystem
   ctacommon

@@ -12,7 +12,7 @@
 #include "common/dataStructures/DriveDownReason.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/Logger.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger-client/MediaChangerProxy.hpp"
 #include "scheduler/ArchiveMount.hpp"
 #include "scheduler/LabelMount.hpp"
 #include "scheduler/RetrieveMount.hpp"
@@ -39,7 +39,7 @@ public:
   TapeSession(cta::log::Logger& log,
               System::virtualWrapper& sysWrapper,
               const cta::common::dataStructures::DriveInfo& driveInfo,
-              cta::mediachanger::MediaChangerFacade& mc,
+              cta::mediachanger::MediaChangerProxy& mc,
               cta::TapeMount& tapeMount,
               const TransfersConfig& transfersConfig,
               const uint32_t tapeLoadTimeoutSecs,
@@ -106,7 +106,7 @@ private:
                     ExecutionState& state,
                     std::stop_token stopToken);
 
-  cta::mediachanger::MediaChangerFacade& m_mediaChanger;
+  cta::mediachanger::MediaChangerProxy& m_mediaChanger;
 
   cta::catalogue::Catalogue& m_catalogue;
 };

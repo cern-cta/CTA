@@ -12,11 +12,13 @@
 #include "common/Constants.hpp"
 #include "common/process/ProcessCap.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger/LibrarySlotParser.hpp"
+#include "mediachanger-client/LibrarySlotParser.hpp"
+#include "mediachanger-client/MediaChangerFactory.hpp"
 #include "rdbms/Login.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/TapedUtils.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/file/Exceptions.hpp"
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/file/LabelSession.hpp"
@@ -397,12 +399,17 @@ void TapeLabelCmd::readAndSetConfiguration(const std::string& userName,
   m_logicalLibrary = tapedConfig.drive.logical_library_name;
   m_unitName = tapedConfig.drive.name;
 
-  // Configure rmcd
-  m_rmcProxy = std::make_unique<cta::mediachanger::RmcProxy>(tapedConfig.rmcd.host,
-                                                             tapedConfig.rmcd.port,
-                                                             tapedConfig.rmcd.request_timeout_secs,
-                                                             tapedConfig.rmcd.request_attempts);
-  m_mc = std::make_unique<cta::mediachanger::MediaChangerFacade>(*(m_rmcProxy.get()), m_log);
+  const cta::common::dataStructures::DriveInfo driveInfo(m_unitName,
+                                                         cta::utils::getShortHostname(),
+                                                         m_logicalLibrary,
+                                                         m_devFilename,
+                                                         m_rawLibrarySlot);
+  m_mc = cta::mediachanger::createMediaChanger(driveInfo,
+                                               tapedConfig.rmcd.host,
+                                               tapedConfig.rmcd.port,
+                                               tapedConfig.rmcd.request_timeout_secs,
+                                               tapedConfig.rmcd.request_attempts,
+                                               m_log);
 
   // Configure catalogue
   const cta::rdbms::Login catalogueLogin = cta::rdbms::Login::parseFile(CATALOGUE_CONFIG_PATH);
@@ -448,19 +455,12 @@ void TapeLabelCmd::mountTape(const std::string& vid) {
 // createDrive
 //------------------------------------------------------------------------------
 std::unique_ptr<cta::tape::drive::DriveInterface> TapeLabelCmd::createDrive() {
-  cta::tape::SCSI::DeviceVector dv(m_sysWrapper);
-  cta::tape::SCSI::DeviceInfo driveInfo = dv.findBySymlink(m_devFilename);
-
-  // Instantiate the drive object
-  std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(driveInfo, m_sysWrapper));
-
-  if (nullptr == drive.get()) {
-    cta::exception::Exception ex;
-    ex.getMessage() << "Failed to instantiate drive object";
-    throw ex;
-  }
-
-  return drive;
+  const cta::common::dataStructures::DriveInfo driveInfo(m_unitName,
+                                                         cta::utils::getShortHostname(),
+                                                         m_logicalLibrary,
+                                                         m_devFilename,
+                                                         m_rawLibrarySlot);
+  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
 }
 
 //------------------------------------------------------------------------------

@@ -6,6 +6,7 @@
 #include "DriveGeneric.hpp"
 #include "DriveInterface.hpp"
 #include "FakeDrive.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/system/Wrapper.hpp"
 
@@ -20,6 +21,38 @@ using ::testing::AtLeast;
 using ::testing::Return;
 
 namespace unitTests {
+
+TEST(cta_tape_drive_Drive, ConfiguredFactoryPreservesPreparedDriveAndSetsInfo) {
+  cta::tape::System::fakeWrapper system;
+  system.setupForVirtualDriveSLC6();
+  auto* prepared = new cta::tape::drive::FakeDrive();
+  prepared->writeBlock("data", 4);
+  prepared->rewind();
+  system.m_pathToDrive["/dev/nst0"] = prepared;
+  const cta::common::dataStructures::DriveInfo info("drive", "host", "library", "/dev/tape_T10D6116", "dummy");
+
+  auto drive = cta::tape::drive::createDrive(info, system);
+
+  ASSERT_EQ(prepared, drive.get());
+  EXPECT_EQ(info.driveName, drive->info.driveName);
+  EXPECT_EQ(info.host, drive->info.host);
+  EXPECT_EQ(info.logicalLibrary, drive->info.logicalLibrary);
+  EXPECT_EQ(info.devFilename, drive->info.devFilename);
+  EXPECT_EQ(info.rawLibrarySlot, drive->info.rawLibrarySlot);
+  char data[4];
+  ASSERT_EQ(4, drive->readBlock(data, sizeof(data)));
+  EXPECT_EQ("data", std::string(data, sizeof(data)));
+}
+
+TEST(cta_tape_drive_Drive, ConfiguredFactoryReportsLookupFailure) {
+  cta::tape::System::fakeWrapper system;
+  system.setupForVirtualDriveSLC6();
+  const cta::common::dataStructures::DriveInfo info("drive", "host", "library", "/dev/missing", "dummy");
+  std::string_view stage;
+
+  EXPECT_THROW(cta::tape::drive::createDrive(info, system, &stage), cta::exception::Exception);
+  EXPECT_EQ("Configured drive lookup failed", stage);
+}
 
 TEST(cta_tape_drive_Drive, OpensCorrectly) {
   /* Prepare the test harness */

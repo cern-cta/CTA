@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-/// Tape-drive abstractions, status types and device factory.
+/// Tape-drive abstractions and status types.
 namespace cta::tape::drive {
 
 /// Media readiness could not be established; this alone does not imply an unusable drive after cleanup.
@@ -350,11 +350,6 @@ public:
 
   cta::common::dataStructures::DriveInfo info;
 };
-
-/// @brief Create a drive implementation selected from the discovered device identity.
-/// The returned pointer owns the drive; the borrowed system wrapper must outlive it.
-/// Unsupported device types and device-open failures raise exceptions.
-std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw);
 
 /// Read the unit serial number through a borrowed open device descriptor and system wrapper.
 std::string getSerialNumber(const int& fd, System::virtualWrapper& sw);

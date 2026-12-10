@@ -17,9 +17,9 @@
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/ScopeExit.hpp"
 #include "scheduler/RetrieveMount.hpp"
+#include "taped/drive/DriveFactory.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/rao/RAOParams.hpp"
-#include "taped/scsi/Device.hpp"
 #include "taped/session/ScopedTapeSessionReporter.hpp"
 #include "taped/session/TapeSessionReporter.hpp"
 #include "taped/session/VolumeInfo.hpp"
@@ -114,7 +114,7 @@ struct TapeSession::ExecutionState {
 TapeSession::TapeSession(log::Logger& log,
                          System::virtualWrapper& sysWrapper,
                          const common::dataStructures::DriveInfo& driveInfo,
-                         mediachanger::MediaChangerFacade& mc,
+                         mediachanger::MediaChangerProxy& mc,
                          TapeMount& tapeMount,
                          const TransfersConfig& transfersConfig,
                          const uint32_t tapeLoadTimeoutSecs,
@@ -466,16 +466,7 @@ std::unique_ptr<drive::DriveInterface> TapeSession::findDrive(log::LogContext& l
   constexpr auto reason = common::dataStructures::DriveDownReason::SessionDriveAccessFailed;
   std::string_view stage = "Drive discovery failed";
   try {
-    SCSI::DeviceVector devices(m_sysWrapper);
-    stage = "Configured drive lookup failed";
-    const auto driveInfo = devices.findBySymlink(m_driveInfo.devFilename);
-    stage = "Drive opening failed";
-    auto drive = drive::createDrive(driveInfo, m_sysWrapper);
-    if (!drive) {
-      throw exception::Exception("Drive creation returned no drive");
-    }
-    drive->info = m_driveInfo;
-    return drive;
+    return drive::createDrive(m_driveInfo, m_sysWrapper, &stage);
   } catch (...) {
     // Record the operation stage and cause before propagating the original exception.
     std::string detail(stage);

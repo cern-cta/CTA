@@ -8,7 +8,7 @@
 #include "DriveInterface.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/log/LogContext.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/scsi/Device.hpp"
 
 #include <chrono>
@@ -34,7 +34,7 @@ public:
   ///
   /// Drive identity and VID are copied; an empty VID means the mounted tape is unknown.
   /// tapeUnloadTimeout limits readiness polling in seconds, including time spent opening the drive.
-  DriveCleaner(cta::mediachanger::MediaChangerFacade& mc,
+  DriveCleaner(cta::mediachanger::MediaChangerProxy& mc,
                cta::log::Logger& log,
                const cta::common::dataStructures::DriveInfo& driveInfo,
                const std::string& vid,
@@ -72,7 +72,7 @@ public:
 
 private:
   TapeSessionTracker& m_tracker;
-  cta::mediachanger::MediaChangerFacade& m_mediachanger;
+  cta::mediachanger::MediaChangerProxy& m_mediachanger;
   cta::log::LogContext m_lc;
   const cta::common::dataStructures::DriveInfo m_driveInfo;
   const std::string m_vid;
@@ -100,9 +100,6 @@ private:
   ///
   /// Return std::nullopt if the VID is unknown or inspection fails; log and suppress inspection errors.
   std::optional<std::string> readVolumeLabel(drive::DriveInterface& drive);
-
-  /// Discover and open the configured drive; return ownership or propagate an error.
-  std::unique_ptr<drive::DriveInterface> createDrive(System::virtualWrapper& sysWrapper);
 
   /// Attempt unloading, logging and counting failures before continuing with robotic dismount.
   void unloadTape(drive::DriveInterface& drive);

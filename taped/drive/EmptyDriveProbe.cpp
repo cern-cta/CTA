@@ -7,7 +7,7 @@
 
 #include "DriveInterface.hpp"
 #include "common/exception/Exception.hpp"
-#include "taped/scsi/Device.hpp"
+#include "taped/drive/DriveFactory.hpp"
 
 namespace cta::tape::daemon {
 
@@ -15,12 +15,7 @@ EmptyDriveProbeResult probeEmptyDrive(const common::dataStructures::DriveInfo& d
                                       System::virtualWrapper& sysWrapper) {
   using Status = EmptyDriveProbeResult::Status;
   try {
-    SCSI::DeviceVector devices(sysWrapper);
-    const auto device = devices.findBySymlink(driveInfo.devFilename);
-    auto drive = drive::createDrive(device, sysWrapper);
-    if (!drive) {
-      return {Status::Failed, "Failed to instantiate drive object"};
-    }
+    auto drive = drive::createDrive(driveInfo, sysWrapper);
 
     // Only inspect presence: even an empty drive must retain its current configuration.
     return {drive->hasTapeInPlace() ? Status::CartridgePresent : Status::Empty, {}};

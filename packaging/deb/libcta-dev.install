@@ -10,7 +10,7 @@ usr/lib/*/libctaprotobuf.so
 usr/lib/*/libctascsi.so
 usr/lib/*/libctadisk.so
 usr/lib/*/libctadropschemacmd.so
-usr/lib/*/libctamediachanger.so
+usr/lib/*/libcta-mediachanger-client.so
 usr/lib/*/libctardbms.so
 usr/lib/*/libctardbmspostgres.so
 usr/lib/*/libctardbmssqlite.so

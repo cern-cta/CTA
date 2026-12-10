@@ -26,7 +26,7 @@
 #include "common/process/threading/Thread.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger/MediaChangerFacade.hpp"
+#include "mediachanger-client/DmcProxy.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/testingMocks/MockArchiveJob.hpp"
 #include "scheduler/testingMocks/MockArchiveMount.hpp"
@@ -958,8 +958,7 @@ public:
     }
     config.encryption.reset();
     config.no_block_move_timeout_secs = 600;
-    cta::mediachanger::RmcProxy proxy;
-    cta::mediachanger::MediaChangerFacade changer(proxy, logger);
+    cta::mediachanger::DmcProxy changer(logger);
     std::optional<TapeSessionResult> result;
     TapeSession session(logger, system, info, changer, mount, config, 1, 1, getCatalogue());
     const auto& tracker = session.tracker();
@@ -1218,8 +1217,7 @@ void checkStopBeforeStartupIsEmptyMount(cta::catalogue::Catalogue& catalogue, st
   system.fake.setupForVirtualDriveSLC6();
   system.fake.m_pathToDrive["/dev/nst0"] = new cta::tape::drive::FakeDrive();
   cta::common::dataStructures::DriveInfo info("T10D6116", "host", "TestLogicalLibrary", "/dev/tape_T10D6116", "dummy");
-  cta::mediachanger::RmcProxy proxy;
-  cta::mediachanger::MediaChangerFacade changer(proxy, logger);
+  cta::mediachanger::DmcProxy changer(logger);
   TransfersConfig config;
   config.buffer_count = 2;
   config.buffer_size_bytes = 1024;
@@ -1302,8 +1300,7 @@ TEST_P(TapeSessionTest, ArchiveAsyncFetchFailureDrainsAndMarksSessionUnsuccessfu
                                                     "TestLogicalLibrary",
                                                     "/dev/tape_T10D6116",
                                                     "dummy");
-        cta::mediachanger::RmcProxy proxy;
-        cta::mediachanger::MediaChangerFacade changer(proxy, logger);
+        cta::mediachanger::DmcProxy changer(logger);
 
         TransfersConfig config;
         config.buffer_count = 2;
@@ -1364,8 +1361,7 @@ TEST_P(TapeSessionTest, ArchiveDrainDuringFetchCompletesAcquiredJob) {
                                                     "TestLogicalLibrary",
                                                     "/dev/tape_T10D6116",
                                                     "dummy");
-        cta::mediachanger::RmcProxy proxy;
-        cta::mediachanger::MediaChangerFacade changer(proxy, logger);
+        cta::mediachanger::DmcProxy changer(logger);
 
         TransfersConfig config;
         config.buffer_count = 2;
@@ -2165,8 +2161,7 @@ TEST_P(TapeSessionTest, TapeSessionGooddayRecall) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   cta::tape::daemon::TapeSession
@@ -2451,8 +2446,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumRecall) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   cta::tape::daemon::TapeSession
@@ -2749,8 +2743,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongRecall) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -2992,8 +2985,7 @@ TEST_P(TapeSessionTest, TapeSessionRAORecall) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   cta::tape::daemon::TapeSession
@@ -3241,8 +3233,7 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallLinearAlgorithm) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   cta::tape::daemon::TapeSession
@@ -3491,8 +3482,7 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
   dataTransferConf.no_block_move_timeout_secs = 600;
 
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   cta::tape::daemon::TapeSession
@@ -3744,8 +3734,7 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallSLTFRAOAlgorithm) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   cta::tape::daemon::TapeSession
@@ -3983,8 +3972,7 @@ TEST_P(TapeSessionTest, TapeSessionNoSuchDrive) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -4173,8 +4161,7 @@ TEST_P(TapeSessionTest, TapeSessionFailtoMount) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -4376,8 +4363,7 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -4604,8 +4590,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongFileSizeMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -4828,8 +4813,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -5054,8 +5038,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongFilesizeInMiddleOfBatchMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -5275,8 +5258,7 @@ TEST_P(TapeSessionTest, TapeSessionMissingFilesMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -5499,8 +5481,7 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
@@ -5745,8 +5726,7 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullOnFlushMigration) {
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
-  cta::mediachanger::RmcProxy rmcProxy;
-  cta::mediachanger::MediaChangerFacade mc(rmcProxy, dummyLog);
+  cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
   TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
