@@ -6,7 +6,7 @@
 
 The scheduler DB holds the queued work: archive, retrieve and repack jobs, which mount owns each of them, and what remains to be reported to the disk system. These pages describe the interface the scheduler logic uses to reach it, how its two backends implement that interface, and the backend-independent [scheduling algorithm](scheduling-algorithm.md) built on top. For what the scheduler does and why, see [Scheduling](../../../../concepts/data-management/scheduling.md).
 
-The scheduler logic in `scheduler/` reaches the queues only through the abstract `SchedulerDatabase` class, implemented by `OStoreDB` (objectstore, `scheduler/OStoreDB/`) or `RelationalDB` (PostgreSQL, `scheduler/rdbms/`). See the [code layout](../index.md#code-layout) for how this fits with the catalogue and the low-level `objectstore/` and `rdbms/` layers.
+The scheduler logic in `scheduler/` reaches the queues only through the abstract `SchedulerDatabase` class, implemented by `OStoreDB` (objectstore, `scheduler/OStoreDB/`) or `RelationalDB` (PostgreSQL, `scheduler/rdbms/`). See the [code layout](../index.md#code-layout) for how this fits with the catalogue and the low-level `lib/cpp/cta-objectstore/` and `rdbms/` layers.
 
 !!! info "The "scheduler" is **not** a process"
 

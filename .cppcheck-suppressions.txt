@@ -3,5 +3,5 @@ syntaxError:*Tests.cpp
 unknownMacro:taped/file/FileTest.cpp
 unknownMacro:taped/file/OSMFileTest.cpp
 nullPointer:common/utils/utils.cpp
-uninitStructMember:objectstore/RetrieveRequest.cpp
+uninitStructMember:lib/cpp/cta-objectstore/src/RetrieveRequest.cpp
 preprocessorErrorDirective:common/jwt-cpp/tests/*

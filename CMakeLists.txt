@@ -228,7 +228,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   add_subdirectory(disk)
 
   if(NOT CTA_USE_PGSCHED)
-    add_subdirectory(objectstore)
+    add_subdirectory(lib/cpp/cta-objectstore)
   endif()
 
   add_subdirectory(rdbms)

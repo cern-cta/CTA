@@ -12,11 +12,11 @@
 #include "common/log/StringLogger.hpp"
 #include "objectstore/BackendPopulator.hpp"
 #include "objectstore/BackendRados.hpp"
-#include "objectstore/BackendRadosTestSwitch.hpp"
 #include "objectstore/BackendVFS.hpp"
 #include "scheduler/OStoreDB/MemQueues.hpp"
 #include "scheduler/OStoreDB/OStoreDBFactory.hpp"
 #include "scheduler/OStoreDB/OStoreDBTest.hpp"
+#include "tests/support/BackendRadosTestSwitch.hpp"
 
 #include <limits>
 #include <list>
