@@ -186,6 +186,17 @@
       "allowedVersions": "/^3[.]/"
     },
     {
+      "description":
+        "Hold Trivy at 0.69.3 because CERN sbom-helper 0.3.2 rejects CycloneDX 1.7. Re-enable updates after the helper supports 1.7 and the SBOM pipeline passes.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "docker.io/aquasec/trivy"
+      ],
+      "enabled": false
+    },
+    {
       "description": "Keep the CI databases on PostgreSQL 17.",
       "matchDatasources": [
         "docker"
