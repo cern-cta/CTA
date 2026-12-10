@@ -79,6 +79,23 @@ TapeMountDecisionInfo::createArchiveMount(const cta::SchedulerDatabase::Potentia
     // state and the session logs. Reporting only: the VO drive-limit accounting never reads the
     // stored VO - it re-derives it from the mount type (Scheduler::sortAndGetTapesForMountInfo).
     am.mountInfo.vo = mount.vo;
+    // Every production mount reaches this point with a resolved VO: the Scheduler fills it for all
+    // potential mounts (the default repack VO for repacking mounts, the tape pool's VO otherwise)
+    // and its drive-limit check throws on an unresolved one before any mount is created. An empty
+    // VO therefore means a caller bypassed that resolution (direct createArchiveMount() calls in
+    // unit tests do); warn rather than throw, so such tests keep working while a future misrouted
+    // production path shows up in the logs instead of silently reporting empty VOs.
+    if (mount.vo.empty()) {
+      // Log through the live container: a temporary ScopedParamContainer pops its params in its
+      // destructor at the end of its own statement, so a separate m_lc.log() on the next line
+      // would run after tapeVid/tapePool were already removed.
+      log::ScopedParamContainer(m_lc)
+        .add("tapeVid", tape.vid)
+        .add("tapePool", tape.tapePool)
+        .log(cta::log::WARNING,
+             "In TapeMountDecisionInfo::createArchiveMount(): potential mount carries an empty VO; the drive "
+             "state and tape session logs will report an empty VO for this mount.");
+    }
     am.mountInfo.mediaType = tape.mediaType;
     am.mountInfo.labelFormat = tape.labelFormat;
     am.mountInfo.vendor = tape.vendor;

@@ -1576,6 +1576,47 @@ TEST_P(RelationalDBTest, createArchiveMountTakesVoFromThePotentialMountNotTheTap
   EXPECT_EQ("REPACK", optDrive->nextVo.value_or(""));
 }
 
+// The user-archive side of the VO contract (#1814): for an ArchiveForUser mount the Scheduler
+// resolves the potential mount's VO to the tape pool's VO (Scheduler::sortAndGetTapesForMountInfo),
+// and createArchiveMount() must carry exactly that onto the mount and the pre-announced drive
+// state - guarding this flavour the way createArchiveMountTakesVoFromThePotentialMountNotTheTape
+// guards the repack flavour, so a future change branching per mount type is caught on both sides.
+TEST_P(RelationalDBTest, createArchiveMountCarriesThePoolVoForUserArchives) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+
+  queueArchiveJob(getDb(), lc, 113, "tapePoolUserVo", "UV", 1000);
+  getDb().waitSubthreadsComplete();
+
+  auto mountInfo = getDb().getMountInfo(lc);
+  ASSERT_EQ(1u, mountInfo->potentialMounts.size());
+  auto potentialMount = mountInfo->potentialMounts.front();
+  ASSERT_EQ(common::dataStructures::MountType::ArchiveForUser, potentialMount.type);
+  // Model the Scheduler's non-repack resolution: the pool's VO on the potential mount. The tape
+  // carries a different value so the test fails if the mount ever reads the tape's VO again.
+  potentialMount.vo = "userPoolVo";
+
+  catalogue::TapeForWriting tape;
+  tape.vid = "vidUV";
+  tape.tapePool = potentialMount.tapePool;
+  tape.vo = "someOtherVo";
+  tape.mediaType = "T10k";
+  tape.vendor = "Oracle";
+  tape.capacityInBytes = 1'000'000'000ULL;
+  tape.labelFormat = common::dataStructures::Label::Format::CTA;
+
+  auto mount = mountInfo->createArchiveMount(potentialMount, tape, "drive", "library", "host");
+  ASSERT_NE(nullptr, mount);
+  EXPECT_EQ("userPoolVo", mount->mountInfo.vo);
+
+  auto& catalogue = getDb().getCatalogue();
+  const auto optDrive = catalogue.DriveState()->getTapeDrive("drive");
+  ASSERT_TRUE(optDrive.has_value());
+  EXPECT_EQ("userPoolVo", optDrive->nextVo.value_or(""));
+}
+
 // Regression test: a mount busy reporting an already-fetched batch must not look inactive to
 // the dead-mount reclaim routine for not having fetched new work recently -
 // refreshMountLivenessHeartbeat() must also run on report, not just on fetch. Before the fix,
