@@ -4,7 +4,7 @@
 # Dockerfile used for building CTA rpms
 
 # CI installs source-package build dependencies at runtime, which requires root.
-FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:7002f355b8da9e81c9118bf247a2a02722c04e8ecb4c95a360d4be030463b3c2
+FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4d4f15674876eda1cfa99336f4a46723e6b3e8fe1067409d037ec
 
 # Build helpers must support the distribution Python; newer Python tooling belongs in the Python CI image.
 ARG CARGO_CYCLONEDX_VERSION="=0.5.9"

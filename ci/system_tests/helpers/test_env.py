@@ -96,8 +96,7 @@ class TestEnv:
         def pod_name(pod: V1Pod) -> str:
             if pod.metadata is None:
                 return ""
-            name: str = pod.metadata.name
-            return name or ""
+            return pod.metadata.name or ""
 
         pod_items.sort(key=pod_name)
 

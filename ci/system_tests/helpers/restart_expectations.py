@@ -59,6 +59,8 @@ class RestartExpectations:
             pods = connection.core.list_namespaced_pod(namespace=group.namespace, label_selector=group.selector).items
             for pod in pods:
                 assert pod.metadata is not None, "Pod metadata unavailable"
+                assert pod.metadata.uid is not None, "Pod UID unavailable"
+                assert pod.metadata.name is not None, "Pod name unavailable"
                 assert pod.status is not None, f"Pod status unavailable for {group.namespace}/{pod.metadata.name}"
                 statuses = [s for s in pod.status.container_statuses or [] if s.name == group.container]
                 assert statuses, (

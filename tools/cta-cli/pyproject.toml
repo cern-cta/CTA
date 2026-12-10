@@ -28,7 +28,7 @@
     "rich",
     "pyjwt>=2.14.0",
     "cryptography>=47.0.0",
-    "grpcio-health-checking>=1.84.1",
+    "grpcio-health-checking>=1.85.3",
   ]
 
   [project.urls]

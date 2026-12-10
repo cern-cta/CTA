@@ -156,6 +156,8 @@ class K8sConnection(RemoteConnection):
             raise RuntimeError("Kubernetes pod metadata is unavailable")
         uid = metadata.uid
         name = metadata.name
+        if uid is None or name is None:
+            raise RuntimeError("Kubernetes pod UID or name is unavailable")
         try:
             self.core.delete_namespaced_pod(
                 name=name,
@@ -172,7 +174,9 @@ class K8sConnection(RemoteConnection):
                         label_selector=self.label_selector,
                     ).items
 
-                    if all(p.metadata.uid != uid for p in pods):
+                    if all(
+                        p.metadata is not None and p.metadata.uid is not None and p.metadata.uid != uid for p in pods
+                    ):
                         break
 
                     time.sleep(0.5)
@@ -205,10 +209,10 @@ class K8sConnection(RemoteConnection):
     def container_snapshot(self) -> ContainerSnapshot:
         """Read current container identity and termination evidence without using cached status."""
         pod = self.core.read_namespaced_pod(name=self._pod_name, namespace=self.namespace)
-        if not isinstance(pod, V1Pod):
-            raise TypeError("Kubernetes API returned an invalid pod")
         if pod.metadata is None or pod.status is None:
             raise RuntimeError("Pod metadata or status is unavailable")
+        if pod.metadata.uid is None:
+            raise RuntimeError("Kubernetes pod UID is unavailable")
         for status in pod.status.container_statuses or []:
             if status.name == self.container:
                 return ContainerSnapshot(
@@ -247,13 +251,10 @@ class K8sConnection(RemoteConnection):
     @override
     def get_ip(self) -> str:
         try:
-            pod_response = self.core.read_namespaced_pod(
+            pod = self.core.read_namespaced_pod(
                 name=self._pod_name,
                 namespace=self.namespace,
             )
-            if not isinstance(pod_response, V1Pod):
-                raise TypeError("Kubernetes API returned an invalid pod")
-            pod = pod_response
         except ApiException as e:
             raise RuntimeError(f"Failed to get pod IP: {e}") from e
 
