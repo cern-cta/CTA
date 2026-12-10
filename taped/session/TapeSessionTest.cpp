@@ -26,7 +26,7 @@
 #include "common/process/threading/Thread.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger/DmcProxy.hpp"
+#include "mediachanger-client/DmcProxy.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/testingMocks/MockArchiveJob.hpp"
 #include "scheduler/testingMocks/MockArchiveMount.hpp"

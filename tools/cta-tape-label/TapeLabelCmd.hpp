@@ -8,7 +8,7 @@
 #include "common/CmdLineTool.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/StdoutLogger.hpp"
-#include "mediachanger/MediaChangerProxy.hpp"
+#include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 

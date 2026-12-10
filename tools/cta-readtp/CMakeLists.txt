@@ -18,7 +18,7 @@ target_link_libraries(cta-readtp
   ctatapedsession
   ctascheduler
   ctadisk
-  ctamediachanger
+  cta-mediachanger-client
   ctacatalogue
   ctascsi
 )

@@ -18,7 +18,7 @@ set (CTA_UNIT_TEST_LIBS
   ctaruntimeunittests
   ctaprotobufunittests
   ctaexceptionunittests
-  ctamediachangerunittests
+  cta-mediachanger-client-unit-tests
   ctamaintdunittests
   cta-grpc-server-unit-tests
   cta-service-resources-unit-tests

@@ -28,7 +28,7 @@ It is installed at `/usr/share/doc/cta-rmcd/examples/cta-rmcd.example.toml`.
 
     ```toml
     --8<--
-    mediachanger/rmcd/cta-rmcd.example.toml
+    app/cta-rmcd/cta-rmcd.example.toml
     --8<--
     ```
 

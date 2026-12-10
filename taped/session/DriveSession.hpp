@@ -10,7 +10,7 @@
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/dataStructures/DriveReport.hpp"
 #include "common/log/LogContext.hpp"
-#include "mediachanger/MediaChangerProxy.hpp"
+#include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/drive/DriveReservation.hpp"
 #include "taped/session/TapeSessionResult.hpp"

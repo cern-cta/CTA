@@ -16,7 +16,7 @@ target_link_libraries (cta-tape-label
   ctatapeddrive
   ctatapedfile
   ctatapedsession
-  ctamediachanger
+  cta-mediachanger-client
   ctacatalogue
   ctascsi
 )

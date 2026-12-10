@@ -4,8 +4,8 @@
  */
 
 /*      rmc_export - export/eject a cartridge from the robot */
-#include "mediachanger/librmc/marshall.hpp"
-#include "mediachanger/librmc/serrno.hpp"
+#include "rmc/marshall.hpp"
+#include "rmc/serrno.hpp"
 #include "rmc_api.hpp"
 
 #include <netinet/in.h>
