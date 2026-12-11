@@ -183,12 +183,19 @@ Only then proceed with buffer cleanup and, where appropriate, [tape reclamation]
 
 ## Reusing a repack buffer
 
-On both scheduler backends the disk buffer directory is keyed by the tape alone (`<buffer URL>/<VID>`), so consecutive repacks of the same VID share a directory. Before repacking a VID again, make sure the previous request's buffer directory is gone, or remove it yourself. How leftovers arise differs per backend:
+The disk buffer directory is keyed by the tape alone (`<buffer URL>/<VID>`), so consecutive repacks of the same VID share a directory. Follow the advice for your scheduler backend.
 
-- **PostgreSQL scheduler backend**: staged files and the `<VID>` directory are deleted in one best-effort sweep after the request reaches `Complete`. Those deletions can still be running, or have been abandoned, when a new repack of the same VID starts staging — and may then remove files the new request just staged, failing its archive subrequests. This is buffer file loss only; catalogue copies are never touched.
-- **Objectstore scheduler backend**: each staged file is deleted as its rearchive is reported, and the `<VID>` directory itself is never removed; files of failed or crashed subrequests stay behind.
+### PostgreSQL scheduler backend
 
-On both backends, audit the buffer after crashes and cancellations: orphaned `<VID>` directories whose requests show `Complete` or `Failed`, or that were cancelled (cancellation removes only scheduler state), are never cleaned up automatically and need manual or janitor cleanup.
+- Staged files and the `<VID>` directory are deleted in one best-effort sweep after the request reaches `Complete`. The sweep can still be running, or have been abandoned, when a new repack of the same VID starts staging, and may then delete files the new request just staged; its archive subrequests fail and need operator retries. Catalogue copies are never touched, so this is buffer file loss, not data loss.
+- Before repacking a VID again, wait until the previous `<VID>` buffer directory is gone, or remove it yourself.
+- After a crash or a cancellation, remove orphaned `<VID>` directories yourself: requests that show `Complete` or `Failed`, or that were cancelled (cancellation removes only scheduler state), never clean them up afterwards.
+
+### Objectstore scheduler backend
+
+- Each staged file is deleted as its rearchive is reported; the `<VID>` directory itself is never removed, and files of failed or crashed subrequests stay behind.
+- Remove the previous `<VID>` buffer directory before repacking the same VID again, so leftover files cannot be mistaken for freshly staged ones.
+- After a crash or a cancellation, remove orphaned `<VID>` directories yourself; nothing cleans them up automatically.
 
 ## Other functionalities
 
