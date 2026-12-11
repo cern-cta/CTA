@@ -17,7 +17,7 @@ namespace cta::utils {
 
 /**
  * Retry schedule for retryWithBackoff(): how many retries, and how the delay between them grows.
- * The delay before retry N is firstDelay * delayMultiplier^(N-1), so 1.0 retries at a constant
+ * The delay before retry N is initialDelay * delayMultiplier^(N-1), so 1.0 retries at a constant
  * interval and the conventional exponential backoff is 2.0 or more. The caller blocks for up to
  * the sum of the whole schedule, so keep it short enough for the path that runs it.
  */
@@ -25,7 +25,7 @@ struct BackoffPolicy {
   /// Retries after the initial attempt; total attempts = maxRetries + 1.
   size_t maxRetries;
   /// Delay before the first retry.
-  std::chrono::milliseconds firstDelay;
+  std::chrono::milliseconds initialDelay;
   /// Factor applied to the delay after each retry; must be >= 1.0.
   double delayMultiplier = 2.0;
 };
@@ -42,7 +42,7 @@ struct BackoffPolicy {
  */
 template<typename F>
 void retryWithBackoff(F&& fn, const BackoffPolicy& policy, cta::log::LogContext& lc, const std::string& description) {
-  std::chrono::milliseconds delay = policy.firstDelay;
+  std::chrono::milliseconds delay = policy.initialDelay;
   for (size_t attempt = 0;; ++attempt) {
     try {
       fn();
