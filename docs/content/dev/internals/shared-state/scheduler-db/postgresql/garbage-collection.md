@@ -22,25 +22,36 @@ told of the success. The archive flavour of the active-queue routine therefore r
 
 ```mermaid
 flowchart TB
-    DEAD(("dead mount's archive job,\nstill at AJS_ToTransferFor*")) --> FETCH["fetchOrphanedArchiveJobIdentities()\nlock-free read: JOB_ID, ARCHIVE_FILE_ID,\nCOPY_NB, VID, REQUEST_JOB_COUNT,\nand (repack) the repack SOURCE VID"]
-    FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\nONE getArchiveFileByIds() query\nfor the whole batch, keyed on the IMMUTABLE\nARCHIVE_FILE_ID (not the mutable DISK_FILE_ID,\nwhich would make a written copy look lost);\nruns outside any scheduler row locks"]
-    LOOKUP -- "catalogue unreachable:\nno evidence either way" --> DEFER["whole batch retried\non a later pass\n(transient, self-healing)"]
-    LOOKUP --> RESCUE["rescueOrphanedArchiveJobs()\n(one transaction)"]
-    RESCUE -- "COPY_NB not catalogued:\nthe write never happened" --> REQUEUE["requeue to PENDING,\nMOUNT_ID NULL -\nfresh transfer, as before"]
-    RESCUE -- "repack copy still on the repack\nSOURCE VID: the replacement write\nnever committed" --> REQUEUE
-    RESCUE -- "COPY_NB catalogued on any\nnon-source tape: copy is durable -\ncompleted where it lies (a pool\nmismatch is logged, never rewritten)" --> REPLAY["replay the completion the session\nwould have written:\nsingle-copy -> AJS_ToReportToUserForSuccess\nmulti-copy -> updateMultiCopyJobSuccess()\nrepack -> updateRepackJobSuccess()"]
+    DEAD(("dead mount's archive job\nAJS_ToTransferFor*")) --> FETCH["fetchOrphanedArchiveJobIdentities()\nlock-free identity read"]
+    FETCH -- "read failed" --> DEFER["defer: whole batch\nretried on a later pass"]
+    FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\none batched catalogue query"]
+    LOOKUP -- "catalogue unreachable" --> DEFER
+    LOOKUP --> CLS{"copy catalogued on\na non-source tape?"}
+    subgraph RESCUE["rescueOrphanedArchiveJobs() — one transaction"]
+      REQUEUE["requeue to PENDING\n(MOUNT_ID NULL)"]
+      REPLAY["replay the completion the\nsession would have written"]
+    end
+    CLS -- "no: write never\ncommitted" --> REQUEUE
+    CLS -- "yes: copy\nis durable" --> REPLAY
 
     classDef action fill:#3498db,color:#ffffff,stroke:#333,stroke-width:1px;
     classDef okterm fill:#27ae60,color:#fff,stroke:#333;
     classDef warn fill:#f39c12,color:#fff,stroke:#333;
-    class FETCH,LOOKUP,RESCUE action;
+    class FETCH,LOOKUP,CLS action;
     class REPLAY,REQUEUE okterm;
     class DEFER warn;
 ```
 
-There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The "catalogue unreachable" defer is transient — it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
+The steps in detail:
 
-Three rules keep this reconciliation honest:
+- **Fetch** reads, without locks, the identities the decision needs: `JOB_ID`, `ARCHIVE_FILE_ID`, `COPY_NB`, `VID`, `REQUEST_JOB_COUNT` and, for repack, the repack **source** VID.
+- **Lookup** issues one `getArchiveFileByIds()` query for the whole batch, outside any scheduler row locks, and classifies each job. "Write never committed" covers two cases: the `COPY_NB` is not catalogued at all, or a repack copy is catalogued only on the repack **source** tape (the replacement write never happened). Any non-source tape confirms the copy as durable; a pool mismatch is logged, never rewritten.
+- **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared — a fresh transfer, as before.
+- **Replay** drives the transition the dead session would have written: single-copy jobs flip to `AJS_ToReportToUserForSuccess`, multi-copy groups go through `updateMultiCopyJobSuccess()`, repack jobs through `updateRepackJobSuccess()`.
+
+There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The defer — a failed identity read, or an unreachable catalogue leaving no evidence either way — is transient: it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
+
+Three rules keep this reconciliation correct:
 
 - **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFileByIds()` call covers the whole batch.
 - **The row's `VID` is corrected** when the confirmed copy sits on a tape other than the one targeted, so the success sweep credits the tape that really holds it.
