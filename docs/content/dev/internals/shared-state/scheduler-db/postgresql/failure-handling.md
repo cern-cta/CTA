@@ -289,11 +289,19 @@ exhausted its budget; the statuses and queues each path writes are traced in the
 
 ### Why user requests fail as a group
 
-A user archive request's copies exist for redundancy. Once one copy is permanently lost the request
-cannot meet that goal, so the others are wasted work: both exceed-retries functions expand to every
-copy of the `ARCHIVE_REQUEST_ID` when `REQUEST_JOB_COUNT > 1`. Force-settling a copy a drive is
-still writing is safe here because **nothing in the user workflow reads "all copies terminal" as
-permission to delete anything** — the source file belongs to the user's disk system.
+A user archive request creates one job per tape copy its storage class requires
+(`REQUEST_JOB_COUNT` of them, sharing one `ARCHIVE_REQUEST_ID`); the copies exist so the file
+survives the loss of a single tape. "One copy is permanently lost" means that the job supposed to
+write that copy has exhausted every transfer retry, so this request will never create it. Nothing
+that exists is destroyed: the source file is still in the user's disk system, and any sibling copy
+already on tape stays catalogued. But the request can no longer deliver the promised number of
+copies, so completing the remaining jobs would spend tape bandwidth on a request that has already
+failed as a whole; instead the whole request fails and the failure is reported to the disk system,
+which still holds the source file for a resubmission. Concretely, both exceed-retries functions
+expand to every copy of the `ARCHIVE_REQUEST_ID` when `REQUEST_JOB_COUNT > 1`. Force-settling a
+copy a drive is still writing is safe here because **nothing in the user workflow reads "all
+copies terminal" as permission to delete anything**: the source file belongs to the user's disk
+system.
 
 That `ARCHIVE_REQUEST_ID`-wide reach cuts both ways: any path that touches a copy's row by `JOB_ID`
 alone, without checking its status, can silently *undo* the settlement. `requeueJobBatch()` — used
