@@ -194,19 +194,12 @@ statement per non-empty group, so a mixed batch still costs a handful of stateme
 
 #### Retrying the write before falling back: `retryWithBackoff()`
 
-Point 1 has a sharp edge: its requeue bucket cannot retry the *report* (Note 1, further down —
+Point 1 has a sharp edge: its requeue bucket cannot retry the *report* (Note 1, further down;
 `STATUS` never reached a report status, so the row only parks for the dead-mount GC, whose
 [catalogue reconciliation](garbage-collection.md#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing)
-later replays the completion instead of re-writing the already-catalogued copy to tape).
-`cta::utils::retryWithBackoff()` (`common/utils/RetryWithBackoff.hpp`) softens this by retrying the
-write itself after a `cta::exception::Exception`, per a `BackoffPolicy` of retry count, first delay
-and delay multiplier. The call site uses two retries from 10 seconds with a multiplier of 3: the
-report worker waits 10 seconds before the first retry and 30 seconds before the second, so 40
-seconds of waiting if both delays are used.
-It logs each retry and rethrows the last exception if both retries fail. It wraps exactly one call site,
-`ArchiveMount::reportJobsBatchTransferred()`'s `set(Repack)JobBatchTransferred()` call, and is
-deliberately restricted to background/worker-thread work; it must never wrap a frontend-synchronous
-RPC path where a caller is blocked waiting.
+later replays the completion instead of re-writing the already-catalogued copy to tape). To ride
+out a transient DB blip without taking that detour, the write is first retried in place with
+exponential backoff (`cta::utils::retryWithBackoff()`, at most 40 seconds of waiting in total).
 
 The delays are kept short on purpose, because the waiting happens on the report worker while the
 tape session is still winding down. The dismount runs in `~TapeThreadFinalizer` *before*
@@ -214,16 +207,17 @@ tape session is still winding down. The dismount runs in `~TapeThreadFinalizer` 
 still `Unmounting` and the applicable liveness timeout is `mounts.unmount_timeout_secs` (900 s by
 default), measured from when the dismount began. Nothing in `cta-taped` kills a session on that
 timeout, but `/health/live` starts failing, and a deployment with a liveness probe then restarts
-the whole process with every drive in it, discarding the report fifo, which is unbounded and
-applies no backpressure. At 40 s per batch, many consecutive stuck batches still fit inside that
-budget, which is why the delays are kept short. Giving up early costs bookkeeping, never the file: the
-catalogue write has already succeeded, repack's exceed-retries branch routes to
-`updateRepackJobSuccess()` (recovery, not failure), and a user archive keeps its disk copy.
+the drive's `cta-taped` process, discarding the report fifo, which is unbounded and applies no
+backpressure. Short delays keep many consecutive stuck batches inside that budget.
+Giving up early costs bookkeeping, never the file: the catalogue write has already succeeded,
+repack's exceed-retries branch routes to `updateRepackJobSuccess()` (recovery, not failure), and a
+user archive keeps its disk copy. For the same blocking reason the helper is for background
+workers only; it must never wrap a frontend-synchronous RPC path where a caller is waiting.
 
 `RetrieveMount::setJobBatchTransferred()` looks similar but is *not* wrapped: it first calls
 `releaseDiskSpace()`, a non-idempotent `RESERVED_BYTES -= bytes` decrement, and its scheduler-DB
 writes run as up to three separate transactions that swallow their own exceptions. Retrying the
-whole function could double-decrement reserved space or replay an already-committed sub-call — it
+whole function could double-decrement reserved space or replay an already-committed sub-call; it
 needs restructuring for idempotency first, not wrapping.
 
 #### Repack's "terminal" failure here isn't a failure
@@ -438,7 +432,7 @@ flowchart TB
     START(("job dispatched to\na mount for tape write")) --> XFER{"tape write\nsucceeds?"}
 
     XFER -- no --> PFT["prepareFailTransfer()\n(accumulate in m_failedArchiveJobs)"]
-    PFT --> FTB["ArchiveMount::failTransferBatch()\nbucket: isRepack x maxTotalRetries exceeded"]
+    PFT --> FTB["ArchiveMount::failTransferBatch()"]
     FTB -- under budget --> FTR["failTransferBatchRequeue()"]
     FTR --> PENDING["(REPACK_)ARCHIVE_PENDING_QUEUE\nAJS_ToTransferFor(User/Repack)\nretry counters preserved"]
     PENDING -. refetched by a future mount .-> XFER
@@ -455,7 +449,7 @@ flowchart TB
     CAT -- "no: FailedReportCatalogueUpdate" --> FTB
     CAT -- yes --> DBW{"setJobBatchTransferred() /\nsetRepackJobBatchTransferred()\nDB write OK?"}
 
-    DBW -- "no: FailedReportMoveToQueue,\nafter retryWithBackoff() exhausted\nits in-place retries (10s, 30s)" --> FRB["ArchiveMount::failReportBatch()\nbucket: isRepack OR\nreport-retries exceeded (note 1)"]
+    DBW -- "no: FailedReportMoveToQueue,\nafter retryWithBackoff() exhausted\nits in-place retries (10s, 30s)" --> FRB["ArchiveMount::failReportBatch()\n(note 1)"]
     FRB -- "user, report retries left" --> FRR1["failReportBatchRequeue()\nIS_REPORTING=false, STATUS still\nAJS_ToTransferForUser - invisible to\nthe EOS reporter (parks for GC)"]
     FRR1 -. "dead-mount GC reconciles vs the\ncatalogue: copy found there -> completion\nreplayed straight to ToReportToUserForSuccess;\nnot found -> requeued for a new transfer" .-> PENDING
     FRB -- "user, report retries exhausted" --> FRE1U["failReportBatchExceedRetries(false)"]
@@ -517,13 +511,13 @@ flowchart TB
 reaching `ArchiveMount::failReportBatch()` still carries the `reportType` set at `initialize()`
 time, when its `STATUS` was `AJS_ToTransferFor(User/Repack)` — which maps to `NoReportRequired` and
 is never re-evaluated (the status change a successful transfer implies lives only in the DB write
-that just failed). The bucket split is therefore keyed on `isRepack` and the report-retry counters,
-never on `reportType` — a `reportType` check would be true for every job unconditionally and send a
+that just failed). The split is therefore keyed on `isRepack` and the report-retry counters,
+never on `reportType`: a `reportType` check would be true for every job unconditionally and send a
 single transient bookkeeping failure straight to `ARCHIVE_FAILED_QUEUE` without ever spending its
 report-retry budget. A user job is handled in two layers:
 [`retryWithBackoff()`](#retrying-the-write-before-falling-back-retrywithbackoff) first retries the
 write itself in place (10s, then 30s); once that is exhausted, a job with report retries left
-takes the requeue bucket — which at this entry point is a parking spot, not a report retry: with
+takes the requeue group, which at this entry point is a parking spot, not a report retry: with
 `STATUS` still `AJS_ToTransferForUser` the EOS reporter never sees the row, and the dead-mount GC
 later reconciles it against the catalogue — the copy IS catalogued, so the completion is replayed
 rather than the file re-transferred (see
@@ -532,7 +526,7 @@ Only a job over its report-retry budget moves
 to `ARCHIVE_FAILED_QUEUE`. Repack always takes the "exceed" branch, which for it is just
 `updateRepackJobSuccess()` — recovery, safe on every attempt. The other entry point,
 `RelationalDB::failArchiveJobBatchReport()`, is fed by a fresh fetch whose `initialize()` sees the
-real report status, so its requeue bucket drives genuine EOS-report retries.
+real report status, so its requeue group drives genuine EOS-report retries.
 
 **Note 2 — repack's two sides gate the source-file deletion symmetrically.**
 `updateRepackJobSuccess()` reaches `ReadyForDeletion` only once every copy of the group succeeded;
@@ -558,7 +552,7 @@ flowchart TB
     START(("job dispatched to\na mount for tape read")) --> XFER{"tape read\nsucceeds?"}
 
     XFER -- no --> PFT["prepareFailTransfer()\n(accumulate)"]
-    PFT --> FTB["RetrieveMount::failTransferBatch()\nbucket: isRepack x maxTotalRetries exceeded"]
+    PFT --> FTB["RetrieveMount::failTransferBatch()"]
     FTB -- under budget --> FTR["failTransferBatchRequeue()"]
     FTR --> PENDING["(REPACK_)RETRIEVE_PENDING_QUEUE\nretry counters preserved"]
     PENDING -. refetched .-> XFER
