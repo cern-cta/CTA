@@ -8,6 +8,7 @@
 #include "common/exception/Errnum.hpp"
 #include "common/exception/UserError.hpp"
 #include "common/semconv/Attributes.hpp"
+#include "common/utils/InterruptibleSleep.hpp"
 #include "common/utils/Timer.hpp"
 #include "rdbms/Login.hpp"
 #include "telemetry/metrics/MaintdMetrics.hpp"
@@ -45,20 +46,9 @@ RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<s
 // RoutineRunner::stop
 //------------------------------------------------------------------------------
 void RoutineRunner::stop() {
-  m_stopRequested = true;
   m_running = false;
-  // Wake an inter-cycle sleep so shutdown does not wait out the interval. The flag is set before
-  // the notify and re-read under the lock by the sleeper, so a stop racing the start of a sleep
-  // cannot be missed.
-  { std::lock_guard<std::mutex> lock(m_sleepMutex); }
-  m_sleepCondition.notify_all();
-}
-
-void RoutineRunner::sleepBetweenCycles() {
-  std::unique_lock<std::mutex> lock(m_sleepMutex);
-  m_sleepCondition.wait_for(lock, std::chrono::seconds(m_config.cycle_sleep_interval_secs), [this] {
-    return m_stopRequested.load();
-  });
+  // Also wakes an in-progress inter-cycle sleep, so shutdown does not wait out the interval.
+  m_stopSource.request_stop();
 }
 
 RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const {
@@ -118,9 +108,10 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
   if (m_routines.empty()) {
     throw exception::UserError("No routines enabled.");
   }
+  const std::stop_token stopToken = m_stopSource.get_token();
   // A stop() between construction and here must not be overwritten by m_running = true, or a whole
   // cycle runs after shutdown was already asked for.
-  if (m_stopRequested) {
+  if (stopToken.stop_requested()) {
     logProgramStopping(lc);
     return;
   }
@@ -130,10 +121,14 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  // Monotonic across the whole run, so per-cycle state (e.g. a discovery memo shared by sibling
-  // routines) is never reused across cycles. 0 is reserved for a direct, non-runner execute() call.
+  // Number of the current cycle: starts at 1 and only ever grows for the lifetime of this run.
+  // Each routine receives it in runBatch(). A routine that computes something once per cycle and
+  // shares it with its sibling routines (for example one dead-mount discovery query serving all
+  // the cleanup routines of a cycle) uses this number to tell "computed in this cycle, reuse it"
+  // from "left over from an earlier cycle, recompute it". The value 0 never appears here: it is
+  // what a routine sees when it is executed directly, outside the runner.
   uint64_t cycleSeq = 0;
-  while (!m_stopRequested) {
+  while (!stopToken.stop_requested()) {
     ++cycleSeq;
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
@@ -148,7 +143,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     uint64_t committedTotal = 0;
     for (const auto& routine : m_routines) {
       const RunOutcome outcome = safeRunRoutine(*routine, cycleSeq, lc);
-      if (m_stopRequested) {
+      if (stopToken.stop_requested()) {
         m_running = false;
         logProgramStopping(lc);
         return;
@@ -167,7 +162,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
       }
       continue;
     }
-    sleepBetweenCycles();
+    cta::utils::interruptibleSleep(stopToken, std::chrono::seconds(m_config.cycle_sleep_interval_secs));
   }
   m_running = false;
   logProgramStopping(lc);

@@ -44,9 +44,11 @@ public:
    * does neither has no code path to a faster cadence. RoutineRunnerTest's
    * DefaultRunBatchRunsExecuteOncePerCycle pins this, and compiles in both backend builds.
    *
-   * @param cycleSeq  Monotonic cycle number, never 0 when called by the runner. A routine sharing
-   *                  per-cycle state with its siblings (e.g. a discovery query memoised across one
-   *                  cycle) can key on it; others ignore it.
+   * @param cycleSeq  Number of the runner cycle this batch belongs to; starts at 1 and only ever
+   *                  grows, and is never 0 when called by the runner (0 means a direct call
+   *                  outside the runner). A routine that computes something once per cycle and
+   *                  shares it with sibling routines uses it to detect a new cycle and recompute;
+   *                  routines without such shared state ignore it.
    */
   virtual RunOutcome runBatch([[maybe_unused]] uint64_t cycleSeq) {
     execute();
