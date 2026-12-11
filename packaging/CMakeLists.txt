@@ -5,7 +5,7 @@ install(DIRECTORY DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/cta)
 install(FILES sysusers/cta.conf
   DESTINATION lib/sysusers.d
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
-install(FILES ../lib/runtime/cta-logging.schema.json
+install(FILES ../lib/cpp/cta-runtime/cta-logging.schema.json
   DESTINATION ${CMAKE_INSTALL_DATADIR}/cta
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
 

@@ -21,7 +21,7 @@ endif()
 
 target_link_libraries(ctamaintd
 	ctacommon
-	ctaruntime
+	cta-runtime
 	ctatelemetrymaintd
 	ctacatalogue
 	ctascheduler
@@ -36,7 +36,7 @@ add_library(ctamaintdunittests SHARED
 )
 target_link_libraries(ctamaintdunittests
   ctacommon
-  ctaruntime
+  cta-runtime
 )
 set_property(TARGET ctamaintdunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctamaintdunittests PROPERTY VERSION "${CTA_LIBVERSION}")
@@ -45,7 +45,7 @@ if(CTA_BUILD_TEST_PACKAGES)
 endif()
 
 add_executable (cta-maintd cta-maintd.cpp)
-target_link_libraries(cta-maintd ctamaintd ctaruntime)
+target_link_libraries(cta-maintd ctamaintd cta-runtime)
 
 if(NOT CTA_USE_PGSCHED)
   set(CTA_MAINTD_EXAMPLE_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/cta-maintd.example.toml)

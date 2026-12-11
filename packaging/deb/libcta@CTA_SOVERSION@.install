@@ -5,5 +5,5 @@ usr/lib/*/libctacommon.so.*
 usr/lib/*/libctaprotobuf.so.*
 usr/lib/*/libctascsi.so.*
 usr/lib/*/libcta-mediachanger-client.so.*
-usr/lib/*/libctaruntime.so.*
+usr/lib/*/libcta-runtime.so.*
 usr/lib/*/libctatapedrao.so.*

@@ -35,7 +35,7 @@ add_library(ctatapedsession
 
 target_link_libraries(ctatapedsession
   ctacommon
-  ctaruntime
+  cta-runtime
   ctatapedscheduler
   ctatapedsessionstate
   ctascheduler

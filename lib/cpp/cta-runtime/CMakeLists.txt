@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-add_library(ctaruntime SHARED
+add_library(cta-runtime SHARED
   src/config/ConfigLoader.cpp
   src/config/EnvironmentSubstitution.cpp
   src/config/ValidationResult.cpp
@@ -12,21 +12,20 @@ add_library(ctaruntime SHARED
   src/signals/SignalReactorBuilder.cpp
   src/signals/SignalUtils.cpp)
 
-set_property(TARGET ctaruntime PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctaruntime PROPERTY VERSION "${CTA_LIBVERSION}")
-target_link_libraries(ctaruntime PUBLIC ctacommon ctatelemetry)
+set_property(TARGET cta-runtime PROPERTY SOVERSION "${CTA_SOVERSION}")
+set_property(TARGET cta-runtime PROPERTY VERSION "${CTA_LIBVERSION}")
+target_link_libraries(cta-runtime PUBLIC ctacommon ctatelemetry)
 if(CTA_PACKAGE_FORMAT STREQUAL "deb")
   # Debian ships cpp-httplib as a shared library rather than a header-only library.
   find_package(PkgConfig REQUIRED)
   pkg_check_modules(HTTPLIB REQUIRED IMPORTED_TARGET cpp-httplib)
-  target_link_libraries(ctaruntime PRIVATE PkgConfig::HTTPLIB)
+  target_link_libraries(cta-runtime PRIVATE PkgConfig::HTTPLIB)
 endif()
-add_public_headers(ctaruntime)
-target_include_directories(ctaruntime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+add_public_headers(cta-runtime)
+target_include_directories(cta-runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
-install(TARGETS ctaruntime DESTINATION ${CMAKE_INSTALL_LIBDIR})
-
-add_library(ctaruntimeunittests SHARED
+# Unit tests
+add_library(cta-runtime-unit-tests SHARED
   test/ApplicationTest.cpp
   test/SafeRunTest.cpp
   test/cli/ArgParserTest.cpp
@@ -38,10 +37,12 @@ add_library(ctaruntimeunittests SHARED
   test/health/HealthServerTest.cpp
   test/signals/SignalReactorTest.cpp)
 
-set_property(TARGET ctaruntimeunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctaruntimeunittests PROPERTY VERSION "${CTA_LIBVERSION}")
-target_link_libraries(ctaruntimeunittests PUBLIC ctaruntime)
+set_property(TARGET cta-runtime-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
+set_property(TARGET cta-runtime-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
+target_link_libraries(cta-runtime-unit-tests PRIVATE cta-runtime)
 
+# Install
+install(TARGETS cta-runtime DESTINATION ${CMAKE_INSTALL_LIBDIR})
 if(CTA_BUILD_TEST_PACKAGES)
-  install(TARGETS ctaruntimeunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(TARGETS cta-runtime-unit-tests DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()

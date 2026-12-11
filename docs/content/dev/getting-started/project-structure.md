@@ -18,17 +18,15 @@ This reorganization is not yet complete. The map below describes where code live
 
 | Path | Contents |
 | --- | --- |
-| `app/` | Service applications, including the administrative and workflow APIs and the media changer daemon. |
+| `app/` | Service applications, such as the administrative and workflow APIs and the media changer daemon. |
 | `catalogue/` | Catalogue interfaces, implementations, schema tooling, and tests. |
 | `scheduler/` | Scheduling logic, jobs, mounts, and backend implementations in `OStoreDB/` and `rdbms/`. |
-| `lib/cpp/cta-objectstore/` | Persistent objects, queues, and storage machinery used by the objectstore scheduler backend. |
 | `taped/` | Tape daemon, sessions, drive access, SCSI, tape files, and recommended access order. |
 | `maintd/` | Maintenance daemon and background work. |
 | `disk/` | Disk-file access and transfer support. |
 | `common/` | Shared types and utilities, including authentication, configuration, logging, and checksums. |
 | `rdbms/` | Shared relational database access. This is distinct from catalogue and scheduler implementations in their own `rdbms/` directories. |
-| `lib/` | Runtime, telemetry, plugin-manager, protobuf, and media-changer libraries. |
-| `lib/python/` | [Python SDKs and shared utilities](../guides/python/index.md). |
+| `lib/` | Shared libraries, grouped by language. |
 | `tools/` | Administrative and diagnostic command-line tools, including `cta-admin`, `cta-cli`, and `cta-udev`. |
 
 ## Build, tests, and documentation
@@ -42,8 +40,8 @@ This reorganization is not yet complete. The map below describes where code live
 | `ci/system_tests/` | Python/pytest tests for deployed CTA instances. |
 | `.gitlab-ci.yml` and `.gitlab/ci/` | GitLab pipeline configuration and jobs. |
 | `.pre-commit-config.yaml` | Local contribution checks. |
-| `docs/content/` | Documentation pages, grouped into `concepts/`, `ops/`, and `dev/`. |
-| `zensical.toml` | Site navigation and build configuration. |
+| `docs/` | Documentation. |
+| `zensical.toml` | Docs site navigation and build configuration. |
 
 Use [cta-dev Reference](../guides/tools-and-environment/cta-dev.md), [Testing CTA](../guides/testing/index.md), and [Documentation Changes](../contributing/documentation.md) for task-specific guidance.
 

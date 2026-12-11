@@ -42,7 +42,7 @@ These examples illustrate message wording, not new attribute names. Reuse the es
 
 ## Logging schema and compatibility
 
-`lib/runtime/cta-logging.schema.json` defines the shared log fields and selected named events with their attributes. It is shipped with CTA so operators can build monitoring against an explicit contract. It is not an exhaustive inventory of every contextual attribute: additional fields are allowed, and the required fields for each covered event define its minimum contract. See [Operations: Log Schema](../../../ops/run-and-maintain/monitoring/logging.md#log-schema).
+`lib/cpp/cta-runtime/cta-logging.schema.json` defines the shared log fields and selected named events with their attributes. It is shipped with CTA so operators can build monitoring against an explicit contract. It is not an exhaustive inventory of every contextual attribute: additional fields are allowed, and the required fields for each covered event define its minimum contract. See [Operations: Log Schema](../../../ops/run-and-maintain/monitoring/logging.md#log-schema).
 
 The target naming convention is `snake_case`, but existing attributes may use other styles. Production parsers, dashboards, and alerts can depend on those names. A spelling cleanup is therefore a compatibility change, not merely a refactor. The schema records the contract; changing its version does not automatically migrate monitoring consumers.
 

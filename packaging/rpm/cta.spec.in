@@ -341,7 +341,7 @@ Requires: cta-lib-telemetry = %{version}-%{release}
 Provides the shared application runtime library used by CTA services and tools.
 %files -n cta-lib-runtime
 %license COPYING
-%{_libdir}/libctaruntime.so.*
+%{_libdir}/libcta-runtime.so.*
 
 %if "%{occiSupport}" == "1"
 %package -n cta-lib-catalogue-occi
@@ -633,7 +633,7 @@ Provides CTA unit and integration tests.
 %{_bindir}/cta-unit-tests-valgrind.sh
 %{_libdir}/libctacataloguecmdlineunittests.so*
 %{_libdir}/libctacommonunittests.so*
-%{_libdir}/libctaruntimeunittests.so*
+%{_libdir}/libcta-runtime-unit-tests.so*
 %{_libdir}/libctaprotobufunittests.so*
 %{_libdir}/libctadbconfigcatalogueunittests.so*
 %{_libdir}/libctadbconfigconnunittests.so*
@@ -709,7 +709,7 @@ Provides unversioned linker names for developing applications with CTA shared li
 %{_libdir}/libctatelemetryrmcd.so
 %{_libdir}/libctatelemetryscheduler.so
 %{_libdir}/libctatelemetrytaped.so
-%{_libdir}/libctaruntime.so
+%{_libdir}/libcta-runtime.so
 %if "%{occiSupport}" == "1"
 %{_libdir}/libctacatalogueocci.so
 %{_libdir}/libctardbmsocci.so
