@@ -31,9 +31,9 @@ All enabled routines are executed sequentially in a cycle:
 
 A -> B -> C -> sleep -> A -> B -> C -> sleep ...
 
-A cycle runs each enabled routine exactly once. When a routine reports remaining backlog from its
-batch, the sleep between cycles is skipped and the next cycle starts immediately, until no routine
-reports backlog.
+A cycle runs each enabled routine exactly once. When a routine reports that more of its work is
+waiting, the sleep between cycles is skipped and the next cycle starts immediately, until no
+routine reports remaining work.
 The sleep interval between cycles is configurable.
 It is not possible to define different sleep intervals per routine within a single process.
 If per-routine intervals are required, run multiple **cta-maintd** instances with different subsets of routines enabled.

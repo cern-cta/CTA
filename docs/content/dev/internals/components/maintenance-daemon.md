@@ -8,33 +8,24 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs every enabled routine once per cycle, in declaration order, then sleeps for `routines.cycle_sleep_interval_secs` — **unless a routine reported remaining backlog**, in which case the sleep is skipped and the next cycle starts immediately, so a backlog is worked off at back-to-back cycles instead of one batch per sleep interval. Each cycle stays bounded by one batch per routine, so the liveness ceiling (`routines.max_cycle_duration_secs`) keeps its plain per-cycle meaning.
+`maintd/RoutineRunner.cpp` runs every enabled routine once per cycle, in declaration order, then sleeps for `routines.cycle_sleep_interval_secs`. The sleep is skipped when a routine reported remaining backlog (`IRoutine::Outcome::kMoreWork`), so a backlog is worked off at back-to-back cycles. Each cycle stays bounded by one execution per routine, so the liveness ceiling (`routines.max_cycle_duration_secs`) keeps its plain per-cycle meaning.
 
 ```mermaid
 graph LR
-  CYCLE["one cycle:<br/>RoutineA → RoutineB → RoutineC<br/>(one batch each)"] --> GATE{"any routine<br/>reported backlog?"}
+  CYCLE["one cycle:<br/>RoutineA → RoutineB → RoutineC<br/>(one execution each)"] --> GATE{"any routine<br/>reported kMoreWork?"}
   GATE -- "no" --> SLEEP["sleep cycle_sleep_interval_secs"]
   GATE -- "yes: skip the sleep" --> CYCLE
   SLEEP --> CYCLE
 ```
 
-Backlog is decided per run, from the `cta::RunOutcome` the routine returns: `drainAgain()` means committed progress on a full batch with nothing deferred. The type is named for a run, not a batch, because only cleanup paths working in bounded batches ever report backlog; a routine whose run is one unbounded pass returns the default:
-
-```mermaid
-graph LR
-  RUN["one run of the routine"] --> GATE{"drainAgain()"}
-  GATE -- "committed > 0 and moreToDo" --> AGAIN["skip the sleep after this cycle"]
-  GATE -- "nothing committed, no more to do, deferred, or threw" --> STOP["no effect on the cadence"]
-```
-
 | | |
 | --- | --- |
-| No backlog reported | One batch per cycle at the configured cadence. This is `IRoutine::runBatch()`'s default, which wraps `execute()`. |
-| Failures | A batch that throws or reports `deferred` never reads as backlog, so a failing routine cannot pin the daemon at full speed; it is retried at the configured cadence. |
-| Logging | Every batch logs start and finish at INFO with routine name and cycle. A cycle that ends with backlog logs one line with its `committedRows`, and increments `cta.maintd.cycle.backlog.count`. |
-| `SIGTERM` | Observed between batches, and interrupts the inter-cycle sleep. |
+| No backlog reported | One execution per cycle at the configured cadence. A routine that does not measure its work returns `kDone` and can never shorten the sleep. |
+| Failures | An execution that throws never reads as backlog, so a failing routine cannot pin the daemon at full speed; it is retried at the configured cadence. |
+| Logging and metrics | Every execution logs start and finish at INFO with routine name and cycle, and records `cta.maintd.routine.duration` with the outcome. A cycle that ends with backlog logs one line before skipping the sleep. |
+| `SIGTERM` | Observed between executions, and interrupts the inter-cycle sleep. |
 
-A routine opts in by overriding `IRoutine::runBatch()` to run one bounded batch and report its outcome. No routine overrides it yet, so every cycle currently sleeps; the PostgreSQL cleanup and recovery routines are the intended adopters, as their work is batch bounded. The cost of a fast pass is that routines with no backlog still run their one (empty) batch per cycle; sibling routines sharing an expensive discovery query can memoise it per cycle, keyed on the `cycleSeq` argument.
+A routine opts in by returning `kMoreWork` from `execute()` when it made progress and knows more of the same work is waiting. No routine does yet, so every cycle currently sleeps; the PostgreSQL cleanup and recovery routines are the intended adopters, their work being bounded per execution. The cost of a fast pass is that routines with no backlog still run once in every one of its cycles.
 
 For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 
