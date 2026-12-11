@@ -10,7 +10,7 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 `maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 
-`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines. A PostgreSQL cleanup group spanning several independent tables is registered as one routine per table, so one failing table cannot hold up the others; the table is part of the routine name, which is what logs and telemetry are attributed to.
+`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines.
 
 
 ```mermaid
@@ -77,6 +77,8 @@ These routines are available with both scheduler backends.
 | `QueueCleanupRoutine` | Takes ownership of retrieve queues marked for cleanup and requeues their jobs or fails jobs without another tape copy. See [Queue Cleanup Routine](#queue-cleanup-routine). |
 
 ### PostgreSQL routines
+
+A cleanup group spanning several independent tables is registered as one routine per table, so one failing table cannot hold up the others; the table is part of the routine name, which is what logs and telemetry are attributed to.
 
 #### Inactive mounts
 
