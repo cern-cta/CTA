@@ -5,7 +5,7 @@
 add_library(ctatapedscheduler
   SchedulerContext.cpp
 )
-target_link_libraries(ctatapedscheduler PUBLIC ctacommon ctaruntime ctascheduler)
+target_link_libraries(ctatapedscheduler PUBLIC ctacommon cta-runtime ctascheduler)
 
 add_subdirectory(scsi)
 add_subdirectory(system)
@@ -17,7 +17,7 @@ add_subdirectory(session)
 add_library(ctatapedutils
   TapedUtils.cpp
 )
-target_link_libraries(ctatapedutils PUBLIC ctaruntime)
+target_link_libraries(ctatapedutils PUBLIC cta-runtime)
 
 add_library(ctataped
   DriveStartupPolicy.cpp
@@ -28,7 +28,7 @@ add_library(ctataped
 # Application wiring only; session and hardware implementations belong to their own targets.
 target_link_libraries(ctataped
   ctacommon
-  ctaruntime
+  cta-runtime
   ctatapedscheduler
   ctatapedsession
   ctatelemetrytaped
@@ -48,7 +48,7 @@ if(CTA_BUILD_TEST_PACKAGES)
 endif()
 
 add_executable (cta-taped cta-taped.cpp)
-target_link_libraries(cta-taped ctataped ctaruntime)
+target_link_libraries(cta-taped ctataped cta-runtime)
 
 if(NOT CTA_USE_PGSCHED)
   set(CTA_TAPED_EXAMPLE_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/cta-taped.example.toml)

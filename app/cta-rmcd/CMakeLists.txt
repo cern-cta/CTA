@@ -12,7 +12,7 @@ add_executable(cta-rmcd
   src/rmc_send_scsi_cmd.cpp
   src/rmc_smcsubr.cpp)
 
-target_link_libraries(cta-rmcd PRIVATE cta-rmc ctacommon ctaruntime ctatelemetryrmcd)
+target_link_libraries(cta-rmcd PRIVATE cta-rmc ctacommon cta-runtime ctatelemetryrmcd)
 
 # Config checker
 set(CTA_RMCD_EXAMPLE_CONFIG ${CMAKE_CURRENT_SOURCE_DIR}/cta-rmcd.example.toml)

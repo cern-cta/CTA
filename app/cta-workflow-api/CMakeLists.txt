@@ -18,7 +18,7 @@ target_link_libraries(cta-workflow-api-lib PUBLIC
   ctacommon
   ctacatalogue
   ctascheduler
-  ctaruntime
+  cta-runtime
   ctatelemetryfrontend
 )
 
@@ -27,7 +27,7 @@ add_library(cta-workflow-api-unit-tests SHARED
   test/WorkflowApiConfigTest.cpp
   test/WorkflowEventTest.cpp)
 target_include_directories(cta-workflow-api-unit-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-target_link_libraries(cta-workflow-api-unit-tests cta-workflow-api-lib cta-grpc-server-config ctacommon ctaruntime)
+target_link_libraries(cta-workflow-api-unit-tests cta-workflow-api-lib cta-grpc-server-config ctacommon cta-runtime)
 set_property(TARGET cta-workflow-api-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-workflow-api-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
 
@@ -38,7 +38,7 @@ add_executable(cta-workflow-api
 target_include_directories(cta-workflow-api PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(cta-workflow-api
   cta-workflow-api-lib
-  ctaruntime
+  cta-runtime
   ctacommon
 )
 

@@ -15,7 +15,7 @@ set (CTA_UNIT_TEST_LIBS
   ctacataloguecmdlineunittests
   ctacommon
   ctacommonunittests
-  ctaruntimeunittests
+  cta-runtime-unit-tests
   ctaprotobufunittests
   ctaexceptionunittests
   cta-mediachanger-client-unit-tests
@@ -84,7 +84,7 @@ endif()
 
 add_library(cta-unit-test-helper
   support/TempFile.cpp support/TempDirectory.cpp)
-target_link_libraries(ctaruntimeunittests PRIVATE cta-unit-test-helper)
+target_link_libraries(cta-runtime-unit-tests PRIVATE cta-unit-test-helper)
 target_link_libraries(ctacommonunittests cta-unit-test-helper)
 target_link_libraries(cta-grpc-server-unit-tests cta-unit-test-helper)
 

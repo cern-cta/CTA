@@ -104,7 +104,7 @@ Use appropriate schema checks or deployment/system tests when the change require
 - **C++ naming:** use the `m_` prefix for class data members.
 - **Layering:** the common library must not depend on higher layers such as frontend, scheduler or tape-daemon code, regardless of directory layout.
   Move shared types into the common library when needed.
-- **Configuration:** TOML loading uses reflection through `lib/runtime/include/runtime/config/ConfigLoader.hpp`.
+- **Configuration:** TOML loading uses reflection through `lib/cpp/cta-runtime/include/runtime/config/ConfigLoader.hpp`.
   Config fields use snake_case matching the TOML keys; keep `memberCount()` equal to the number of data members.
   Follow [Optional fields and feature activation](docs/content/dev/internals/service-runtime.md#optional-fields-and-feature-activation) when designing or changing configuration fields, defaults, feature gates and their consumers.
 - **Errors:** user/configuration errors throw `cta::exception::UserError` with actionable context such as the file path and offending value.

@@ -5,14 +5,14 @@
 add_library(cta-service-resources STATIC src/ServiceResources.cpp)
 add_public_headers(cta-service-resources)
 if(CTA_USE_PGSCHED)
-  target_link_libraries(cta-service-resources PUBLIC ctacommon ctacatalogue ctascheduler ctaruntime)
+  target_link_libraries(cta-service-resources PUBLIC ctacommon ctacatalogue ctascheduler cta-runtime)
 else()
-  target_link_libraries(cta-service-resources PUBLIC ctacommon ctaobjectstore ctacatalogue ctascheduler ctaruntime)
+  target_link_libraries(cta-service-resources PUBLIC ctacommon ctaobjectstore ctacatalogue ctascheduler cta-runtime)
 endif()
 
 # Unit tests for the service resources library
 add_library(cta-service-resources-unit-tests SHARED test/ServiceResourcesTest.cpp)
-target_link_libraries(cta-service-resources-unit-tests cta-service-resources ctacommon ctaruntime)
+target_link_libraries(cta-service-resources-unit-tests cta-service-resources ctacommon cta-runtime)
 set_property(TARGET cta-service-resources-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-service-resources-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
 if(CTA_BUILD_TEST_PACKAGES)
