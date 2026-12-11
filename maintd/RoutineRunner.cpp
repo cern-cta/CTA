@@ -133,7 +133,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
     // One batch per routine per cycle. A routine whose batch committed progress on a full page
-    // (RunOutcome::drainAgain()) has backlog: the runner then skips the inter-cycle sleep, so a
+    // (RunOutcome::shouldDrainAgain()) has backlog: the runner then skips the inter-cycle sleep, so a
     // backlog is worked off at back-to-back cycles instead of batch_size rows per sleep interval.
     // Every cycle still runs every routine exactly once, in declaration order, and stays bounded by
     // the number of routines, so the liveness ceiling (max_cycle_duration_secs) keeps its plain
@@ -148,7 +148,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         logProgramStopping(lc);
         return;
       }
-      backlogRemains = backlogRemains || outcome.drainAgain();
+      backlogRemains = backlogRemains || outcome.shouldDrainAgain();
       committedTotal += outcome.committed;
     }
     m_sleepStartTime = nowSecs();

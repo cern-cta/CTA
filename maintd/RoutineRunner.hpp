@@ -18,7 +18,7 @@ namespace cta::maintd {
 /**
  * Runs the enabled routines in cycles: every cycle gives each routine one runBatch(), synchronously
  * and in declaration order, then sleeps cycle_sleep_interval_secs - unless a routine reported
- * committed progress on a full batch (RunOutcome::drainAgain()), in which case the sleep is skipped
+ * committed progress on a full batch (RunOutcome::shouldDrainAgain()), in which case the sleep is skipped
  * and the next cycle starts immediately, so a backlog is worked off at back-to-back cycles instead
  * of batch_size rows per sleep interval. A routine that never reports backlog (every objectstore
  * routine: see IRoutine::runBatch) can never shorten the sleep.
