@@ -433,7 +433,7 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   EXPECT_EQ(0u, ageBased.committed);
   EXPECT_FALSE(ageBased.moreToDo);
   EXPECT_FALSE(ageBased.deferred);
-  EXPECT_FALSE(ageBased.drainAgain());
+  EXPECT_FALSE(ageBased.shouldDrainAgain());
 }
 
 // A pending-cleanup pass whose every row is locked elsewhere returns selected == 0 (NOT deferred:
@@ -560,7 +560,7 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
   EXPECT_EQ(1u, outcome.committed);
   EXPECT_FALSE(outcome.moreToDo);  // a short batch: nothing left, so the drain stops here
   EXPECT_FALSE(outcome.deferred);
-  EXPECT_FALSE(outcome.drainAgain());
+  EXPECT_FALSE(outcome.shouldDrainAgain());
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT JOB_ID FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID IN (:J1, :J2) ORDER BY JOB_ID");
@@ -612,7 +612,7 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_EQ(2u, failedFirst.selected);
   EXPECT_EQ(2u, failedFirst.committed);
   EXPECT_TRUE(failedFirst.moreToDo);
-  EXPECT_TRUE(failedFirst.drainAgain());  // the sleep-skip signal for the maintd runner
+  EXPECT_TRUE(failedFirst.shouldDrainAgain());  // the sleep-skip signal for the maintd runner
 
   const auto failedSecond =
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
@@ -620,30 +620,30 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_EQ(1u, failedSecond.committed);
   EXPECT_TRUE(failedSecond.madeProgress());
   EXPECT_FALSE(failedSecond.moreToDo);
-  EXPECT_FALSE(failedSecond.drainAgain());  // short batch ends the drain
+  EXPECT_FALSE(failedSecond.shouldDrainAgain());  // short batch ends the drain
 
   const auto failedThird =
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_EQ(0u, failedThird.committed);
-  EXPECT_TRUE(failedThird.cleanAndEmpty());
-  EXPECT_FALSE(failedThird.drainAgain());
+  EXPECT_TRUE(failedThird.isCleanAndEmpty());
+  EXPECT_FALSE(failedThird.shouldDrainAgain());
 
   // Heartbeat retention over the same backlog shape, with deletionAge 0 so all three are eligible.
   const auto heartbeatFirst = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
   EXPECT_EQ(2u, heartbeatFirst.selected);
   EXPECT_EQ(2u, heartbeatFirst.committed);
   EXPECT_TRUE(heartbeatFirst.moreToDo);
-  EXPECT_TRUE(heartbeatFirst.drainAgain());
+  EXPECT_TRUE(heartbeatFirst.shouldDrainAgain());
 
   const auto heartbeatSecond = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
   EXPECT_EQ(1u, heartbeatSecond.selected);
   EXPECT_EQ(1u, heartbeatSecond.committed);
   EXPECT_FALSE(heartbeatSecond.moreToDo);
-  EXPECT_FALSE(heartbeatSecond.drainAgain());
+  EXPECT_FALSE(heartbeatSecond.shouldDrainAgain());
 
   const auto heartbeatThird = db.getRelationalDB().cleanOldMountLastFetchTimes(0, 2, lc);
-  EXPECT_TRUE(heartbeatThird.cleanAndEmpty());
-  EXPECT_FALSE(heartbeatThird.drainAgain());
+  EXPECT_TRUE(heartbeatThird.isCleanAndEmpty());
+  EXPECT_FALSE(heartbeatThird.shouldDrainAgain());
 
   auto conn = db.getRelationalDB().getConn();
   {
@@ -694,20 +694,20 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   EXPECT_TRUE(broken.deferred);
   EXPECT_EQ(0u, broken.committed);
   EXPECT_FALSE(broken.moreToDo);
-  EXPECT_FALSE(broken.drainAgain());
+  EXPECT_FALSE(broken.shouldDrainAgain());
 
   // The healthy table is untouched by that failure: it reports a full batch and keeps draining.
   const auto healthyFirst =
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_FALSE(healthyFirst.deferred);
   EXPECT_EQ(2u, healthyFirst.committed);
-  EXPECT_TRUE(healthyFirst.drainAgain());
+  EXPECT_TRUE(healthyFirst.shouldDrainAgain());
 
   const auto healthySecond =
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
   EXPECT_FALSE(healthySecond.deferred);
   EXPECT_EQ(1u, healthySecond.committed);
-  EXPECT_FALSE(healthySecond.drainAgain());
+  EXPECT_FALSE(healthySecond.shouldDrainAgain());
 
   auto conn = db.getRelationalDB().getConn();
   {
