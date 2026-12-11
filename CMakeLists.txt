@@ -225,7 +225,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   add_subdirectory(lib/cpp/cta-grpc-server)
   add_subdirectory(lib/cpp/cta-service-resources)
   add_subdirectory(catalogue)
-  add_subdirectory(disk)
+  add_subdirectory(lib/cpp/cta-disk)
 
   if(NOT CTA_USE_PGSCHED)
     add_subdirectory(lib/cpp/cta-objectstore)

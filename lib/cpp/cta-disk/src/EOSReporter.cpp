@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "EOSReporter.hpp"
+#include "disk/EOSReporter.hpp"
 
-#include "XrdClException.hpp"
+#include "disk/XrdClException.hpp"
 
 namespace cta::disk {
 

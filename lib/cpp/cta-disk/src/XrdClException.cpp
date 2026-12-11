@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "XrdClException.hpp"
+#include "disk/XrdClException.hpp"
 
 #include <sstream>
 #include <string>

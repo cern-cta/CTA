@@ -23,7 +23,6 @@ This reorganization is not yet complete. The map below describes where code live
 | `scheduler/` | Scheduling logic, jobs, mounts, and backend implementations in `OStoreDB/` and `rdbms/`. |
 | `taped/` | Tape daemon, sessions, drive access, SCSI, tape files, and recommended access order. |
 | `maintd/` | Maintenance daemon and background work. |
-| `disk/` | Disk-file access and transfer support. |
 | `common/` | Shared types and utilities, including authentication, configuration, logging, and checksums. |
 | `rdbms/` | Shared relational database access. This is distinct from catalogue and scheduler implementations in their own `rdbms/` directories. |
 | `lib/` | Shared libraries, grouped by language. |

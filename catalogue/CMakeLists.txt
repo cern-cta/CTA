@@ -117,6 +117,7 @@ set_property(SOURCE CatalogueFactoryFactory.cpp APPEND PROPERTY COMPILE_DEFINITI
 install (TARGETS ctacatalogue DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 target_link_libraries (ctacatalogue
+  ctadisk
   ctatelemetry
   ctacommon
   ctapluginmanager
