@@ -187,6 +187,13 @@ TEST_F(DiskSystemTest, fetchDiskSystemFreeSpace) {
 
   auto allDiskSystem = catalogue.DiskSystem()->getAllDiskSystems();
 
+  // Fail during query parsing so these error cases do not depend on a reachable EOS instance.
+  for (auto& diskSystem : allDiskSystem) {
+    if (diskSystem.name == m_diskSystemSpinner.name || diskSystem.name == m_diskSystemDefault.name) {
+      diskSystem.diskInstanceSpace.freeSpaceQueryURL = "eos:missing-space";
+    }
+  }
+
   cta::disk::DiskSystemFreeSpaceList diskSystemFreeSpaceList(allDiskSystem);
   std::set<std::string> diskSystemsToFetch {"DiskSystemNotExists"};
   ASSERT_THROW(diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue), std::exception);
