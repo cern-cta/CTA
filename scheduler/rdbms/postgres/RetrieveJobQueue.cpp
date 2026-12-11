@@ -1336,6 +1336,28 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                    + ", :CNB" + s + "::SMALLINT" + ", :BID" + s + "::BIGINT)";
   }
 
+  // Repack only: pre-lock the batch's rows in the canonical order; the DELETE below would
+  // otherwise lock in plan order and can deadlock (40P01) against cancellation's canonical-order
+  // pre-lock. The user flavour needs none: user retrieve rows are owned by exactly one mount,
+  // concurrent writers' row sets are disjoint, and the remaining lockers use SKIP LOCKED.
+  if (isRepack && jobs.size() > 1) {
+    std::string ids;
+    for (const auto* row : jobs) {
+      if (!ids.empty()) {
+        ids += ",";
+      }
+      ids += std::to_string(row->jobId);  // decimal, generated from uint64 - safe to inline
+    }
+    const std::string lockSql = "SELECT JOB_ID FROM REPACK_RETRIEVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + ids
+                                + ") ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+    auto lockRset = lockStmt.executeQuery();
+    while (lockRset.next()) {
+      // Draining is the point - see ArchiveJobQueueRow::lockRepackGroupRows()'s comment.
+    }
+  }
+
   // MOUNT_ID records which mount a within-mount retry belongs to (retries_within_mount > 0;
   // prepareFailTransfer() sets it to 0 when rotating to a new mount). It is ownership bookkeeping
   // for operators and the dead-mount pending cleanup, never a claim filter: retrieve claims and
