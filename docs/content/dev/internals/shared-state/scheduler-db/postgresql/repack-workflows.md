@@ -67,7 +67,7 @@ The repack branches of the terminal failure batches (`failTransferBatchExceedRet
 
 The buffer directory is keyed by the tape alone, `<buffer URL>/<VID>`, and its cleanup is **not** part of the completion transaction. The success sweep commits the scheduler state first (rows deleted, counters credited, request `Complete`), then deletes the staged files and the `<VID>` directory best effort. A failure there is logged and never retried, and a crash between the commit and the deletions leaves files behind with no durable cleanup record.
 
-The operator-facing consequences — when a `<VID>` buffer may be reused, and auditing the buffer after crashes or cancellations — are in [Repacking Tapes](../../../../../ops/run-and-maintain/administration/repack.md#reusing-a-repack-buffer).
+The operator-facing consequences (when a `<VID>` buffer may be reused, and auditing the buffer after crashes or cancellations) are in [Repacking Tapes](../../../../../ops/run-and-maintain/administration/repack.md#reusing-a-repack-buffer).
 
 Keying the path by repack request id instead of bare VID would remove the hazard structurally and is candidate future work.
 
