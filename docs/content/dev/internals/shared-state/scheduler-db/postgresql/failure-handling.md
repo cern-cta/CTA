@@ -64,8 +64,11 @@ User and repack jobs share the counters and retry logic; only the destination qu
 #### Same-mount requeues and their release at end of session
 
 When a failed job still has within-mount retries left, `failTransferBatchRequeue()` moves it back
-to the pending queue and keeps the failing mount's `MOUNT_ID` on the row. The intent is a retry on
-the same, still-running mount: one of its next fetches picks the job up again.
+to the pending queue and keeps the failing mount's `MOUNT_ID` on the row. Keeping the `MOUNT_ID`
+this way is what this page calls a **pin**: for archive, a pinned row is skipped by the summaries
+and by every other mount's claim queries, so only the mount it is pinned to can re-pop it. The
+intent is a retry on the same, still-running mount: one of its next fetches picks the job up
+again.
 
 At the end of a session this intent can no longer be met:
 
