@@ -1,10 +1,14 @@
 # Scheduler Schema Upgrades
 
+This page applies only to the **PostgreSQL scheduler backend**. It does not apply to the
+objectstore scheduler backend, which has no SQL schema (its equivalent practice is re-initialising
+the objectstore), and it is unrelated to the catalogue database, which holds permanent data and is
+upgraded exclusively through [catalogue schema upgrades](catalogue-schema/index.md).
+
 The PostgreSQL scheduler database holds transient coordination state, so the standard way to move
 to a new schema version is to drop the schema and recreate it with `cta-scheduler-schema-drop` and
-`cta-scheduler-schema-create`. This is the same operational practice the objectstore backend has
-always used: the backend is rebuilt, not migrated. What must happen before the wipe differs per
-deployment.
+`cta-scheduler-schema-create`: the backend is rebuilt, not migrated, matching the objectstore
+backend's long-standing practice. What must happen before the wipe differs per deployment.
 
 This page assumes the usual deployment convention of separate CTA instances for repack and for
 user traffic, each with its own scheduler database. CTA does not enforce that separation; if one
