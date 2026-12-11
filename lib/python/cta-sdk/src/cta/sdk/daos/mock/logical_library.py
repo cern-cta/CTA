@@ -24,7 +24,7 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
         *,
         physical_library_name: str,
         state: LogicalLibraryState = LogicalLibraryState.ENABLED,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(PhysicalLibrary, physical_library_name)

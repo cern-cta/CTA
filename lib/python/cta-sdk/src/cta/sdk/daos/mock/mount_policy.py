@@ -28,7 +28,7 @@ class MountPolicyDaoMock(MountPolicyDao):
         min_archive_age: timedelta | int = 14_400,
         retrieve_priority: int = 150,
         min_retrieve_age: timedelta | int = 14_400,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         mount_policy = MountPolicy(
             name,

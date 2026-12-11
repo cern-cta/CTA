@@ -38,10 +38,9 @@ class DriveDaoMock(DriveDao):
         yield from self._handler.iter(self.resource_type)
 
     @override
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
+    def update(self, name: str, /, *, comment: str) -> None:
         with self._handler.update(self.resource_type, name) as drive:
-            if comment is not None:
-                drive.metadata.comment = comment
+            drive.metadata.comment = comment
 
     @override
     def down(self, name: str, /, *, reason: str, force: bool = False) -> None:

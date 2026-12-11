@@ -47,12 +47,20 @@ mod instance {
                 .str(StrKey::Comment, "c")
         );
 
-        let cmd = sent(|c| async move { c.disk_instances().update("eos", "c2").await }).await;
+        let cmd =
+            sent(|c| async move { c.disk_instances().update("eos").comment("c2").call().await })
+                .await;
         assert_eq!(
             cmd,
             Sent::new(Cmd::Diskinstance, SubCmd::SubcmdCh)
                 .str(StrKey::DiskInstance, "eos")
                 .str(StrKey::Comment, "c2")
+        );
+
+        let cmd = sent(|c| async move { c.disk_instances().update("eos").call().await }).await;
+        assert_eq!(
+            cmd,
+            Sent::new(Cmd::Diskinstance, SubCmd::SubcmdCh).str(StrKey::DiskInstance, "eos")
         );
 
         let cmd = sent(|c| async move { c.disk_instances().delete("eos").await }).await;

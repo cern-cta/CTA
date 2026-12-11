@@ -62,7 +62,7 @@ class DiskSystemDao(Protocol):
         file_regex: str,
         desired_min_free_space: int = 1_000_000_000_000,
         sleep_time: int | timedelta = 3600,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new disk system.
 
@@ -74,8 +74,7 @@ class DiskSystemDao(Protocol):
             desired_min_free_space: Minimum free space target in bytes (default: 1 TB).
             sleep_time: Polling interval for checking free space (seconds or timedelta,
                        default: 3600 seconds / 1 hour).
-            comment: Optional description of the disk system
-                    (default: "From python cta-sdk").
+            comment: Description of the disk system.
 
         Returns:
             None

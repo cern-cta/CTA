@@ -29,20 +29,20 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: ActivityMountRuleDaoMock):
-        dao.create("user_new", "instance_ci", "x.*", mount_policy_name="mp_ci")
+        dao.create("user_new", "instance_ci", "x.*", mount_policy_name="mp_ci", comment="for the tests")
         assert dao.get("user_new", "instance_ci", "x.*").mount_policy_name == "mp_ci"
 
     def test_create_missing_disk_instance_raises(self, dao: ActivityMountRuleDaoMock):
         with pytest.raises(BackendError):
-            dao.create("user_new", "ghost", "x.*", mount_policy_name="mp_ci")
+            dao.create("user_new", "ghost", "x.*", mount_policy_name="mp_ci", comment="for the tests")
 
     def test_create_missing_mount_policy_raises(self, dao: ActivityMountRuleDaoMock):
         with pytest.raises(BackendError):
-            dao.create("user_new", "instance_ci", "x.*", mount_policy_name="ghost")
+            dao.create("user_new", "instance_ci", "x.*", mount_policy_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: ActivityMountRuleDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("user_ci", "instance_ci", "act.*", mount_policy_name="mp_ci")
+            dao.create("user_ci", "instance_ci", "act.*", mount_policy_name="mp_ci", comment="for the tests")
 
 
 class TestUpdate:

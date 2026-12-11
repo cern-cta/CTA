@@ -44,7 +44,7 @@ class TestVirtualOrganizationDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_vo", disk_instance_name="test_di")
+        self.manager.create("test_vo", disk_instance_name="test_di", comment="for the tests")
         self.mock_run.assert_called_once_with(
             [
                 "cta-admin",
@@ -64,7 +64,7 @@ class TestVirtualOrganizationDaoCtaAdmin:
                 "--maxfilesize",
                 "1000000000000",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

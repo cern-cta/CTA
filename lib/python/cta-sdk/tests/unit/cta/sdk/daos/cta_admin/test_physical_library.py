@@ -56,6 +56,7 @@ class TestPhysicalLibraryDaoCtaAdmin:
             model="test_model",
             physical_cartridge_slots=1000,
             physical_drive_slots=10,
+            comment="for the tests",
         )
 
         self.mock_run.assert_called_once_with(
@@ -75,7 +76,7 @@ class TestPhysicalLibraryDaoCtaAdmin:
                 "--nbphysicaldriveslots",
                 "10",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

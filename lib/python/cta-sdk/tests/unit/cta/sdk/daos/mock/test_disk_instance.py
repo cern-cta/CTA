@@ -38,7 +38,7 @@ class TestCreate:
 
     def test_create_duplicate_raises(self, dao: DiskInstanceDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("instance_ci")
+            dao.create("instance_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -57,7 +57,7 @@ class TestUpdate:
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: DiskInstanceDaoMock):
-        dao.create("instance_new")
+        dao.create("instance_new", comment="for the tests")
         dao.delete("instance_new")
         with pytest.raises(ResourceNotFoundError):
             dao.get("instance_new")

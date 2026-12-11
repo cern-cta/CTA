@@ -19,13 +19,8 @@ use cta_protobuf::cta::{
 use tokio_stream::StreamExt;
 
 use crate::admin::{
-    AdminError,
-    dao::{
-        IdFileError,
-        tests::{
-            Sent, bool_options, listed, pair, run, sent, str_list_options, str_options, tempdir,
-            u64_options,
-        },
+    dao::tests::{
+        Sent, bool_options, listed, pair, run, sent, str_list_options, str_options, u64_options,
     },
     test_support::{Reply, cta_admin_jsonl, parse, serve, single_call},
 };
@@ -60,61 +55,25 @@ async fn list_with_filters_does_not_ask_for_all() {
 }
 
 #[tokio::test]
-async fn list_with_an_id_file_reads_it() {
-    let dir = tempdir();
-    let path = dir.join("fids.txt");
-    std::fs::write(
-        &path,
-        "path=/eos/a fid=0x1a # a comment\n\n   path=/eos/b   fid=ff\nnot an id\n",
-    )
-    .unwrap();
+async fn list_sends_the_disk_file_ids_as_given() {
     let (client, calls) = serve(Reply::records([])).await;
 
+    // An EOS file ID and a dCache PNFS ID: disk file IDs are strings, sent unchanged
+    let ids = vec![
+        "26".to_owned(),
+        "0000A1B2C3D4E5F60718293A4B5C6D7E8F90".to_owned(),
+    ];
     let _tapes = client
         .tapes()
         .list()
-        .disk_file_ids_file(&path)
-        .disk_file_ids(vec!["7".to_owned()])
+        .disk_file_ids(ids.clone())
         .call()
         .await
         .unwrap();
 
     let cmd = single_call(&calls).cmd;
-    assert_eq!(
-        str_list_options(&cmd),
-        [(
-            StrListKey::FileId,
-            vec!["7".to_owned(), "26".to_owned(), "255".to_owned()]
-        )]
-    );
+    assert_eq!(str_list_options(&cmd), [(StrListKey::FileId, ids)]);
     assert!(bool_options(&cmd).is_empty());
-}
-
-#[tokio::test]
-async fn list_with_an_unreadable_id_file_fails() {
-    let (client, calls) = serve(Reply::records([])).await;
-
-    let Err(error) = client
-        .tapes()
-        .list()
-        .disk_file_ids_file("/nonexistent/fids.txt")
-        .call()
-        .await
-    else {
-        panic!("an unreadable file should fail");
-    };
-
-    assert!(
-        matches!(
-            error,
-            AdminError::IdFile {
-                source: IdFileError::Io(_),
-                ..
-            }
-        ),
-        "{error}"
-    );
-    assert!(calls.lock().unwrap().is_empty(), "nothing should be sent");
 }
 
 #[tokio::test]

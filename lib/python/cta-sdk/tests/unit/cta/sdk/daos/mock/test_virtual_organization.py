@@ -31,16 +31,16 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: VirtualOrganizationDaoMock):
-        dao.create("vo_new", disk_instance_name="instance_ci", max_read_drives=7)
+        dao.create("vo_new", disk_instance_name="instance_ci", max_read_drives=7, comment="for the tests")
         assert dao.get("vo_new").max_read_drives == 7
 
     def test_create_missing_disk_instance_raises(self, dao: VirtualOrganizationDaoMock):
         with pytest.raises(BackendError):
-            dao.create("vo_bad", disk_instance_name="ghost")
+            dao.create("vo_bad", disk_instance_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: VirtualOrganizationDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("vo_ci", disk_instance_name="instance_ci")
+            dao.create("vo_ci", disk_instance_name="instance_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -62,7 +62,7 @@ class TestUpdate:
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: VirtualOrganizationDaoMock):
-        dao.create("vo_new", disk_instance_name="instance_ci")
+        dao.create("vo_new", disk_instance_name="instance_ci", comment="for the tests")
         dao.delete("vo_new")
         with pytest.raises(ResourceNotFoundError):
             dao.get("vo_new")

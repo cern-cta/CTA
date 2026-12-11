@@ -27,19 +27,27 @@ class TestList:
     def test_list_contains_seed(self, dao: StorageClassDaoMock):
         assert "sc_ci" in {sc.name for sc in dao.list()}
 
+    def test_list_by_vid_keeps_classes_with_files_on_tape(self, dao: StorageClassDaoMock):
+        dao.create("sc_other", virtual_organization_name="vo_ci", comment="no files")
+        assert [sc.name for sc in dao.list(vid="V00001")] == ["sc_ci"]
+
+    @pytest.mark.parametrize("vid", ["V00009", "V99999"], ids=["empty_tape", "unknown_tape"])
+    def test_list_by_vid_without_files_is_empty(self, dao: StorageClassDaoMock, vid: str):
+        assert list(dao.list(vid=vid)) == []
+
 
 class TestCreate:
     def test_create_then_get(self, dao: StorageClassDaoMock):
-        dao.create("sc_new", virtual_organization_name="vo_ci", replica_count=3)
+        dao.create("sc_new", virtual_organization_name="vo_ci", replica_count=3, comment="for the tests")
         assert dao.get("sc_new").replica_count == 3
 
     def test_create_missing_vo_raises(self, dao: StorageClassDaoMock):
         with pytest.raises(BackendError):
-            dao.create("sc_bad", virtual_organization_name="ghost")
+            dao.create("sc_bad", virtual_organization_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: StorageClassDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("sc_ci", virtual_organization_name="vo_ci")
+            dao.create("sc_ci", virtual_organization_name="vo_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -58,7 +66,7 @@ class TestUpdate:
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: StorageClassDaoMock):
-        dao.create("sc_new", virtual_organization_name="vo_ci")
+        dao.create("sc_new", virtual_organization_name="vo_ci", comment="for the tests")
         dao.delete("sc_new")
         with pytest.raises(ResourceNotFoundError):
             dao.get("sc_new")

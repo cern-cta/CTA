@@ -19,7 +19,7 @@ use tokio_stream::StreamExt;
 
 use crate::admin::{
     AdminError,
-    dao::tests::{Sent, failure, listed, pair, run, str_options, tempdir, u64_options},
+    dao::tests::{Sent, failure, listed, pair, run, str_options, u64_options},
     test_support::{Reply, cta_admin_jsonl, parse, serve, single_call},
 };
 
@@ -129,14 +129,14 @@ async fn list() {
         Sent::new(Cmd::Tapefile, SubCmd::SubcmdLs).str(StrKey::Vid, "V01007")
     );
 
-    // the IDs given and those of the file are sent together
-    let path = tempdir().join("fids");
-    std::fs::write(&path, "path=/eos/a fid=1a\n").unwrap();
+    // disk file IDs are strings, sent unchanged (an EOS file ID and a dCache PNFS ID)
     let cmd = listed(move |c| async move {
         c.tape_files()
             .list()
-            .disk_file_ids(vec!["7".into()])
-            .disk_file_ids_file(path)
+            .disk_file_ids(vec![
+                "7".into(),
+                "0000A1B2C3D4E5F60718293A4B5C6D7E8F90".into(),
+            ])
             .disk_instance_name("eos")
             .call()
             .await
@@ -146,7 +146,10 @@ async fn list() {
         cmd,
         Sent::new(Cmd::Tapefile, SubCmd::SubcmdLs)
             .str(StrKey::Instance, "eos")
-            .str_list(StrListKey::FileId, &["7", "26"])
+            .str_list(
+                StrListKey::FileId,
+                &["7", "0000A1B2C3D4E5F60718293A4B5C6D7E8F90"]
+            )
     );
 }
 
@@ -275,15 +278,12 @@ mod recycle_bin {
 
     #[tokio::test]
     async fn list_filters() {
-        let path = tempdir().join("fids");
-        std::fs::write(&path, "fid=ff\n").unwrap();
         let cmd = listed(move |c| async move {
             c.recycle_bin_tape_files()
                 .list()
                 .archive_id(42)
                 .copy_number(2)
-                .disk_file_ids(vec!["1".into()])
-                .disk_file_ids_file(path)
+                .disk_file_ids(vec!["1".into(), "255".into()])
                 .disk_instance_name("eos")
                 .call()
                 .await

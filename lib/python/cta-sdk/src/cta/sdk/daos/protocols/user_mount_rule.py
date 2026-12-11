@@ -60,7 +60,7 @@ class UserMountRuleDao(Protocol):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new user mount rule.
 
@@ -68,8 +68,7 @@ class UserMountRuleDao(Protocol):
             user_name: The user this rule applies to.
             disk_instance_name: The disk instance this rule applies to.
             mount_policy_name: The mount policy to apply to the user.
-            comment: Optional description of the user mount rule
-                    (default: "From python cta-sdk").
+            comment: Description of the user mount rule.
 
         Returns:
             None

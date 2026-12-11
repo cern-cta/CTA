@@ -76,7 +76,7 @@ class ArchiveRouteDaoCtaAdmin(ArchiveRouteDao):
         /,
         *,
         tape_pool_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,

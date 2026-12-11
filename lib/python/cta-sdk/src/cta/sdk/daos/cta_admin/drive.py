@@ -95,10 +95,8 @@ class DriveDaoCtaAdmin(DriveDao):
         self._wrapper.delete(self.resource_type, name, {"force": FLAG} if force else {})
 
     @override
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
-        data = {}
-        data |= {} if comment is None else {"comment": comment}
-        self._wrapper.update(self.resource_type, name, data)
+    def update(self, name: str, /, *, comment: str) -> None:
+        self._wrapper.update(self.resource_type, name, {"comment": comment})
 
     @override
     def down(self, name: str, /, *, reason: str, force: bool = False) -> None:

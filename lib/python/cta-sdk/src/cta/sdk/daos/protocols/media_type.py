@@ -60,7 +60,7 @@ class MediaTypeDao(Protocol):
         capacity: int,
         primary_density_code: int = 0,
         secondary_density_code: int = 0,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new media type.
 
@@ -70,8 +70,7 @@ class MediaTypeDao(Protocol):
             capacity: The storage capacity in bytes.
             primary_density_code: The primary density code (default: 0).
             secondary_density_code: The secondary density code (default: 0).
-            comment: Optional description of the media type
-                    (default: "From python cta-sdk").
+            comment: Description of the media type.
 
         Returns:
             None

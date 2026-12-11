@@ -46,8 +46,11 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
         return self.raw_data_to_resource(raw_sc)
 
     @override
-    def list(self) -> Iterator[StorageClass]:
-        yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
+    def list(self, *, vid: str | None = None) -> Iterator[StorageClass]:
+        filters = {} if vid is None else {"vid": vid}
+        yield from (
+            self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type, filters=filters)
+        )
 
     @override
     def delete(self, name: str, /) -> None:
@@ -61,7 +64,7 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
         *,
         virtual_organization_name: str,
         replica_count: int = 1,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,

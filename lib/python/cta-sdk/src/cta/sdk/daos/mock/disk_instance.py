@@ -26,7 +26,7 @@ class DiskInstanceDaoMock(DiskInstanceDao):
         self._handler = mock_handler
 
     @override
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         disk_instance = DiskInstance(
             name,
             metadata=self._handler.generate_metadata(comment=comment),

@@ -40,7 +40,7 @@ class TestActivityMountRuleDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("ctaops", "eosctaatlaspps", r".*", mount_policy_name="express")
+        self.manager.create("ctaops", "eosctaatlaspps", r".*", mount_policy_name="express", comment="for the tests")
         self.mock_run.assert_called_once_with(
             [
                 "cta-admin",
@@ -56,7 +56,7 @@ class TestActivityMountRuleDaoCtaAdmin:
                 "--mountpolicy",
                 "express",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

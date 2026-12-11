@@ -48,7 +48,7 @@ class DiskInstanceDaoCtaAdmin(DiskInstanceDao):
         self._wrapper.delete(self.resource_type, {"name": name})
 
     @override
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         self._wrapper.create(self.resource_type, {"name": name}, data={"comment": comment})
 
     @override

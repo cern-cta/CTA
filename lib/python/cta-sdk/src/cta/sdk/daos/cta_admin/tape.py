@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any, override
 
@@ -100,12 +100,16 @@ class TapeDaoCtaAdmin(TapeDao):
         tape_pool_name: str | None = None,
         virtual_organization_name: str | None = None,
         full: bool | None = None,
-        fxid_file: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
         state: TapeState | None = None,
         purchase_order: str | None = None,
         physical_library_name: str | None = None,
         missing_file_copies: bool = False,
     ) -> Iterator[Tape]:
+        if disk_file_ids is not None:
+            # this will be removed when the cta-admin backend is removed, and the frontend will handle this filtering.
+            raise NotImplementedError("the cta-admin backend cannot filter tapes by disk file ID")
+
         filters = {}
         filters |= {} if media_type_name is None else {"mediatype": media_type_name}
         filters |= {} if vendor is None else {"vendor": vendor}
@@ -113,7 +117,6 @@ class TapeDaoCtaAdmin(TapeDao):
         filters |= {} if tape_pool_name is None else {"tapepool": tape_pool_name}
         filters |= {} if virtual_organization_name is None else {"virtualorganisation": virtual_organization_name}
         filters |= {} if full is None else {"full": str(full).lower()}
-        filters |= {} if fxid_file is None else {"fxidfile": fxid_file}
         filters |= {} if state is None else {"state": state.name}
         filters |= {} if purchase_order is None else {"purchaseorder": purchase_order}
         filters |= {} if physical_library_name is None else {"physicallibrary": physical_library_name}
@@ -145,7 +148,7 @@ class TapeDaoCtaAdmin(TapeDao):
         tape_pool_name: str,
         full: bool = False,
         purchase_order: str | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         data = {
             "mediatype": media_type_name,

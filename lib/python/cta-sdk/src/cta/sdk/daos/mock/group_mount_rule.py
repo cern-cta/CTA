@@ -24,7 +24,7 @@ class GroupMountRuleDaoMock(GroupMountRuleDao):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstance, disk_instance_name)

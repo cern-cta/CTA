@@ -11,7 +11,7 @@ pub struct Ch {
     /// New storage class
     #[proto(StorageClass)]
     pub storage_class_name: String,
-    /// Disk file IDs (decimal)
+    /// Disk file IDs, as stored in the catalogue
     #[proto(FileId)]
     pub disk_file_ids: Option<Vec<String>>,
     /// EOS file ID (hexadecimal)
@@ -56,7 +56,7 @@ pub struct Ls {
     pub fxid: Option<String>,
     /// Disk file ID
     pub disk_file_id: Option<String>,
-    /// Disk file IDs (decimal)
+    /// Disk file IDs, as stored in the catalogue
     #[proto(FileId)]
     pub disk_file_ids: Option<Vec<String>>,
     /// Archive file ID

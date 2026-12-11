@@ -27,7 +27,7 @@ class TapePoolDaoMock(TapePoolDao):
         min_writable_tape_count: int = 1,
         encryption_key_name: str | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(VirtualOrganization, virtual_organization_name)

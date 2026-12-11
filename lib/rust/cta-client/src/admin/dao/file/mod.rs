@@ -3,8 +3,6 @@
 
 //! Files on tape and the recycle bin of deleted copies
 
-use std::path::PathBuf;
-
 use bon::bon;
 use cta_client_macros::admin_dao;
 use cta_model::file::{File, FileId};
@@ -12,7 +10,7 @@ use cta_model::file::{File, FileId};
 use crate::admin::{
     AdminError, AdminStream,
     commands::tape_file,
-    dao::{at_least_one, exactly_one, id_file::disk_file_ids_from},
+    dao::{at_least_one, exactly_one},
 };
 
 mod recycle_bin;
@@ -64,22 +62,13 @@ impl TapeFiles {
         vid: Option<String>,
         /// The files with these disk file IDs (with `disk_instance_name`)
         disk_file_ids: Option<Vec<String>>,
-        /// The files with the disk file IDs listed in this file (see [`crate::admin::dao::read_disk_file_ids`], with
-        /// `disk_instance_name`)
-        #[builder(into)]
-        disk_file_ids_file: Option<PathBuf>,
         /// The disk instance of the disk file IDs
         #[builder(into)]
         disk_instance_name: Option<String>,
     ) -> Result<AdminStream<File>, AdminError> {
-        let mut ids = disk_file_ids;
-        if let Some(path) = disk_file_ids_file {
-            ids.get_or_insert_default()
-                .extend(disk_file_ids_from(&path)?);
-        }
         let cmd = tape_file::Ls::builder()
             .maybe_vid(vid)
-            .maybe_disk_file_ids(ids)
+            .maybe_disk_file_ids(disk_file_ids)
             .maybe_disk_instance_name(disk_instance_name)
             .build();
         self.client.stream_as(cmd).await

@@ -176,9 +176,9 @@ def down(obj: AppContext, name: str | None, reason: str, force: bool, local: boo
 
 @drive.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--comment", "-c")
+@click.option("--comment", "-c", required=True)
 @click.pass_obj
-def update(obj: AppContext, name: str, comment: str | None):
+def update(obj: AppContext, name: str, comment: str):
     """Update the comment of a drive."""
     obj.cta_client.drive.update(name, comment=comment)
     print(f"Drive({name}) UPDATED")

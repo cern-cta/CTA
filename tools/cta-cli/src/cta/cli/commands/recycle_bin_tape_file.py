@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from pathlib import Path
-
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
@@ -16,9 +14,7 @@ def recycle_bin_tape_file():
 
 @recycle_bin_tape_file.command("list", aliases=["ls"])
 @click.option("--vid", "-v")
-@click.option(
-    "--fids-file", "-F", type=click.Path(exists=True, resolve_path=True, dir_okay=False, readable=True, path_type=Path)
-)
+@click.option("--disk-file-id", "--dfid", "disk_file_ids", multiple=True, help="Repeat for several files.")
 @click.option("--disk-instance", "--di")
 @click.option("--min-deletion-time", "--lmint", type=click.INT)
 @click.option("--max-deletion-time", "--lmaxt", type=click.INT)
@@ -27,22 +23,24 @@ def recycle_bin_tape_file():
 def list_command(
     obj: AppContext,
     vid: str | None,
-    fids_file: str | None,
+    disk_file_ids: tuple[str, ...],
     disk_instance: str | None,
     min_deletion_time: int | None,
     max_deletion_time: int | None,
     virtual_organization: str | None,
 ):
     """List CTA files in the recycle bin."""
-    if not any([vid, virtual_organization, disk_instance]):
-        raise click.UsageError("You must specify one of: --vid, --disk-instance, or --virtual-organization")
+    if not any([vid, virtual_organization, disk_instance, disk_file_ids]):
+        raise click.UsageError(
+            "You must specify one of: --vid, --disk-file-id, --disk-instance, or --virtual-organization"
+        )
 
     kwargs = {}
     kwargs |= {"vid": vid} if vid else {}
     kwargs |= {"virtual_organization_name": virtual_organization} if virtual_organization else {}
     kwargs |= {"min_deletion_time": min_deletion_time} if min_deletion_time else {}
     kwargs |= {"max_deletion_time": max_deletion_time} if max_deletion_time else {}
-    kwargs |= {"disk_file_ids_file": fids_file} if fids_file else {}
+    kwargs |= {"disk_file_ids": disk_file_ids} if disk_file_ids else {}
     kwargs |= {"disk_instance_name": disk_instance} if disk_instance else {}
 
     print_dataclasses(obj.cta_client.recycle_bin_tape_file.list(**kwargs), display_config=obj.config.display)

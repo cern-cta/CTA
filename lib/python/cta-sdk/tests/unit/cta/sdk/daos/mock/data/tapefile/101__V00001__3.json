@@ -18,5 +18,6 @@
   },
   "vid": "V00001",
   "fseq": 3,
-  "block_id": 30
+  "block_id": 30,
+  "copy_number": 1
 }

@@ -3,17 +3,11 @@
 
 //! Tapes (`tape`), tape pools and media types
 
-use std::path::PathBuf;
-
 use bon::bon;
 use cta_client_macros::admin_dao;
 use cta_model::tape::{Tape, TapeState, VerificationStatus};
 
-use crate::admin::{
-    AdminError, AdminStream,
-    commands::tape,
-    dao::{exactly_one, id_file::disk_file_ids_from},
-};
+use crate::admin::{AdminError, AdminStream, commands::tape, dao::exactly_one};
 
 mod media_type;
 mod pool;
@@ -56,11 +50,8 @@ impl Tapes {
         virtual_organization_name: Option<String>,
         /// Only the full (`true`) or not full (`false`) tapes
         full: Option<bool>,
-        /// Only the tapes holding these disk files
+        /// Only the tapes holding the disk files with these disk file IDs
         disk_file_ids: Option<Vec<String>>,
-        /// Only the tapes holding the disk files listed in this file (see [`crate::admin::dao::read_disk_file_ids`])
-        #[builder(into)]
-        disk_file_ids_file: Option<PathBuf>,
         /// Only the tapes in this state
         state: Option<TapeState>,
         /// Only the tapes of this purchase order
@@ -73,11 +64,6 @@ impl Tapes {
         #[builder(default)]
         missing_file_copies: bool,
     ) -> Result<AdminStream<Tape>, AdminError> {
-        let mut ids = disk_file_ids;
-        if let Some(path) = disk_file_ids_file {
-            ids.get_or_insert_default()
-                .extend(disk_file_ids_from(&path)?);
-        }
         let cmd = tape::Ls::builder()
             .maybe_media_type_name(media_type_name)
             .maybe_vendor(vendor)
@@ -85,7 +71,7 @@ impl Tapes {
             .maybe_tape_pool_name(tape_pool_name)
             .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_is_full(full)
-            .maybe_disk_file_ids(ids)
+            .maybe_disk_file_ids(disk_file_ids)
             .maybe_state(state)
             .maybe_purchase_order(purchase_order)
             .maybe_physical_library_name(physical_library_name)
@@ -124,7 +110,7 @@ impl Tapes {
         purchase_order: Option<String>,
         /// Comment
         #[builder(into)]
-        comment: Option<String>,
+        comment: String,
     ) -> Result<(), AdminError> {
         let cmd = tape::Add::builder()
             .vid(vid)
@@ -134,7 +120,7 @@ impl Tapes {
             .tape_pool_name(tape_pool_name)
             .is_full(full)
             .maybe_purchase_order(purchase_order)
-            .maybe_comment(comment)
+            .comment(comment)
             .build();
         self.client.run(cmd).await
     }

@@ -63,7 +63,7 @@ class VirtualOrganizationDaoCtaAdmin(VirtualOrganizationDao):
         max_read_drives: int = 1,
         max_write_drives: int = 1,
         max_file_size: int = 1_000_000_000_000,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         data = {
             "diskinstance": disk_instance_name,

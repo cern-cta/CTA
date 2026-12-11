@@ -39,7 +39,12 @@ class TestList:
 class TestCreate:
     def test_create_with_optional_defaults(self, dao: PhysicalLibraryDaoMock):
         dao.create(
-            "pl_new", manufacturer="Spectra", model="TFinity", physical_cartridge_slots=10, physical_drive_slots=2
+            "pl_new",
+            manufacturer="Spectra",
+            model="TFinity",
+            physical_cartridge_slots=10,
+            physical_drive_slots=2,
+            comment="for the tests",
         )
         pl = dao.get("pl_new")
         assert pl.type == ""
@@ -50,7 +55,14 @@ class TestCreate:
 
     def test_create_duplicate_raises(self, dao: PhysicalLibraryDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("physlib_ci", manufacturer="x", model="y", physical_cartridge_slots=1, physical_drive_slots=1)
+            dao.create(
+                "physlib_ci",
+                manufacturer="x",
+                model="y",
+                physical_cartridge_slots=1,
+                physical_drive_slots=1,
+                comment="for the tests",
+            )
 
 
 class TestUpdate:
@@ -82,7 +94,14 @@ class TestEnableDisable:
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: PhysicalLibraryDaoMock):
-        dao.create("pl_free", manufacturer="x", model="y", physical_cartridge_slots=1, physical_drive_slots=1)
+        dao.create(
+            "pl_free",
+            manufacturer="x",
+            model="y",
+            physical_cartridge_slots=1,
+            physical_drive_slots=1,
+            comment="for the tests",
+        )
         dao.delete("pl_free")
         with pytest.raises(ResourceNotFoundError):
             dao.get("pl_free")

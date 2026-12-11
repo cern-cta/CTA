@@ -19,7 +19,9 @@
   "vid": "V00001",
   "fseq": 9,
   "block_id": 90,
+  "copy_number": 1,
   "deletion_time": "2024-06-01T12:00:00+00:00",
   "deletion_reason": "user delete",
-  "virtual_organization_name": "vo_ci"
+  "virtual_organization_name": "vo_ci",
+  "disk_file_id_when_deleted": "df200"
 }

@@ -35,7 +35,7 @@ pub struct Add {
     #[proto(Reason)]
     pub state_reason: Option<String>,
     /// Comment
-    pub comment: Option<String>,
+    pub comment: String,
 }
 
 /// Changes a tape (`tape ch`).
@@ -115,7 +115,7 @@ pub struct Ls {
     /// Only the full (`true`) or non-full (`false`) tapes
     #[proto(Full)]
     pub is_full: Option<bool>,
-    /// Only the tapes holding these disk file IDs (decimal)
+    /// Only the tapes holding these disk file IDs, as stored in the catalogue
     #[proto(FileId)]
     pub disk_file_ids: Option<Vec<String>>,
     /// All the tapes, when no other filter is set

@@ -42,7 +42,9 @@ class TestLogicalLibraryDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_ll", physical_library_name="test_pl", state=LogicalLibraryState.DISABLED)
+        self.manager.create(
+            "test_ll", physical_library_name="test_pl", state=LogicalLibraryState.DISABLED, comment="for the tests"
+        )
 
         self.mock_run.assert_called_once_with(
             [
@@ -57,7 +59,7 @@ class TestLogicalLibraryDaoCtaAdmin:
                 "--disabled",
                 "true",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

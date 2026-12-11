@@ -25,7 +25,7 @@ class StorageClassDaoMock(StorageClassDao):
         *,
         virtual_organization_name: str,
         replica_count: int = 1,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(VirtualOrganization, virtual_organization_name)
@@ -59,8 +59,14 @@ class StorageClassDaoMock(StorageClassDao):
         self._handler.delete(self.resource_type, name)
 
     @override
-    def list(self) -> Iterator[StorageClass]:
-        yield from self._handler.iter(self.resource_type)
+    def list(self, *, vid: str | None = None) -> Iterator[StorageClass]:
+        if vid is None:
+            yield from self._handler.iter(self.resource_type)
+            return
+        names = {tape_file.storage_class_name for tape_file in self._handler.iter(TapeFile) if tape_file.vid == vid}
+        yield from (
+            storage_class for storage_class in self._handler.iter(self.resource_type) if storage_class.name in names
+        )
 
     @override
     def update(

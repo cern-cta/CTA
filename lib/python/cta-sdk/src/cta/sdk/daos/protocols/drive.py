@@ -59,12 +59,12 @@ class DriveDao(Protocol):
         """
         ...
 
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
+    def update(self, name: str, /, *, comment: str) -> None:
         """Update a tape drive's metadata.
 
         Args:
             name: The name of the tape drive to update.
-            comment: A comment to associate with the drive (optional).
+            comment: The new comment of the drive, which must not be blank.
 
         Returns:
             None

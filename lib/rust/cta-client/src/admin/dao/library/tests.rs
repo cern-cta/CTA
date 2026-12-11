@@ -65,6 +65,7 @@ mod physical {
                 .model("TS4500")
                 .physical_cartridge_slots(1000)
                 .physical_drive_slots(10)
+                .comment("c")
                 .call()
                 .await
         })
@@ -75,6 +76,7 @@ mod physical {
                 .str(StrKey::PhysicalLibrary, "lib")
                 .str(StrKey::Manufacturer, "IBM")
                 .str(StrKey::LibraryModel, "TS4500")
+                .str(StrKey::Comment, "c")
                 .u64(U64Key::NbPhysicalCartridgeSlots, 1000)
                 .u64(U64Key::NbPhysicalDriveSlots, 10)
         );

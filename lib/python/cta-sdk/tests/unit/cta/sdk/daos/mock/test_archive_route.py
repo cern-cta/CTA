@@ -35,24 +35,24 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: ArchiveRouteDaoMock):
-        dao.create("sc_ci", 2, REPACK, tape_pool_name="tp_ci")
+        dao.create("sc_ci", 2, REPACK, tape_pool_name="tp_ci", comment="for the tests")
         assert dao.get("sc_ci", 2, REPACK).tape_pool_name == "tp_ci"
 
     def test_create_stored_with_enum_name_in_filename(self, dao: ArchiveRouteDaoMock, data_root: Path):
-        dao.create("sc_ci", 2, REPACK, tape_pool_name="tp_ci")
+        dao.create("sc_ci", 2, REPACK, tape_pool_name="tp_ci", comment="for the tests")
         assert (data_root / "archiveroute" / "sc_ci__2__REPACK.json").is_file()
 
     def test_create_missing_storage_class_raises(self, dao: ArchiveRouteDaoMock):
         with pytest.raises(BackendError):
-            dao.create("ghost", 1, DEFAULT, tape_pool_name="tp_ci")
+            dao.create("ghost", 1, DEFAULT, tape_pool_name="tp_ci", comment="for the tests")
 
     def test_create_missing_tape_pool_raises(self, dao: ArchiveRouteDaoMock):
         with pytest.raises(BackendError):
-            dao.create("sc_ci", 3, DEFAULT, tape_pool_name="ghost")
+            dao.create("sc_ci", 3, DEFAULT, tape_pool_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: ArchiveRouteDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("sc_ci", 1, DEFAULT, tape_pool_name="tp_ci")
+            dao.create("sc_ci", 1, DEFAULT, tape_pool_name="tp_ci", comment="for the tests")
 
 
 class TestUpdate:

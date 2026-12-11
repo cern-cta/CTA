@@ -51,13 +51,12 @@ class DiskInstanceDao(Protocol):
         """
         ...
 
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         """Create a new disk instance.
 
         Args:
             name: The name of the new disk instance.
-            comment: Optional description of the disk instance
-                    (default: "From python cta-sdk").
+            comment: Description of the disk instance.
 
         Returns:
             None

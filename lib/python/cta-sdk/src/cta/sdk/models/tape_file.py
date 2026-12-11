@@ -15,11 +15,13 @@ class TapeFile(ArchiveFile):
         vid: Volume id of the tape.
         fseq: File position on the tape.
         block_id: Block id on the tape.
+        copy_number: Number of this copy of the file (1..N).
     """
 
     vid: Final[str]
     fseq: Final[int]
     block_id: int
+    copy_number: int
 
     @override
     def __str__(self) -> str:

@@ -3,6 +3,7 @@
 
 //! Disk instances
 
+use bon::bon;
 use cta_client_macros::admin_dao;
 use cta_model::disk::DiskInstance;
 
@@ -12,6 +13,7 @@ use crate::admin::{AdminError, AdminStream, commands::disk_instance, dao::find_o
 #[admin_dao]
 pub struct DiskInstances;
 
+#[bon]
 impl DiskInstances {
     /// The disk instance named `name`.
     pub async fn get(&self, name: &str) -> Result<DiskInstance, AdminError> {
@@ -39,11 +41,18 @@ impl DiskInstances {
         self.client.run(cmd).await
     }
 
-    /// Changes the comment of a disk instance.
-    pub async fn update(&self, name: &str, comment: &str) -> Result<(), AdminError> {
+    /// Changes a disk instance; the arguments left out are unchanged.
+    #[builder]
+    pub async fn update(
+        &self,
+        #[builder(start_fn, into)] name: String,
+        /// New comment
+        #[builder(into)]
+        comment: Option<String>,
+    ) -> Result<(), AdminError> {
         let cmd = disk_instance::Ch::builder()
             .name(name)
-            .comment(comment)
+            .maybe_comment(comment)
             .build();
         self.client.run(cmd).await
     }

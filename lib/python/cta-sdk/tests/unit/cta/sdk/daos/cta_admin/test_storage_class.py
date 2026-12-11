@@ -104,3 +104,9 @@ class TestStorageClassDaoCtaAdmin:
         return_objs = list(self.manager.list())
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "storageclass", "ls"])
         assert len(return_objs) == 3
+
+    @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(0, 1)}], indirect=True)
+    def test_list_by_vid_command(self, ref_obj: StorageClass):
+        return_objs = list(self.manager.list(vid="V01007"))
+        self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "storageclass", "ls", "--vid", "V01007"])
+        assert [asdict(obj) for obj in return_objs] == [asdict(ref_obj)]

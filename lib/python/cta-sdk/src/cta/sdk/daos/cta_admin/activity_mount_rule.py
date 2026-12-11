@@ -68,7 +68,7 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,
@@ -90,6 +90,7 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
         disk_instance_name: str,
         regex: str,
         /,
+        *,
         mount_policy_name: str | None = None,
         comment: str | None = None,
     ) -> None:

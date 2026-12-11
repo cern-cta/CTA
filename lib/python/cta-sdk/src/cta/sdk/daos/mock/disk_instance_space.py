@@ -26,7 +26,7 @@ class DiskInstanceSpaceDaoMock(DiskInstanceSpaceDao):
         *,
         free_space_url: str,
         refresh_interval: int | timedelta = 10,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstance, disk_instance_name)

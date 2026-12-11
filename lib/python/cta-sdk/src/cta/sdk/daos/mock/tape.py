@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from itertools import chain
 from typing import override
@@ -41,7 +41,7 @@ class TapeDaoMock(TapeDao):
         tape_pool_name: str,
         full: bool = False,
         purchase_order: str | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             logical_library = self._handler.get(LogicalLibrary, logical_library_name)
@@ -122,15 +122,15 @@ class TapeDaoMock(TapeDao):
         tape_pool_name: str | None = None,
         virtual_organization_name: str | None = None,
         full: bool | None = None,
-        fxid_file: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
         state: TapeState | None = None,
         purchase_order: str | None = None,
         physical_library_name: str | None = None,
         missing_file_copies: bool = False,
     ) -> Iterator[Tape]:
-        if fxid_file is not None or missing_file_copies:
+        if disk_file_ids is not None or missing_file_copies:
             raise NotImplementedError(
-                "'fxid_file' and 'missing_file_copies' filters need the archive file catalogue, "
+                "'disk_file_ids' and 'missing_file_copies' filters need the archive file catalogue, "
                 "which the MOCK backend does not model"
             )
 

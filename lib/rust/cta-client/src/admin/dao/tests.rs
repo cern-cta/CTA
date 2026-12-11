@@ -19,10 +19,8 @@ use cta_protobuf::cta::{
     xrd::data::Data,
 };
 
-use super::id_file::parse_disk_file_ids;
 use crate::admin::{
     AdminClient, AdminError,
-    dao::IdFileError,
     test_support::{Reply, cta_admin_jsonl, parse, serve, single_call},
 };
 
@@ -323,75 +321,6 @@ async fn version() {
     assert_eq!(version.catalogue_version, "15.0");
     let cmd = single_call(&calls).cmd;
     assert_eq!(pair(&cmd), (Cmd::Version, SubCmd::SubcmdNone));
-}
-
-mod id_file {
-    use super::*;
-
-    #[test]
-    fn keeps_the_fid_tokens_as_decimal() {
-        let ids = parse_disk_file_ids(
-            "path=/eos/a fid=0x1a\npath=/eos/b fid=00ff\n\n  # only a comment\nfid=10 # trailing comment fid=20\n",
-        )
-        .unwrap();
-
-        assert_eq!(ids, ["26", "255", "16"]);
-    }
-
-    /// The example of the documentation of `read_disk_file_ids`
-    #[test]
-    fn documented_example() {
-        let ids = parse_disk_file_ids(
-            "# files to restore\n/data/dir/\n/data/dir/file.txt fid=8\n/data/dir/other.txt fid=0x1f\nfid=2a\n",
-        )
-        .unwrap();
-
-        assert_eq!(ids, ["8", "31", "42"]);
-    }
-
-    #[test]
-    fn ignores_other_tokens() {
-        assert!(parse_disk_file_ids("1 2 3\nabc\n").unwrap().is_empty());
-    }
-
-    #[test]
-    fn rejects_invalid_hex() {
-        let error = parse_disk_file_ids("fid=xyz").unwrap_err();
-
-        assert!(matches!(error, IdFileError::InvalidHex(ref fid) if fid == "xyz"));
-        assert!(matches!(
-            parse_disk_file_ids("fid=").unwrap_err(),
-            IdFileError::InvalidHex(_)
-        ));
-    }
-
-    #[test]
-    fn reads_a_file() {
-        let dir = tempdir();
-        let path = dir.join("ids");
-        std::fs::write(&path, "fid=a\n").unwrap();
-
-        assert_eq!(
-            crate::admin::dao::read_disk_file_ids(&path).unwrap(),
-            ["10"]
-        );
-        assert!(matches!(
-            crate::admin::dao::read_disk_file_ids(dir.join("missing")).unwrap_err(),
-            IdFileError::Io(_)
-        ));
-    }
-}
-
-/// A fresh temporary directory for the test, removed when the process exits.
-pub(super) fn tempdir() -> std::path::PathBuf {
-    static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let dir = std::env::temp_dir().join(format!(
-        "cta-client-test-{}-{}",
-        std::process::id(),
-        COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
 }
 
 #[test]

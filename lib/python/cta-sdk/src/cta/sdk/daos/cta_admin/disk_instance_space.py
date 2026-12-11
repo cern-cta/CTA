@@ -65,7 +65,7 @@ class DiskInstanceSpaceDaoCtaAdmin(DiskInstanceSpaceDao):
         *,
         free_space_url: str,
         refresh_interval: int | timedelta = 10,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,

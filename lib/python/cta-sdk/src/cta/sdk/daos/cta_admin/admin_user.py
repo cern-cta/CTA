@@ -48,11 +48,9 @@ class AdminUserDaoCtaAdmin(AdminUserDao):
         self._wrapper.delete(self.resource_type, {"username": name})
 
     @override
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         self._wrapper.create(self.resource_type, {"username": name}, data={"comment": comment})
 
     @override
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
-        data = {}
-        data |= {} if comment is None else {"comment": comment}
-        self._wrapper.update(self.resource_type, {"username": name}, data=data)
+    def update(self, name: str, /, *, comment: str) -> None:
+        self._wrapper.update(self.resource_type, {"username": name}, data={"comment": comment})

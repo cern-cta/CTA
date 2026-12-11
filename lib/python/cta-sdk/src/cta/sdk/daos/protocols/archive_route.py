@@ -65,7 +65,7 @@ class ArchiveRouteDao(Protocol):
         /,
         *,
         tape_pool_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new archive route.
 
@@ -74,7 +74,7 @@ class ArchiveRouteDao(Protocol):
             copy_number: The route copy_number (determines priority within the storage class).
             type: The route type (unique or ordered).
             tape_pool_name: The tape pool to route archived files to.
-            comment: Optional description of the route (default: "From python cta-sdk").
+            comment: Description of the route.
 
         Returns:
             None
