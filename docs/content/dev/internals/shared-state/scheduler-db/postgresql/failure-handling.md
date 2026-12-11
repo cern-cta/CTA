@@ -214,6 +214,17 @@ repack's exceed-retries branch routes to `updateRepackJobSuccess()` (recovery, n
 user archive keeps its disk copy. For the same blocking reason the helper is for background
 workers only; it must never wrap a frontend-synchronous RPC path where a caller is waiting.
 
+!!! note "Known gap: archive has no drain state"
+    Retrieve publishes `DrainingToDisk`, with its own `drain_to_disk_timeout_secs`, once the tape
+    side is done but disk writes continue (`TapeSessionTracker::updateRetrievalCompletionState()`,
+    retrieve-only by design), and `Finalizing` after that. Archive has no equivalent: its report
+    drain runs under `Unmounting`, whose timeout is measured from when the state was entered and is
+    not refreshed by reporting progress. Two consequences follow: a slow but progressing archive
+    report drain can fail liveness and be restarted by a probe, and drain time spends the budget
+    meant for detecting a genuinely stuck dismount. The structural fix is a dedicated drain state
+    for the archive report phase, with its own timeout; the short backoff delays above only limit
+    how much of the budget the retries can consume.
+
 `RetrieveMount::setJobBatchTransferred()` looks similar but is *not* wrapped: it first calls
 `releaseDiskSpace()`, a non-idempotent `RESERVED_BYTES -= bytes` decrement, and its scheduler-DB
 writes run as up to three separate transactions that swallow their own exceptions. Retrying the
