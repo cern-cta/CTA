@@ -1,7 +1,3 @@
-!!! info "PostgreSQL scheduler"
-
-    This page describes the PostgreSQL scheduler backend.
-
 # Failure handling
 
 How a failed archive or retrieve job reaches a terminal state: which copies fail together, where
