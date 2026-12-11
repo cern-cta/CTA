@@ -21,7 +21,7 @@ This reorganization is not yet complete. The map below describes where code live
 | `app/` | Service applications, including the administrative and workflow APIs and the media changer daemon. |
 | `catalogue/` | Catalogue interfaces, implementations, schema tooling, and tests. |
 | `scheduler/` | Scheduling logic, jobs, mounts, and backend implementations in `OStoreDB/` and `rdbms/`. |
-| `objectstore/` | Persistent objects, queues, and storage machinery used by the objectstore scheduler backend. |
+| `lib/cpp/cta-objectstore/` | Persistent objects, queues, and storage machinery used by the objectstore scheduler backend. |
 | `taped/` | Tape daemon, sessions, drive access, SCSI, tape files, and recommended access order. |
 | `maintd/` | Maintenance daemon and background work. |
 | `disk/` | Disk-file access and transfer support. |

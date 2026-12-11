@@ -24,7 +24,7 @@
 #else
 #include "OStoreDB/OStoreDBFactory.hpp"
 #include "objectstore/BackendRados.hpp"
-#include "objectstore/BackendRadosTestSwitch.hpp"
+#include "tests/support/BackendRadosTestSwitch.hpp"
 #endif
 
 #ifdef STDOUT_LOGGING

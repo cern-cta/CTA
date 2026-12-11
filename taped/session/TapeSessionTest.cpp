@@ -65,8 +65,8 @@
 #ifdef CTA_PGSCHED
 #include "scheduler/rdbms/RelationalDBTestFactory.hpp"
 #else
-#include "objectstore/BackendRadosTestSwitch.hpp"
 #include "scheduler/OStoreDB/OStoreDBFactory.hpp"
+#include "tests/support/BackendRadosTestSwitch.hpp"
 #endif
 
 #ifdef STDOUT_LOGGING

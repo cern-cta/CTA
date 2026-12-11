@@ -47,7 +47,7 @@ Each row of the catalogue's `DRIVE_STATE` table has two sets of mount columns:
 
 When drives are counted (`Scheduler::getExistingAndNextMounts`), each row can produce two entries: one for an active current mount and one for any next mount. Both count toward VO and tape-pool totals, and both put their VID in `tapesInUse`.
 
-The idea dates from the objectstore's original drive register (2017), whose drive-state protobuf gained `nextmounttype`, `nextvid` and related fields so that a busy drive could hold a next mount queued behind its current one and count double while both existed. Those fields are still in `objectstore/cta.proto` but nothing writes them, and since drive state moved to the catalogue the objectstore backend writes no `NEXT_*` columns either. A drive using the PostgreSQL backend only asks for work when idle, so here a next mount is only ever a short reservation that turns into the current mount.
+The idea dates from the objectstore's original drive register (2017), whose drive-state protobuf gained `nextmounttype`, `nextvid` and related fields so that a busy drive could hold a next mount queued behind its current one and count double while both existed. Those fields are still in `lib/cpp/cta-objectstore/proto/cta.proto` but nothing writes them, and since drive state moved to the catalogue the objectstore backend writes no `NEXT_*` columns either. A drive using the PostgreSQL backend only asks for work when idle, so here a next mount is only ever a short reservation that turns into the current mount.
 
 ```mermaid
 stateDiagram-v2
