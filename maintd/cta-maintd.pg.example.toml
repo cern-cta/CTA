@@ -85,47 +85,52 @@ enabled_experimental_features = ["telemetry"]
     # Soft time limit in seconds for this routine; checked between batches.
     # Type: integer; default: 900.
     soft_timeout_secs = 900
+  # Reclaim user archive and retrieve jobs owned by dead mounts, and stale claims on user disk reports.
   [routines.user_active_queue_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
     batch_size = 2000
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat (or a disk-report claim) may be stale before collection.
     # Type: integer; default: 1800.
     age_for_collection_secs = 1800
+  # Reclaim repack archive and retrieve jobs owned by dead mounts.
   [routines.repack_active_queue_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
     batch_size = 2000
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a repack mount's liveness heartbeat may be stale before collection.
     # Type: integer; default: 1800.
     age_for_collection_secs = 1800
+  # Free pending user jobs still assigned to an inactive mount, so any mount can claim them.
   [routines.user_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
     batch_size = 2000
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat may be stale before its pending-job assignments are cleared.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
+  # Free pending repack jobs still assigned to an inactive mount, so any mount can claim them.
   [routines.repack_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
     batch_size = 2000
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat may be stale before its pending-job assignments are cleared.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
 
-  # Removes stale scheduler maintenance entries and expired disk-system sleep entries.
-  # Disk-system sleep entries expire according to their own timestamps, independent of age_for_deletion_secs.
+  # Deletes failed jobs past their retention period, old mount heartbeats with no remaining jobs,
+  # and expired disk-system sleep entries (the latter expire according to their own timestamps,
+  # independent of age_for_deletion_secs).
   [routines.scheduler_maintenance_cleanup]
     # Maximum number of entries processed per batch.
     # Type: integer; default: 2000.
     batch_size = 2000
 
-    # Minimum maintenance-entry age in seconds before deletion.
+    # Retention in seconds for failed jobs and old mount heartbeats before deletion.
     # Type: integer; default: 604800.
     age_for_deletion_secs = 604800
 
