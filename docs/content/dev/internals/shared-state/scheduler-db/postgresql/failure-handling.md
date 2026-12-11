@@ -272,14 +272,19 @@ exhausted its budget; the statuses and queues each path writes are traced in the
 | Workflow | Transfer retries exhausted | Report retries exhausted |
 |---|---|---|
 | **archive, user** | the whole request | the whole request |
-| **archive, repack** | this copy only | nothing (recovered) |
+| **archive, repack** | this copy only | no job fails |
 | **retrieve, user** | this file only | this file only |
 | **retrieve, repack** | this file only | cannot happen |
 
 - **the whole request**: every copy of the `ARCHIVE_REQUEST_ID` fails in one statement. On the
   transfer side a copy is parked at a wait status until every sibling is visible; explained below.
-- **nothing (recovered)**: for repack, exhausting this budget is not a job failure; the lost
-  bookkeeping write is replayed per copy (see [above](#repacks-terminal-failure-here-isnt-a-failure)).
+- **no job fails**: for repack the only "report" under this budget is the scheduler-DB bookkeeping
+  write of an already-successful transfer; repack never reports to a disk system. Exhausting the
+  budget replays that write per copy through `updateRepackJobSuccess()` (see
+  [above](#repacks-terminal-failure-here-isnt-a-failure)). If even the replay transaction fails,
+  the rows stay at their transfer status, owned by the mount, and the dead-mount rescue later
+  completes them against the catalogue. In every outcome the file is already on tape and
+  catalogued, so no job reaches a failed state through this budget.
 - **cannot happen**: repack retrieve never reports to a disk system, so it has no report retries.
 
 ### Why user requests fail as a group
