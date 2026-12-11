@@ -63,13 +63,24 @@ User and repack jobs share the counters and retry logic; only the destination qu
 
 #### Same-mount requeues and their release at end of session
 
-A job requeued for a within-mount retry is aimed back at the mount that requeued it, and that
-mount can only re-pop it while it is still fetching. A failure in the session's final batch misses
-that window by construction: the queue was already empty (that is what made the batch final), and
-the batched failure flush runs at end of session, after the mount's last fetch. For retrieve the
-failure itself can surface that late, at file close, after the tape thread has stopped fetching.
-The requeue is then stranded: it waits for a mount that will never fetch again. The two directions
-resolve this differently:
+When a failed job still has within-mount retries left, `failTransferBatchRequeue()` moves it back
+to the pending queue and keeps the failing mount's `MOUNT_ID` on the row. The intent is a retry on
+the same, still-running mount: one of its next fetches picks the job up again.
+
+At the end of a session this intent can no longer be met:
+
+1. The mount stops fetching once a `getNextJobBatch()` call finds the pending queue empty; the
+   jobs fetched before that empty call are the session's final batch.
+2. A failure is recorded in memory first (`prepareFailTransfer()`) and reaches the database only
+   when the failed-job accumulator flushes. For a failure in the final batch this is the
+   end-of-session flush; a retrieve failure can even surface only at file close, after the tape
+   thread has stopped.
+3. The requeued row therefore lands in the pending queue after the mount's last fetch, and this
+   mount never fetches again. (A requeue that lands early enough is simply picked up by a later
+   fetch and never strands; it is exactly the row written after the last fetch that nobody will
+   re-pop.)
+
+The two directions resolve such a stranded requeue differently:
 
 - **Retrieve requeues record their mount as bookkeeping only.** A within-mount retry keeps the
   requeueing mount in `MOUNT_ID` (ownership information for operators and the dead-mount pending
