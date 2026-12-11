@@ -38,7 +38,7 @@ public:
    *
    * The default below is what leaves every existing routine unchanged, structurally rather than by
    * a backend check: it runs execute() once, and a default RunOutcome has committed == 0, so
-   * RunOutcome::drainAgain() is false and the routine never shortens the sleep - one execute() per
+   * RunOutcome::shouldDrainAgain() is false and the routine never shortens the sleep - one execute() per
    * cycle, at the configured cadence.
    * Opting in therefore takes an override that returns committed > 0 with moreToDo; a routine that
    * does neither has no code path to a faster cadence. RoutineRunnerTest's
