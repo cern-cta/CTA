@@ -50,7 +50,7 @@ void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool i
   auto outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
   // Retire the heartbeat only on a clean, genuinely empty check - never on a deferred/failed batch,
   // where selected==0 would otherwise look like "nothing left".
-  if (outcome.cleanAndEmpty() && !deadMountIds.empty()) {
+  if (outcome.isCleanAndEmpty() && !deadMountIds.empty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_lc);
   }
 }
@@ -60,7 +60,7 @@ void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool 
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
   auto outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
-  if (outcome.cleanAndEmpty() && !deadMountIds.empty()) {
+  if (outcome.isCleanAndEmpty() && !deadMountIds.empty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
   }
 }
