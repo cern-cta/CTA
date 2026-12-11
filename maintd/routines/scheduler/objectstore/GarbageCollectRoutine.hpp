@@ -21,7 +21,7 @@ public:
                         cta::objectstore::Backend& os,
                         cta::objectstore::AgentReference& agentReference,
                         cta::catalogue::Catalogue& catalogue);
-  void execute() final;
+  Outcome execute() final;
 
   std::string getName() const final;
 

@@ -95,12 +95,12 @@ static constexpr const char* kRetrieveSuccess = "RetrieveSuccess";
 static constexpr const char* kRetrieveFailed = "RetrieveFailed";
 }  // namespace CtaRepackReportTypeValues
 
-// Outcome of one maintenance-routine run, as the runner's drain loop sees it.
+// Outcome of one maintenance-routine execution, as the runner sees it (IRoutine::Outcome).
 namespace CtaRunOutcomeValues {
-static constexpr const char* kProgress = "progress";    // committed durable work
-static constexpr const char* kIdle = "idle";            // completed cleanly, committed nothing
-static constexpr const char* kDeferred = "deferred";    // failure/rollback left work for a later cycle
-static constexpr const char* kException = "exception";  // the run threw
+static constexpr const char* kIdle = "idle";            // found nothing to do
+static constexpr const char* kDone = "done";            // did the work there was
+static constexpr const char* kMoreWork = "more_work";   // made progress, more work is waiting
+static constexpr const char* kException = "exception";  // the execution threw
 }  // namespace CtaRunOutcomeValues
 
 namespace ErrorTypeValues {

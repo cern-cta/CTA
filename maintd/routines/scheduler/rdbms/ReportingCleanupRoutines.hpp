@@ -24,7 +24,7 @@ class ResubmitInactiveReportingRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  Outcome execute();
 
   virtual ~ResubmitInactiveReportingRoutine() = default;
 

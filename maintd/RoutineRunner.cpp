@@ -51,11 +51,11 @@ void RoutineRunner::stop() {
   m_stopSource.request_stop();
 }
 
-RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const {
+IRoutine::Outcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName()).add("cycle", cycleSeq);
   // The instruments are only instantiated once telemetry is configured; skip them otherwise.
-  auto recordBatch = [&routine](const char* outcomeValue) {
+  auto recordRun = [&routine](const char* outcomeValue) {
     if (cta::telemetry::metrics::ctaMaintdRoutineRunCount) {
       cta::telemetry::metrics::ctaMaintdRoutineRunCount->Add(1,
                                                              {
@@ -67,7 +67,7 @@ RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, c
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
     cta::utils::Timer t;
-    RunOutcome outcome = routine.runBatch(cycleSeq);
+    const IRoutine::Outcome outcome = routine.execute();
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
     if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
       cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
@@ -77,13 +77,9 @@ RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, c
       },
         opentelemetry::context::RuntimeContext::GetCurrent());
     }
-    // A deferral outranks progress, so "progress" counts clean productive batches only and a
-    // deferral is never hidden behind one. A batch is one transaction over one unit of work, so in
-    // practice a deferral comes with nothing committed; the ordering is what keeps that true if a
-    // future batch ever reports both.
-    recordBatch(outcome.deferred       ? cta::semconv::attr::CtaRunOutcomeValues::kDeferred :
-                outcome.madeProgress() ? cta::semconv::attr::CtaRunOutcomeValues::kProgress :
-                                         cta::semconv::attr::CtaRunOutcomeValues::kIdle);
+    recordRun(outcome == IRoutine::Outcome::kIdle     ? cta::semconv::attr::CtaRunOutcomeValues::kIdle :
+              outcome == IRoutine::Outcome::kMoreWork ? cta::semconv::attr::CtaRunOutcomeValues::kMoreWork :
+                                                        cta::semconv::attr::CtaRunOutcomeValues::kDone);
     return outcome;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
@@ -95,9 +91,9 @@ RunOutcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, c
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
-  recordBatch(cta::semconv::attr::CtaRunOutcomeValues::kException);
-  // An exception already means no committed progress and no reason to hurry the next cycle.
-  return {};
+  recordRun(cta::semconv::attr::CtaRunOutcomeValues::kException);
+  // An exception means no reason to hurry the next cycle.
+  return IRoutine::Outcome::kDone;
 }
 
 //------------------------------------------------------------------------------
@@ -121,41 +117,31 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  // Number of the current cycle: starts at 1 and only ever grows for the lifetime of this run.
-  // Each routine receives it in runBatch(). A routine that computes something once per cycle and
-  // shares it with its sibling routines (for example one dead-mount discovery query serving all
-  // the cleanup routines of a cycle) uses this number to tell "computed in this cycle, reuse it"
-  // from "left over from an earlier cycle, recompute it". The value 0 never appears here: it is
-  // what a routine sees when it is executed directly, outside the runner.
+  // Number of the current cycle, for the logs: starts at 1 and only ever grows for the lifetime
+  // of this run.
   uint64_t cycleSeq = 0;
   while (!stopToken.stop_requested()) {
     ++cycleSeq;
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
-    // One batch per routine per cycle. A routine whose batch committed progress on a full page
-    // (RunOutcome::shouldDrainAgain()) has backlog: the runner then skips the inter-cycle sleep, so a
-    // backlog is worked off at back-to-back cycles instead of batch_size rows per sleep interval.
-    // Every cycle still runs every routine exactly once, in declaration order, and stays bounded by
-    // the number of routines, so the liveness ceiling (max_cycle_duration_secs) keeps its plain
-    // per-cycle meaning. A routine that never reports backlog (the default runBatch(), which covers
-    // every objectstore routine) can never shorten the sleep.
+    // One execution per routine per cycle. A routine reporting kMoreWork has backlog: the runner
+    // then skips the inter-cycle sleep, so the backlog is worked off at back-to-back cycles.
+    // Every cycle still runs every routine exactly once, in declaration order, and stays bounded,
+    // so the liveness ceiling (max_cycle_duration_secs) keeps its plain per-cycle meaning.
     bool backlogRemains = false;
-    uint64_t committedTotal = 0;
     for (const auto& routine : m_routines) {
-      const RunOutcome outcome = safeRunRoutine(*routine, cycleSeq, lc);
+      const IRoutine::Outcome outcome = safeRunRoutine(*routine, cycleSeq, lc);
       if (stopToken.stop_requested()) {
         m_running = false;
         logProgramStopping(lc);
         return;
       }
-      backlogRemains = backlogRemains || outcome.shouldDrainAgain();
-      committedTotal += outcome.committed;
+      backlogRemains = backlogRemains || outcome == IRoutine::Outcome::kMoreWork;
     }
     m_sleepStartTime = nowSecs();
     if (backlogRemains) {
       log::ScopedParamContainer(lc)
         .add("cycle", cycleSeq)
-        .add("committedRows", committedTotal)
         .log(log::INFO, "In RoutineRunner::run(): backlog remains; starting the next cycle without sleeping.");
       if (cta::telemetry::metrics::ctaMaintdCycleBacklogCount) {
         cta::telemetry::metrics::ctaMaintdCycleBacklogCount->Add(1);

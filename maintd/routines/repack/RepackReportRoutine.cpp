@@ -20,7 +20,7 @@ RepackReportRoutine::RepackReportRoutine(cta::log::LogContext& lc, cta::Schedule
   m_lc.log(cta::log::INFO, "In RepackReportRoutine: Created RepackReportRoutine");
 }
 
-void RepackReportRoutine::execute() {
+IRoutine::Outcome RepackReportRoutine::execute() {
   reportBatch(cta::semconv::attr::CtaRepackReportTypeValues::kRetrieveSuccess,
               [this] { return m_scheduler.getNextSuccessfulRetrieveRepackReportBatch(m_lc); });
   reportBatch(cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess,
@@ -29,6 +29,7 @@ void RepackReportRoutine::execute() {
               [this] { return m_scheduler.getNextFailedRetrieveRepackReportBatch(m_lc); });
   reportBatch(cta::semconv::attr::CtaRepackReportTypeValues::kArchiveFailed,
               [this] { return m_scheduler.getNextFailedArchiveRepackReportBatch(m_lc); });
+  return Outcome::kDone;
 }
 
 template<typename GetBatchFunc>

@@ -32,7 +32,7 @@ DiskReportRetrieveRoutine::DiskReportRetrieveRoutine(cta::log::LogContext& lc,
   m_lc.log(cta::log::INFO, "In DiskReportRetrieveRoutine: Created DiskReportRetrieveRoutine");
 }
 
-void DiskReportRetrieveRoutine::execute() {
+IRoutine::Outcome DiskReportRetrieveRoutine::execute() {
   utils::Timer totalTime;
   uint64_t numberOfBatchReported = 0;
 
@@ -68,6 +68,7 @@ void DiskReportRetrieveRoutine::execute() {
     params.add("duration", totalTime.secs());
     m_lc.log(log::INFO, "In DiskReportRetrieveRoutine::execute(): finished one pass.");
   }
+  return Outcome::kDone;
 }
 
 std::string DiskReportRetrieveRoutine::getName() const {

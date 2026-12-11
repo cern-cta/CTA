@@ -32,7 +32,7 @@ DiskReportArchiveRoutine::DiskReportArchiveRoutine(cta::log::LogContext& lc,
   m_lc.log(cta::log::INFO, "In DiskReportArchiveRoutine: Created DiskReportArchiveRoutine");
 }
 
-void DiskReportArchiveRoutine::execute() {
+IRoutine::Outcome DiskReportArchiveRoutine::execute() {
   utils::Timer totalTime;
   uint64_t numberOfBatchReported = 0;
 
@@ -68,6 +68,7 @@ void DiskReportArchiveRoutine::execute() {
     params.add("duration", totalTime.secs());
     m_lc.log(log::INFO, "In DiskReportArchiveRoutine::execute(): finished one pass.");
   }
+  return Outcome::kDone;
 }
 
 std::string DiskReportArchiveRoutine::getName() const {

@@ -17,7 +17,7 @@ class RepackExpandRoutine final : public IRoutine {
 public:
   RepackExpandRoutine(cta::log::LogContext& lc, cta::Scheduler& scheduler, int maxRequestsToToExpand);
 
-  void execute() final;
+  Outcome execute() final;
   std::string getName() const final;
 
 private:

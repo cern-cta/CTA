@@ -24,7 +24,7 @@ class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  Outcome execute();
 
   virtual ~DeleteOldFailedQueuesRoutine() = default;
 
@@ -49,7 +49,7 @@ class CleanMountLastFetchTimeRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  Outcome execute();
 
   virtual ~CleanMountLastFetchTimeRoutine() = default;
 

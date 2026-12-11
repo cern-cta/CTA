@@ -21,9 +21,10 @@ ResubmitInactiveReportingRoutine::ResubmitInactiveReportingRoutine(log::LogConte
   m_lc.log(cta::log::INFO, "Created " + std::string(m_routineName));
 };
 
-void ResubmitInactiveReportingRoutine::execute() {
+IRoutine::Outcome ResubmitInactiveReportingRoutine::execute() {
   // Updated IS_REPORTING state back to false to make rows eligible to be picked up for reporting again if in case of dead reporting process.
   m_RelationalDB.resubmitInactiveReporting(m_inactiveTimeLimit, m_batchSize, m_lc);
+  return Outcome::kDone;
 };
 
 }  // namespace cta::maintd

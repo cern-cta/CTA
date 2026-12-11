@@ -18,8 +18,9 @@ QueueCleanupRoutine::QueueCleanupRoutine(cta::log::LogContext& lc,
   m_lc.log(cta::log::INFO, "In QueueCleanupRoutine: Created QueueCleanupRoutine");
 }
 
-void QueueCleanupRoutine::execute() {
+IRoutine::Outcome QueueCleanupRoutine::execute() {
   m_queueCleanup.cleanupQueues();
+  return Outcome::kDone;
 }
 
 std::string QueueCleanupRoutine::getName() const {

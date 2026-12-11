@@ -16,16 +16,15 @@
 namespace cta::maintd {
 
 /**
- * Runs the enabled routines in cycles: every cycle gives each routine one runBatch(), synchronously
- * and in declaration order, then sleeps cycle_sleep_interval_secs - unless a routine reported
- * committed progress on a full batch (RunOutcome::shouldDrainAgain()), in which case the sleep is skipped
- * and the next cycle starts immediately, so a backlog is worked off at back-to-back cycles instead
- * of batch_size rows per sleep interval. A routine that never reports backlog (every objectstore
- * routine: see IRoutine::runBatch) can never shorten the sleep.
+ * Runs the enabled routines in cycles: every cycle executes each routine once, synchronously and
+ * in declaration order, then sleeps cycle_sleep_interval_secs - unless a routine reported
+ * IRoutine::Outcome::kMoreWork, in which case the sleep is skipped and the next cycle starts
+ * immediately, so a known backlog is worked off at back-to-back cycles instead of one execution
+ * per sleep interval. A routine that never reports kMoreWork can never shorten the sleep.
  *
- * Every cycle stays bounded by one batch per routine, so the liveness ceiling
- * (max_cycle_duration_secs) keeps its plain per-cycle meaning. stop() is honoured between batches
- * and interrupts the inter-cycle sleep (cta::utils::interruptibleSleep).
+ * Every cycle stays bounded by one execution per routine, so the liveness ceiling
+ * (max_cycle_duration_secs) keeps its plain per-cycle meaning. stop() is honoured between
+ * executions and interrupts the inter-cycle sleep (cta::utils::interruptibleSleep).
  *
  * See docs maintenance-daemon.md.
  */
@@ -48,7 +47,7 @@ public:
   bool isReady() const;
 
 private:
-  RunOutcome safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const;
+  IRoutine::Outcome safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const;
 
   const RoutinesConfig& m_config;
   const std::vector<std::unique_ptr<IRoutine>> m_routines;
