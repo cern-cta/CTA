@@ -45,6 +45,7 @@ add_library(ctatapedfile
 target_link_libraries(ctatapedfile
   tirpc
   ctacommon
+  ctascheduler
 )
 
 add_library(ctatapedfileunittests SHARED

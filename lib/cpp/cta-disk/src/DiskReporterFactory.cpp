@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "DiskReporterFactory.hpp"
+#include "disk/DiskReporterFactory.hpp"
 
-#include "EOSReporter.hpp"
-#include "NullReporter.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/process/threading/MutexLocker.hpp"
+#include "disk/EOSReporter.hpp"
+#include "disk/NullReporter.hpp"
 
 namespace cta::disk {
 

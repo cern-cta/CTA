@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "JSONDiskSystem.hpp"
+#include "disk/JSONDiskSystem.hpp"
 
 namespace cta::disk {
 

@@ -81,6 +81,7 @@ target_link_libraries(ctaobjectstore
   rados
   cryptopp
   ctacommon
+  ctadisk
   ctaprotobufconversions
   ctatelemetryobjectstore
   ctatelemetryscheduler)
