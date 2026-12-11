@@ -1548,17 +1548,10 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   std::vector<schedulerdb::postgres::RepackRequestProgress> statUpdates;
   std::vector<std::string> repackBufferUrlsToDelete;
   std::unordered_set<std::string> vidsToMarkDirty;
-  // The row move (claim + delete from REPACK_ARCHIVE_ACTIVE_QUEUE), the counter update, and the
-  // completeness/status recomputation they trigger now commit together, in this one transaction.
-  // This used to be up to three separate commits with deleteDiskFiles() sandwiched in between, so
-  // a crash between any of them left rows durably removed from the active queue with their counts
-  // never applied - permanently short, since nothing ever revisits an already-deleted row to
-  // re-apply a missed count, and a repack request whose counters can never reach
-  // totalFilesToArchive never completes. deleteDiskFiles() and the buffer-directory rmdir() both
-  // run after this commit instead: neither is a DB operation, so neither needs to share this
-  // transaction, and running them before the counters were durable bought nothing - both already
-  // just log a warning and move on if they fail, independently of the (by then committed) DB
-  // state.
+  // The row move, the counter update and the completeness/status recomputation commit together:
+  // separate commits once let a crash strand rows deleted from the active queue with counts never
+  // applied, leaving the request permanently short. deleteDiskFiles() and the buffer rmdir() run
+  // after the commit; they are not DB operations and only warn on failure.
   try {
     // We pick up only jobs which are in ReadyForDeletion status (i.e. all copies were moved to tape).
     auto batch_rset = schedulerdb::postgres::ArchiveJobQueueRow::getNextSuccessfulArchiveRepackReportBatch(
@@ -1794,19 +1787,10 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
       txn,
       c_repackArchiveReportBatchSize);
     uint64_t nrows = 0;
-    /* A swept group is not uniformly a failure. moveFailedRepackJobBatchToFailedQueueTable() only
-     * acts once every copy of the file has settled, and it deliberately takes the whole group -
-     * so a multi-copy file whose first copy failed while its second reached tape and the catalogue
-     * yields two rows here, one per outcome. Crediting both as failures keeps the request's totals
-     * balanced (the counters are per copy, and so is TOTAL_FILES_TO_ARCHIVE) and still ends it
-     * RRS_Failed, but it reports a copy that is on tape as lost, so `cta-admin repack ls`
-     * under-reports archived files. Bucket on the row's own STATUS instead and let
-     * updateRepackRequestFailuresBatch() apply both counts in one UPDATE, so the completeness and
-     * status recomputation sees the final numbers once.
-     *
-     * Both buckets still go to REPACK_ARCHIVE_FAILED_QUEUE: the group as a whole did not achieve
-     * what the repack asked for, and keeping the surviving copy's row beside the failed one is what
-     * makes the partial outcome inspectable. Only the accounting distinguishes them.
+    /* A swept group is not uniformly a failure: bucket each row on its own STATUS so
+     * `cta-admin repack ls` reports what actually reached tape; both buckets still move to
+     * REPACK_ARCHIVE_FAILED_QUEUE (docs: pgsched failure-handling.md, "How a mixed group is
+     * accounted for").
      */
     const std::string statusArchived = to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess);
     // Per-(request, destination VID) archived counts for the swept successful siblings: the
@@ -3176,15 +3160,10 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanOldMountLastFetchTimes");
   try {
-    // Even an ancient heartbeat must not be deleted while its mount still owns jobs: if catalogue
-    // reconciliation keeps deferring (e.g. a long outage) until the heartbeat ages out, deleting it
-    // would strand those jobs with no discovery record once the catalogue recovers. The NOT EXISTS
-    // guard dispatches on QUEUE_TYPE to the matching queue table and sees ALL rows (locked included),
-    // keeping the documented guarantee that heartbeats outlive the jobs they protect. It lives INSIDE
-    // the LIMIT'd selection so a page full of still-protected heartbeats cannot starve later eligible
-    // ones out of retirement. Each branch is index-only (ACTIVE: IS_REPORTING IS FALSE ->
-    // IDX_*_ACTIVE_QUEUE_MOUNT_ID_CLEAN_UP; PENDING: MOUNT_ID -> IDX_*_PENDING_QUEUE_MOUNT_ID_NN) and
-    // only one branch runs per row, so no scan.
+    // Even an ancient heartbeat must not be deleted while its mount still owns jobs: the
+    // heartbeat is the only dead-mount discovery record (docs: pgsched garbage-collection.md,
+    // retiring a heartbeat). The NOT EXISTS guard dispatches per QUEUE_TYPE, sits INSIDE the
+    // LIMIT'd selection so protected rows cannot starve eligible ones, and is index-only.
     sql = R"SQL(
         WITH ROWS_TO_DELETE AS (
           SELECT mh.MOUNT_ID, mh.QUEUE_TYPE

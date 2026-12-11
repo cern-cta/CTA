@@ -179,15 +179,9 @@ uint64_t ArchiveMount::requeueJobBatch(const std::list<std::string>& jobIDsList,
 void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>>& jobsBatch,
                                           log::LogContext& lc) {
   if (m_isRepack) {
-    // For Repack workflow: We know that as soon as the recall of a file is done,
-    // the row will get moved to the archive pending table and any additional
-    // copies needed will be recorded as a separate row in this table as well.
-    // This means that as soon as there is a request for one successful job to be updated/deleted
-    // the second on will have its state in the table already as well
-    // we need to check in the query if any rows with the same archive ID exist.
-    // if they do AND if they do not have already the status AJS_ToReportToRepackForSuccess
-    // we will update only the status of the job passed, if all the copies are in state of AJS_ToReportToRepackForSuccess,
-    // we will return them all back for deletion from disk and eventually from the queue.
+    // Repack copies of one file settle as a (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group: the
+    // whole group reaches ReadyForDeletion only when every copy has succeeded (docs: pgsched
+    // failure-handling.md, "Who fails together").
     setRepackJobBatchTransferred(jobsBatch, lc);
     return;
   }
@@ -281,15 +275,9 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
            "In schedulerdb::ArchiveMount::setJobBatchTransferred(): received a job to send to report queue.");
     jobsBatchItor++;
   }
-  // For Repack workflow: We know that as soon as the recall of a file is done,
-  // the row will get moved to the archive pending table and any additional
-  // copies needed will be recorded as a separate row in this table as well.
-  // This means that as soon as there is a request for one successful job to be updated/deleted
-  // the second on will have its state in the table already as well
-  // we need to check in the query if any rows with the same archive ID exist.
-  // if they do AND if they do not have already the status AJS_ToReportToRepackForSuccess
-  // we will update only the status of the job passed, if all the copies are in state of AJS_ToReportToRepackForSuccess,
-  // we will return them all back for deletion from disk and eventually from the queue.
+  // Repack copies of one file settle as a (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group: the
+  // whole group reaches ReadyForDeletion only when every copy has succeeded (docs: pgsched
+  // failure-handling.md, "Who fails together").
   cta::schedulerdb::Transaction txn(m_connPool, lc);
   try {
     // all jobs for which setRepackJobBatchTransferred is called shall be reported as successful
@@ -411,33 +399,12 @@ void ArchiveMount::releaseSameMountRequeues(log::LogContext& lc) {
 }
 
 void ArchiveMount::failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) {
-  // Called after FailedReportMoveToQueue: the tape write and catalogue update succeeded,
-  // but setJobBatchTransferred() failed.  prepareFailReport() has already incremented
-  // each job's totalReportRetries and updated reportFailureLogs in memory.
-  //
-  // Jobs that have exhausted their report-retry budget are moved to ARCHIVE_FAILED_QUEUE.
-  // Jobs that still have retries remaining have IS_REPORTING reset to FALSE so the flagging
-  // loop picks them up for another attempt. Repack jobs always take the "exceed" branch
-  // regardless of retry count - not because they failed, but because that branch's repack
-  // handling (failReportBatchExceedRetries()) is updateRepackJobSuccess(), i.e. "recover the
-  // lost write", which is safe and correct to call on every attempt.
-  //
-  // Deliberately keyed on isRepack, NOT reportType: every job reaching this function was
-  // fetched by getNextJobBatch() with STATUS still AJS_ToTransferFor{User,Repack} at
-  // initialize() time, which ArchiveRdbJob::initialize() maps to ReportType::NoReportRequired -
-  // and nothing re-evaluates reportType before this call (the transfer succeeding only changes
-  // what STATUS should become via the DB write that just failed, not this in-memory field). A
-  // reportType-based check would therefore be true for every job unconditionally, silently
-  // skipping the requeue bucket for user jobs too and sending a single transient write failure
-  // straight to ARCHIVE_FAILED_QUEUE without ever spending its report-retry budget.
-  //
-  // The isRepack split below is live, unlike RelationalDB::failRetrieveJobBatchReport()'s
-  // retrieve equivalent (which never sees a repack job - see that function's comment): this is
-  // called from MigrationReportPacker::reportSuccessfulJobsBatch()'s catch when the live mount
-  // session's own setJobBatchTransferred()/setRepackJobBatchTransferred() DB state transition
-  // fails, not from the separate disk/EOS-report routine - and repack archive files genuinely
-  // go through setRepackJobBatchTransferred() at that same point. Do not assume archive and
-  // retrieve are symmetric here; they operate at different layers.
+  // Called after FailedReportMoveToQueue: tape write and catalogue update succeeded, only the
+  // scheduler-DB bookkeeping write failed; prepareFailReport() already bumped the counters.
+  // Under-budget jobs get IS_REPORTING reset for another attempt; over-budget ones go terminal.
+  // Repack always takes the exceed branch, which for it is the updateRepackJobSuccess() recovery,
+  // safe on every attempt. The split is on isRepack and the counters, never reportType, which is
+  // a stale NoReportRequired for every job here (docs: pgsched failure-handling.md, note 1).
   if (batch.empty()) {
     return;
   }

@@ -30,6 +30,11 @@ Follow [General Coding Conventions](general.md). The C++ standard is selected in
 - Prefer named constants for values whose meaning is not obvious. Ordinary literals do not need names solely to avoid appearing in code.
 - Prefer typed language features such as `constexpr`, inline functions, and templates over macros where practical. Keep necessary platform and conditional-compilation macros focused.
 
+## Conditions
+
+- Prefer the value being tested on the left in comparisons, as in `status == 0`. Putting a literal first (a Yoda condition) makes an accidental assignment to the literal ill-formed. CTA's C++ build already treats the compiler warning for a direct assignment in a condition, such as `if (status = 0)`, as an error through `-Wall` and `-Werror`.
+- Use Boolean checks for pointer presence, as in `if (ptr)` and `if (!ptr)`. This also applies to smart pointers such as `std::unique_ptr`.
+
 ## Documentation
 
 - Document class purpose and non-obvious public contracts, including ownership, errors, and thread-safety expectations where relevant.

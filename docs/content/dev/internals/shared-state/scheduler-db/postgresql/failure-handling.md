@@ -309,12 +309,11 @@ exactly that group-completeness condition is what authorizes deleting the shared
 which is why repack copies must never be force-settled (see
 [Why repack copies must fail alone](#why-repack-copies-must-fail-alone)).
 
-That `ARCHIVE_REQUEST_ID`-wide reach cuts both ways: any path that touches a copy's row by `JOB_ID`
-alone, without checking its status, can silently *undo* the settlement. `requeueJobBatch()` — used
-by `TapeWriteSingleThread::requeueUnprocessedTasks()` and `ReportLastBatchError` — moves jobs it
-believes still unprocessed back to `ARCHIVE_PENDING_QUEUE` from an in-memory list that can be stale
-by the time it runs. Its `DELETE` therefore carries a `STATUS` guard (the same predicate as
-`failTransferBatchRequeue()`): only a row still genuinely at the active-transfer status is moved.
+That `ARCHIVE_REQUEST_ID`-wide reach cuts both ways: any path that moves a copy's row by job id
+alone, without checking its status, can silently *undo* the settlement. End-of-session requeue
+paths work from in-memory lists that can be stale by the time they run, so every such move guards
+on the row still being at the active-transfer status; the guards are commented at their call
+sites.
 
 A sibling not yet *dispatched* has no row in `ARCHIVE_ACTIVE_QUEUE` at all. Promoting the visible
 copies straight to the terminal failure status would let `getNextArchiveJobsToReportBatch()` report
