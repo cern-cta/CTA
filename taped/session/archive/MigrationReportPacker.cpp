@@ -515,6 +515,7 @@ void MigrationReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
   } catch (const cta::exception::Exception& ex) {
     cta::log::ScopedParamContainer p(lc);
     p.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
+    m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
     lc.log(cta::log::ERR,
            "In MigrationReportPacker::flushFailedJobs(): failTransferBatch threw; jobs will be rescued by GC.");
     lc.logBacktrace(cta::log::INFO, ex.backtrace());
