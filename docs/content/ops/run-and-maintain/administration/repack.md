@@ -181,6 +181,13 @@ Check that the replacement requests have finished successfully and that the affe
 
 Only then proceed with buffer cleanup and, where appropriate, [tape reclamation](tapes-and-drives.md#verify-and-reclaim-tapes). Reclamation removes recycle-bin recovery metadata, and relabelling makes the old tape records inaccessible to normal reads.
 
+## Reusing a repack buffer
+
+The disk buffer directory is keyed by the tape alone (`<buffer URL>/<VID>`), and its cleanup runs after the request completes, best effort:
+
+- A request reaching `Complete` is not the signal that the buffer may be reused. A new repack of the same VID stages into the same directory; if the previous request's deletions are still running or were left half done, they can remove files the new request just staged, failing its archive subrequests. This is buffer file loss only — catalogue copies are never touched. Wait for the previous `<VID>` buffer directory to be gone, or remove it yourself, before repacking the same VID.
+- After a crash or a cancellation, audit the buffer: orphaned `<VID>` directories whose requests show `Complete` or `Failed`, or that were cancelled (cancellation removes only database rows), are never cleaned up automatically and need manual or janitor cleanup.
+
 ## Other functionalities
 
 Other repack-related functionalities are described here.

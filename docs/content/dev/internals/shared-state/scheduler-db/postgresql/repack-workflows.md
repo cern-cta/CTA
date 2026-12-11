@@ -56,7 +56,7 @@ The destination pool of every rearchive copy is **captured once, at expansion ti
 
 - Repack retrieve rows carry it in the positional pair `REPACK_REARCHIVE_COPY_NBS` and `REPACK_REARCHIVE_TAPE_POOLS`, which the transform pairs by position (`string_to_array`). A `,` inside a pool name would split it and shift every later copy onto the wrong pool, so such a name is **rejected at queueing time** (`RetrieveRequest::makeJobRow()` throws a `UserError`).
 - Archive rows carry the resolved `TAPE_POOL` and dispatch mounts by that stored name, so **editing a route reroutes only future expansions**.
-- **Renaming a tape pool strands queued jobs** that still carry the old name: no tape matches it, dispatch never picks them up, and cleanup correctly keeps preserving them. Rename only while no scheduler jobs reference the pool. Remedies are renaming back or migrating the stored names (`TAPE_POOL`, `REPACK_REARCHIVE_TAPE_POOLS`). A rename guard is future work.
+- **Renaming a tape pool strands queued jobs** that still carry the old name: no tape matches it, dispatch never picks them up, and cleanup correctly keeps preserving them. A rename guard is future work; the operator rules for route edits, pool renames and pool naming are in [Storage Policies](../../../../../ops/run-and-maintain/administration/storage-policies.md#tape-pools-storage-classes-and-archive-routes).
 - **Recovery accepts existing placement**, by policy: see [garbage collection](garbage-collection.md#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing).
 
 ## Terminal failures are canonically ordered
@@ -67,10 +67,7 @@ The repack branches of the terminal failure batches (`failTransferBatchExceedRet
 
 The buffer directory is keyed by the tape alone, `<buffer URL>/<VID>`, and its cleanup is **not** part of the completion transaction. The success sweep commits the scheduler state first (rows deleted, counters credited, request `Complete`), then deletes the staged files and the `<VID>` directory best effort. A failure there is logged and never retried, and a crash between the commit and the deletions leaves files behind with no durable cleanup record.
 
-Two operational rules follow:
-
-- **`Complete` is not the gate for reusing the buffer.** A new repack of the same VID stages into the same directory, so if the previous request's deletions are still running or were left half done, they can remove files the new request just staged. Its archive subrequests then fail and need operator retries. Catalogue copies are never touched, so this is buffer file loss, not data loss. Wait for the previous buffer directory to be gone, or remove it, before repacking the same VID.
-- **Audit the buffer after crashes.** Orphaned `<VID>` directories whose requests show `Complete` or `Failed`, or that were cancelled (cancellation deletes only database rows), are dead weight for manual or janitor cleanup.
+The operator-facing consequences — when a `<VID>` buffer may be reused, and auditing the buffer after crashes or cancellations — are in [Repacking Tapes](../../../../../ops/run-and-maintain/administration/repack.md#reusing-a-repack-buffer).
 
 Keying the path by repack request id instead of bare VID would remove the hazard structurally and is candidate future work.
 
