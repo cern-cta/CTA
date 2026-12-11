@@ -133,11 +133,20 @@ The two directions resolve such a stranded requeue differently:
 
 #### Repack reporting is a separate mechanism entirely
 
-This section is purely the *transfer*-retry mechanism — repack jobs go through it exactly like user
-jobs. Repack's failure *reporting* to the operator is a different layer downstream: aggregate
-`FILE_COUNT`/`FILE_BYTES` counters via `moveFailedRepackJobBatchToFailedQueueTable()` +
-`updateRepackRequestFailuresBatch()`, with no per-job `FAILURE_LOG`, no retry concept, and no
-disk/EOS report. Repack does reach the *other* batching mechanism below.
+This section is purely the *transfer*-retry mechanism; repack jobs go through it exactly like user
+jobs. Repack's failure *reporting* is a different layer downstream, and the separation is
+deliberate, not historical: it follows from who consumes the outcome. A user failure must be
+delivered to the disk system per file, because a client waits on each file, so it needs a report
+URL, a report-retry budget and report-failure handling of its own. A repack failure has no
+external consumer: the only interested party is the repack request itself, which tracks aggregate
+progress, and the operator recovers at request level (see
+[Recovering from partial failures](../../../../../ops/run-and-maintain/administration/repack.md#recovering-from-partial-failures)).
+A failed repack job therefore only feeds the request's aggregate `FILE_COUNT`/`FILE_BYTES`
+counters, via `moveFailedRepackJobBatchToFailedQueueTable()` and
+`updateRepackRequestFailuresBatch()`: no per-job report and no report-retry concept, just one
+sweep statement per batch, which also scales to the failure bursts a bad tape produces during
+repack. (The rows landing in `REPACK_*_FAILED_QUEUE` keep the `FAILURE_LOG` the transfer retries
+wrote; this layer appends nothing to it.) Repack does reach the *other* batching mechanism below.
 
 ### Batching failed report retries
 
