@@ -70,6 +70,22 @@ and by every other mount's claim queries, so only the mount it is pinned to can 
 intent is a retry on the same, still-running mount: one of its next fetches picks the job up
 again.
 
+For archive, the end-of-session sequence looks like this; the rest of this section explains each step:
+
+```mermaid
+sequenceDiagram
+    participant S as archive tape session
+    participant P as MigrationReportPacker
+    participant Q as (REPACK_)ARCHIVE_PENDING_QUEUE
+    S->>Q: last fetch finds no more work
+    S->>P: reportFailedJob() for a file of the final batch
+    Note over P: end-of-session flush
+    P->>Q: failTransferBatchRequeue() requeues the job pinned to this mount
+    Note over Q: pinned rows are invisible to summaries and to other mounts' claims
+    P->>Q: releaseSameMountRequeues() sets MOUNT_ID to NULL
+    Note over Q: the next mount claims the retry immediately
+```
+
 At the end of a session this intent can no longer be met:
 
 1. The mount stops fetching once a `getNextJobBatch()` call finds the pending queue empty; the
@@ -114,20 +130,6 @@ The two directions resolve such a stranded requeue differently:
   a kept pin. A mount that dies before that call is covered by the
   [dead-mount pending-queue cleanup](garbage-collection.md), which resets the pins once the mount
   is classified dead.
-
-```mermaid
-sequenceDiagram
-    participant S as archive tape session
-    participant P as MigrationReportPacker
-    participant Q as (REPACK_)ARCHIVE_PENDING_QUEUE
-    S->>Q: last fetch finds no more work
-    S->>P: reportFailedJob() for a file of the final batch
-    Note over P: end-of-session flush
-    P->>Q: failTransferBatchRequeue() requeues the job pinned to this mount
-    Note over Q: pinned rows are invisible to summaries and to other mounts' claims
-    P->>Q: releaseSameMountRequeues() sets MOUNT_ID to NULL
-    Note over Q: the next mount claims the retry immediately
-```
 
 #### Repack reporting is a separate mechanism entirely
 
