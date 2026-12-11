@@ -23,7 +23,7 @@ told of the success. The archive flavour of the active-queue routine therefore r
 ```mermaid
 flowchart TB
     DEAD(("dead mount's archive job,\nstill at AJS_ToTransferFor*")) --> FETCH["fetchOrphanedArchiveJobIdentities()\nlock-free read: JOB_ID, ARCHIVE_FILE_ID,\nCOPY_NB, VID, REQUEST_JOB_COUNT,\nand (repack) the repack SOURCE VID"]
-    FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\nONE getArchiveFilesByArchiveFileIds() query\nfor the whole batch, keyed on the IMMUTABLE\nARCHIVE_FILE_ID (not the mutable DISK_FILE_ID,\nwhich would make a written copy look lost);\nruns outside any scheduler row locks"]
+    FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\nONE getArchiveFileByIds() query\nfor the whole batch, keyed on the IMMUTABLE\nARCHIVE_FILE_ID (not the mutable DISK_FILE_ID,\nwhich would make a written copy look lost);\nruns outside any scheduler row locks"]
     LOOKUP -- "catalogue unreachable:\nno evidence either way" --> DEFER["whole batch retried\non a later pass\n(transient, self-healing)"]
     LOOKUP --> RESCUE["rescueOrphanedArchiveJobs()\n(one transaction)"]
     RESCUE -- "COPY_NB not catalogued:\nthe write never happened" --> REQUEUE["requeue to PENDING,\nMOUNT_ID NULL -\nfresh transfer, as before"]
@@ -42,7 +42,7 @@ There is deliberately no "leave for an operator" outcome: every orphan is either
 
 Three rules keep this reconciliation honest:
 
-- **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFilesByArchiveFileIds()` call covers the whole batch.
+- **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFileByIds()` call covers the whole batch.
 - **The row's `VID` is corrected** when the confirmed copy sits on a tape other than the one targeted, so the success sweep credits the tape that really holds it.
 - **Existing placement is accepted**, by policy. The catalogued tape may belong to a different pool than the job's stored destination (route edited between attempts, tape moved pools). The catalogue *can* replace a copy, recycling the old tape file in the replacement transaction, so relocation would be possible. Recovery never spends a second tape write on an already durable copy: a batched tape lookup logs a WARN per mismatch for the operator to act on. The contract is evacuating the repack source, not re placing confirmed copies.
 

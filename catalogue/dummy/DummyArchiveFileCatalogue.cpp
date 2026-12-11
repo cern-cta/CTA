@@ -59,7 +59,7 @@ common::dataStructures::ArchiveFile DummyArchiveFileCatalogue::getArchiveFileByI
 }
 
 std::list<common::dataStructures::ArchiveFile>
-DummyArchiveFileCatalogue::getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const {
+DummyArchiveFileCatalogue::getArchiveFileByIds(const std::set<uint64_t>& archiveFileIds) const {
   throw exception::NotImplementedException();
 }
 

@@ -157,7 +157,7 @@ public:
    * @return The archive files that exist, in no particular order.
    */
   virtual std::list<common::dataStructures::ArchiveFile>
-  getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const = 0;
+  getArchiveFileByIds(const std::set<uint64_t>& archiveFileIds) const = 0;
 
   /**
   * Changes the name of hte storage class

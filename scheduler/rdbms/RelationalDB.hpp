@@ -532,7 +532,7 @@ public:
                                                                             log::LogContext& lc);
 
   /**
-   * Batched catalogue check for orphaned archive jobs: ONE getArchiveFilesByArchiveFileIds() query
+   * Batched catalogue check for orphaned archive jobs: ONE getArchiveFileByIds() query
    * for the whole batch, keyed on the IMMUTABLE ARCHIVE_FILE_ID (not the mutable DISK_FILE_ID, which
    * CTA can change independently of the tape copies - keying on it would let a written copy look like
    * a loss and be requeued for a duplicate tape write). Returns the JOB_IDs to COMPLETE; every other

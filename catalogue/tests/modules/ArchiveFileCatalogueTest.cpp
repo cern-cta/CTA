@@ -3044,7 +3044,7 @@ TEST_P(cta_catalogue_ArchiveFileTest, DISABLED_concurrent_filesWrittenToTape_man
   }
 }
 
-TEST_P(cta_catalogue_ArchiveFileTest, getArchiveFilesByArchiveFileIds_returns_existing_in_bunch) {
+TEST_P(cta_catalogue_ArchiveFileTest, getArchiveFileByIds_returns_existing_in_bunch) {
   const bool logicalLibraryIsDisabled = false;
   const uint64_t nbPartialTapes = 2;
   const std::string encryptionKeyName = "encryption_key_name";
@@ -3123,7 +3123,7 @@ TEST_P(cta_catalogue_ArchiveFileTest, getArchiveFilesByArchiveFileIds_returns_ex
   // One batched query returns exactly the ids that exist; a nonexistent id is silently absent (no
   // exception, unlike getArchiveFileById()).
   const std::set<uint64_t> ids {1111, 2222, 3333, 9999};
-  const auto files = m_catalogue->ArchiveFile()->getArchiveFilesByArchiveFileIds(ids);
+  const auto files = m_catalogue->ArchiveFile()->getArchiveFileByIds(ids);
   ASSERT_EQ(3U, files.size());
   std::map<uint64_t, cta::common::dataStructures::ArchiveFile> byId;
   for (const auto& f : files) {
@@ -3143,7 +3143,7 @@ TEST_P(cta_catalogue_ArchiveFileTest, getArchiveFilesByArchiveFileIds_returns_ex
   ASSERT_NE(byId[3333].tapeFiles.find(2), byId[3333].tapeFiles.end());
 
   // An empty request short-circuits to an empty result.
-  ASSERT_TRUE(m_catalogue->ArchiveFile()->getArchiveFilesByArchiveFileIds(std::set<uint64_t> {}).empty());
+  ASSERT_TRUE(m_catalogue->ArchiveFile()->getArchiveFileByIds(std::set<uint64_t> {}).empty());
 }
 
 TEST_P(cta_catalogue_ArchiveFileTest, filesWrittenToTape_1_archive_file_1_tape_copy) {
