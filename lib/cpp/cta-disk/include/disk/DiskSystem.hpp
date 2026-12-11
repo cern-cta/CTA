@@ -66,12 +66,6 @@ public:
   /** Get the file system parameters from a file system name */
   const DiskSystem& at(const std::string& name) const;
 
-  /// Get the retained external free-space script setting.
-  std::string getExternalFreeDiskSpaceScript() const;
-
-  /// Set the retained external free-space script setting.
-  void setExternalFreeDiskSpaceScript(const std::string& path);
-
 private:
   struct PointerAndRegex {
     PointerAndRegex(const DiskSystem& dsys, const std::string& re) : ds(dsys), regex(re) {}
@@ -81,7 +75,6 @@ private:
   };
 
   mutable std::list<PointerAndRegex> m_pointersAndRegexes;
-  std::string m_externalFreeDiskSpaceScript;
 };
 
 struct DiskSystemFreeSpace {

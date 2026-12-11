@@ -270,7 +270,6 @@ test-cta-rpm-install:
     - |
       dnf install --nogpgcheck -y \
         cta-admin \
-        cta-eosdf \
         cta-catalogue-utils \
         cta-scheduler-utils \
         cta-admin-api \

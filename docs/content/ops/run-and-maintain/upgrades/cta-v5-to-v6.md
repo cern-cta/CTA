@@ -23,6 +23,14 @@ Identify which services must be stopped and how to handle outstanding archive an
 TODO: Map CTA v5 packages, service names, and configuration files to their CTA v6 replacements.
 Document configuration conversion, authentication changes, local systemd overrides, and validation commands.
 
+### EOS free-space checks
+
+Remove the `cta-eosdf` package from deployment package lists and remove `externalFreeDiskSpaceScript` from legacy tape-daemon configuration.
+For configurations already converted to TOML, remove `transfers.retrieve.external_free_disk_space_script`; strict configuration checking rejects the removed key.
+Custom free-space scripts are no longer invoked.
+EOS backpressure now uses the catalogue query configuration directly, including on tape daemons where the script setting was previously empty.
+Review existing disk-system definitions and free-space margins before rollout; see [retrieve disk-space backpressure](../../deploy-and-configure/configuration/tape-daemon.md#retrieve-disk-space-backpressure).
+
 ## Service account groups
 
 Clean installations use `cta` as the account's primary group, without account-wide membership in `tape`.

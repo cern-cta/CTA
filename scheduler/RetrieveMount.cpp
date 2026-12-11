@@ -246,15 +246,8 @@ bool cta::RetrieveMount::checkOrReserveFreeDiskSpaceForRequest(
   const cta::DiskSpaceReservationRequest& diskSpaceReservationRequest,
   log::LogContext& logContext,
   bool doReserve) {
-  if (m_externalFreeDiskSpaceScript.empty()) {
-    logContext.log(cta::log::WARNING,
-                   "In cta::RetrieveMount::checkOrReserveFreeDiskSpaceForRequest(): missing external script path to "
-                   "check EOS free space, backpressure will not be applied");
-    return true;
-  }
   // Get the current file systems list from the catalogue
   auto diskSystemList = m_catalogue.DiskSystem()->getAllDiskSystems();
-  diskSystemList.setExternalFreeDiskSpaceScript(m_externalFreeDiskSpaceScript);
   cta::disk::DiskSystemFreeSpaceList diskSystemFreeSpace(diskSystemList);
 
   // Get the free space from disk systems involved.
@@ -592,13 +585,6 @@ void cta::RetrieveMount::setTapeMounted(cta::log::LogContext& logContext) const 
 //------------------------------------------------------------------------------
 bool cta::RetrieveMount::bothSidesComplete() {
   return !(m_diskRunning || m_tapeRunning);
-}
-
-//------------------------------------------------------------------------------
-// setExternalFreeDiskSpaceScript()
-//------------------------------------------------------------------------------
-void cta::RetrieveMount::setExternalFreeDiskSpaceScript(const std::string& name) {
-  m_externalFreeDiskSpaceScript = name;
 }
 
 //------------------------------------------------------------------------------

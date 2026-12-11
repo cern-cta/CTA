@@ -72,20 +72,6 @@ std::string DiskSystemList::getDSName(const std::string& fileURL) const {
 }
 
 //------------------------------------------------------------------------------
-// DiskSystemList::setExternalFreeDiskSpaceScript()
-//------------------------------------------------------------------------------
-void DiskSystemList::setExternalFreeDiskSpaceScript(const std::string& path) {
-  m_externalFreeDiskSpaceScript = path;
-}
-
-//------------------------------------------------------------------------------
-// DiskSystemList::getExternalFreeDiskSpaceScript()
-//------------------------------------------------------------------------------
-std::string DiskSystemList::getExternalFreeDiskSpaceScript() const {
-  return m_externalFreeDiskSpaceScript;
-}
-
-//------------------------------------------------------------------------------
 // DiskSystemFreeSpaceList::updateFreeSpaceEntry()
 //------------------------------------------------------------------------------
 void DiskSystemFreeSpaceList::updateFreeSpaceEntry(const std::string& diskSystemName,

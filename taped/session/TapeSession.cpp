@@ -227,11 +227,6 @@ void TapeSession::executeRead(log::LogContext& logContext,
   // in order to get the task injector ready to check if we actually have a
   // file to recall.
 
-  // For retrieve sessions, we need a way to understand how full the disk buffer is for backpressure.
-  // Right now, this happens through an external bash scripts that operators can modify accordingly.
-  // Ideally in the future we have a less hacky solution to this...
-  retrieveMount.setExternalFreeDiskSpaceScript(m_transfersConfig.retrieve.external_free_disk_space_script);
-
   // Drive discovery
   auto drive = findDrive(logContext, state);
 
