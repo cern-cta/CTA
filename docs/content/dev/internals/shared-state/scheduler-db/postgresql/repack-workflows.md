@@ -57,7 +57,7 @@ The destination pool of every rearchive copy is **captured once, at expansion ti
 - Repack retrieve rows carry it in the positional pair `REPACK_REARCHIVE_COPY_NBS` and `REPACK_REARCHIVE_TAPE_POOLS`, which the transform pairs by position (`string_to_array`). A `,` inside a pool name would split it and shift every later copy onto the wrong pool, so such a name is **rejected at queueing time** (`RetrieveRequest::makeJobRow()` throws a `UserError`).
 - Archive rows carry the resolved `TAPE_POOL` and dispatch mounts by that stored name, so **editing a route reroutes only future expansions**.
 - **Renaming a tape pool strands queued jobs** that still carry the old name: no tape matches it, dispatch never picks them up, and cleanup correctly keeps preserving them. A rename guard is future work; the operator rules for route edits, pool renames and pool naming are in [Storage Policies](../../../../../ops/run-and-maintain/administration/storage-policies.md#tape-pools-storage-classes-and-archive-routes).
-- **Recovery accepts existing placement**, by policy: see [garbage collection](garbage-collection.md#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing).
+- **The dead-mount rescue accepts existing placement**, by policy: see [garbage collection](garbage-collection.md#archive-jobs-are-reconciled-against-the-catalogue-before-requeueing).
 
 ## Terminal failures are canonically ordered
 

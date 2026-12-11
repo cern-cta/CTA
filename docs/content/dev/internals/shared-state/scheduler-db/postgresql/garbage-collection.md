@@ -55,41 +55,28 @@ Three rules keep this reconciliation correct:
 
 - **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFileByIds()` call covers the whole batch.
 - **The row's `VID` is corrected** when the confirmed copy sits on a tape other than the one targeted, so the success sweep credits the tape that really holds it.
-- **Existing placement is accepted**, by policy. The catalogued tape may belong to a different pool than the job's stored destination (route edited between attempts, tape moved pools). The catalogue *can* replace a copy, recycling the old tape file in the replacement transaction, so relocation would be possible. Recovery never spends a second tape write on an already durable copy: a batched tape lookup logs a WARN per mismatch for the operator to act on. The goal of repack is to move all copies off the source tape so it can be reclaimed, not to guarantee that every copy lands in its configured destination pool.
+- **Existing placement is accepted**, by policy. The catalogued tape may belong to a different pool than the job's stored destination (route edited between attempts, tape moved pools). The catalogue *can* replace a copy, recycling the old tape file in the replacement transaction, so relocation would be possible. The rescue never spends a second tape write on an already durable copy: a batched tape lookup logs a WARN per mismatch for the operator to act on. The goal of repack is to move all copies off the source tape so it can be reclaimed, not to guarantee that every copy lands in its configured destination pool.
 
-The replay calls the same settlement functions a live session would, all replay safe by their monotonic guards, so group logic is never duplicated here. One rescue transaction can touch two siblings of a multi-copy group across both buckets, so it pre locks every affected group in the canonical `(request id, JOB_ID)` order that the settlement functions use, preventing an AB BA deadlock against a concurrent live settlement. Replaying an already committed rescue is a no op: the row has left its transfer status and no longer matches.
+The replay does not reimplement the multi-copy group accounting. It calls the same settlement functions a live session calls when reporting success, where "settlement" means recording a job's final outcome and, for a multi-copy group, deciding when the whole request is finished: the single-copy status flip to `AJS_ToReportToUserForSuccess`, `updateMultiCopyJobSuccess()` and `updateRepackJobSuccess()`. Calling them again is safe because their updates only move a status forward: a repeated call either matches no rows (the row already left the expected status) or re-applies the final status the row already has, so it changes nothing. The same guard makes replaying an already committed rescue a no op: the row has left its transfer status and no longer matches. One rescue transaction can touch two siblings of a multi-copy group across both buckets, so it pre locks every affected group in the canonical `(request id, JOB_ID)` order that the settlement functions use, preventing an AB BA deadlock against a concurrent live settlement.
 
 ## Every crash-reachable state has a collector
 
 Every write path either commits a row into a state some routine re-picks by `STATUS`, or rolls
 back whole — the repack report sweeps move queue rows, request counters and destination statistics
 in **one transaction**, so a crash can only mean "nothing happened yet, the next pass sees the same
-rows". The map of leftover states to their collectors:
+rows". The leftover states and their collectors:
 
-```mermaid
-flowchart LR
-    subgraph crash["a crash or rollback leaves a row at..."]
-      P1["PENDING, MOUNT_ID set\n(keep-mount requeue)"]
-      A1["ACTIVE, *ToTransfer*,\nIS_REPORTING false,\ndead MOUNT_ID"]
-      A2["ACTIVE, ToReport*,\nIS_REPORTING false"]
-      A3["ACTIVE, ToReport*,\nIS_REPORTING true\n(reporter died mid-batch)"]
-      A4["ACTIVE, wait status\n(AJS_WaitReplicas*)"]
-      R1["REPACK ACTIVE,\nToReportToRepackFor* /\nReadyForDeletion"]
-      F1["*_FAILED_QUEUE rows"]
-    end
-    P1 --> GCP["*InactiveMountPendingQueueRoutine\nMOUNT_ID -> NULL\n(archive: unhides the row;\nretrieve: clears stale ownership,\nthe row was claimable all along)"]
-    A1 --> GCA["*InactiveMountActiveQueueRoutine\narchive: catalogue reconciliation above;\nretrieve: requeue to PENDING"]
-    A2 --> REP["next reporter pass\n(flagReportingJobsByStatus())"]
-    A3 --> RES["ResubmitInactiveReportingRoutine\nIS_REPORTING -> FALSE after the age limit"]
-    A4 --> SIB["resolved by the sibling's settlement -\nthe sibling itself sits in PENDING or\nACTIVE and is covered by this same map"]
-    R1 --> SWEEP["maintd repack report routines\nre-pick by STATUS every pass"]
-    F1 --> AGE["terminal, operator-facing;\naged out by DeleteOldFailedQueuesRoutine"]
+| A crash or rollback leaves a row at... | Collected by |
+| --- | --- |
+| `PENDING`, `MOUNT_ID` set (keep-mount requeue) | `*InactiveMountPendingQueueRoutine`: sets `MOUNT_ID` to `NULL` (archive: unhides the row; retrieve: clears stale ownership, the row was claimable all along) |
+| `ACTIVE`, `*ToTransfer*`, `IS_REPORTING` false, dead `MOUNT_ID` | `*InactiveMountActiveQueueRoutine`: archive goes through the catalogue reconciliation above, retrieve is requeued to `PENDING` |
+| `ACTIVE`, `ToReport*`, `IS_REPORTING` false | The next reporter pass (`flagReportingJobsByStatus()`) |
+| `ACTIVE`, `ToReport*`, `IS_REPORTING` true (reporter died mid-batch) | `ResubmitInactiveReportingRoutine`: resets `IS_REPORTING` to `FALSE` after the age limit |
+| `ACTIVE`, wait status (`AJS_WaitReplicas*`) | Resolved by the sibling's settlement; the sibling itself sits in `PENDING` or `ACTIVE` and is covered by this same table |
+| `REPACK ACTIVE`, `ToReportToRepackFor*` / `ReadyForDeletion` | The maintd repack report routines, which re-pick by `STATUS` every pass |
+| `*_FAILED_QUEUE` rows | Terminal, operator-facing; aged out by `DeleteOldFailedQueuesRoutine` |
 
-    classDef action fill:#3498db,color:#ffffff,stroke:#333,stroke-width:1px;
-    class GCP,GCA,REP,RES,SIB,SWEEP,AGE action;
-```
-
-Two details make the map sound. First, dead-mount detection cannot outrun the rescue: a mount's
+Two details make this table sound. First, dead-mount detection cannot outrun the rescue: a mount's
 `MOUNT_QUEUE_LAST_FETCH` heartbeat row is only deleted once a cleanup pass finds **zero** jobs
 left for it, so the detection data always outlives the jobs it protects. Second, the in-memory
 failed-job accumulators in the tape-session report packers need no collector of their own: a
