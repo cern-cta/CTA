@@ -1241,10 +1241,10 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
 
   if (isRepack) {
     // Pre-lock the batch rows in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order
-    // before the UPDATE below, which would otherwise lock its targets in VALUES order: the other
-    // blocking locker of this table (cancellation's pre-lock) acquires in canonical order, so an
-    // unsorted multi-row UPDATE could hold a later-sorting row while waiting for an earlier one the
-    // canceller already holds (40P01).
+    // before the UPDATE below, which would otherwise lock its targets in VALUES order: every
+    // blocking multi-row writer of this table follows this order, so none of them can hold a
+    // later-sorting row while waiting for an earlier one (40P01). A racing repack cancellation is
+    // unordered by design and tolerated; see cancelRepack().
     std::string ids;
     for (const auto* row : jobs) {
       if (!ids.empty()) {
@@ -1336,10 +1336,11 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                    + ", :CNB" + s + "::SMALLINT" + ", :BID" + s + "::BIGINT)";
   }
 
-  // Repack only: pre-lock the batch's rows in the canonical order; the DELETE below would
-  // otherwise lock in plan order and can deadlock (40P01) against cancellation's canonical-order
-  // pre-lock. The user flavour needs none: user retrieve rows are owned by exactly one mount,
-  // concurrent writers' row sets are disjoint, and the remaining lockers use SKIP LOCKED.
+  // Repack only: pre-lock the batch's rows in the canonical order, keeping every blocking
+  // multi-row writer of this table on the same acquisition order (a racing repack cancellation is
+  // unordered by design and tolerated; see cancelRepack()). The user flavour needs none: user
+  // retrieve rows are owned by exactly one mount, concurrent writers' row sets are disjoint, and
+  // the remaining lockers use SKIP LOCKED.
   if (isRepack && jobs.size() > 1) {
     std::string ids;
     for (const auto* row : jobs) {
