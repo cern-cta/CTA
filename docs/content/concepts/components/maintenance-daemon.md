@@ -21,6 +21,10 @@ Recovery and cleanup routines depend on the scheduler backend. They recover work
 
 For the objectstore backend, queue cleanup also supports tape-state transitions: queued retrievals may need to be reassigned to another tape copy or reported as failed before the transition finishes. See [Tape Lifecycle](../tape/lifecycle.md).
 
+## How routines run
+
+The daemon runs its enabled routines sequentially, sleeps a configured interval, and starts the next cycle. Each cleanup routine processes one bounded batch of eligible entries per cycle, and age thresholds decide when an entry becomes eligible. The batch size therefore bounds both the size of one database transaction and the work a routine does per cycle, which is what makes cleanup throughput predictable and tunable.
+
 ## Relationships with other components
 
 The daemon uses the [Scheduler DB](scheduler-db.md) to claim and advance background work, the [Catalogue](catalogue.md) for metadata, and the disk system's reporting interface for notifications. Its routines run periodically, with the enabled set depending on the backend and deployment.

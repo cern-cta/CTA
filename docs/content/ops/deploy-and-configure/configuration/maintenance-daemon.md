@@ -19,33 +19,18 @@ TODO: Document configuration and operational checks for reporting and repack thr
 ### PostgreSQL scheduler cleanup
 
 These settings apply to `cta-maintd` built with the PostgreSQL scheduler.
-Set them in `/etc/cta/cta-maintd.toml` and restart the service to apply changes.
+Set them in `/etc/cta/cta-maintd.toml` and restart the service to apply changes; routine names, settings and defaults are in the [annotated example](#example-configuration).
 Explicit values in an existing deployment continue to override the compiled defaults.
+How routines execute — cycles, one bounded batch per routine per cycle, one routine per table within a group — is described in the [concepts](../../../concepts/components/maintenance-daemon.md#how-routines-run) and [internals](../../../dev/internals/components/maintenance-daemon.md) pages.
 
-| Routine section under `routines` | Setting | Default | What it controls |
-| --- | --- | --- | --- |
-| `user_active_queue_cleanup` | `age_for_collection_secs` | `1800` (30 min) | Stale user archive and retrieve mount heartbeats, and stale claims on user disk reports. |
-| `repack_active_queue_cleanup` | `age_for_collection_secs` | `1800` (30 min) | Stale repack archive and retrieve mount heartbeats. |
-| `user_pending_queue_cleanup`, `repack_pending_queue_cleanup` | `age_for_collection_secs` | `900` (15 min) | Pending jobs still assigned to an inactive mount. |
-| `scheduler_maintenance_cleanup` | `age_for_deletion_secs` | `604800` (7 days) | Retention for failed scheduler jobs and old mount heartbeats with no remaining jobs. |
+Tuning by scenario:
 
-Each group defaults to a `batch_size` of 2,000 rows per cleanup operation.
-The age settings determine when work becomes eligible.
-Each routine runs one batch of at most `batch_size` rows per cycle, then maintd waits `cycle_sleep_interval_secs` (10 by default) before the next cycle.
-`batch_size` therefore bounds both one transaction and the work per routine per cycle, so the recovery rate after an incident is `batch_size / cycle_sleep_interval_secs` per routine: raising `batch_size` trades larger transactions for faster backlog recovery. (Branch 1816 removes the sleep from that rate while backlog remains, so recovery runs at back-to-back cycles.)
-
-A group that covers several tables runs one routine per table, so one table failing cannot hold up the others. `batch_size` therefore applies per table, and the table appears in the routine name, in the logs and in the `cta.routine.name` attribute of the maintenance metrics.
-
-A batch that blocks, on a lock held by another maintenance process or on a slow catalogue call, can carry the cycle past `max_cycle_duration_secs`, at which point the daemon's liveness endpoint reports it unhealthy and a configured probe may restart it. The cycle itself is not interrupted by that timeout. If this shows up, look for the blocking query rather than raising the ceiling: running the same routine group in two replicas makes them contend on the same per-table lock.
-
-Dead-mount candidacy requires two conditions: a heartbeat older than the threshold AND no live session for that mount in the catalogue's `DRIVE_STATE`. The catalogue check is the authoritative liveness gate; a slow but alive mount keeps its session and is never collected, however stale its heartbeat.
-The age threshold therefore plays two roles. It sets how soon after a real death collection begins (crash recovery latency), and it is the only guard left in the operator-level cases that remove the catalogue row from under a live session (`cta-admin drive rm --force`, or two `cta-taped` instances sharing one drive name).
-Size it above the longest observed gap between heartbeat updates under load, so that in those degraded cases a stale heartbeat still means dead rather than merely slow. Fetches and transfer reports refresh the heartbeat; between them a mount is legitimately silent for as long as it streams, e.g. a 500 GB fetch runs about 21 minutes at 400 MB/s, 42 at 200 MB/s, and proportionally longer on slower drives.
-Pending cleanup can use a shorter threshold because clearing an undispatched job's mount assignment cannot duplicate work; dispatch takes row locks, so at worst the job is claimed by another mount.
-
-Stuck user disk reports share the user active-queue limit. Their age is measured from the report claim, independently of the mount heartbeat.
-Lowering the shared limit makes abandoned reports eligible for retry sooner and also shortens the grace period for user active mounts.
-The seven-day retention defines the window for inspecting failed jobs in the scheduler. Keep a longer retention if operations needs more time to investigate failures.
+- **Backlog recovery after an incident is too slow.** The recovery rate is `batch_size / cycle_sleep_interval_secs` per routine — and per table, since `batch_size` applies to each per-table routine separately (the table appears in the routine name, in the logs and in the `cta.routine.name` metrics attribute). Raise `batch_size` to recover faster at the cost of larger transactions. (Branch 1816 removes the sleep from that rate while backlog remains, so recovery runs at back-to-back cycles.)
+- **The liveness endpoint reports the daemon unhealthy.** A batch blocking on a lock held by another maintenance process or on a slow catalogue call has carried the cycle past `max_cycle_duration_secs`; the cycle itself is not interrupted. Look for the blocking query rather than raising the ceiling: running the same routine group in two replicas makes them contend on the same per-table lock.
+- **Sizing `age_for_collection_secs` for the active-queue groups.** Size it above the longest observed gap between heartbeat updates under load. Fetches and transfer reports refresh the heartbeat; between them a mount is legitimately silent for as long as it streams, e.g. a 500 GB fetch runs about 21 minutes at 400 MB/s, 42 at 200 MB/s. The catalogue session check is the authoritative liveness gate (see [PostgreSQL Garbage Collection](../../../dev/internals/shared-state/scheduler-db/postgresql/garbage-collection.md)), so the threshold mainly sets crash-recovery latency — but it is the only guard left when the catalogue row was removed from under a live session (`cta-admin drive rm --force`, or two `cta-taped` instances sharing one drive name).
+- **Pending-queue groups can use a shorter threshold** because clearing an undispatched job's mount assignment cannot duplicate work; dispatch takes row locks, so at worst the job is claimed by another mount.
+- **Stuck user disk reports.** They share `user_active_queue_cleanup.age_for_collection_secs`, measured from the report claim, independently of the mount heartbeat. Lowering it retries abandoned reports sooner but also shortens the grace period for user active mounts.
+- **Failed-job retention.** `scheduler_maintenance_cleanup.age_for_deletion_secs` defines how long failed jobs stay inspectable in the scheduler. Keep a longer retention if operations needs more time to investigate failures.
 
 ## Configuration reference
 
