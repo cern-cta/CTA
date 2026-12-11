@@ -265,15 +265,22 @@ answer is forced by what the copies share:
   row's `ALTERNATE_VIDS`/`ALTERNATE_FSEQS` columns and are used to rotate tapes between retries,
   not to fan out into sibling rows. There is nothing to drag down.
 
-The resulting blast radius, per workflow (the statuses and queues each path writes are traced in
-the [lifecycle diagrams](#the-full-archive-lifecycle-every-path-to-a-terminal-state) further down):
+The resulting blast radius, per workflow. Each cell names what fails together with the copy that
+exhausted its budget; the statuses and queues each path writes are traced in the
+[lifecycle diagrams](#the-full-archive-lifecycle-every-path-to-a-terminal-state) further down:
 
-| Workflow | One copy exhausts its transfer retries | One copy exhausts its report retries |
+| Workflow | Transfer retries exhausted | Report retries exhausted |
 |---|---|---|
-| **archive, user** | The whole request: every copy of the `ARCHIVE_REQUEST_ID` is failed together. A copy is parked at a wait status until the last sibling is visible; see below. | The whole request: every copy moves to `ARCHIVE_FAILED_QUEUE` together. |
-| **archive, repack** | This copy only; siblings keep transferring. | Not a failure at all: the lost bookkeeping write is recovered per copy (see [above](#repacks-terminal-failure-here-isnt-a-failure)). |
-| **retrieve, user** | This file only. | This file only. |
-| **retrieve, repack** | This file only. | Does not exist: repack retrieve never reports to a disk system. |
+| **archive, user** | the whole request | the whole request |
+| **archive, repack** | this copy only | nothing (recovered) |
+| **retrieve, user** | this file only | this file only |
+| **retrieve, repack** | this file only | cannot happen |
+
+- **the whole request**: every copy of the `ARCHIVE_REQUEST_ID` fails in one statement. On the
+  transfer side a copy is parked at a wait status until every sibling is visible; explained below.
+- **nothing (recovered)**: for repack, exhausting this budget is not a job failure; the lost
+  bookkeeping write is replayed per copy (see [above](#repacks-terminal-failure-here-isnt-a-failure)).
+- **cannot happen**: repack retrieve never reports to a disk system, so it has no report retries.
 
 ### Why user requests fail as a group
 
