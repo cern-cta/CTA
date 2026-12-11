@@ -35,6 +35,8 @@ install(TARGETS ctatapedrao DESTINATION ${CMAKE_INSTALL_LIBDIR})
 add_library(ctatapedraounittests SHARED
   RAOTest.cpp)
 
+target_link_libraries(ctatapedraounittests PRIVATE ctatapedrao)
+
 set_property(TARGET ctatapedraounittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctatapedraounittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 
