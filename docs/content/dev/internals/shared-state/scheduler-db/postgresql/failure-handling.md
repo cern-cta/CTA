@@ -27,7 +27,7 @@ flowchart TB
     TN(("task fails")) -->|prepareFailTransfer| A
 
     A -->|"count >= 600,\nor a flush event"| F["flushFailedJobs()"]
-    F --> M["ArchiveMount::failTransferBatch() /\nRetrieveMount::failTransferBatch()\n(bucket by isRepack x exceeded-retries)"]
+    F --> M["ArchiveMount::failTransferBatch() /\nRetrieveMount::failTransferBatch()"]
     M --> R["failTransferBatchRequeue()\n(one VALUES-CTE UPDATE)"]
     M --> E["failTransferBatchExceedRetries()\n(one VALUES-CTE UPDATE)"]
 
@@ -152,14 +152,14 @@ wrote; this layer appends nothing to it.) Repack does reach the *other* batching
 
 A second mechanism covers what happens *after* a transfer succeeds: persisting that success to the
 scheduler DB, and (user jobs only) reporting it to EOS. Same accumulation idea
-(`prepareFailReport()`), same per-bucket SQL shape, two trigger points:
+(`prepareFailReport()`), same one-statement-per-group SQL shape, two trigger points:
 
 ```mermaid
 flowchart TB
-    S1(("ArchiveMount::reportJobsBatchTransferred()\nthrows FailedReportMoveToQueue")) --> FB["ArchiveMount::failReportBatch()\n(bucket by isRepack x exceeded report-retries)"]
-    S2(("Scheduler::report(Archive/Retrieve)JobsBatch()\nEOS/disk report call fails")) -->|"prepareFailReport\n(user jobs only)"| FB2["RelationalDB::fail(Archive/Retrieve)JobBatchReport()"]
-    FB --> RR["failReportBatchRequeue()"]
-    FB --> EE["failReportBatchExceedRetries()"]
+    S1(("reportJobsBatchTransferred()\nthrows FailedReportMoveToQueue")) --> FB["ArchiveMount::failReportBatch()"]
+    S2(("Scheduler::report(Archive/Retrieve)JobsBatch()\nEOS/disk report call fails")) -->|"prepareFailReport()\n(user jobs only)"| FB2["RelationalDB::fail(Archive/Retrieve)JobBatchReport()"]
+    FB --> RR["failReportBatchRequeue()\nretries left: report again later"]
+    FB --> EE["failReportBatchExceedRetries()\nbudget spent: terminal"]
     FB2 --> RR
     FB2 --> EE
 
@@ -176,11 +176,21 @@ flowchart TB
    was persisted, but the later EOS/disk report failed. Repack never reaches this path —
    `getNextArchiveJobsToReportBatch()` only selects user jobs.
 
-Both funnel into `failReportBatchRequeue()` (under budget: `IS_REPORTING = FALSE`, counters bumped,
-status unchanged) / `failReportBatchExceedRetries()` (over budget — or any repack job, whose
-"exceed" branch is the `updateRepackJobSuccess()` recovery, safe on every attempt — terminal).
-`ArchiveMount::failReportBatch()` buckets on `isRepack` and the report-retry counters, never on
-`reportType` — see Note 1 below for why, and for what the requeue bucket means at that entry point.
+Before writing anything, each entry point splits its batch into groups and issues one SQL
+statement per non-empty group, so a mixed batch still costs a handful of statements:
+
+- `ArchiveMount::failReportBatch()` splits twice: user versus repack, and report-retry budget left
+  versus spent. Jobs with budget left go to `failReportBatchRequeue()`, which resets
+  `IS_REPORTING` to `FALSE` with the retry counters bumped and the status unchanged, so a later
+  reporting pass picks them up again. Jobs whose budget is spent go to
+  `failReportBatchExceedRetries()`, which is terminal. Repack jobs always take the exceed
+  statement regardless of their counters: its repack branch is the `updateRepackJobSuccess()`
+  recovery, safe to call on every attempt. The split is decided by `isRepack` and the report-retry
+  counters, never by `reportType`; see Note 1 below for why, and for what the requeue group means
+  at this entry point.
+- `RelationalDB::fail{Archive,Retrieve}JobBatchReport()` only ever sees user jobs
+  (`getNextArchiveJobsToReportBatch()` selects nothing else), so it splits once, by budget, into
+  the same two statements.
 
 #### Retrying the write before falling back: `retryWithBackoff()`
 
