@@ -234,10 +234,14 @@ needs restructuring for idempotency first, not wrapping.
 #### Repack's "terminal" failure here isn't a failure
 
 For repack, exceeding report retries means the DB *write* of an already-successful transfer failed
-repeatedly, not that the job failed. Recovery is replaying that write via
-`updateRepackJobSuccess()` — only it knows whether the other copies of a multi-copy request have
-settled, and bypassing it would risk `getNextSuccessfulArchiveRepackReportBatch()` deleting the
-source file before every copy exists. `failReportBatchExceedRetries()` branches on `isRepack` for
+repeatedly, not that the job failed. The recovery therefore replays that write through
+`updateRepackJobSuccess()`, the same settlement function the normal success path uses. Going
+through it matters because the group-completeness check lives only inside that function: it locks
+every row of the copy's group (same `REPACK_REQUEST_ID` and `ARCHIVE_FILE_ID`), checks whether all
+sibling copies have settled, and only then promotes the whole group to `ReadyForDeletion`. A path
+that wrote the status directly would skip that check, the group could read complete too early, and
+`getNextSuccessfulArchiveRepackReportBatch()` would delete the shared buffer source file while a
+sibling copy still needs to read it. `failReportBatchExceedRetries()` branches on `isRepack` for
 exactly this reason; the non-repack move to `ARCHIVE_FAILED_QUEUE` never applies to repack.
 
 ## Who fails together: the user/repack split
