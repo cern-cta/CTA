@@ -54,33 +54,16 @@ void RoutineRunner::stop() {
 IRoutine::Outcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName()).add("cycle", cycleSeq);
-  // The instruments are only instantiated once telemetry is configured; skip them otherwise.
-  auto recordRun = [&routine](const char* outcomeValue) {
-    if (cta::telemetry::metrics::ctaMaintdRoutineRunCount) {
-      cta::telemetry::metrics::ctaMaintdRoutineRunCount->Add(1,
-                                                             {
-                                                               {cta::semconv::attr::kCtaRoutineName, routine.getName()},
-                                                               {cta::semconv::attr::kCtaRunOutcome,  outcomeValue     }
-      });
-    }
-  };
+  cta::utils::Timer t;
+  IRoutine::Outcome outcome = IRoutine::Outcome::kDone;  // an exception never hurries the next cycle
+  const char* outcomeValue = cta::semconv::attr::CtaRunOutcomeValues::kException;
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
-    cta::utils::Timer t;
-    const IRoutine::Outcome outcome = routine.execute();
+    outcome = routine.execute();
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
-    if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
-      cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
-        t.msecs(),
-        {
-          {cta::semconv::attr::kCtaRoutineName, routine.getName()}
-      },
-        opentelemetry::context::RuntimeContext::GetCurrent());
-    }
-    recordRun(outcome == IRoutine::Outcome::kIdle     ? cta::semconv::attr::CtaRunOutcomeValues::kIdle :
-              outcome == IRoutine::Outcome::kMoreWork ? cta::semconv::attr::CtaRunOutcomeValues::kMoreWork :
-                                                        cta::semconv::attr::CtaRunOutcomeValues::kDone);
-    return outcome;
+    outcomeValue = outcome == IRoutine::Outcome::kIdle     ? cta::semconv::attr::CtaRunOutcomeValues::kIdle :
+                   outcome == IRoutine::Outcome::kMoreWork ? cta::semconv::attr::CtaRunOutcomeValues::kMoreWork :
+                                                             cta::semconv::attr::CtaRunOutcomeValues::kDone;
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
@@ -91,9 +74,15 @@ IRoutine::Outcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycl
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
-  recordRun(cta::semconv::attr::CtaRunOutcomeValues::kException);
-  // An exception means no reason to hurry the next cycle.
-  return IRoutine::Outcome::kDone;
+  // Recorded on every path, thrown executions included, so the histogram count is also the
+  // complete run count per routine and outcome.
+  cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(t.msecs(),
+                                                            {
+                                                              {cta::semconv::attr::kCtaRoutineName, routine.getName()},
+                                                              {cta::semconv::attr::kCtaRunOutcome,  outcomeValue     }
+  },
+                                                            opentelemetry::context::RuntimeContext::GetCurrent());
+  return outcome;
 }
 
 //------------------------------------------------------------------------------
@@ -143,9 +132,6 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
       log::ScopedParamContainer(lc)
         .add("cycle", cycleSeq)
         .log(log::INFO, "In RoutineRunner::run(): backlog remains; starting the next cycle without sleeping.");
-      if (cta::telemetry::metrics::ctaMaintdCycleBacklogCount) {
-        cta::telemetry::metrics::ctaMaintdCycleBacklogCount->Add(1);
-      }
       continue;
     }
     cta::utils::interruptibleSleep(stopToken, std::chrono::seconds(m_config.cycle_sleep_interval_secs));
