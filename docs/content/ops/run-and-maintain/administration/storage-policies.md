@@ -16,9 +16,9 @@ TODO: Document initial policy setup and changes to placement or copy count.
 
 Rules that already apply when naming and changing these objects:
 
-- **Avoid `,` in tape pool names.** Repack encodes its rearchive destinations as a comma-separated list, so queueing a repack subrequest towards a pool whose name contains a comma is rejected; rename the pool before repacking to it.
-- **Editing an archive route affects only future work.** Archive jobs capture the destination tape pool when they are queued and dispatch by that stored name, so already-queued jobs keep their original destination.
-- **Do not rename a tape pool while scheduler jobs reference it.** Queued jobs keep the old name: no tape matches it, dispatch never picks them up, and cleanup preserves them indefinitely. There is currently no guard against this. Remedies are renaming the pool back, or migrating the stored names in the scheduler DB (PostgreSQL backend: `TAPE_POOL` and `REPACK_REARCHIVE_TAPE_POOLS`).
+- **Avoid `,` in tape pool names** (PostgreSQL scheduler backend). Repack encodes its rearchive destinations as a comma-separated list, so queueing a repack subrequest towards a pool whose name contains a comma is rejected; rename the pool before repacking to it. The objectstore backend has no such restriction.
+- **Editing an archive route affects only future work** (both backends). Archive jobs capture the destination tape pool when they are queued and dispatch by that stored name, so already-queued jobs keep their original destination.
+- **Do not rename a tape pool while scheduler jobs reference it** (both backends). Queued jobs keep the old name: no tape matches it, dispatch never picks them up, and cleanup preserves them indefinitely. There is currently no guard against this. The remedy is renaming the pool back; on the PostgreSQL backend the stored names can also be migrated in the scheduler DB (`TAPE_POOL` and `REPACK_REARCHIVE_TAPE_POOLS`).
 
 ## Mount policies and mount rules
 
