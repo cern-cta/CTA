@@ -576,8 +576,8 @@ RdbmsArchiveFileCatalogue::getArchiveFileByIds(const std::set<uint64_t>& archive
     std::unique_ptr<common::dataStructures::ArchiveFile> current;
     while (rset.next()) {
       const uint64_t archiveFileId = rset.columnUint64("ARCHIVE_FILE_ID");
-      if (nullptr == current.get() || current->archiveFileID != archiveFileId) {
-        if (nullptr != current.get()) {
+      if (!current || current->archiveFileID != archiveFileId) {
+        if (current) {
           result.push_back(std::move(*current));
         }
         current = std::make_unique<common::dataStructures::ArchiveFile>();
