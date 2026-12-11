@@ -237,8 +237,10 @@ For repack, exceeding report retries means the DB *write* of an already-successf
 repeatedly, not that the job failed. The recovery therefore replays that write through
 `updateRepackJobSuccess()`, the same settlement function the normal success path uses. Going
 through it matters because the group-completeness check lives only inside that function: it locks
-every row of the copy's group (same `REPACK_REQUEST_ID` and `ARCHIVE_FILE_ID`), checks whether all
-sibling copies have settled, and only then promotes the whole group to `ReadyForDeletion`. A path
+every row of the copy's group (same `REPACK_REQUEST_ID` and `ARCHIVE_FILE_ID`), checks whether
+every sibling copy has also reached its success status, and only then promotes the whole group to
+`ReadyForDeletion`. (A failed sibling is invisible to that count on purpose; a mixed group is
+settled by the failure sweep instead.) A path
 that wrote the status directly would skip that check, the group could read complete too early, and
 `getNextSuccessfulArchiveRepackReportBatch()` would delete the shared buffer source file while a
 sibling copy still needs to read it. `failReportBatchExceedRetries()` branches on `isRepack` for
