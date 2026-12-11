@@ -382,7 +382,10 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
     cta::utils::retryWithBackoff(
       [&] { m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext); },
-      {.maxRetries = 2, .initialDelay = std::chrono::seconds(10), .delayMultiplier = 3.0},
+      {.maxRetries = 2,
+       .initialDelay = std::chrono::seconds(10),
+       .delayMultiplier = 3.0,
+       .maxDelay = std::chrono::seconds(30)},
       logContext,
       "ArchiveMount::reportJobsBatchTransferred(): setJobBatchTransferred retry");
 #else
