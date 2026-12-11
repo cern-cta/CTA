@@ -24,7 +24,12 @@ std::string getQueueType(bool isActive, bool isRepack, bool isArchive) {
   return queueType;
 }
 
-uint64_t updateMountQueueLastFetch(Transaction& txn, uint64_t mountId, bool isActive, bool isRepack, bool isArchive) {
+uint64_t updateMountQueueLastFetch(Transaction& txn,
+                                   uint64_t mountId,
+                                   bool isActive,
+                                   bool isRepack,
+                                   bool isArchive,
+                                   bool recordTelemetry) {
   std::string sql = R"SQL(
        INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE)
          VALUES (:MOUNT_ID, EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT, :QUEUE_TYPE)
@@ -41,8 +46,10 @@ uint64_t updateMountQueueLastFetch(Transaction& txn, uint64_t mountId, bool isAc
   stmt.bindUint64(":MOUNT_ID", mountId);
   stmt.executeNonQuery();
   auto nrows = stmt.getNbAffectedRows();
-  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateMountLastFetch);
-  txn.setRowCountForTelemetry(nrows);
+  if (recordTelemetry) {
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateMountLastFetch);
+    txn.setRowCountForTelemetry(nrows);
+  }
   return nrows;
 }
 

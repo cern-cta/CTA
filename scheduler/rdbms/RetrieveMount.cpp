@@ -88,7 +88,8 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
                                             mountInfo.mountId,
                                             true /* isActive */,
                                             m_isRepack,
-                                            false /* isArchive */);
+                                            false /* isArchive */,
+                                            false /* recordTelemetry: the dispatch owns this txn's telemetry */);
         txn.setRowCountForTelemetry(queuedJobs.getNbRowsRetrieved());
         txn.commit();
         params.add("queuedJobCount", retVector.size());

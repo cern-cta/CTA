@@ -29,10 +29,17 @@ namespace cta::schedulerdb::postgres {
 * @param isActive Indicates if the active queue or pending queue types are supposed to be updated.
 * @param isRepack Indicates if the queue type is for repack or user workflows.
 * @param isArchive Indicates if the queue type is for user archival (true) user retrieval (false).
+* @param recordTelemetry Pass false when the transaction's query summary and row count belong to
+*                        the caller's own statement and must not be overwritten by this upsert.
 *
 * @return The number of rows affected by the insert or update operation.
 */
-uint64_t updateMountQueueLastFetch(Transaction& txn, uint64_t mountId, bool isActive, bool isRepack, bool isArchive);
+uint64_t updateMountQueueLastFetch(Transaction& txn,
+                                   uint64_t mountId,
+                                   bool isActive,
+                                   bool isRepack,
+                                   bool isArchive,
+                                   bool recordTelemetry = true);
 
 // The status of repack request is being changed by two progress update methods
 // one for failures and one for successes (both used for retrieve as well as archive)
