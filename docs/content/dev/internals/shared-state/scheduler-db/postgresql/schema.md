@@ -6,8 +6,14 @@ To give the schema a different name, see [Scheduler Configuration](../../../../.
 
 ## Schema migrations
 
-`cta-scheduler-schema-create` only ever creates a fresh schema, so changes to an existing schema are
-applied with [Liquibase](../../../../../concepts/glossary.md#liquibase) changelog files under
+The operational standard for schema upgrades is to drop and recreate the schema, since the
+scheduler database is transient coordination state; see
+[Scheduler Schema Upgrades](../../../../../ops/run-and-maintain/upgrades/scheduler-schema.md) for
+the per-deployment procedure. The changelogs described here are the contingency for a deployment
+that cannot take the drained window that a wipe of a user instance requires.
+
+`cta-scheduler-schema-create` only ever creates a fresh schema, so in-place changes to an existing
+schema are applied with [Liquibase](../../../../../concepts/glossary.md#liquibase) changelog files under
 `scheduler/rdbms/schema/migrations/liquibase/postgres/`, following the
 [catalogue's migration convention](../../catalogue/migration-scripts.md): one file per version step,
 named `<from>to<to>.sql` (e.g. `1.0to1.1.sql`), each changeset preconditioned on the current version
