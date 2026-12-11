@@ -428,6 +428,7 @@ void RecallReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
   } catch (const cta::exception::Exception& ex) {
     cta::log::ScopedParamContainer exParams(lc);
     exParams.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
+    m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
     lc.log(cta::log::ERR,
            "In RecallReportPacker::flushFailedJobs(): failTransferBatch threw; jobs will be rescued by GC.");
   }
