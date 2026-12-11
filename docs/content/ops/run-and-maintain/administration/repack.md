@@ -183,10 +183,12 @@ Only then proceed with buffer cleanup and, where appropriate, [tape reclamation]
 
 ## Reusing a repack buffer
 
-The disk buffer directory is keyed by the tape alone (`<buffer URL>/<VID>`), and its cleanup runs after the request completes, best effort:
+On both scheduler backends the disk buffer directory is keyed by the tape alone (`<buffer URL>/<VID>`), so consecutive repacks of the same VID share a directory. Before repacking a VID again, make sure the previous request's buffer directory is gone, or remove it yourself. How leftovers arise differs per backend:
 
-- A request reaching `Complete` is not the signal that the buffer may be reused. A new repack of the same VID stages into the same directory; if the previous request's deletions are still running or were left half done, they can remove files the new request just staged, failing its archive subrequests. This is buffer file loss only — catalogue copies are never touched. Wait for the previous `<VID>` buffer directory to be gone, or remove it yourself, before repacking the same VID.
-- After a crash or a cancellation, audit the buffer: orphaned `<VID>` directories whose requests show `Complete` or `Failed`, or that were cancelled (cancellation removes only database rows), are never cleaned up automatically and need manual or janitor cleanup.
+- **PostgreSQL scheduler backend**: staged files and the `<VID>` directory are deleted in one best-effort sweep after the request reaches `Complete`. Those deletions can still be running, or have been abandoned, when a new repack of the same VID starts staging — and may then remove files the new request just staged, failing its archive subrequests. This is buffer file loss only; catalogue copies are never touched.
+- **Objectstore scheduler backend**: each staged file is deleted as its rearchive is reported, and the `<VID>` directory itself is never removed; files of failed or crashed subrequests stay behind.
+
+On both backends, audit the buffer after crashes and cancellations: orphaned `<VID>` directories whose requests show `Complete` or `Failed`, or that were cancelled (cancellation removes only scheduler state), are never cleaned up automatically and need manual or janitor cleanup.
 
 ## Other functionalities
 
