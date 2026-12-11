@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import shlex
 from types import TracebackType
 from typing import TYPE_CHECKING
 
@@ -11,16 +12,27 @@ if TYPE_CHECKING:
 
 
 class TempDiskInstanceSpace:
-    def __init__(self, cta_cli: CtaCliHost, dis_name: str, di_name: str) -> None:
+    def __init__(
+        self,
+        cta_cli: CtaCliHost,
+        dis_name: str,
+        di_name: str,
+        *,
+        free_space_query_url: str = "eosSpace:default",
+        refresh_interval: int = 10,
+    ) -> None:
         self.cta_cli = cta_cli
         self.dis_name = dis_name
         self.di_name = di_name
+        self.free_space_query_url = free_space_query_url
+        self.refresh_interval = refresh_interval
 
     def __enter__(self) -> TempDiskInstanceSpace:
         self.ls_before = self.cta_cli.exec_with_output("cta-admin --json ds ls")
         self.cta_cli.exec(
-            f"cta-admin dis add -n {self.dis_name} --di {self.di_name} -i 10 -u eosSpace:default -m "
-            f"'Add temp disk instance system'"
+            f"cta-admin dis add -n {shlex.quote(self.dis_name)} --di {shlex.quote(self.di_name)} "
+            f"-i {self.refresh_interval} -u {shlex.quote(self.free_space_query_url)} "
+            "-m 'Add temp disk instance space'"
         )
         return self
 
@@ -30,7 +42,47 @@ class TempDiskInstanceSpace:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> bool:
-        self.cta_cli.exec(f"cta-admin dis rm -n {self.dis_name} --di {self.di_name}")
+        self.cta_cli.exec(f"cta-admin dis rm -n {shlex.quote(self.dis_name)} --di {shlex.quote(self.di_name)}")
+        assert self.ls_before == self.cta_cli.exec_with_output("cta-admin --json ds ls")
+        return False
+
+
+class TempDiskSystem:
+    def __init__(
+        self,
+        cta_cli: CtaCliHost,
+        ds_name: str,
+        di_name: str,
+        dis_name: str,
+        file_regexp: str,
+        *,
+        targeted_free_space: int = 1,
+        sleep_time: int = 20,
+    ) -> None:
+        self.cta_cli = cta_cli
+        self.ds_name = ds_name
+        self.di_name = di_name
+        self.dis_name = dis_name
+        self.file_regexp = file_regexp
+        self.targeted_free_space = targeted_free_space
+        self.sleep_time = sleep_time
+
+    def __enter__(self) -> TempDiskSystem:
+        self.ls_before = self.cta_cli.exec_with_output("cta-admin --json ds ls")
+        self.cta_cli.exec(
+            f"cta-admin ds add -n {shlex.quote(self.ds_name)} --di {shlex.quote(self.di_name)} "
+            f"--dis {shlex.quote(self.dis_name)} -r {shlex.quote(self.file_regexp)} "
+            f"-f {self.targeted_free_space} -s {self.sleep_time} -m 'Add temp disk system'"
+        )
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> bool:
+        self.cta_cli.exec(f"cta-admin ds rm -n {shlex.quote(self.ds_name)}")
         assert self.ls_before == self.cta_cli.exec_with_output("cta-admin --json ds ls")
         return False
 

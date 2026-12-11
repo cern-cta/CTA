@@ -24,12 +24,15 @@ from system_tests.helpers.hosts import (
     EOS_TAPE_FILESYSTEM_ID,
     CtaCliHost,
     CtaMaintdHost,
+    CtaTapedHost,
     EosClientHost,
     EosMgmHost,
 )
 from system_tests.helpers.test_config import TestConfig as SystemTestConfig
 from system_tests.helpers.test_env import TestEnv
+from system_tests.helpers.utils.temp_resources import TempDiskInstanceSpace, TempDiskSystem
 from system_tests.helpers.utils.timeout import Timeout
+from system_tests.helpers.utils.utils import find_line, wait_for_condition
 
 # =========================================================================
 #  Helpers
@@ -1027,6 +1030,53 @@ def test_eos_timestamps_correctness(eos_client: EosClientHost, disk_instance_nam
 
     eos_client.evict_file(disk_instance_name, file_path)
     assert persistent_timestamps(eos_client.file_info(disk_instance_name, file_path)) == timestamps_before_archive
+
+
+def test_retrieve_with_unreachable_free_space_endpoint(
+    eos_client: EosClientHost,
+    cta_cli: CtaCliHost,
+    cta_taped: CtaTapedHost,
+    disk_instance_name: str,
+    test_dir: Path,
+) -> None:
+    resource_name = f"unreachable_space_{uuid.uuid4().hex}"
+    # Target the pod itself at port 1, which will produce a guaranteed connection refusal
+    query = "eos:127.0.0.1:1:default"
+    log_file = shlex.quote(str(cta_taped.log_file_path))
+
+    try:
+        cta_cli.set_all_drives_down()
+        cta_cli.set_drive_up(cta_taped.drive_name)
+        file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
+
+        # Create a temp new disk instance to retrieve to with our unreachable endpoint
+        with (
+            TempDiskInstanceSpace(
+                cta_cli,
+                resource_name,
+                disk_instance_name,
+                free_space_query_url=query,
+                refresh_interval=1,
+            ),
+            TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, re.escape(str(file_path))),
+        ):
+            previous_lines = int(cta_taped.exec_with_output(f"wc -l < {log_file}"))
+            eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
+
+            # Find the warning in the logs
+            wait_for_condition(
+                lambda: bool(
+                    find_line(
+                        cta_taped.exec_with_output(f"tail -n +{previous_lines + 1} {log_file}"),
+                        resource_name,
+                        query,
+                        "Failed to query disk-system free space; backpressure will not be applied.",
+                    )
+                )
+            )
+            eos_client.evict_file(disk_instance_name, file_path)
+    finally:
+        cta_cli.set_all_drives_up()
 
 
 # This test screws with the tape pools and archive routes, so it should be the last one in the suite that tests anything
