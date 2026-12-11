@@ -10,20 +10,10 @@
 namespace cta::telemetry::metrics {
 
 /**
- * Duration to execute a routine of the given type.
+ * Duration of one routine execution, by routine and outcome (idle | done | more_work | exception).
+ * Recorded for thrown executions too, so the histogram count doubles as the complete run count,
+ * and runs with outcome more_work are the cycles the runner works backlog off without sleeping.
  */
 extern std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaMaintdRoutineDuration;
-
-/**
- * Number of routine batches executed by the maintenance runner, by routine and outcome
- * (progress | idle | deferred | exception).
- */
-extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdRoutineRunCount;
-
-/**
- * Number of maintenance cycles that ended with backlog remaining and started the next cycle
- * without sleeping.
- */
-extern std::unique_ptr<opentelemetry::metrics::Counter<uint64_t>> ctaMaintdCycleBacklogCount;
 
 }  // namespace cta::telemetry::metrics

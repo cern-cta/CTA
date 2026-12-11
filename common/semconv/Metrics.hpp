@@ -149,18 +149,10 @@ static constexpr const char* unitCtaTapedDriveStatus = "1";
 // -------------------- MAINTD --------------------
 
 static constexpr const char* kMetricCtaMaintdRoutineDuration = "cta.maintd.routine.duration";
-static constexpr const char* descrCtaMaintdRoutineDuration = "Duration to execute a routine of the given type";
+static constexpr const char* descrCtaMaintdRoutineDuration =
+  "Duration of one routine execution, by routine and outcome; thrown executions are recorded with outcome exception, "
+  "so the histogram count is also the complete run count";
 static constexpr const char* unitCtaMaintdRoutineDuration = "ms";
-
-static constexpr const char* kMetricCtaMaintdRoutineRunCount = "cta.maintd.routine.run.count";
-static constexpr const char* descrCtaMaintdRoutineRunCount =
-  "Number of routine runs executed by the maintenance runner, by routine and outcome";
-static constexpr const char* unitCtaMaintdRoutineRunCount = "1";
-
-static constexpr const char* kMetricCtaMaintdCycleBacklogCount = "cta.maintd.cycle.backlog.count";
-static constexpr const char* descrCtaMaintdCycleBacklogCount =
-  "Number of maintenance cycles that ended with backlog remaining and started the next cycle without sleeping";
-static constexpr const char* unitCtaMaintdCycleBacklogCount = "1";
 
 // -------------------- RMCD --------------------
 
