@@ -2881,7 +2881,7 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
   for (const auto& c : candidates) {
     archiveFileIds.insert(c.archiveFileId);
   }
-  const auto catalogueFiles = m_catalogue.ArchiveFile()->getArchiveFilesByArchiveFileIds(archiveFileIds);
+  const auto catalogueFiles = m_catalogue.ArchiveFile()->getArchiveFileByIds(archiveFileIds);
   std::map<uint64_t, const common::dataStructures::ArchiveFile*> byArchiveFileId;
   for (const auto& archiveFile : catalogueFiles) {
     byArchiveFileId[archiveFile.archiveFileID] = &archiveFile;  // list elements are stable

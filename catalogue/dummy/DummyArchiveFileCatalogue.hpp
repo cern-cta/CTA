@@ -42,7 +42,7 @@ public:
   common::dataStructures::ArchiveFile getArchiveFileById(const uint64_t id) const override;
 
   std::list<common::dataStructures::ArchiveFile>
-  getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const override;
+  getArchiveFileByIds(const std::set<uint64_t>& archiveFileIds) const override;
 
   void modifyArchiveFileStorageClassId(const std::list<uint64_t>& archiveFileIds,
                                        const std::string& newStorageClassName) const override;

@@ -101,10 +101,10 @@ common::dataStructures::ArchiveFile ArchiveFileCatalogueRetryWrapper::getArchive
 }
 
 std::list<common::dataStructures::ArchiveFile>
-ArchiveFileCatalogueRetryWrapper::getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const {
+ArchiveFileCatalogueRetryWrapper::getArchiveFileByIds(const std::set<uint64_t>& archiveFileIds) const {
   return retryOnLostConnection(
     m_log,
-    [this, &archiveFileIds] { return m_catalogue.ArchiveFile()->getArchiveFilesByArchiveFileIds(archiveFileIds); },
+    [this, &archiveFileIds] { return m_catalogue.ArchiveFile()->getArchiveFileByIds(archiveFileIds); },
     m_maxTriesToConnect);
 }
 

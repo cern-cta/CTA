@@ -516,7 +516,7 @@ RdbmsArchiveFileCatalogue::getArchiveFileById(rdbms::Conn& conn, const uint64_t 
 }
 
 std::list<common::dataStructures::ArchiveFile>
-RdbmsArchiveFileCatalogue::getArchiveFilesByArchiveFileIds(const std::set<uint64_t>& archiveFileIds) const {
+RdbmsArchiveFileCatalogue::getArchiveFileByIds(const std::set<uint64_t>& archiveFileIds) const {
   std::list<common::dataStructures::ArchiveFile> result;
   if (archiveFileIds.empty()) {
     return result;
