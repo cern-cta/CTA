@@ -1020,6 +1020,28 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                    + s + "::TEXT, :KM" + s + "::BOOL)";
   }
 
+  // Pre-lock the batch's rows in the canonical order; the DELETE below would otherwise lock in
+  // plan order and can deadlock (40P01) against the canonical-order lockers of this table
+  // (group settlement, cancellation, the rescue's pre-locks).
+  if (jobs.size() > 1) {
+    std::string ids;
+    for (const auto* row : jobs) {
+      if (!ids.empty()) {
+        ids += ",";
+      }
+      ids += std::to_string(row->jobId);  // decimal, generated from uint64 - safe to inline
+    }
+    const std::string lockSql =
+      "SELECT JOB_ID FROM " + repack_prefix + "ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + ids + ") ORDER BY "
+      + (isRepack ? "REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID" : "ARCHIVE_REQUEST_ID, JOB_ID") + " FOR UPDATE";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+    auto lockRset = lockStmt.executeQuery();
+    while (lockRset.next()) {
+      // Draining is the point - see lockArchiveRequestGroupRows()'s comment.
+    }
+  }
+
   std::string sql = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount, failure_log, keep_mount) AS (
     VALUES )SQL";
