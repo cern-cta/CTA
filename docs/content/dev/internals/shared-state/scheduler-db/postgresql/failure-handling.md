@@ -100,10 +100,14 @@ The two directions resolve such a stranded requeue differently:
   by many concurrent mounts, so the pin is what routes the retry back to the same still-running
   mount: the pending-queue summaries and other mounts' claim queries skip pinned rows. Left pinned
   past the session, such a retry would be invisible to every mount until the dead-mount
-  pending-queue cleanup unpins it. That cleanup acts only once the mount's heartbeat has been
-  stale for the configured age limit, and the requeue statement itself refreshes the heartbeat,
-  so the wait would start at the end of the session and run its full length. A delay designed
-  for crash recovery would then be paid by every ordinary retry that crosses a session end.
+  pending-queue cleanup unpins it. That cleanup unpins a mount's rows only once the mount is
+  [classified dead](garbage-collection.md#detecting-dead-mounts), which requires two conditions:
+  the catalogue no longer shows a live session for the mount, and the mount's heartbeat has been
+  stale for the configured age limit. After a clean session end the first condition clears
+  quickly, so the heartbeat age is what sets the wait. The requeue statement itself refreshes the
+  heartbeat, so that limit would be counted from the end of the session and waited out in full.
+  A delay designed for crash recovery would then be paid by every ordinary retry that crosses a
+  session end.
   This is why the session releases its own pins: when `MigrationReportPacker`'s worker thread exits, right after its final
   failure flush, it calls `releaseSameMountRequeues()`, one `MOUNT_ID = NULL` update over the
   pending rows still pinned to this mount, skipped entirely when the session requeued nothing with
