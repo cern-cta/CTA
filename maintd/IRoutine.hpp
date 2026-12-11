@@ -5,8 +5,8 @@
 
 #pragma once
 
-#include "common/RunOutcome.hpp"
 #include "common/log/LogContext.hpp"
+#include "scheduler/rdbms/RunOutcome.hpp"
 
 #include <cstdint>
 
