@@ -78,10 +78,11 @@ At the end of a session this intent can no longer be met:
 3. The requeued row therefore lands in the pending queue after the mount's last fetch, and this
    mount never fetches again.
 
-The final batch is only the guaranteed case. A session that stops fetching for another reason,
-such as a full tape or a fatal error, strands any earlier pins the same way: a pinned row is
-re-popped only if its mount fetches again after it lands. This is why the release described below
-unpins every row still pinned to the mount, regardless of which flush created the pin.
+A final-batch failure is certain to strand, because its requeue is always written after fetching
+has stopped. It is not the only case: an earlier requeue strands too if the session stops fetching
+before re-popping it, for example on a full tape or a fatal error. Either way, a pinned row is
+re-popped only if its mount fetches again after the row lands. This is why the release described
+below unpins every row still pinned to the mount, regardless of which flush created the pin.
 
 The two directions resolve such a stranded requeue differently:
 
