@@ -212,13 +212,13 @@ void cta::ArchiveMount::failTransferBatch(std::vector<std::unique_ptr<cta::Archi
   m_dbMount->failTransferBatch(dbJobs, lc);
 }
 
-//------------------------------------------------------------------------------
-// failTransferBatch (DB-level queue overload)
-//------------------------------------------------------------------------------
-void cta::ArchiveMount::failTransferBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
-                                          const std::string& failureReason,
-                                          cta::log::LogContext& lc) {
-  // Keep unique_ptr ownership alive in a local vector while passing raw pointers.
+namespace {
+// Drains the queue, applies prepare() to each job and hands the raw pointers to submit().
+// Ownership stays alive in a local vector for the duration of the call.
+template<typename PrepareFn, typename SubmitFn>
+void drainAndSubmitFailedJobs(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                              PrepareFn prepare,
+                              SubmitFn submit) {
   std::vector<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> owned;
   std::vector<cta::SchedulerDatabase::ArchiveJob*> rawPtrs;
   owned.reserve(dbJobs.size());
@@ -226,13 +226,28 @@ void cta::ArchiveMount::failTransferBatch(std::queue<std::unique_ptr<cta::Schedu
   while (!dbJobs.empty()) {
     owned.push_back(std::move(dbJobs.front()));
     dbJobs.pop();
-    owned.back()->prepareFailTransfer(failureReason);
+    prepare(*owned.back());
     rawPtrs.push_back(owned.back().get());
   }
   if (rawPtrs.empty()) {
     return;
   }
-  m_dbMount->failTransferBatch(rawPtrs, lc);
+  submit(rawPtrs);
+}
+}  // namespace
+
+//------------------------------------------------------------------------------
+// failTransferBatch (DB-level queue overload)
+//------------------------------------------------------------------------------
+void cta::ArchiveMount::failTransferBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                                          const std::string& failureReason,
+                                          cta::log::LogContext& lc) {
+  drainAndSubmitFailedJobs(
+    dbJobs,
+    [&failureReason](cta::SchedulerDatabase::ArchiveJob& job) { job.prepareFailTransfer(failureReason); },
+    [this, &lc](std::vector<cta::SchedulerDatabase::ArchiveJob*>& rawPtrs) {
+      m_dbMount->failTransferBatch(rawPtrs, lc);
+    });
 }
 
 //------------------------------------------------------------------------------
@@ -241,20 +256,12 @@ void cta::ArchiveMount::failTransferBatch(std::queue<std::unique_ptr<cta::Schedu
 void cta::ArchiveMount::failReportBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
                                         const std::string& failureReason,
                                         cta::log::LogContext& lc) {
-  std::vector<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> owned;
-  std::vector<cta::SchedulerDatabase::ArchiveJob*> rawPtrs;
-  owned.reserve(dbJobs.size());
-  rawPtrs.reserve(dbJobs.size());
-  while (!dbJobs.empty()) {
-    owned.push_back(std::move(dbJobs.front()));
-    dbJobs.pop();
-    owned.back()->prepareFailReport(failureReason);
-    rawPtrs.push_back(owned.back().get());
-  }
-  if (rawPtrs.empty()) {
-    return;
-  }
-  m_dbMount->failReportBatch(rawPtrs, lc);
+  drainAndSubmitFailedJobs(
+    dbJobs,
+    [&failureReason](cta::SchedulerDatabase::ArchiveJob& job) { job.prepareFailReport(failureReason); },
+    [this, &lc](std::vector<cta::SchedulerDatabase::ArchiveJob*>& rawPtrs) {
+      m_dbMount->failReportBatch(rawPtrs, lc);
+    });
 }
 
 //------------------------------------------------------------------------------
