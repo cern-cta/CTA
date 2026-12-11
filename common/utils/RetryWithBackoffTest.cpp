@@ -20,7 +20,7 @@ protected:
   cta::log::DummyLogger m_logger {"dummy", "retryWithBackoffTest"};
   cta::log::LogContext m_lc {m_logger};
   // Real but negligible sleeps: the retry count is what the retry logic keys on.
-  const BackoffPolicy m_twoRetries {.maxRetries = 2, .firstDelay = std::chrono::milliseconds(1)};
+  const BackoffPolicy m_twoRetries {.maxRetries = 2, .initialDelay = std::chrono::milliseconds(1)};
 };
 
 TEST_F(RetryWithBackoffTest, SucceedsFirstAttemptWithoutRetrying) {
@@ -60,7 +60,7 @@ TEST_F(RetryWithBackoffTest, RethrowsTheLastExceptionOnceAttemptsAreExhausted) {
   // Zero retries means a single attempt whose exception propagates untouched.
   try {
     retryWithBackoff([&] { throw cta::exception::Exception("persistent failure again"); },
-                     {.maxRetries = 0, .firstDelay = std::chrono::milliseconds(1)},
+                     {.maxRetries = 0, .initialDelay = std::chrono::milliseconds(1)},
                      m_lc,
                      "test");
     FAIL() << "expected cta::exception::Exception";
@@ -86,7 +86,7 @@ TEST_F(RetryWithBackoffTest, NonCtaExceptionPropagatesWithoutRetrying) {
 }
 
 TEST_F(RetryWithBackoffTest, DelaysGrowByTheMultiplier) {
-  // The schedule is observable from the retry warnings: with firstDelay 4 ms and multiplier 3, the
+  // The schedule is observable from the retry warnings: with initialDelay 4 ms and multiplier 3, the
   // three retries must announce 4, 12 and 36 ms. Asserting the log rather than measuring sleeps
   // keeps the test independent of scheduling jitter.
   cta::log::StringLogger sl("dummy", "retryWithBackoffTest", cta::log::DEBUG);
@@ -97,7 +97,7 @@ TEST_F(RetryWithBackoffTest, DelaysGrowByTheMultiplier) {
                    ++attempts;
                    throw cta::exception::Exception("persistent failure");
                  },
-                 {.maxRetries = 3, .firstDelay = std::chrono::milliseconds(4), .delayMultiplier = 3.0},
+                 {.maxRetries = 3, .initialDelay = std::chrono::milliseconds(4), .delayMultiplier = 3.0},
                  lc,
                  "test"),
                cta::exception::Exception);
@@ -113,7 +113,7 @@ TEST_F(RetryWithBackoffTest, UnitMultiplierKeepsTheDelayConstant) {
   cta::log::StringLogger sl("dummy", "retryWithBackoffTest", cta::log::DEBUG);
   cta::log::LogContext lc(sl);
   ASSERT_THROW(retryWithBackoff([] { throw cta::exception::Exception("persistent failure"); },
-                                {.maxRetries = 2, .firstDelay = std::chrono::milliseconds(2), .delayMultiplier = 1.0},
+                                {.maxRetries = 2, .initialDelay = std::chrono::milliseconds(2), .delayMultiplier = 1.0},
                                 lc,
                                 "test"),
                cta::exception::Exception);
