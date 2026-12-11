@@ -35,14 +35,16 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
   m_lc.log(cta::log::INFO, "Created " + std::string(m_routineName));
 };
 
-void DeleteOldFailedQueuesRoutine::execute() {
+IRoutine::Outcome DeleteOldFailedQueuesRoutine::execute() {
   // only rows older than 2 weeks will be deleted from the FAILED tables
   m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_lc);
+  return Outcome::kDone;
 };
 
-void CleanMountLastFetchTimeRoutine::execute() {
+IRoutine::Outcome CleanMountLastFetchTimeRoutine::execute() {
   // Cleaning MOUNT_QUEUE_LAST_FETCH table from MOUNT IDs which were inactive for more than m_inactiveTimeLimit
   m_RelationalDB.cleanOldMountLastFetchTimes(m_inactiveTimeLimit, m_batchSize, m_lc);
+  return Outcome::kDone;
 };
 
 }  // namespace cta::maintd
