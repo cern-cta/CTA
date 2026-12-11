@@ -27,7 +27,7 @@ flowchart TB
     FETCH --> LOOKUP["lookupCataloguedOrphanCopies()\none batched catalogue query"]
     LOOKUP -- "catalogue unreachable" --> DEFER
     LOOKUP --> CLS{"copy catalogued on\na non-source tape?"}
-    subgraph RESCUE["rescueOrphanedArchiveJobs() — one transaction"]
+    subgraph RESCUE["rescueOrphanedArchiveJobs() (one transaction)"]
       REQUEUE["requeue to PENDING\n(MOUNT_ID NULL)"]
       REPLAY["replay the completion the\nsession would have written"]
     end
@@ -46,10 +46,10 @@ The steps in detail:
 
 - **Fetch** reads, without locks, the identities the decision needs: `JOB_ID`, `ARCHIVE_FILE_ID`, `COPY_NB`, `VID`, `REQUEST_JOB_COUNT` and, for repack, the repack **source** VID.
 - **Lookup** issues one `getArchiveFileByIds()` query for the whole batch, outside any scheduler row locks, and classifies each job. "Write never committed" covers two cases: the `COPY_NB` is not catalogued at all, or a repack copy is catalogued only on the repack **source** tape (the replacement write never happened). Any non-source tape confirms the copy as durable; a pool mismatch is logged, never rewritten.
-- **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared — a fresh transfer, as before.
+- **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared: a fresh transfer, as before.
 - **Replay** drives the transition the dead session would have written: single-copy jobs flip to `AJS_ToReportToUserForSuccess`, multi-copy groups go through `updateMultiCopyJobSuccess()`, repack jobs through `updateRepackJobSuccess()`.
 
-There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The defer — a failed identity read, or an unreachable catalogue leaving no evidence either way — is transient: it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
+There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The defer (a failed identity read, or an unreachable catalogue leaving no evidence either way) is transient: it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
 
 Three rules keep this reconciliation correct:
 
