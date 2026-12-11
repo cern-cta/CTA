@@ -25,11 +25,8 @@ Document configuration conversion, authentication changes, local systemd overrid
 
 ### EOS free-space checks
 
-Remove the `cta-eosdf` package from deployment package lists and remove `externalFreeDiskSpaceScript` from legacy tape-daemon configuration.
-For configurations already converted to TOML, remove `transfers.retrieve.external_free_disk_space_script`; strict configuration checking rejects the removed key.
-Custom free-space scripts are no longer invoked.
-EOS backpressure now uses the catalogue query configuration directly, including on tape daemons where the script setting was previously empty.
-Review existing disk-system definitions and free-space margins before rollout; see [retrieve disk-space backpressure](../../deploy-and-configure/configuration/tape-daemon.md#retrieve-disk-space-backpressure).
+Remove `cta-eosdf` from deployment package lists and `externalFreeDiskSpaceScript` from legacy tape-daemon configuration.
+CTA no longer runs custom free-space scripts and uses a direct internal call to the disk instance instead.
 
 ## Service account groups
 

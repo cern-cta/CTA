@@ -52,10 +52,10 @@ See [Cleanup guarantees](../../../concepts/components/tape-daemon.md#cleanup-gua
 
 ## Retrieve disk-space backpressure
 
-CTA queries EOS free space directly through XRootD for destinations matched by a catalogue disk system with an `eosSpace:` or `eos:` free-space query protocol.
-Configure the query and refresh interval with `cta-admin diskinstancespace`, and the destination matching, free-space margin and sleep time with `cta-admin disksystem`; see the [admin command reference](../../tools/cta-admin.md).
-Destinations with unsupported query protocols, including dCache destinations, are skipped.
-If a free-space query fails, CTA logs a warning and allows retrieval to continue without applying backpressure.
+CTA queries EOS free space through XRootD for catalogue disk systems configured with `eosSpace:` or `eos:` queries.
+Set the query and refresh interval with `cta-admin diskinstancespace`, and the destination matching, free-space margin and sleep time with `cta-admin disksystem`; see the [admin command reference](../../tools/cta-admin.md).
+CTA skips unsupported query protocols.
+If a query fails, CTA logs a warning and continues retrieval without backpressure.
 
 ## Recommended Access Order
 
