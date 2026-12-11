@@ -77,18 +77,11 @@ RunOutcome DeadMountArchiveRescue::run(log::LogContext& lc) {
 }
 
 void DeadMountArchiveRescue::partitionCandidates() {
-  // Partition in memory FIRST, over exactly the candidates the catalogue was asked about - a
-  // fresh LIMIT scan here could pull in jobs outside that page and requeue an unchecked,
-  // possibly already-catalogued copy. Every candidate is either confirmed (replay completion) or,
-  // by default, requeued: reconciliation never leaves a job for an operator, so there is no
-  // deferred bucket and nothing can stay in ACTIVE indefinitely.
-  // Confirmed candidates with the ORIGINAL VID they were reconciled at. The catalogue is read before
-  // this transaction's lock (so it never holds scheduler row locks), so the "confirmed" verdict can
-  // be stale by the time we lock: if an operator removed the catalogued copy and a later pass
-  // requeued the job, a live mount could re-dispatch it onto a new attempt. The single-copy replay
-  // already guards MOUNT_ID, but the group replays settle by request/repack id and the VID fix guards
-  // only status - so the buckets below are built only from candidates that REVALIDATE under the lock
-  // (same dead mount, VID, transfer status, not reporting), never acting on a live new attempt.
+  // Partition in memory over exactly the candidates the catalogue was asked about (a fresh scan
+  // could requeue an unchecked copy); every candidate is either confirmed or requeued, never left
+  // for an operator. The catalogue verdict can be stale by lock time, so the buckets are built
+  // only from rows that REVALIDATE under the lock (docs: pgsched garbage-collection.md,
+  // catalogue reconciliation).
   for (const auto& candidate : m_candidates) {
     if (m_confirmedJobIds.count(candidate.jobId) != 0) {
       m_confirmedJobVids.emplace_back(candidate.jobId, candidate.vid);
