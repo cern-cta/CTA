@@ -45,15 +45,12 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
     cta::utils::Timer t;
     routine.execute();
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
-    // The instrument is only instantiated once telemetry is configured; skip it otherwise.
-    if (cta::telemetry::metrics::ctaMaintdRoutineDuration) {
-      cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
-        t.msecs(),
-        {
-          {cta::semconv::attr::kCtaRoutineName, routine.getName()}
-      },
-        opentelemetry::context::RuntimeContext::GetCurrent());
-    }
+    cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
+      t.msecs(),
+      {
+        {cta::semconv::attr::kCtaRoutineName, routine.getName()}
+    },
+      opentelemetry::context::RuntimeContext::GetCurrent());
   } catch (cta::exception::Exception& ex) {
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
