@@ -248,22 +248,32 @@ exactly this reason; the non-repack move to `ARCHIVE_FAILED_QUEUE` never applies
 
 ## Who fails together: the user/repack split
 
-When a job fails terminally, does it drag the other copies of its request down with it? The answer
-differs between user and repack, deliberately — getting it wrong in either direction mishandles
-data:
+A job can run out of two different retry budgets: transfer retries (the tape read or write kept
+failing) and report retries (the transfer's outcome could not be delivered or recorded). This
+section answers one question for both: when one copy of a request exhausts a budget, what happens
+to the *other* copies of the same request? User and repack answer it in opposite ways, and each
+answer is forced by what the copies share:
 
-| Workflow | Transfer failure, retries exhausted | Report failure, retries exhausted |
+- **User archive copies exist for redundancy, so they fail as a group.** Once one copy is
+  permanently lost the request can no longer deliver the promised number of copies; completing the
+  others would be wasted work on a request that has already failed.
+- **Repack copies share a source file, so they fail alone.** Every copy reads the same repack
+  buffer file, whose deletion is gated on the whole group having settled. Failing a copy that
+  another drive is still writing would falsify that gate, so each copy settles by itself and the
+  group is swept only once every copy is done.
+- **Retrieve has no sibling copies at all.** One row per file; the other tape copies live in that
+  row's `ALTERNATE_VIDS`/`ALTERNATE_FSEQS` columns and are used to rotate tapes between retries,
+  not to fan out into sibling rows. There is nothing to drag down.
+
+The resulting blast radius, per workflow (the statuses and queues each path writes are traced in
+the [lifecycle diagrams](#the-full-archive-lifecycle-every-path-to-a-terminal-state) further down):
+
+| Workflow | One copy exhausts its transfer retries | One copy exhausts its report retries |
 |---|---|---|
-| **archive · user · single copy** | `AJS_ToReportToUserForFailure`, this `JOB_ID` | `ReadyForDeletion`, row moved to `ARCHIVE_FAILED_QUEUE` |
-| **archive · user · multi copy** | every *dispatched* copy of the `ARCHIVE_REQUEST_ID` fails together, immediately once all `REQUEST_JOB_COUNT` copies are visible in `ARCHIVE_ACTIVE_QUEUE`, parked at `AJS_WaitReplicasBeforeReportingFailureToDisk` otherwise until the last one is | **every** copy of the `ARCHIVE_REQUEST_ID`, moved together |
-| **archive · repack · single copy** | `AJS_ToReportToRepackForFailure`, this `JOB_ID` | not a failure at all — `updateRepackJobSuccess()` recovers the lost write |
-| **archive · repack · multi copy** | this `JOB_ID` **only**; siblings keep transferring | same recovery, still per `JOB_ID` |
-| **retrieve · user** | `RJS_ToReportToUserForFailure`, this `JOB_ID` | `ReadyForDeletion`, row moved to `RETRIEVE_FAILED_QUEUE` |
-| **retrieve · repack** | `RJS_ToReportToRepackForFailure`, this `JOB_ID` | n/a — repack retrieve never reports to a disk system |
-
-Retrieve has no multi-copy rows to reconcile: one row per file, with the other tape copies in that
-row's `ALTERNATE_VIDS`/`ALTERNATE_FSEQS` columns (used to rotate tapes on requeue, not to fan out
-into siblings). Every retrieve row is keyed on `JOB_ID` alone, on both sides.
+| **archive, user** | The whole request: every copy of the `ARCHIVE_REQUEST_ID` is failed together. A copy is parked at a wait status until the last sibling is visible; see below. | The whole request: every copy moves to `ARCHIVE_FAILED_QUEUE` together. |
+| **archive, repack** | This copy only; siblings keep transferring. | Not a failure at all: the lost bookkeeping write is recovered per copy (see [above](#repacks-terminal-failure-here-isnt-a-failure)). |
+| **retrieve, user** | This file only. | This file only. |
+| **retrieve, repack** | This file only. | Does not exist: repack retrieve never reports to a disk system. |
 
 ### Why user requests fail as a group
 
