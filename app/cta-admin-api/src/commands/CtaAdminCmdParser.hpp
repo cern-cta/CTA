@@ -626,13 +626,15 @@ diskinstancespace (dis)
     **\-\-diskinstance** specifies the name of the disk instance to query, e.g. **eosctapublic**
 
     **\-\-freespacequeryurl** specifies the URL to query the free disk space on this disk instance
-    space. It should be specified in the following format:
+    space. It should be specified in one of the following formats:
 
         <query protocol>:<name of disk space>
+        <query protocol>:<host>[:<port>]:<name of disk space>
 
-    Example:
+    Examples:
 
         eosSpace:retrieve
+        eos:ctaeos:retrieve
 
     **\-\-refreshinterval** specifies how long (in seconds) the cached value of the free space query
     will be used before performing a new query.

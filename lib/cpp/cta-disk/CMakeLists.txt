@@ -17,7 +17,7 @@ add_public_headers(ctadisk)
 
 target_include_directories(ctadisk PRIVATE ${XROOTD_INCLUDE_DIR})
 
-target_link_libraries (ctadisk XrdCl ctacommon)
+target_link_libraries (ctadisk XrdCl XrdUtils ctacommon)
 
 set_property(TARGET ctadisk PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctadisk PROPERTY   VERSION "${CTA_LIBVERSION}")
