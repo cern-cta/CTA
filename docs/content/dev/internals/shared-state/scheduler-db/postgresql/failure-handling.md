@@ -63,11 +63,13 @@ User and repack jobs share the counters and retry logic; only the destination qu
 
 #### Same-mount requeues and their release at end of session
 
-A re-pop of a requeued retry can only happen while the requeueing mount is still fetching, and for
-a failure in the session's final batch the requeue always lands after the mount's last fetch: by
-then the queue was empty (that is what made the batch final) and the batched flush runs at end of
-session. For retrieve the failure itself can even surface that late, at file close, after the tape
-thread has stopped fetching. The two directions handle the stranded requeue differently:
+A job requeued for a within-mount retry is aimed back at the mount that requeued it, and that
+mount can only re-pop it while it is still fetching. A failure in the session's final batch misses
+that window by construction: the queue was already empty (that is what made the batch final), and
+the batched failure flush runs at end of session, after the mount's last fetch. For retrieve the
+failure itself can surface that late, at file close, after the tape thread has stopped fetching.
+The requeue is then stranded: it waits for a mount that will never fetch again. The two directions
+resolve this differently:
 
 - **Retrieve requeues record their mount as bookkeeping only.** A within-mount retry keeps the
   requeueing mount in `MOUNT_ID` (ownership information for operators and the dead-mount pending
