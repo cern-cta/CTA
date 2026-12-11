@@ -1888,28 +1888,25 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     log::ScopedParamContainer(lc)
       .add("nrows", counterRows)
       .log(log::INFO, "In RelationalDB::getNextFailedArchiveRepackReportBatch(): updated repack request statistics.");
-    if (cta::telemetry::metrics::ctaSchedulerRepackReportCount) {
-      uint64_t failedTotal = 0;
-      uint64_t archivedTotal = 0;
-      for (size_t i = 0; i < rrIDs.size(); ++i) {
-        failedTotal += flcnts[i];
-        archivedTotal += arcnts[i];
-      }
-      if (failedTotal > 0) {
-        cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
-          failedTotal,
-          {
-            {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveFailed}
-        });
-      }
-      if (archivedTotal > 0) {
-        cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
-          archivedTotal,
-          {
-            {cta::semconv::attr::kCtaRepackReportType,
-             cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess}
-        });
-      }
+    uint64_t failedTotal = 0;
+    uint64_t archivedTotal = 0;
+    for (size_t i = 0; i < rrIDs.size(); ++i) {
+      failedTotal += flcnts[i];
+      archivedTotal += arcnts[i];
+    }
+    if (failedTotal > 0) {
+      cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+        failedTotal,
+        {
+          {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveFailed}
+      });
+    }
+    if (archivedTotal > 0) {
+      cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+        archivedTotal,
+        {
+          {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess}
+      });
     }
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
