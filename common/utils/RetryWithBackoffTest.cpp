@@ -109,6 +109,39 @@ TEST_F(RetryWithBackoffTest, DelaysGrowByTheMultiplier) {
   EXPECT_NE(std::string::npos, log.find("attempts=\"4\""));
 }
 
+TEST_F(RetryWithBackoffTest, MaxDelayCapsTheGrowingDelay) {
+  cta::log::StringLogger sl("dummy", "retryWithBackoffTest", cta::log::DEBUG);
+  cta::log::LogContext lc(sl);
+  ASSERT_THROW(retryWithBackoff([] { throw cta::exception::Exception("persistent failure"); },
+                                {.maxRetries = 3,
+                                 .initialDelay = std::chrono::milliseconds(2),
+                                 .delayMultiplier = 10.0,
+                                 .maxDelay = std::chrono::milliseconds(5)},
+                                lc,
+                                "test"),
+               cta::exception::Exception);
+  const std::string log = sl.getLog();
+  // 2 ms, then 20 ms clamped to 5 ms, where the schedule stays; the unclamped value never appears.
+  EXPECT_NE(std::string::npos, log.find("nextRetryInMs=\"2\""));
+  EXPECT_NE(std::string::npos, log.find("nextRetryInMs=\"5\""));
+  EXPECT_EQ(std::string::npos, log.find("nextRetryInMs=\"20\""));
+}
+
+TEST_F(RetryWithBackoffTest, MaxDelayBelowInitialDelayCapsTheFirstRetryToo) {
+  cta::log::StringLogger sl("dummy", "retryWithBackoffTest", cta::log::DEBUG);
+  cta::log::LogContext lc(sl);
+  ASSERT_THROW(
+    retryWithBackoff(
+      [] { throw cta::exception::Exception("persistent failure"); },
+      {.maxRetries = 1, .initialDelay = std::chrono::milliseconds(8), .maxDelay = std::chrono::milliseconds(3)},
+      lc,
+      "test"),
+    cta::exception::Exception);
+  const std::string log = sl.getLog();
+  EXPECT_NE(std::string::npos, log.find("nextRetryInMs=\"3\""));
+  EXPECT_EQ(std::string::npos, log.find("nextRetryInMs=\"8\""));
+}
+
 TEST_F(RetryWithBackoffTest, UnitMultiplierKeepsTheDelayConstant) {
   cta::log::StringLogger sl("dummy", "retryWithBackoffTest", cta::log::DEBUG);
   cta::log::LogContext lc(sl);

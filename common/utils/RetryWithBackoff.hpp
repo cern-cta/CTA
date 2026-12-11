@@ -9,6 +9,7 @@
 #include "common/log/LogContext.hpp"
 #include "common/semconv/Logging.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <string>
 #include <thread>
@@ -17,9 +18,10 @@ namespace cta::utils {
 
 /**
  * Retry schedule for retryWithBackoff(): how many retries, and how the delay between them grows.
- * The delay before retry N is initialDelay * delayMultiplier^(N-1), so 1.0 retries at a constant
- * interval and the conventional exponential backoff is 2.0 or more. The caller blocks for up to
- * the sum of the whole schedule, so keep it short enough for the path that runs it.
+ * The delay before retry N is initialDelay * delayMultiplier^(N-1), clamped to maxDelay, so 1.0
+ * retries at a constant interval and the conventional exponential backoff is 2.0 or more. The
+ * caller blocks for up to the sum of the whole schedule, so keep it short enough for the path
+ * that runs it.
  */
 struct BackoffPolicy {
   /// Retries after the initial attempt; total attempts = maxRetries + 1.
@@ -28,6 +30,8 @@ struct BackoffPolicy {
   std::chrono::milliseconds initialDelay;
   /// Factor applied to the delay after each retry; must be >= 1.0.
   double delayMultiplier = 2.0;
+  /// Upper bound the growing delay never exceeds; defaults to no bound.
+  std::chrono::milliseconds maxDelay = std::chrono::milliseconds::max();
 };
 
 /**
@@ -42,7 +46,7 @@ struct BackoffPolicy {
  */
 template<typename F>
 void retryWithBackoff(F&& fn, const BackoffPolicy& policy, cta::log::LogContext& lc, const std::string& description) {
-  std::chrono::milliseconds delay = policy.initialDelay;
+  std::chrono::milliseconds delay = std::min(policy.initialDelay, policy.maxDelay);
   for (size_t attempt = 0;; ++attempt) {
     try {
       fn();
@@ -61,8 +65,11 @@ void retryWithBackoff(F&& fn, const BackoffPolicy& policy, cta::log::LogContext&
         .add("nextRetryInMs", delay.count())
         .log(cta::log::WARNING, description + ": attempt failed, retrying after backoff.");
       std::this_thread::sleep_for(delay);
-      delay =
-        std::chrono::milliseconds(static_cast<int64_t>(static_cast<double>(delay.count()) * policy.delayMultiplier));
+      // Grow in double so an unbounded schedule cannot overflow the integer count before the clamp.
+      const double grown = static_cast<double>(delay.count()) * policy.delayMultiplier;
+      delay = grown >= static_cast<double>(policy.maxDelay.count()) ?
+                policy.maxDelay :
+                std::chrono::milliseconds(static_cast<int64_t>(grown));
     }
   }
 }
