@@ -76,9 +76,12 @@ At the end of a session this intent can no longer be met:
    end-of-session flush; a retrieve failure can even surface only at file close, after the tape
    thread has stopped.
 3. The requeued row therefore lands in the pending queue after the mount's last fetch, and this
-   mount never fetches again. (A requeue that lands early enough is simply picked up by a later
-   fetch and never strands; it is exactly the row written after the last fetch that nobody will
-   re-pop.)
+   mount never fetches again.
+
+The final batch is only the guaranteed case. A session that stops fetching for another reason,
+such as a full tape or a fatal error, strands any earlier pins the same way: a pinned row is
+re-popped only if its mount fetches again after it lands. This is why the release described below
+unpins every row still pinned to the mount, regardless of which flush created the pin.
 
 The two directions resolve such a stranded requeue differently:
 
