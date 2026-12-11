@@ -3,8 +3,6 @@
 
 //! Deleted files kept in the recycle bin
 
-use std::path::PathBuf;
-
 use bon::bon;
 use cta_client_macros::admin_dao;
 use cta_model::file::{File, FileId, RecycleBinTapeFile};
@@ -13,7 +11,7 @@ use jiff::Timestamp;
 use crate::admin::{
     AdminError, AdminStream,
     commands::recycle_tape_file,
-    dao::{at_least_one, exactly_one, id_file::disk_file_ids_from},
+    dao::{at_least_one, exactly_one},
 };
 
 /// Deleted files kept in the recycle bin: see [`RecycleBinTapeFile`].
@@ -73,13 +71,9 @@ impl RecycleBinTapeFiles {
         archive_id: Option<u64>,
         /// The copies with this copy number
         copy_number: Option<u32>,
-        /// The files with these disk file IDs (with `disk_instance_name`)
+        /// The files with these disk file IDs (of every disk instance, without `disk_instance_name`)
         disk_file_ids: Option<Vec<String>>,
-        /// The files with the disk file IDs listed in this file (see [`crate::admin::dao::read_disk_file_ids`], with
-        /// `disk_instance_name`)
-        #[builder(into)]
-        disk_file_ids_file: Option<PathBuf>,
-        /// The disk instance of the disk file IDs
+        /// The files of this disk instance
         #[builder(into)]
         disk_instance_name: Option<String>,
         /// The files of this virtual organization
@@ -90,16 +84,11 @@ impl RecycleBinTapeFiles {
         /// The files deleted at or before this time
         max_deletion_time: Option<Timestamp>,
     ) -> Result<AdminStream<RecycleBinTapeFile>, AdminError> {
-        let mut ids = disk_file_ids;
-        if let Some(path) = disk_file_ids_file {
-            ids.get_or_insert_default()
-                .extend(disk_file_ids_from(&path)?);
-        }
         let cmd = recycle_tape_file::Ls::builder()
             .maybe_vid(vid)
             .maybe_archive_file_id(archive_id)
             .maybe_copy_number(copy_number)
-            .maybe_disk_file_ids(ids)
+            .maybe_disk_file_ids(disk_file_ids)
             .maybe_disk_instance_name(disk_instance_name)
             .maybe_virtual_organization_name(virtual_organization_name)
             .maybe_min_deletion_time(min_deletion_time)

@@ -40,18 +40,18 @@ class TestList:
 
 class TestCreate:
     def test_create_defaults_enabled(self, dao: LogicalLibraryDaoMock):
-        dao.create("ll_new", physical_library_name="physlib_ci")
+        dao.create("ll_new", physical_library_name="physlib_ci", comment="for the tests")
         ll = dao.get("ll_new")
         assert ll.state is LogicalLibraryState.ENABLED
         assert ll.state_reason is None
 
     def test_create_missing_physical_library_raises(self, dao: LogicalLibraryDaoMock):
         with pytest.raises(BackendError):
-            dao.create("ll_bad", physical_library_name="ghost")
+            dao.create("ll_bad", physical_library_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: LogicalLibraryDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("loglib_ci", physical_library_name="physlib_ci")
+            dao.create("loglib_ci", physical_library_name="physlib_ci", comment="for the tests")
 
 
 class TestUpdate:

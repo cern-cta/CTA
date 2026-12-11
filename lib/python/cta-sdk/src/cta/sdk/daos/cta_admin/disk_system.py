@@ -64,7 +64,7 @@ class DiskSystemDaoCtaAdmin(DiskSystemDao):
         file_regex: str,
         desired_min_free_space: int = 1_000_000_000_000,
         sleep_time: int | timedelta = 3600,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,

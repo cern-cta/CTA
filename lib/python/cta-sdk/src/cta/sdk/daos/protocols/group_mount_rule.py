@@ -60,7 +60,7 @@ class GroupMountRuleDao(Protocol):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new group mount rule.
 
@@ -68,8 +68,7 @@ class GroupMountRuleDao(Protocol):
             group_name: The user group this rule applies to.
             disk_instance_name: The disk instance this rule applies to.
             mount_policy_name: The mount policy to apply to the group.
-            comment: Optional description of the group mount rule
-                    (default: "From python cta-sdk").
+            comment: Description of the group mount rule.
 
         Returns:
             None

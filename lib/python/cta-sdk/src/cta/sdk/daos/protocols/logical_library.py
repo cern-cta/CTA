@@ -63,7 +63,7 @@ class LogicalLibraryDao(Protocol):
         *,
         physical_library_name: str,
         state: LogicalLibraryState = LogicalLibraryState.ENABLED,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new logical library.
 
@@ -71,8 +71,7 @@ class LogicalLibraryDao(Protocol):
             name: The name of the new logical library.
             physical_library_name: The physical library this logical library maps to.
             state: The initial state of the logical library (default: enabled).
-            comment: Optional description of the logical library
-                    (default: "From python cta-sdk").
+            comment: Description of the logical library.
 
         Returns:
             None

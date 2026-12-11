@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from cta.sdk.daos.mock import RecycleBinTapeFileDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError
 
 from .conftest import SEED_UPDATE_TIME
 
@@ -25,8 +25,9 @@ class TestGetAllCopies:
     def test_by_disk_file(self, dao: RecycleBinTapeFileDaoMock):
         assert len(dao.get_all_copies("df200", "instance_ci")) == 1
 
-    def test_unknown_returns_empty(self, dao: RecycleBinTapeFileDaoMock):
-        assert dao.get_all_copies(999) == ()
+    def test_unknown_raises(self, dao: RecycleBinTapeFileDaoMock):
+        with pytest.raises(ResourceNotFoundError):
+            dao.get_all_copies(999)
 
 
 class TestGet:
@@ -57,6 +58,13 @@ class TestList:
         before = int((SEED_UPDATE_TIME - timedelta(days=1)).timestamp())
         assert list(dao.list(vid="V00001", max_deletion_time=before)) == []
 
-    def test_list_requires_a_selector(self, dao: RecycleBinTapeFileDaoMock):
-        with pytest.raises(TypeError):
-            list(dao.list(min_deletion_time=0))
+    def test_list_by_deletion_time_alone(self, dao: RecycleBinTapeFileDaoMock):
+        assert len(list(dao.list(min_deletion_time=0))) == 1
+
+    def test_list_by_disk_file_ids_without_instance(self, dao: RecycleBinTapeFileDaoMock):
+        assert len(list(dao.list(disk_file_ids=["df200"]))) == 1
+        assert list(dao.list(disk_file_ids=["df200"], disk_instance_name="other")) == []
+
+    def test_list_requires_a_filter(self, dao: RecycleBinTapeFileDaoMock):
+        with pytest.raises(BackendError):
+            list(dao.list())

@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from pathlib import Path
-
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
@@ -18,45 +16,32 @@ def tape_file():
 @tape_file.command("list", aliases=["ls"])
 @click.option("--vid", "-v")
 @click.option("--disk-instance", "--di")
-@click.option("--disk-file-id", "--dfid")
+@click.option("--disk-file-id", "--dfid", "disk_file_ids", multiple=True, help="Repeat for several files.")
 @click.option("--archive-id", "-I", type=click.INT)
-@click.option(
-    "--fid-file", "-F", type=click.Path(exists=True, resolve_path=True, dir_okay=False, readable=True, path_type=Path)
-)
 @click.pass_obj
 def list_command(
     obj: AppContext,
     vid: str | None,
     disk_instance: str | None,
-    disk_file_id: str | None,
+    disk_file_ids: list[str],
     archive_id: int | None,
-    fid_file: str | None,
 ):
     """List CTA tape files."""
-    if fid_file and not disk_instance:
-        raise click.UsageError("--disk-instance is required when using --fid-file")
-
-    if disk_file_id and not disk_instance:
+    if disk_file_ids and not disk_instance:
         raise click.UsageError("--disk-instance is required when using --disk-file-id")
 
-    if vid:
-        data = obj.cta_client.tape_file.list(vid=vid)
-    elif fid_file and disk_instance:
-        data = obj.cta_client.tape_file.list(disk_file_ids_file=fid_file, disk_instance_name=disk_instance)
+    if disk_file_ids:
+        data = obj.cta_client.tape_file.list(vid=vid, disk_file_ids=disk_file_ids, disk_instance_name=disk_instance)
     elif archive_id:
         data = (
             [obj.cta_client.tape_file.get(archive_id, vid=vid)]
             if vid
             else list(obj.cta_client.tape_file.get_all_copies(archive_id))
         )
-    elif disk_file_id and disk_instance:
-        data = (
-            [obj.cta_client.tape_file.get(disk_file_id, disk_instance, vid=vid)]
-            if vid
-            else list(obj.cta_client.tape_file.get_all_copies(disk_file_id, disk_instance))
-        )
+    elif vid:
+        data = obj.cta_client.tape_file.list(vid=vid)
     else:
-        raise click.UsageError("You must specify one of: --vid, --fid-file, --archive-id, or --disk-file-id")
+        raise click.UsageError("You must specify one of: --vid, --archive-id, or --disk-file-id")
 
     print_dataclasses(data, display_config=obj.config.display)
 

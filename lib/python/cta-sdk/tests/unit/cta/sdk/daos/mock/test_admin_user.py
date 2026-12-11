@@ -51,13 +51,9 @@ class TestCreate:
         assert created.name == "new_admin"
         assert created.metadata.comment == "a new admin"
 
-    def test_create_default_comment(self, dao: AdminUserDaoMock):
-        dao.create("defaulted")
-        assert dao.get("defaulted").metadata.comment == "From python cta-sdk"
-
     def test_create_duplicate_raises(self, dao: AdminUserDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("admin_ci")
+            dao.create("admin_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -68,10 +64,6 @@ class TestUpdate:
     def test_update_preserves_creation_metadata(self, dao: AdminUserDaoMock):
         dao.update("admin_ci", comment="updated")
         assert dao.get("admin_ci").metadata.creation.time == SEED_CREATION_TIME
-
-    def test_update_none_keeps_comment(self, dao: AdminUserDaoMock):
-        dao.update("admin_ci")
-        assert dao.get("admin_ci").metadata.comment == "Admin CI"
 
     def test_update_missing_raises(self, dao: AdminUserDaoMock):
         with pytest.raises(ResourceNotFoundError):

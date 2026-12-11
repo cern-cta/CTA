@@ -35,7 +35,7 @@ pub struct Add {
     #[proto(NbPhysicalDriveSlots)]
     pub physical_drive_slots: u64,
     /// Comment
-    pub comment: Option<String>,
+    pub comment: String,
 }
 
 /// Changes a physical library (`physicallibrary ch`).

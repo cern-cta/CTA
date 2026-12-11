@@ -25,7 +25,7 @@ class ActivityMountRuleDaoMock(ActivityMountRuleDao):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstance, disk_instance_name)
@@ -60,6 +60,7 @@ class ActivityMountRuleDaoMock(ActivityMountRuleDao):
         disk_instance_name: str,
         regex: str,
         /,
+        *,
         mount_policy_name: str | None = None,
         comment: str | None = None,
     ) -> None:

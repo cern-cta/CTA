@@ -8,7 +8,7 @@ been deleted and placed in a recycle bin for recovery. Supports querying deleted
 various criteria including volume, archive ID, virtual organization, and deletion time ranges.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from typing import Protocol, overload
 
@@ -43,6 +43,10 @@ class RecycleBinTapeFileDao(Protocol):
 
         Returns:
             tuple[RecycleBinTapeFile, ...]: A tuple of all recycle bin copies of the deleted file.
+
+        Raises:
+            ResourceNotFoundError: If the file has no copy.
+            TypeError: If the arguments match neither calling convention.
         """
         ...
 
@@ -70,52 +74,28 @@ class RecycleBinTapeFileDao(Protocol):
         """
         ...
 
-    @overload
     def list(
         self,
         *,
-        vid: str,
+        vid: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
+        disk_instance_name: str | None = None,
         virtual_organization_name: str | None = None,
         min_deletion_time: datetime | int | None = None,
         max_deletion_time: datetime | int | None = None,
-    ) -> Iterator[RecycleBinTapeFile]: ...
+    ) -> Iterator[RecycleBinTapeFile]:
+        """List the recycle bin files matching all the given filters.
 
-    @overload
-    def list(
-        self,
-        *,
-        disk_file_ids_file: str,
-        disk_instance_name: str,
-        virtual_organization_name: str | None = None,
-        min_deletion_time: datetime | int | None = None,
-        max_deletion_time: datetime | int | None = None,
-    ) -> Iterator[RecycleBinTapeFile]: ...
-
-    @overload
-    def list(
-        self,
-        *,
-        virtual_organization_name: str,
-        min_deletion_time: datetime | int | None = None,
-        max_deletion_time: datetime | int | None = None,
-    ) -> Iterator[RecycleBinTapeFile]: ...
-
-    def list(self, **kwargs) -> Iterator[RecycleBinTapeFile]:
-        """List recycle bin files using various filter criteria.
-
-        This method supports three calling conventions:
-        1. By VID: list(vid=vid, virtual_organization_name=name, min_deletion_time=t1, max_deletion_time=t2)
-        2. By file list: list(disk_file_ids_file=path, disk_instance_name=name, virtual_organization_name=name, ...)
-        3. By virtual organization: list(virtual_organization_name=name, min_deletion_time=t1, max_deletion_time=t2)
+        At least one filter other than the disk file IDs is required; the backend rejects other calls. Without
+        `disk_instance_name`, disk file IDs match the files of every disk instance.
 
         Args:
-            vid: Filter by tape volume ID (overload 1).
-            disk_file_ids_file: Path to a file containing file IDs (overload 2).
-            disk_instance_name: The disk instance name (overload 2).
-            virtual_organization_name: Filter by virtual organization name (optional, overloads 1 & 2;
-                                       required for overload 3).
-            min_deletion_time: Minimum deletion timestamp (datetime or epoch seconds) (optional).
-            max_deletion_time: Maximum deletion timestamp (datetime or epoch seconds) (optional).
+            vid: Only the files deleted from this tape (optional).
+            disk_file_ids: Only the files with these disk file IDs, as stored in the catalogue (optional).
+            disk_instance_name: Only the files of this disk instance (optional).
+            virtual_organization_name: Only the files of this virtual organization (optional).
+            min_deletion_time: Only the files deleted at or after this time (datetime or epoch seconds) (optional).
+            max_deletion_time: Only the files deleted at or before this time (datetime or epoch seconds) (optional).
 
         Yields:
             RecycleBinTapeFile: Recycle bin file objects matching the criteria.

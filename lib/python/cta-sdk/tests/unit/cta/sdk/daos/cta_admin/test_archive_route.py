@@ -42,7 +42,7 @@ class TestArchiveRouteDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_sc", 1, ArchiveRouteType.DEFAULT, tape_pool_name="test_tp")
+        self.manager.create("test_sc", 1, ArchiveRouteType.DEFAULT, tape_pool_name="test_tp", comment="for the tests")
 
         self.mock_run.assert_called_once_with(
             [
@@ -59,7 +59,7 @@ class TestArchiveRouteDaoCtaAdmin:
                 "--tapepool",
                 "test_tp",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

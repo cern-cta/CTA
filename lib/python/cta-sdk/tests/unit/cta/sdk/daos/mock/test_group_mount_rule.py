@@ -28,20 +28,20 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: GroupMountRuleDaoMock):
-        dao.create("group_new", "instance_ci", mount_policy_name="mp_ci")
+        dao.create("group_new", "instance_ci", mount_policy_name="mp_ci", comment="for the tests")
         assert dao.get("group_new", "instance_ci").mount_policy_name == "mp_ci"
 
     def test_create_missing_disk_instance_raises(self, dao: GroupMountRuleDaoMock):
         with pytest.raises(BackendError):
-            dao.create("group_bad", "ghost", mount_policy_name="mp_ci")
+            dao.create("group_bad", "ghost", mount_policy_name="mp_ci", comment="for the tests")
 
     def test_create_missing_mount_policy_raises(self, dao: GroupMountRuleDaoMock):
         with pytest.raises(BackendError):
-            dao.create("group_bad", "instance_ci", mount_policy_name="ghost")
+            dao.create("group_bad", "instance_ci", mount_policy_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: GroupMountRuleDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("group_ci", "instance_ci", mount_policy_name="mp_ci")
+            dao.create("group_ci", "instance_ci", mount_policy_name="mp_ci", comment="for the tests")
 
 
 class TestUpdate:

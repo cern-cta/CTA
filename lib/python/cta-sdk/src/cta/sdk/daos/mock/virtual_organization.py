@@ -28,7 +28,7 @@ class VirtualOrganizationDaoMock(VirtualOrganizationDao):
         max_read_drives: int = 1,
         max_write_drives: int = 1,
         max_file_size: int = 1_000_000_000_000,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstance, disk_instance_name)

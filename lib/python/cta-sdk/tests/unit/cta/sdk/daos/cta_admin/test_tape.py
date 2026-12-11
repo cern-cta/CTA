@@ -87,6 +87,7 @@ class TestTapeDaoCtaAdmin:
             vendor="test_vendor",
             logical_library_name="test_ll",
             tape_pool_name="test_tp",
+            comment="for the tests",
         )
 
         self.mock_run.assert_called_once_with(
@@ -108,7 +109,7 @@ class TestTapeDaoCtaAdmin:
                 "--full",
                 "false",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 
@@ -187,6 +188,11 @@ class TestTapeDaoCtaAdmin:
             ["cta-admin", "--jsonl", "tape", "ls", "--virtualorganisation", "IT", "--full", "false"]
         )
         assert len(return_objs) == 3
+
+    def test_list_with_disk_file_ids_is_not_supported(self):
+        with pytest.raises(NotImplementedError):
+            list(self.manager.list(disk_file_ids=["4296353178"]))
+        self.mock_stream_run.assert_not_called()
 
     def test_change_state(self):
         self.manager.change_state("test_vid", state=TapeState.BROKEN, reason="state_reason")

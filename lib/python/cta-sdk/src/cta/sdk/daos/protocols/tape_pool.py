@@ -72,7 +72,7 @@ class TapePoolDao(Protocol):
         min_writable_tape_count: int = 1,
         encryption_key_name: str | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new tape pool.
 
@@ -84,8 +84,7 @@ class TapePoolDao(Protocol):
             encryption_key_name: The name of the encryption key for the pool (optional).
             supply_tape_pool_names: List of supply tape pool names to replenish this pool
                                    (optional).
-            comment: Optional description of the tape pool
-                    (default: "From python cta-sdk").
+            comment: Description of the tape pool.
 
         Returns:
             None

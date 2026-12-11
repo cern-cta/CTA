@@ -70,7 +70,7 @@ class PhysicalLibraryDao(Protocol):
         type: str | None = None,
         location: str | None = None,
         available_cartridge_slots: int | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new physical library.
 
@@ -85,8 +85,7 @@ class PhysicalLibraryDao(Protocol):
             type: The library type classification (optional).
             location: The physical location of the library (optional).
             available_cartridge_slots: The number of available cartridge slots (optional).
-            comment: Optional description of the physical library
-                    (default: "From python cta-sdk").
+            comment: Description of the physical library.
 
         Returns:
             None

@@ -1,14 +1,19 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import file_options
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
 from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, RecycleBinTapeFile
+
+
+def _epoch(time: datetime | int | None) -> int | None:
+    return int(time.timestamp()) if isinstance(time, datetime) else time
 
 
 class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
@@ -39,14 +44,16 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
             vid=str(raw_data["vid"]),
             block_id=int(raw_data["blockId"]),
             fseq=int(raw_data["fseq"]),
+            copy_number=int(raw_data["copyNb"]),
             deletion_time=datetime.fromtimestamp(int(raw_data["recycleLogTime"]), tz=UTC),
             deletion_reason=raw_data["reasonLog"],
             virtual_organization_name=raw_data["virtualOrganization"],
+            disk_file_id_when_deleted=raw_data["diskFileIdWhenDeleted"],
         )
 
     @override
     def get_all_copies(self, *args: int | str) -> tuple[RecycleBinTapeFile, ...]:
-        resource_id = {"id": args[0]} if len(args) == 1 else {"diskfileid": args[0], "instance": args[1]}
+        resource_id = file_options(args)
         tape_files = tuple(
             self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type, resource_id)
         )
@@ -56,37 +63,29 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
 
     @override
     def get(self, *args: int | str, vid: str) -> RecycleBinTapeFile:
-        resource_id = (
-            {"id": args[0], "vid": vid} if len(args) == 1 else {"diskfileid": args[0], "instance": args[1], "vid": vid}
-        )
+        resource_id = file_options(args) | {"vid": vid}
 
         return self.raw_data_to_resource(self._wrapper.get(self.resource_type, resource_id))
 
     @override
-    def list(self, **kwargs: object) -> Iterator[RecycleBinTapeFile]:
-        filters = {}
-        filters |= {} if kwargs.get("vid") is None else {"vid": kwargs["vid"]}
-        filters |= (
-            {"fxidfile": kwargs["disk_file_ids_file"], "instance": kwargs["disk_instance_name"]}
-            if "disk_file_ids_file" in kwargs and "disk_instance_name" in kwargs
-            else {}
-        )
-        filters |= (
-            {}
-            if kwargs.get("virtual_organization_name") is None
-            else {"virtualorganisation": kwargs["virtual_organization_name"]}
-        )
-        filters |= (
-            {}
-            if kwargs.get("min_deletion_time") is None
-            else {"logunixtimemin": int(r.timestamp()) if isinstance(r := kwargs["min_deletion_time"], datetime) else r}
-        )
-        filters |= (
-            {}
-            if kwargs.get("max_deletion_time") is None
-            else {"logunixtimemax": int(r.timestamp()) if isinstance(r := kwargs["max_deletion_time"], datetime) else r}
-        )
-
+    def list(
+        self,
+        *,
+        vid: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
+        disk_instance_name: str | None = None,
+        virtual_organization_name: str | None = None,
+        min_deletion_time: datetime | int | None = None,
+        max_deletion_time: datetime | int | None = None,
+    ) -> Iterator[RecycleBinTapeFile]:
+        filters = {
+            "vid": vid,
+            "instance": disk_instance_name,
+            "virtualorganisation": virtual_organization_name,
+            "logunixtimemin": _epoch(min_deletion_time),
+            "logunixtimemax": _epoch(max_deletion_time),
+        }
         yield from (
-            self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.iter(self.resource_type, filters=filters)
+            self.raw_data_to_resource(raw_item)
+            for raw_item in self._wrapper.iter_per_disk_file_id(self.resource_type, filters, disk_file_ids)
         )

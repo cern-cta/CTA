@@ -41,6 +41,7 @@ class TestCreate:
             disk_instance_space_name="space_ci",
             file_regex=".*",
             sleep_time=120,
+            comment="for the tests",
         )
         assert dao.get("system_new").sleep_time == timedelta(seconds=120)
 
@@ -51,6 +52,7 @@ class TestCreate:
                 disk_instance_name="instance_ci",
                 disk_instance_space_name="ghost",
                 file_regex=".*",
+                comment="for the tests",
             )
 
 

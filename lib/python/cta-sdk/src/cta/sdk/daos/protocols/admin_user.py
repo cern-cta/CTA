@@ -51,24 +51,24 @@ class AdminUserDao(Protocol):
         """
         ...
 
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         """Create a new admin user.
 
         Args:
             name: The name of the admin user to create.
-            comment: Optional comment for the admin user (default: "From python cta-sdk").
+            comment: Comment for the admin user.
 
         Returns:
             None
         """
         ...
 
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
+    def update(self, name: str, /, *, comment: str) -> None:
         """Update an existing admin user.
 
         Args:
             name: The name of the admin user to update.
-            comment: Optional new comment for the admin user.
+            comment: The new comment for the admin user.
 
         Returns:
             None

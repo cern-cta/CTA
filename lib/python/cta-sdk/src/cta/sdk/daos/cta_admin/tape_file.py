@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import file_options
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
@@ -40,11 +41,12 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
             vid=str(raw_data["tf"]["vid"]),
             block_id=int(raw_data["tf"]["blockId"]),
             fseq=int(raw_data["tf"]["fSeq"]),
+            copy_number=int(raw_data["tf"]["copyNb"]),
         )
 
     @override
     def get_all_copies(self, *args: int | str) -> tuple[TapeFile, ...]:
-        resource_id = {"id": args[0]} if len(args) == 1 else {"diskfileid": args[0], "instance": args[1]}
+        resource_id = file_options(args)
         tape_files = tuple(
             self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type, resource_id)
         )
@@ -54,28 +56,25 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
 
     @override
     def get(self, *args: int | str, vid: str) -> TapeFile:
-        resource_id = (
-            {"id": args[0], "vid": vid} if len(args) == 1 else {"diskfileid": args[0], "instance": args[1], "vid": vid}
-        )
+        resource_id = file_options(args) | {"vid": vid}
 
         return self.raw_data_to_resource(self._wrapper.get(self.resource_type, resource_id))
 
     @override
-    def list(self, **kwargs: object) -> Iterator[TapeFile]:
-        filters = {}
-        filters |= {"vid": kwargs["vid"]} if "vid" in kwargs else {}
-        filters |= (
-            {"fxidfile": kwargs["disk_file_ids_file"], "instance": kwargs["disk_instance_name"]}
-            if "disk_file_ids_file" in kwargs
-            else {}
-        )
-
+    def list(
+        self,
+        *,
+        vid: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
+        disk_instance_name: str | None = None,
+    ) -> Iterator[TapeFile]:
+        filters = {"vid": vid, "instance": disk_instance_name}
         yield from (
-            self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.iter(self.resource_type, filters=filters)
+            self.raw_data_to_resource(raw_item)
+            for raw_item in self._wrapper.iter_per_disk_file_id(self.resource_type, filters, disk_file_ids)
         )
 
     @override
     def delete(self, *args: int | str, vid: str, reason: str) -> None:
-        resource_id = {"id": args[0]} if len(args) == 1 else {"diskfileid": args[0], "instance": args[1]}
-        resource_id |= {"vid": vid, "reason": reason}
+        resource_id = file_options(args) | {"vid": vid, "reason": reason}
         self._wrapper.delete("tapefile", resource_id)

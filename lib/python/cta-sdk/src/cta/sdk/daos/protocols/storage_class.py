@@ -32,8 +32,12 @@ class StorageClassDao(Protocol):
         """
         ...
 
-    def list(self) -> Iterator[StorageClass]:
-        """List all storage classes.
+    def list(self, *, vid: str | None = None) -> Iterator[StorageClass]:
+        """List the storage classes: all of them, or those of the files on a tape.
+
+        Args:
+            vid: Only the storage classes with at least one file on this tape. An unknown or empty tape gives no
+                storage classes.
 
         Yields:
             StorageClass: A storage class in the system.
@@ -58,7 +62,7 @@ class StorageClassDao(Protocol):
         *,
         virtual_organization_name: str,
         replica_count: int = 1,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new storage class.
 
@@ -66,8 +70,7 @@ class StorageClassDao(Protocol):
             name: The name of the new storage class.
             virtual_organization_name: The virtual organization this storage class belongs to.
             replica_count: The number of tape replicas to maintain (default: 1).
-            comment: Optional description of the storage class
-                    (default: "From python cta-sdk").
+            comment: Description of the storage class.
 
         Returns:
             None

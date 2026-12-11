@@ -1,12 +1,11 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from pathlib import Path
 
 import pytest
 from cta.sdk.daos.mock import TapeFileDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError
 
 
 @pytest.fixture
@@ -24,8 +23,13 @@ class TestGetAllCopies:
         copies = dao.get_all_copies("df100", "instance_ci")
         assert len(copies) == 2
 
-    def test_unknown_archive_id_returns_empty(self, dao: TapeFileDaoMock):
-        assert dao.get_all_copies(999) == ()
+    def test_unknown_archive_id_raises(self, dao: TapeFileDaoMock):
+        with pytest.raises(ResourceNotFoundError):
+            dao.get_all_copies(999)
+
+    def test_disk_file_id_without_instance_raises(self, dao: TapeFileDaoMock):
+        with pytest.raises(TypeError):
+            dao.get_all_copies("df100")
 
 
 class TestGet:
@@ -48,15 +52,21 @@ class TestList:
         # archive 100 (copy) and 101 (single) both sit on V00001.
         assert vids == {100, 101}
 
-    def test_list_by_disk_file_ids_file(self, dao: TapeFileDaoMock, tmp_path: Path):
-        fids = tmp_path / "fids.txt"
-        fids.write_text("df100\n")
-        results = list(dao.list(disk_file_ids_file=str(fids), disk_instance_name="instance_ci"))
-        assert {tf.archive_id for tf in results} == {100}
+    def test_list_by_disk_file_ids(self, dao: TapeFileDaoMock):
+        results = list(dao.list(disk_file_ids=["df100", "df101"], disk_instance_name="instance_ci"))
+        assert {(tf.archive_id, tf.vid) for tf in results} == {(100, "V00001"), (100, "V00002"), (101, "V00001")}
 
-    def test_list_bad_kwargs_raises(self, dao: TapeFileDaoMock):
-        with pytest.raises(TypeError):
-            list(dao.list(unknown="x"))
+    def test_list_combines_filters(self, dao: TapeFileDaoMock):
+        results = list(dao.list(vid="V00002", disk_file_ids=["df100", "df101"], disk_instance_name="instance_ci"))
+        assert [(tf.archive_id, tf.vid) for tf in results] == [(100, "V00002")]
+
+    def test_list_requires_a_filter(self, dao: TapeFileDaoMock):
+        with pytest.raises(BackendError):
+            list(dao.list())
+
+    def test_list_disk_file_ids_require_instance(self, dao: TapeFileDaoMock):
+        with pytest.raises(BackendError):
+            list(dao.list(disk_file_ids=["df100"]))
 
 
 class TestDelete:

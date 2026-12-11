@@ -43,7 +43,7 @@ class TestMediaTypeDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_mt", cartridge_type="test_type", capacity=10)
+        self.manager.create("test_mt", cartridge_type="test_type", capacity=10, comment="for the tests")
 
         self.mock_run.assert_called_once_with(
             [
@@ -62,7 +62,7 @@ class TestMediaTypeDaoCtaAdmin:
                 "--secondarydensitycode",
                 "0",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

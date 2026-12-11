@@ -61,7 +61,7 @@ class VirtualOrganizationDao(Protocol):
         max_read_drives: int = 1,
         max_write_drives: int = 1,
         max_file_size: int = 1_000_000_000_000,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new virtual organization.
 
@@ -72,8 +72,7 @@ class VirtualOrganizationDao(Protocol):
             max_read_drives: Maximum number of drives for retrieve operations (default: 1).
             max_write_drives: Maximum number of drives for archive operations (default: 1).
             max_file_size: Maximum single file size allowed in bytes (default: 1 TB).
-            comment: Optional description of the virtual organization
-                    (default: "From python cta-sdk").
+            comment: Description of the virtual organization.
 
         Returns:
             None

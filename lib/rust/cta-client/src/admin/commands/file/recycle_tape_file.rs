@@ -17,7 +17,7 @@ pub struct Ls {
     pub fxid: Option<String>,
     /// Disk file ID
     pub disk_file_id: Option<String>,
-    /// Disk file IDs (decimal)
+    /// Disk file IDs, as stored in the catalogue
     #[proto(FileId)]
     pub disk_file_ids: Option<Vec<String>>,
     /// Only this copy number
@@ -49,7 +49,7 @@ pub struct Restore {
     pub vid: Option<String>,
     /// EOS file ID (hexadecimal) to attach the restored copy to (exclusive with `disk_file_id`)
     pub fxid: Option<String>,
-    /// Disk file ID (decimal) to attach the restored copy to (exclusive with `fxid`)
+    /// Disk file ID, as stored in the catalogue, to attach the restored copy to (exclusive with `fxid`)
     pub disk_file_id: Option<String>,
     /// Disk instance of the disk file
     #[proto(Instance)]

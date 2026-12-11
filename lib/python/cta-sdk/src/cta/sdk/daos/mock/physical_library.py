@@ -31,7 +31,7 @@ class PhysicalLibraryDaoMock(PhysicalLibraryDao):
         type: str | None = None,
         location: str | None = None,
         available_cartridge_slots: int | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         physical_library = PhysicalLibrary(
             name,

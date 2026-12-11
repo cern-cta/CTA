@@ -25,7 +25,7 @@ class ArchiveRouteDaoMock(ArchiveRouteDao):
         /,
         *,
         tape_pool_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(StorageClass, storage_class_name)

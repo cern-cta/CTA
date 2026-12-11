@@ -28,7 +28,7 @@ class DiskSystemDaoMock(DiskSystemDao):
         file_regex: str,
         desired_min_free_space: int = 1_000_000_000_000,
         sleep_time: int | timedelta = 3600,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstanceSpace, disk_instance_space_name, disk_instance_name)

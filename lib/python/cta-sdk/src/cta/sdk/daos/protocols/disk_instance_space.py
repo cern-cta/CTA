@@ -62,7 +62,7 @@ class DiskInstanceSpaceDao(Protocol):
         *,
         free_space_url: str,
         refresh_interval: int | timedelta = 10,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new disk instance space.
 
@@ -72,8 +72,7 @@ class DiskInstanceSpaceDao(Protocol):
             free_space_url: The URL or endpoint to query for free space information.
             refresh_interval: Interval for refreshing free space data (seconds or timedelta,
                             default: 10 seconds).
-            comment: Optional description of the disk instance space
-                    (default: "From python cta-sdk").
+            comment: Description of the disk instance space.
 
         Returns:
             None

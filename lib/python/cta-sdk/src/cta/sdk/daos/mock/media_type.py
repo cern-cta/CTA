@@ -26,7 +26,7 @@ class MediaTypeDaoMock(MediaTypeDao):
         capacity: int,
         primary_density_code: int = 0,
         secondary_density_code: int = 0,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         media_type = MediaType(
             name,

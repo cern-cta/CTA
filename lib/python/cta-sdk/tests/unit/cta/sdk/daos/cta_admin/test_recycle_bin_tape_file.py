@@ -38,9 +38,11 @@ def ref_obj() -> RecycleBinTapeFile:
         vid="L85033",
         fseq=1000032,
         block_id=13000383,
+        copy_number=1,
         deletion_time=datetime(2023, 3, 26, 20, 56, 42, tzinfo=UTC),
         deletion_reason="File deleted by fts3ops from the eosctaatlaspps instance",
         virtual_organization_name="IT",
+        disk_file_id_when_deleted="4301523000",
     )
 
 
@@ -59,7 +61,7 @@ class TestRecycleBinTapeFileDaoCtaAdmin:
             ["cta-admin", "--jsonl", "recycletf", "ls", "--id", "4302486079", "--vid", "L85033"]
         )
 
-        return_obj = self.manager.get(4302486079, "eosctaatlaspps", vid="L85033")
+        return_obj = self.manager.get("4302486079", "eosctaatlaspps", vid="L85033")
         self.mock_run.assert_called_with(
             [
                 "cta-admin",
@@ -84,6 +86,9 @@ class TestRecycleBinTapeFileDaoCtaAdmin:
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "recycletf", "ls", "--id", "4302486079"])
         assert len(return_obj) == 2
         assert return_obj[0] == ref_obj
+        # equality only compares the key (archive id, vid, fseq)
+        assert [file.copy_number for file in return_obj] == [1, 2]
+        assert return_obj[0].disk_file_id_when_deleted == ref_obj.disk_file_id_when_deleted
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self):
@@ -112,3 +117,9 @@ class TestRecycleBinTapeFileDaoCtaAdmin:
             ]
         )
         assert len(return_objs) == 3
+
+    def test_list_with_disk_file_ids(self):
+        list(self.manager.list(disk_file_ids=["31", "4296353178"], virtual_organization_name="IT"))
+
+        base = ["cta-admin", "--jsonl", "recycletf", "ls", "--virtualorganisation", "IT", "--diskfileid"]
+        assert [c.args[0] for c in self.mock_stream_run.call_args_list] == [[*base, "31"], [*base, "4296353178"]]

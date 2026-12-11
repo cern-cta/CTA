@@ -82,7 +82,7 @@ impl PhysicalLibraries {
         available_cartridge_slots: Option<u64>,
         /// Comment
         #[builder(into)]
-        comment: Option<String>,
+        comment: String,
     ) -> Result<(), AdminError> {
         let cmd = physical_library::Add::builder()
             .name(name)
@@ -95,7 +95,7 @@ impl PhysicalLibraries {
             .maybe_library_type(r#type)
             .maybe_location(location)
             .maybe_available_cartridge_slots(available_cartridge_slots)
-            .maybe_comment(comment)
+            .comment(comment)
             .build();
         self.client.run(cmd).await
     }

@@ -63,7 +63,7 @@ class ActivityMountRuleDao(Protocol):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new activity mount rule.
 
@@ -72,8 +72,7 @@ class ActivityMountRuleDao(Protocol):
             disk_instance_name: The disk instance this rule applies to.
             regex: The activity pattern regex to match.
             mount_policy_name: The mount policy to apply for matching activity.
-            comment: Optional description of the activity mount rule
-                    (default: "From python cta-sdk").
+            comment: Description of the activity mount rule.
 
         Returns:
             None
@@ -86,6 +85,7 @@ class ActivityMountRuleDao(Protocol):
         disk_instance_name: str,
         regex: str,
         /,
+        *,
         mount_policy_name: str | None = None,
         comment: str | None = None,
     ) -> None:

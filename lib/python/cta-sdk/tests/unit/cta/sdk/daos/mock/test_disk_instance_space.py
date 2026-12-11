@@ -32,20 +32,26 @@ class TestList:
 
 class TestCreate:
     def test_create_int_refresh_interval_becomes_timedelta(self, dao: DiskInstanceSpaceDaoMock):
-        dao.create("space_new", "instance_ci", free_space_url="eos:new", refresh_interval=45)
+        dao.create("space_new", "instance_ci", free_space_url="eos:new", refresh_interval=45, comment="for the tests")
         assert dao.get("space_new", "instance_ci").refresh_interval == timedelta(seconds=45)
 
     def test_create_timedelta_refresh_interval(self, dao: DiskInstanceSpaceDaoMock):
-        dao.create("space_td", "instance_ci", free_space_url="u", refresh_interval=timedelta(minutes=2))
+        dao.create(
+            "space_td",
+            "instance_ci",
+            free_space_url="u",
+            refresh_interval=timedelta(minutes=2),
+            comment="for the tests",
+        )
         assert dao.get("space_td", "instance_ci").refresh_interval == timedelta(minutes=2)
 
     def test_create_missing_disk_instance_raises(self, dao: DiskInstanceSpaceDaoMock):
         with pytest.raises(BackendError):
-            dao.create("space_bad", "ghost", free_space_url="u")
+            dao.create("space_bad", "ghost", free_space_url="u", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: DiskInstanceSpaceDaoMock):
         with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("space_ci", "instance_ci", free_space_url="u")
+            dao.create("space_ci", "instance_ci", free_space_url="u", comment="for the tests")
 
 
 class TestUpdate:
@@ -62,7 +68,7 @@ class TestUpdate:
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: DiskInstanceSpaceDaoMock):
-        dao.create("space_new", "instance_ci", free_space_url="u")
+        dao.create("space_new", "instance_ci", free_space_url="u", comment="for the tests")
         dao.delete("space_new", "instance_ci")
         with pytest.raises(ResourceNotFoundError):
             dao.get("space_new", "instance_ci")

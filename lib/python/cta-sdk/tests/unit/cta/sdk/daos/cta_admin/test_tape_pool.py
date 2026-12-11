@@ -44,7 +44,7 @@ class TestTapePoolDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_tp", virtual_organization_name="test_vo")
+        self.manager.create("test_tp", virtual_organization_name="test_vo", comment="for the tests")
 
         self.mock_run.assert_called_once_with(
             [
@@ -59,7 +59,7 @@ class TestTapePoolDaoCtaAdmin:
                 "--partialtapesnumber",
                 "1",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

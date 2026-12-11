@@ -61,7 +61,7 @@ class MediaTypeDaoCtaAdmin(MediaTypeDao):
         capacity: int,
         primary_density_code: int = 0,
         secondary_density_code: int = 0,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         data = {
             "cartridge": cartridge_type,

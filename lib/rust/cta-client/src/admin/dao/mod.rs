@@ -37,8 +37,7 @@
 //!
 //! Every method returns the [`AdminError`] of the command it sends (user errors, API failures, transport failures,
 //! records that cannot be converted). The `get` methods also return [`AdminError::NotFound`] when no record matches
-//! and [`AdminError::MoreThanOne`] when several do, and the methods taking a file of identifiers return
-//! [`AdminError::IdFile`] when it cannot be read.
+//! and [`AdminError::MoreThanOne`] when several do.
 
 #![allow(
     clippy::missing_errors_doc,
@@ -54,7 +53,6 @@ use crate::admin::{AdminError, AdminStream};
 mod admin;
 mod disk;
 mod file;
-mod id_file;
 mod library;
 mod routing;
 mod scheduler;
@@ -63,7 +61,6 @@ mod tape;
 pub use admin::*;
 pub use disk::*;
 pub use file::*;
-pub use id_file::{IdFileError, read_disk_file_ids};
 pub use library::*;
 pub use routing::*;
 pub use scheduler::*;
