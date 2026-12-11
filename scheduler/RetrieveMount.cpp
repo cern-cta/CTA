@@ -253,32 +253,40 @@ bool cta::RetrieveMount::checkOrReserveFreeDiskSpaceForRequest(
     return true;
   }
   // Get the current file systems list from the catalogue
-  cta::disk::DiskSystemList diskSystemList;
-  diskSystemList = m_catalogue.DiskSystem()->getAllDiskSystems();
+  auto diskSystemList = m_catalogue.DiskSystem()->getAllDiskSystems();
   diskSystemList.setExternalFreeDiskSpaceScript(m_externalFreeDiskSpaceScript);
   cta::disk::DiskSystemFreeSpaceList diskSystemFreeSpace(diskSystemList);
 
-  // Get the existing reservation map from drives.
-  auto previousDrivesReservations = m_catalogue.DriveState()->getDiskSpaceReservations();
   // Get the free space from disk systems involved.
   std::set<std::string> diskSystemNames;
+  cta::DiskSpaceReservationRequest filteredDiskSpaceReservationRequest;
   for (const auto& [diskSystemName, reservation] : diskSpaceReservationRequest) {
+    // Skip disk systems that CTA does not support getting free space from
+    // For example dCache, which due to its HSM nature does not need retrieve backpressure, as
+    // dCache already ensures enough space is available before retrieving
+    if (diskSystemList.at(diskSystemName).getFreeSpaceQueryProtocol()
+        == cta::disk::FreeSpaceQueryProtocol::Unsupported) {
+      continue;
+    }
     diskSystemNames.insert(diskSystemName);
+    filteredDiskSpaceReservationRequest.emplace(diskSystemName, reservation);
+  }
+  if (diskSystemNames.empty()) {
+    return true;
   }
 
   try {
-    diskSystemFreeSpace.fetchDiskSystemFreeSpace(diskSystemNames, m_catalogue, logContext);
+    diskSystemFreeSpace.fetchDiskSystemFreeSpace(diskSystemNames, m_catalogue);
   } catch (const cta::disk::DiskSystemFreeSpaceListException& ex) {
-    // Could not get free space for one of the disk systems due to a script error.
+    // Could not get free space for one of the disk systems due to a query error.
     // The queue will not be put to sleep (backpressure will not be applied), and we return
-    // true, because we want to allow staging files for retrieve in case of script errors.
+    // true, because we want to allow staging files for retrieve in case of query errors.
     for (const auto& [failedDiskSystemName, failedDiskSystemError] : ex.m_failedDiskSystems) {
       cta::log::ScopedParamContainer(logContext)
         .add("diskSystemName", failedDiskSystemName)
+        .add("freeSpaceQueryURL", diskSystemList.at(failedDiskSystemName).diskInstanceSpace.freeSpaceQueryURL)
         .add(semconv::log::exceptionMessage, failedDiskSystemError.getMessageValue())
-        .log(cta::log::WARNING,
-             "In cta::RetrieveMount::checkOrReserveFreeDiskSpaceForRequest(): unable to request EOS free space for "
-             "disk system using external script, backpressure will not be applied");
+        .log(cta::log::WARNING, "Failed to query disk-system free space; backpressure will not be applied.");
     }
     return true;
   } catch (std::exception& ex) {
@@ -290,6 +298,8 @@ bool cta::RetrieveMount::checkOrReserveFreeDiskSpaceForRequest(
            "diskSystemFreeSpace.fetchDiskSystemFreeSpace().");
     throw;
   }
+
+  const auto previousDrivesReservations = m_catalogue.DriveState()->getDiskSpaceReservations();
 
   // If a file system does not have enough space fail the disk space reservation,  put the queue to sleep and
   // the retrieve mount will immediately stop
@@ -334,7 +344,7 @@ bool cta::RetrieveMount::checkOrReserveFreeDiskSpaceForRequest(
   if (doReserve) {
     m_catalogue.DriveState()->reserveDiskSpace(m_dbMount->mountInfo.drive,
                                                m_dbMount->mountInfo.mountId,
-                                               diskSpaceReservationRequest,
+                                               filteredDiskSpaceReservationRequest,
                                                logContext);
   }
   return true;

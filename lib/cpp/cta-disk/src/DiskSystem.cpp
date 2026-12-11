@@ -6,19 +6,31 @@
 #include "disk/DiskSystem.hpp"
 
 #include "catalogue/Catalogue.hpp"
-#include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
-#include "common/json/object/JSONObjectException.hpp"
-#include "common/process/threading/SubProcess.hpp"
 #include "common/utils/utils.hpp"
-#include "disk/JSONDiskSystem.hpp"
-#include "disk/JSONFreeSpace.hpp"
 
+#include <XrdCl/XrdClFileSystem.hh>
+#include <XrdOuc/XrdOucEnv.hh>
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <string>
 
 namespace cta::disk {
+
+FreeSpaceQueryProtocol DiskSystem::getFreeSpaceQueryProtocol() const {
+  const auto& queryURL = diskInstanceSpace.freeSpaceQueryURL;
+  if (queryURL.starts_with("eos:")) {
+    return FreeSpaceQueryProtocol::Eos;
+  }
+  if (queryURL.starts_with("eosSpace:")) {
+    return FreeSpaceQueryProtocol::EosSpace;
+  }
+  if (queryURL.starts_with("constantFreeSpace:")) {
+    return FreeSpaceQueryProtocol::ConstantFreeSpace;
+  }
+  return FreeSpaceQueryProtocol::Unsupported;
+}
 
 //------------------------------------------------------------------------------
 // DiskSystemList::at()
@@ -98,30 +110,17 @@ void DiskSystemFreeSpaceList::updateFreeSpaceEntry(const std::string& diskSystem
 // DiskSystemFreeSpaceList::fetchFileSystemFreeSpace()
 //------------------------------------------------------------------------------
 void DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(const std::set<std::string>& diskSystems,
-                                                       cta::catalogue::Catalogue& catalogue,
-                                                       log::LogContext& lc) {
-  auto getDiskSystemFreeSpaceQueryURL = [](const DiskSystem& ds) {
-    auto dsURL = ds.diskInstanceSpace.freeSpaceQueryURL;
-    // Replace URLS starting in eosSpace with eos:{diskInstanceName}
-    if (dsURL.rfind("eosSpace", 0) == 0) {
-      dsURL = "eos:" + ds.diskInstanceSpace.diskInstance + dsURL.substr(8);
-    }
-    return dsURL;
-  };
-  // The real deal: go fetch the file system's free space.
-  cta::utils::Regex eosDiskSystem("^eos:(.*):(.*)$");
-  // For testing purposes
-  cta::utils::Regex constantFreeSpaceDiskSystem("^constantFreeSpace:(.*)");
+                                                       cta::catalogue::Catalogue& catalogue) {
+  // Note that this preserves the `:` in the first group if a port is included there
+  cta::utils::Regex eosQueryArgumentsRegex("^(.*):(.*)$");
   // Key = diskSystemName, Value = failureReason
   std::map<std::string, cta::exception::Exception> failedToFetchDiskSystems;
-  cta::log::ScopedParamContainer spc(lc);
   for (const auto& ds : diskSystems) {
     uint64_t freeSpace = 0;
     bool updateCatalogue = false;
     auto& diskSystem = m_systemList.at(ds);
     auto& diskInstanceSpace = diskSystem.diskInstanceSpace;
     try {
-      std::vector<std::string> regexResult;
       {
         const auto currentTime =
           static_cast<uint64_t>(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
@@ -134,38 +133,30 @@ void DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(const std::set<std::strin
         }
       }
       updateCatalogue = true;
-      const auto& freeSpaceQueryUrl = getDiskSystemFreeSpaceQueryURL(diskSystem);
-      regexResult = eosDiskSystem.exec(freeSpaceQueryUrl);
-      // eos:ctaeos:default
-      if (regexResult.size()) {
+      // Despite "freeSpaceQueryURL" suggesting it is a URL, it is in fact not a URL
+      // See app/cta-admin-api/src/commands/CtaAdminCmdParser.hpp:628 for the format
+      const auto& freeSpaceQueryUrl = diskInstanceSpace.freeSpaceQueryURL;
+      const auto queryProtocol = diskSystem.getFreeSpaceQueryProtocol();
+      const auto queryArguments = freeSpaceQueryUrl.substr(freeSpaceQueryUrl.find(':') + 1);
+      if (queryProtocol == FreeSpaceQueryProtocol::Eos || queryProtocol == FreeSpaceQueryProtocol::EosSpace) {
         try {
-          cta::disk::JSONDiskSystem jsoncDiskSystem(diskSystem);
-          std::string diskInstanceName = regexResult.at(1);
-          std::string spaceName = regexResult.at(2);
-          freeSpace = fetchFreeDiskSpaceWithScript(m_systemList.getExternalFreeDiskSpaceScript(),
-                                                   diskInstanceName,
-                                                   spaceName,
-                                                   jsoncDiskSystem.getJSON(),
-                                                   lc);
+          const auto arguments = eosQueryArgumentsRegex.exec(queryProtocol == FreeSpaceQueryProtocol::EosSpace ?
+                                                               diskInstanceSpace.diskInstance + ":" + queryArguments :
+                                                               queryArguments);
+          if (arguments.empty()) {
+            throw FreeDiskSpaceException("Invalid EOS free-space query URL: " + freeSpaceQueryUrl);
+          }
+          freeSpace = fetchEosFreeDiskSpace(arguments.at(1), arguments.at(2));
           updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
           continue;
-        } catch (const cta::disk::FreeDiskSpaceException& ex) {
-          updateCatalogue =
-            false;  // if we update the catalogue at this point, we will update it with an old value, since we were not able to get a new one
-          // but will still reset the last refresh time, so it will be essentially a "false" update; better to not update and let the lastRefreshTime reflect
-          // the actual last time an up-to-date value was put in the catalogue
-          spc.add(semconv::log::exceptionMessage, ex.getMessageValue());
-          spc.add("externalScript", m_systemList.getExternalFreeDiskSpaceScript());
-          const std::string errorMsg =
-            "In DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(), unable to get the free disk space with the script."
-            "Script threw runtime exception.";
-          lc.log(cta::log::WARNING, errorMsg);
+        } catch (const cta::disk::FreeDiskSpaceException&) {
+          // A failed query must not advance the catalogue's last successful refresh time
+          updateCatalogue = false;
           throw;
         }
       }
-      regexResult = constantFreeSpaceDiskSystem.exec(freeSpaceQueryUrl);
-      if (regexResult.size()) {
-        freeSpace = fetchConstantFreeSpace(regexResult.at(1));
+      if (queryProtocol == FreeSpaceQueryProtocol::ConstantFreeSpace) {
+        freeSpace = fetchConstantFreeSpace(queryArguments);
         updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
       } else {
         throw cta::disk::FreeDiskSpaceException(
@@ -190,63 +181,38 @@ uint64_t DiskSystemFreeSpaceList::fetchConstantFreeSpace(const std::string& inst
   return utils::toUint64(instanceAddress);
 }
 
-//------------------------------------------------------------------------------
-// DiskSystemFreeSpaceList::fetchFreeDiskSpaceWithScript()
-//------------------------------------------------------------------------------
-uint64_t DiskSystemFreeSpaceList::fetchFreeDiskSpaceWithScript(const std::string& scriptPath,
-                                                               const std::string& diskInstanceName,
-                                                               const std::string& spaceName,
-                                                               const std::string& jsonInput,
-                                                               log::LogContext& lc) const {
-  std::unique_ptr<cta::threading::SubProcess> sp;
-  try {
-    sp = std::make_unique<cta::threading::SubProcess>(scriptPath,
-                                                      std::list {scriptPath, diskInstanceName, spaceName},
-                                                      jsonInput);
+uint64_t DiskSystemFreeSpaceList::fetchEosFreeDiskSpace(const std::string& diskInstanceName,
+                                                        const std::string& spaceName) const {
+  const std::string endpoint = "root://" + diskInstanceName;
+  const std::string context = "EOS free-space query for " + endpoint + " space " + spaceName;
+  XrdCl::FileSystem fs {XrdCl::URL(endpoint)};
+  XrdCl::Buffer argument;
+  argument.FromString("/?eos.space=" + spaceName);
+  XrdCl::Buffer* response = nullptr;
+  constexpr uint16_t queryTimeoutSeconds = 15;
+
+  const auto status = fs.Query(XrdCl::QueryCode::Space, argument, response, queryTimeoutSeconds);
+  const std::unique_ptr<XrdCl::Buffer> ownedResponse(response);
+  if (!status.IsOK()) {
+    throw FreeDiskSpaceException(context + " failed: " + status.ToStr());
   }
-  // for example, if the executable is not found, this exception will not be caught here - spawning the subprocess will throw an exception
-  catch (cta::exception::Errnum& ex) {
-    throw cta::disk::FreeDiskSpaceException(ex.getMessage().str());
-  } catch (cta::exception::Exception& ex) {
-    throw cta::disk::FreeDiskSpaceException(ex.what());
-  } catch (...) {
-    throw cta::disk::FreeDiskSpaceException("Error spawning the subprocess to run the free disk space script.");
+  if (!ownedResponse) {
+    throw FreeDiskSpaceException(context + " returned no response");
   }
-  sp->wait();
-  try {
-    std::string errMsg = "In DiskSystemFreeSpaceList::fetchFreeDiskSpaceWithScript(), failed to call \"" + scriptPath;
-    exception::Errnum::throwOnNonZero(sp->exitValue(), errMsg);
-  } catch (exception::Exception& ex) {
-    ex.getMessage() << " scriptPath: " << scriptPath << " stderr: " << sp->stderr();
-    throw cta::disk::FreeDiskSpaceException(ex.getMessage().str());
+
+  const auto reply = ownedResponse->ToString();
+  // Unlike libraries that make sense, XRootD returns plain text
+  // so we have to resort to XrdOucEnv (whatever that means)
+  XrdOucEnv fields(reply.c_str());
+  const char* space = fields.Get("oss.free");
+  if (!space) {
+    throw FreeDiskSpaceException(context + " returned no oss.free field");
   }
-  if (sp->wasKilled()) {
-    std::string errMsg =
-      "In DiskSystemFreeSpaceList::fetchFreeDiskSpaceWithScript(): " + scriptPath + " killed by signal: ";
-    exception::Exception ex(errMsg);
-    ex.getMessage() << utils::toString(sp->killSignal());
-    throw cta::disk::FreeDiskSpaceException(ex.getMessage().str());
+  const auto freeSpace = utils::tryToUint64(space);
+  if (!freeSpace) {
+    throw FreeDiskSpaceException(context + " returned invalid oss.free: " + space);
   }
-  //Get the JSON result from stdout and return the free space
-  JSONFreeSpace jsonFreeSpace;
-  std::istringstream spStdoutIss(sp->stdout());
-  std::string stdoutScript = spStdoutIss.str();
-  try {
-    jsonFreeSpace.buildFromJSON(stdoutScript);
-    std::string logMessage =
-      "In DiskSystemFreeSpaceList::fetchFreeDiskSpaceWithScript(), freeSpace returned from the script is: "
-      + std::to_string(jsonFreeSpace.m_freeSpace);
-    lc.log(log::DEBUG, logMessage);
-    return jsonFreeSpace.m_freeSpace;
-  } catch (const cta::exception::JSONObjectException&) {
-    std::string errMsg =
-      "In DiskSystemFreeSpaceList::fetchFreeDiskSpaceWithScript(): the json received from the script " + scriptPath
-      + " json=" + stdoutScript
-      + " could not be used to get the FreeSpace, the json to receive from the script should have the following "
-        "format: "
-      + jsonFreeSpace.getExpectedJSONToBuildObject() + ".";
-    throw cta::disk::FreeDiskSpaceException(errMsg);
-  }
+  return *freeSpace;
 }
 
 }  // namespace cta::disk
