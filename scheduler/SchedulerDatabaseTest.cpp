@@ -939,7 +939,6 @@ TEST_P(SchedulerDatabaseTest, popRetrieveRequestsWithDisksystem) {
   for (auto& rj : rjb) {
     jobQueue.push(std::make_unique<cta::RetrieveJob>(schedulerRetrieveMount.get(), std::move(rj)));
   }
-  schedulerRetrieveMount->setExternalFreeDiskSpaceScript("/usr/bin/cta-eosdf.sh");
   schedulerRetrieveMount->reserveDiskSpace(reservationRequest, lc);
   schedulerRetrieveMount->setJobBatchTransferred(jobQueue, lc);
   ASSERT_EQ(0, schedulerRetrieveMount->getNextJobBatch(20, 20 * 1000, lc).size());
@@ -1062,7 +1061,6 @@ TEST_P(SchedulerDatabaseTest, popRetrieveRequestsWithBackpressure) {
     }
     //reserving disk space will fail (not enough disk space, backpressure is triggered)
     auto schedulerRetrieveMount = std::make_unique<TestRetrieveMount>(catalogue, std::move(rm));
-    schedulerRetrieveMount->setExternalFreeDiskSpaceScript("/usr/bin/cta-eosdf.sh");
     ASSERT_FALSE(schedulerRetrieveMount->reserveDiskSpace(reservationRequest, lc));
   }
   auto mi = db.getMountInfoNoLock(cta::SchedulerDatabase::PurposeGetMountInfo::GET_NEXT_MOUNT, lc);
@@ -1089,7 +1087,7 @@ TEST_P(SchedulerDatabaseTest, popRetrieveRequestsWithDiskSystemNotFetcheable) {
   catalogue.DiskInstanceSpace()->createDiskInstanceSpace(common::dataStructures::SecurityIdentity(),
                                                          "dis-error",
                                                          "di",
-                                                         "constantFreeSpace-6000",
+                                                         "eos:missing-space",
                                                          60,
                                                          "No comment");
 
@@ -1183,10 +1181,8 @@ TEST_P(SchedulerDatabaseTest, popRetrieveRequestsWithDiskSystemNotFetcheable) {
       ASSERT_EQ("ds-Error", rj->diskSystemName.value());
       reservationRequest.addRequest(rj->diskSystemName.value(), rj->archiveFile.fileSize);
     }
-    // reserving disk space will fail because the script cannot be executed, no backpressure will be applied in this case
-    // but reserveDiskSpace will return true, because this is due to a script error
+    // An invalid EOS query must allow retrieval without applying backpressure.
     auto schedulerRetrieveMount = std::make_unique<TestRetrieveMount>(catalogue, std::move(rm));
-    schedulerRetrieveMount->setExternalFreeDiskSpaceScript("/usr/bin/cta-eosdf.sh");
     ASSERT_TRUE(schedulerRetrieveMount->reserveDiskSpace(reservationRequest, lc));
   }
   auto mi = db.getMountInfoNoLock(cta::SchedulerDatabase::PurposeGetMountInfo::GET_NEXT_MOUNT, lc);

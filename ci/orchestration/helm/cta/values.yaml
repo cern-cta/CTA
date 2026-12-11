@@ -495,7 +495,6 @@ taped:
         fetchMaxBytes: 100000000000
         fetchMaxFiles: 5000
         drainToDiskTimeoutSecs: 1800
-        externalFreeDiskSpaceScript: "" # Empty disables the external disk-space check.
         rao:
           enabled: true
           ltoAlgorithm: "sltf"

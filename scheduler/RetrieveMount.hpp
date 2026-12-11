@@ -251,8 +251,6 @@ public:
     */
   disk::DiskReporter* createDiskReporter(std::string& URL);
 
-  void setExternalFreeDiskSpaceScript(const std::string& name);
-
   /**
     * Adds a disk system to the list of disk systems to skip for this mount
     * @param diskSystem The disk system
@@ -295,12 +293,6 @@ private:
     * A pointer to the file catalogue.
     */
   cta::catalogue::Catalogue& m_catalogue;
-
-  /**
-    * The name of the script that will be executed
-    * to get the free disk space in the Retrieve space
-    */
-  std::string m_externalFreeDiskSpaceScript;
 
   /**
     * Helper method for public calls reserveDiskSpace and testReserveDiskSpace

@@ -144,9 +144,6 @@ taped:
       bufferSizeBytes: 262144
       bufferCount: 200
       diskIoThreads: 4
-      # Exercise the EOS free-space check and its failure paths in system tests.
-      retrieve:
-        externalFreeDiskSpaceScript: /usr/bin/cta-eosdf.sh
 
 maintd:
   probes:

@@ -858,7 +858,7 @@ TEST_F(DriveSessionTest, BlockMovementRefreshesTransferLivenessAndNewSessionRese
 TEST(TapedFeatureConfig, DisabledTransferFeaturesRetainTypedSettings) {
   using cta::runtime::loadFromTomlString;
   const std::string rao = "rao_enabled = false\nfetch_max_bytes = 1\nfetch_max_files = 1\n"
-                          "drain_to_disk_timeout_secs = 1\nexternal_free_disk_space_script = ''\n"
+                          "drain_to_disk_timeout_secs = 1\n"
                           "[rao]\nlto_algorithm = 'invalid'";
   const auto config = loadFromTomlString<RetrieveTransferConfig>(rao, "transfers.toml", false);
   ASSERT_TRUE(config.rao);

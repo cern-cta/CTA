@@ -315,12 +315,10 @@ struct RetrieveTransferConfig final {
   uint64_t fetch_max_files = 5000;
   /// Maximum seconds in DrainingToDisk before liveness becomes unhealthy.
   uint32_t drain_to_disk_timeout_secs = 1800;
-  /// Executable reporting free space at the retrieve destination; an empty path disables disk-space backpressure.
-  std::string external_free_disk_space_script = "";
   /// Recommended access order policy for reducing tape positioning during retrieval.
   std::optional<RaoConfig> rao = std::nullopt;
 
-  static constexpr std::size_t memberCount() { return 6; }
+  static constexpr std::size_t memberCount() { return 5; }
 
   /// Collect invalid retrieval batch limits, disk-drain timeout and RAO settings.
   cta::runtime::ValidationResult validate() const {

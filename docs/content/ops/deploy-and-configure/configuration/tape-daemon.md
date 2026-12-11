@@ -50,6 +50,13 @@ This setting controls initial preparation only.
 Recovery cleanup after an unexpected tape-session failure still runs while the daemon owns the drive.
 See [Cleanup guarantees](../../../concepts/components/tape-daemon.md#cleanup-guarantees) and [failure recovery](../../troubleshooting/tape-daemon.md#tape-daemon-failure-recovery).
 
+## Retrieve disk-space backpressure
+
+CTA queries EOS free space directly through XRootD for destinations matched by a catalogue disk system with an `eosSpace:` or `eos:` free-space query protocol.
+Configure the query and refresh interval with `cta-admin diskinstancespace`, and the destination matching, free-space margin and sleep time with `cta-admin disksystem`; see the [admin command reference](../../tools/cta-admin.md).
+Destinations with unsupported query protocols, including dCache destinations, are skipped.
+If a free-space query fails, CTA logs a warning and allows retrieval to continue without applying backpressure.
+
 ## Recommended Access Order
 
 RAO reduces positioning during retrieval.

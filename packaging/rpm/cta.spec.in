@@ -538,18 +538,6 @@ Provides a command-line tool for reading files directly from CTA.
 %attr(0750,root,tape) %caps(cap_sys_rawio=ep) %{_bindir}/cta-readtp
 %{_mandir}/man1/cta-readtp.1*
 
-%package -n cta-eosdf
-Summary: CERN Tape Archive EOS disk buffer space reporter
-Requires: xrootd-client %{xrootdVersionConstraint}
-Requires: sed
-%description -n cta-eosdf
-Provides a command-line tool that reports free space in the default EOS
-namespace used for CTA disk buffers.
-%files -n cta-eosdf
-%license COPYING
-%{_bindir}/cta-eosdf.sh
-%{_mandir}/man1/cta-eosdf.sh.1*
-
 %package -n cta-tools-rs
 Summary: Rust CLI tools for CTA
 %description -n cta-tools-rs

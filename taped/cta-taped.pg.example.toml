@@ -259,12 +259,6 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 1800.
     drain_to_disk_timeout_secs = 1800
 
-    # Path to the operator-provided executable that reports free space in the retrieve destination.
-    # Leave empty to disable disk-space backpressure. If cta-eosdf is installed, set this path to
-    # "/usr/bin/cta-eosdf.sh".
-    # Type: string; default: "".
-    external_free_disk_space_script = ""
-
     # Recommended access order (RAO): optional and enabled in this example to reduce tape positioning.
     [transfers.retrieve.rao]
       # Enables hardware or software RAO on supported drives. Unsupported drives continue without RAO.
