@@ -298,10 +298,16 @@ already on tape stays catalogued. But the request can no longer deliver the prom
 copies, so completing the remaining jobs would spend tape bandwidth on a request that has already
 failed as a whole; instead the whole request fails and the failure is reported to the disk system,
 which still holds the source file for a resubmission. Concretely, both exceed-retries functions
-expand to every copy of the `ARCHIVE_REQUEST_ID` when `REQUEST_JOB_COUNT > 1`. Force-settling a
-copy a drive is still writing is safe here because **nothing in the user workflow reads "all
-copies terminal" as permission to delete anything**: the source file belongs to the user's disk
-system.
+expand to every copy of the `ARCHIVE_REQUEST_ID` when `REQUEST_JOB_COUNT > 1`. That expansion can
+**force-settle** a copy another drive is still writing: its row is marked failed while the tape
+write is still in flight. For user requests this is safe because no user-side code path treats
+"every copy of the request has reached a terminal status" (a status after which the job will never
+transfer again) as permission to delete anything. The only data all copies share is the source
+file, which belongs to the user's disk system and is never deleted by CTA; the worst case is a
+wasted tape write that finishes after its row already failed. Repack is the mirror image: there,
+exactly that group-completeness condition is what authorizes deleting the shared buffer file,
+which is why repack copies must never be force-settled (see
+[Why repack copies must fail alone](#why-repack-copies-must-fail-alone)).
 
 That `ARCHIVE_REQUEST_ID`-wide reach cuts both ways: any path that touches a copy's row by `JOB_ID`
 alone, without checking its status, can silently *undo* the settlement. `requeueJobBatch()` — used
