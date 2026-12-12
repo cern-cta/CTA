@@ -17,7 +17,7 @@ from cta.sdk.exceptions import CtaSdkError
 from cta.sdk.models import TapeState
 from cta.tas import __version__
 from cta.tas.checks import scan
-from cta.tas.config import TasConfig
+from cta.tas.config import ResourceType, TasConfig
 from cta.tas.models import Alert, TapeSession
 lazy from cta.tas.database import TasDatabase
 
@@ -26,7 +26,7 @@ logger = logging.getLogger("cta-tas")
 
 class AlertStore(Protocol):
     def fetch_sessions(self, hours: int) -> list[TapeSession]: ...
-    def fetch_raised(self, hours: int) -> set[tuple[str, str]]: ...
+    def fetch_raised(self, hours: int) -> set[tuple[str, ResourceType, str]]: ...
     def record_alert(self, alert: Alert) -> None: ...
 
 
@@ -34,17 +34,17 @@ def apply_action(alert: Alert, cta_client: CtaClient, window_hours: int) -> None
     """Disable the alerted tape or put the alerted drive down, recording the outcome on the alert."""
     reason = f"[TAS]: {alert.describe(window_hours)}"
     try:
-        if alert.target == "tape":
-            cta_client.tape.change_state(alert.item, state=TapeState.DISABLED, reason=reason)
+        if alert.resource_type == "tape":
+            cta_client.tape.change_state(alert.resource_id, state=TapeState.DISABLED, reason=reason)
             alert.action = "tape disabled"
         else:
-            cta_client.drive.down(alert.item, reason=reason)
+            cta_client.drive.down(alert.resource_id, reason=reason)
             alert.action = "drive down"
     except CtaSdkError as exc:
         alert.action_error = str(exc)
-        logger.error("Action for alert %s on %s %s failed: %s", alert.job, alert.target, alert.item, exc)  # noqa: TRY400
+        logger.error("Action for alert %s on %s %s failed: %s", alert.job, alert.resource_type, alert.resource_id, exc)  # noqa: TRY400
     else:
-        logger.info("Action for alert %s: %s %s", alert.job, alert.action, alert.item)
+        logger.info("Action for alert %s: %s %s", alert.job, alert.action, alert.resource_id)
 
 
 def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None, dry_run: bool) -> list[Alert]:
@@ -62,13 +62,13 @@ def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None,
         len(already_raised),
     )
 
-    actions = {job.name: job.action for job in config.jobs}
+    perform_cta_action = {job.name: job.perform_cta_action for job in config.jobs}
     alerts = scan(sessions, config.jobs, already_raised)
     for alert in alerts:
-        logger.warning("Raising alert %s for %s %s", alert.describe(window), alert.target, alert.item)
+        logger.warning("Raising alert %s for %s %s", alert.describe(window), alert.resource_type, alert.resource_id)
         if dry_run:
             continue
-        if actions[alert.job] and cta_client is not None:
+        if perform_cta_action[alert.job] and cta_client is not None:
             apply_action(alert, cta_client, window)
         store.record_alert(alert)
 
@@ -121,7 +121,7 @@ def main(config_file: Path | None, rolling_window_hours: int | None, dry_run: bo
         logger.warning("Dry run: no action will be taken and no alert recorded")
 
     cta_client = None
-    if not dry_run and any(job.action for job in config.jobs):
+    if not dry_run and any(job.perform_cta_action for job in config.jobs):
         cta_client = get_cta_client("CTA_ADMIN", **asdict(config.cta_admin))
 
     with TasDatabase(config.database, config.instance) as store:

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from cta.tas.checks import scan
-from cta.tas.config import CheckKind, JobConfig, Target, TasConfig
+from cta.tas.config import CheckKind, JobConfig, ResourceType, TasConfig
 from cta.tas.models import TapeSession
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -17,7 +17,7 @@ def session(
     minute: int,
     *,
     vid: str = "V1",
-    drive: str = "D1",
+    drive_name: str = "D1",
     status: str = "failure",
     errors: dict[str, int] | None = None,
     attempted: bool = True,
@@ -26,7 +26,7 @@ def session(
         time=T0 + timedelta(minutes=minute),
         mount_id=str(minute),
         vid=vid,
-        drive=drive,
+        drive_name=drive_name,
         status=status,
         mount_attempted=attempted,
         errors=errors or {},
@@ -35,7 +35,7 @@ def session(
 
 def job(
     check: CheckKind = "consecutive_failures",
-    target: Target = "tape",
+    resource_type: ResourceType = "tape",
     failures: int = 3,
     units: int = 1,
     error_names: list[str] | None = None,
@@ -43,19 +43,19 @@ def job(
     return JobConfig(
         name="j",
         check=check,
-        target=target,
-        threshold_failure=failures,
-        threshold_units=units,
+        resource_type=resource_type,
+        matching_sessions_threshold=failures,
+        distinct_counterpart_ids_threshold=units,
         error_names=error_names or [],
     )
 
 
 def test_consecutive_failures_raise_with_newest_first():
-    sessions = [session(0, drive="D1"), session(1, drive="D2"), session(2, drive="D3")]
+    sessions = [session(0, drive_name="D1"), session(1, drive_name="D2"), session(2, drive_name="D3")]
     [alert] = scan(sessions, [job(units=3)])
-    assert (alert.target, alert.item) == ("tape", "V1")
+    assert (alert.resource_type, alert.resource_id) == ("tape", "V1")
     assert alert.mount_ids == ["2", "1", "0"]
-    assert alert.units == ["D3", "D2", "D1"]
+    assert alert.counterpart_ids == ["D3", "D2", "D1"]
 
 
 def test_consecutive_failures_reset_by_success():
@@ -73,15 +73,15 @@ def test_failures_without_mount_attempt_are_ignored():
     assert scan(sessions, [job()]) == []
 
 
-def test_threshold_units_requires_distinct_counterparts():
+def test_distinct_counterpart_ids_threshold():
     sessions = [session(0), session(1), session(2)]
     assert scan(sessions, [job(units=2)]) == []
 
 
-def test_drive_target_groups_by_drive():
-    sessions = [session(0, vid="A"), session(1, vid="B"), session(2, vid="C", drive="D2")]
-    [alert] = scan(sessions, [job(target="drive", failures=2, units=2)])
-    assert (alert.item, alert.units) == ("D1", ["B", "A"])
+def test_drive_resource_type_groups_by_drive():
+    sessions = [session(0, vid="A"), session(1, vid="B"), session(2, vid="C", drive_name="D2")]
+    [alert] = scan(sessions, [job(resource_type="drive", failures=2, units=2)])
+    assert (alert.resource_id, alert.counterpart_ids) == ("D1", ["B", "A"])
 
 
 def test_mount_count_counts_every_session():
@@ -101,10 +101,10 @@ def test_errors_check_matches_named_counters_only():
     assert alert.mount_ids == ["2", "0"]
 
 
-def test_already_raised_and_one_alert_per_unit():
+def test_already_raised_and_one_alert_per_resource():
     sessions = [session(i) for i in range(6)]
     assert len(scan(sessions, [job()])) == 1
-    assert scan(sessions, [job()], already_raised={("j", "V1")}) == []
+    assert scan(sessions, [job()], already_raised={("j", "tape", "V1")}) == []
 
 
 def test_session_from_row():
@@ -116,16 +116,23 @@ def test_session_from_row():
         "fields": {"mountId": 42, "mountAttempted": "0", "Error_tapeLoad": 1, "Error_tapeFlush": 0, "filesCount": 3},
     }
     s = TapeSession.from_row(row)
-    assert (s.mount_id, s.vid, s.drive, s.mount_attempted, s.errors) == ("42", "V1", "D1", False, {"Error_tapeLoad": 1})
+    assert (s.mount_id, s.vid, s.drive_name, s.mount_attempted, s.errors) == (
+        "42",
+        "V1",
+        "D1",
+        False,
+        {"Error_tapeLoad": 1},
+    )
     assert TapeSession.from_row({"time": T0, "fields": {}}).mount_attempted
 
 
 @pytest.mark.parametrize(
     ("jobs", "message"),
     [
-        ([JobConfig(name="a", check="errors", target="tape")], "error_names"),
-        ([JobConfig(name="a", check="bogus", target="tape")], "unknown check"),  # type: ignore[arg-type]
-        ([JobConfig(name="a", check="mount_count", target="tape")] * 2, "Duplicate"),
+        ([JobConfig(name="a", check="errors", resource_type="tape")], "error_names"),
+        ([JobConfig(name="a", check="bogus", resource_type="tape")], "unknown check"),  # type: ignore[arg-type]
+        ([JobConfig(name="a", check="mount_count", resource_type="robot")], "unknown resource_type"),  # type: ignore[arg-type]
+        ([JobConfig(name="a", check="mount_count", resource_type="tape")] * 2, "Duplicate"),
     ],
 )
 def test_config_validation(jobs: list[JobConfig], message: str):

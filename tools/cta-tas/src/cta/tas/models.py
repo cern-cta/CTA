@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from cta.tas.config import Target
+from cta.tas.config import ResourceType
 
 
 def _as_int(value: Any, default: int = 0) -> int:
@@ -25,14 +25,14 @@ class TapeSession:
 
     time: datetime
     mount_id: str | None = None
-    drive: str | None = None
-    host: str | None = None
-    library: str | None = None
+    drive_name: str | None = None
+    host_name: str | None = None
+    logical_library_name: str | None = None
     vid: str | None = None
     mount_type: str | None = None
     status: str | None = None
-    tape_pool: str | None = None
-    vo: str | None = None
+    tape_pool_name: str | None = None
+    virtual_organisation_name: str | None = None
     mount_attempted: bool = True
     errors: Mapping[str, int] = field(default_factory=dict)
 
@@ -44,14 +44,14 @@ class TapeSession:
         return cls(
             time=row["time"],
             mount_id=None if mount_id is None else str(mount_id),
-            drive=row.get("drive_name"),
-            host=row.get("host_name"),
-            library=row.get("logical_library"),
+            drive_name=row.get("drive_name"),
+            host_name=row.get("host_name"),
+            logical_library_name=row.get("logical_library"),
             vid=row.get("vid"),
             mount_type=row.get("mount_type"),
             status=row.get("status"),
-            tape_pool=row.get("tape_pool"),
-            vo=row.get("vo"),
+            tape_pool_name=row.get("tape_pool"),
+            virtual_organisation_name=row.get("vo"),
             # Absent on sessions logged before the field existed: assume a mount was attempted.
             mount_attempted=bool(_as_int(fields.get("mountAttempted"), default=1)),
             errors={k: n for k, v in fields.items() if k.startswith("Error_") and (n := _as_int(v)) > 0},
@@ -69,9 +69,9 @@ class TapeSession:
     def has_any_error(self, names: Collection[str]) -> bool:
         return any(name in self.errors for name in names)
 
-    def unit(self, target: Target) -> str | None:
-        """Return the VID or drive name identifying this session for the given target."""
-        return self.vid if target == "tape" else self.drive
+    def resource_id(self, resource_type: ResourceType) -> str | None:
+        """Return the VID or drive name identifying this session for the given resource type."""
+        return self.vid if resource_type == "tape" else self.drive_name
 
 
 @dataclass
@@ -83,23 +83,23 @@ class Alert:
     """
 
     job: str
-    target: Target
-    item: str
+    resource_type: ResourceType
+    resource_id: str
     sessions: list[TapeSession]
-    threshold_failure: int
-    threshold_units: int
+    matching_sessions_threshold: int
+    distinct_counterpart_ids_threshold: int
     time: datetime = field(default_factory=lambda: datetime.now(UTC))
     action: str | None = None
     action_error: str | None = None
 
     @property
-    def counterpart(self) -> Target:
-        return "drive" if self.target == "tape" else "tape"
+    def counterpart_type(self) -> ResourceType:
+        return "drive" if self.resource_type == "tape" else "tape"
 
     @property
-    def units(self) -> list[str]:
-        """Distinct counterpart units involved: drives for a tape alert, tapes for a drive alert."""
-        return list(dict.fromkeys(u for s in self.sessions if (u := s.unit(self.counterpart))))
+    def counterpart_ids(self) -> list[str]:
+        """Distinct counterpart resources involved: drives for a tape alert, tapes for a drive alert."""
+        return list(dict.fromkeys(r for s in self.sessions if (r := s.resource_id(self.counterpart_type))))
 
     @property
     def mount_ids(self) -> list[str]:
@@ -107,10 +107,13 @@ class Alert:
 
     @property
     def should_raise(self) -> bool:
-        return len(self.sessions) >= self.threshold_failure and len(self.units) >= self.threshold_units
+        return (
+            len(self.sessions) >= self.matching_sessions_threshold
+            and len(self.counterpart_ids) >= self.distinct_counterpart_ids_threshold
+        )
 
     def describe(self, window_hours: int) -> str:
         return (
-            f"{self.job}: {len(self.sessions)} session(s) on {len(self.units)} {self.counterpart}(s) "
+            f"{self.job}: {len(self.sessions)} session(s) on {len(self.counterpart_ids)} {self.counterpart_type}(s) "
             f"within {window_hours}h"
         )

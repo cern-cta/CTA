@@ -9,7 +9,7 @@ from typing import Literal, get_args
 from cta.common.config import NOT_SET
 from cta.common.logging import LoggingConfiguration
 
-Target = Literal["tape", "drive"]
+ResourceType = Literal["tape", "drive"]
 CheckKind = Literal["consecutive_failures", "mount_count", "errors"]
 
 
@@ -22,28 +22,31 @@ class JobConfig:
         check: Detection rule applied to the sessions of each tape or drive.
             ``consecutive_failures`` counts failed sessions back to the previous success,
             ``mount_count`` counts every session and ``errors`` counts sessions reporting any of ``error_names``.
-        target: Whether the job watches tapes (by VID) or drives (by drive name).
-        threshold_failure: Minimum number of matching sessions needed to raise the alert.
-        threshold_units: Minimum number of distinct counterpart units (drives for a tape job, tapes for a drive
-            job) among the matching sessions.
+        resource_type: Whether the job watches tapes (by VID) or drives (by drive name).
+        matching_sessions_threshold: Minimum number of matching sessions needed to raise the alert.
+        distinct_counterpart_ids_threshold: Minimum number of distinct counterpart resources (drives for a tape
+            job, tapes for a drive job) among the matching sessions.
         error_names: ``Error_*`` session counters matched by the ``errors`` check.
-        action: Disable the tape or put the drive down when the alert is raised.
+        perform_cta_action: Disable the tape or put the drive down through cta-admin when the alert is raised.
     """
 
     name: str
     check: CheckKind
-    target: Target
-    threshold_failure: int = 1
-    threshold_units: int = 1
+    resource_type: ResourceType
+    matching_sessions_threshold: int = 1
+    distinct_counterpart_ids_threshold: int = 1
     error_names: list[str] = field(default_factory=list)
-    action: bool = False
+    perform_cta_action: bool = False
 
     def validate(self) -> JobConfig:
         if self.check not in get_args(CheckKind):
             raise ValueError(f"Job {self.name!r}: unknown check {self.check!r}, expected one of {get_args(CheckKind)}")
-        if self.target not in get_args(Target):
-            raise ValueError(f"Job {self.name!r}: unknown target {self.target!r}, expected one of {get_args(Target)}")
-        if self.threshold_failure < 1 or self.threshold_units < 1:
+        if self.resource_type not in get_args(ResourceType):
+            raise ValueError(
+                f"Job {self.name!r}: unknown resource_type {self.resource_type!r}, "
+                f"expected one of {get_args(ResourceType)}"
+            )
+        if self.matching_sessions_threshold < 1 or self.distinct_counterpart_ids_threshold < 1:
             raise ValueError(f"Job {self.name!r}: thresholds must be at least 1")
         if self.check == "errors" and not self.error_names:
             raise ValueError(f"Job {self.name!r}: the 'errors' check requires a non-empty error_names list")

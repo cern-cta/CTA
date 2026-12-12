@@ -23,58 +23,60 @@ rolling_window_hours = 24
   # sslmode  = "verify-full"
   schema = "retention_3m"
 
-# Used only by jobs with `action = true`.
+# Used only by jobs with `perform_cta_action = true`.
 [cta_admin]
   exec_path = "/usr/bin/cta-admin"
   timeout   = 60
 
+  # name: unique job name, stored with every alert the job raises. Renaming a job forgets its already raised alerts.
   # check: consecutive_failures | mount_count | errors
-  # target: tape | drive
-  # threshold_failure: minimum matching sessions; threshold_units: minimum distinct drives (tape jobs) or tapes
-  # (drive jobs) among them.
+  # resource_type: tape | drive
+  # matching_sessions_threshold: minimum number of sessions matching the check.
+  # distinct_counterpart_ids_threshold: minimum distinct drives (for a tape) or tapes (for a drive) among them.
+  # perform_cta_action: disable the tape or put the drive down through cta-admin when the alert is raised.
 
 [[jobs]]
-  name              = "consecutive_session_failed_tape"
-  check             = "consecutive_failures"
-  target            = "tape"
-  threshold_failure = 3
-  threshold_units   = 2
-  action            = true
+  name                               = "consecutive_session_failed_tape"
+  check                              = "consecutive_failures"
+  resource_type                      = "tape"
+  matching_sessions_threshold        = 3
+  distinct_counterpart_ids_threshold = 2
+  perform_cta_action                 = true
 
 [[jobs]]
-  name              = "consecutive_session_failed_drive"
-  check             = "consecutive_failures"
-  target            = "drive"
-  threshold_failure = 3
-  threshold_units   = 2
-  action            = true
+  name                               = "consecutive_session_failed_drive"
+  check                              = "consecutive_failures"
+  resource_type                      = "drive"
+  matching_sessions_threshold        = 3
+  distinct_counterpart_ids_threshold = 2
+  perform_cta_action                 = true
 
 [[jobs]]
-  name              = "too_many_mounts_tape"
-  check             = "mount_count"
-  target            = "tape"
-  threshold_failure = 50
+  name                        = "too_many_mounts_tape"
+  check                       = "mount_count"
+  resource_type               = "tape"
+  matching_sessions_threshold = 50
 
 [[jobs]]
-  name              = "too_many_tape_alerts_tape"
-  check             = "errors"
-  target            = "tape"
-  threshold_failure = 3
-  threshold_units   = 2
-  error_names       = ["Error_checkingTapeAlert"]
+  name                               = "too_many_tape_alerts_tape"
+  check                              = "errors"
+  resource_type                      = "tape"
+  matching_sessions_threshold        = 3
+  distinct_counterpart_ids_threshold = 2
+  error_names                        = ["Error_checkingTapeAlert"]
 
 [[jobs]]
-  name              = "too_many_tape_position_errors_tape"
-  check             = "errors"
-  target            = "tape"
-  threshold_failure = 3
-  threshold_units   = 2
-  error_names       = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
+  name                               = "too_many_tape_position_errors_tape"
+  check                              = "errors"
+  resource_type                      = "tape"
+  matching_sessions_threshold        = 3
+  distinct_counterpart_ids_threshold = 2
+  error_names                        = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
 
 [[jobs]]
-  name              = "too_many_tape_position_errors_drive"
-  check             = "errors"
-  target            = "drive"
-  threshold_failure = 3
-  threshold_units   = 2
-  error_names       = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
+  name                               = "too_many_tape_position_errors_drive"
+  check                              = "errors"
+  resource_type                      = "drive"
+  matching_sessions_threshold        = 3
+  distinct_counterpart_ids_threshold = 2
+  error_names                        = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]

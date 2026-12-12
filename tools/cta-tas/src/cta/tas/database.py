@@ -7,7 +7,7 @@ from types import TracebackType
 from typing import Any
 
 import psycopg
-from cta.tas.config import DatabaseConfig
+from cta.tas.config import DatabaseConfig, ResourceType
 from cta.tas.models import Alert, TapeSession
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
@@ -19,18 +19,19 @@ _SESSIONS_QUERY = """
 """
 
 _RAISED_QUERY = """
-    SELECT DISTINCT alert_name, item
+    SELECT DISTINCT alert_name, resource_type, resource_id
     FROM {schema}.tas_alerts_raised
     WHERE instance = %(instance)s AND time > now() - make_interval(hours => %(hours)s)
 """
 
 _INSERT_ALERT = """
     INSERT INTO {schema}.tas_alerts_raised (
-        time, instance, alert_name, target, item, session_count, units, mount_ids,
-        threshold_failure, threshold_units, action, action_error
+        time, instance, alert_name, resource_type, resource_id, session_count, counterpart_ids, mount_ids,
+        matching_sessions_threshold, distinct_counterpart_ids_threshold, action, action_error
     ) VALUES (
-        %(time)s, %(instance)s, %(alert_name)s, %(target)s, %(item)s, %(session_count)s, %(units)s, %(mount_ids)s,
-        %(threshold_failure)s, %(threshold_units)s, %(action)s, %(action_error)s
+        %(time)s, %(instance)s, %(alert_name)s, %(resource_type)s, %(resource_id)s, %(session_count)s,
+        %(counterpart_ids)s, %(mount_ids)s,
+        %(matching_sessions_threshold)s, %(distinct_counterpart_ids_threshold)s, %(action)s, %(action_error)s
     )
 """
 
@@ -79,10 +80,10 @@ class TasDatabase:
         rows = self._execute(_SESSIONS_QUERY, {"instance": self._instance, "hours": hours}).fetchall()
         return [TapeSession.from_row(row) for row in rows]
 
-    def fetch_raised(self, hours: int) -> set[tuple[str, str]]:
-        """Return the ``(alert name, item)`` pairs raised for this instance within the last ``hours``."""
+    def fetch_raised(self, hours: int) -> set[tuple[str, ResourceType, str]]:
+        """Return the ``(alert name, resource_type, resource_id)`` of alerts raised within the last ``hours``."""
         rows = self._execute(_RAISED_QUERY, {"instance": self._instance, "hours": hours}).fetchall()
-        return {(row["alert_name"], row["item"]) for row in rows}
+        return {(row["alert_name"], row["resource_type"], row["resource_id"]) for row in rows}
 
     def record_alert(self, alert: Alert) -> None:
         self._execute(
@@ -91,13 +92,13 @@ class TasDatabase:
                 "time": alert.time,
                 "instance": self._instance,
                 "alert_name": alert.job,
-                "target": alert.target,
-                "item": alert.item,
+                "resource_type": alert.resource_type,
+                "resource_id": alert.resource_id,
                 "session_count": len(alert.sessions),
-                "units": alert.units,
+                "counterpart_ids": alert.counterpart_ids,
                 "mount_ids": alert.mount_ids,
-                "threshold_failure": alert.threshold_failure,
-                "threshold_units": alert.threshold_units,
+                "matching_sessions_threshold": alert.matching_sessions_threshold,
+                "distinct_counterpart_ids_threshold": alert.distinct_counterpart_ids_threshold,
                 "action": alert.action,
                 "action_error": alert.action_error,
             },
