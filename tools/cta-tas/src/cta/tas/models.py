@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from cta.tas.config import ResourceType
+from cta.tas.config import AlertType, ResourceType
 
 
 def _as_int(value: Any, default: int = 0) -> int:
@@ -24,8 +24,9 @@ class TapeSession:
     """A finished cta-taped tape session, as stored in ``tape_session_finished``."""
 
     time: datetime
+    drive_name: str
+    instance: str | None = None
     mount_id: str | None = None
-    drive_name: str | None = None
     host_name: str | None = None
     logical_library_name: str | None = None
     vid: str | None = None
@@ -43,8 +44,9 @@ class TapeSession:
         mount_id = fields.get("mountId", fields.get("volReqId"))
         return cls(
             time=row["time"],
+            drive_name=row["drive_name"],
+            instance=row.get("instance"),
             mount_id=None if mount_id is None else str(mount_id),
-            drive_name=row.get("drive_name"),
             host_name=row.get("host_name"),
             logical_library_name=row.get("logical_library"),
             vid=row.get("vid"),
@@ -76,13 +78,14 @@ class TapeSession:
 
 @dataclass
 class Alert:
-    """An alert raised by a job for one tape or drive.
+    """An alert raised for one tape or drive.
 
-    ``sessions`` are the sessions matching the job, newest first.
+    ``sessions`` are the sessions matching the alert definition, newest first.
     ``action`` and ``action_error`` describe the reaction taken, if any.
     """
 
-    job: str
+    name: str
+    type: AlertType
     resource_type: ResourceType
     resource_id: str
     sessions: list[TapeSession]
@@ -91,6 +94,11 @@ class Alert:
     time: datetime = field(default_factory=lambda: datetime.now(UTC))
     action: str | None = None
     action_error: str | None = None
+
+    @property
+    def instance(self) -> str | None:
+        """Instance of the newest matching session."""
+        return self.sessions[0].instance if self.sessions else None
 
     @property
     def counterpart_type(self) -> ResourceType:
@@ -114,6 +122,6 @@ class Alert:
 
     def describe(self, window_hours: int) -> str:
         return (
-            f"{self.job}: {len(self.sessions)} session(s) on {len(self.counterpart_ids)} {self.counterpart_type}(s) "
-            f"within {window_hours}h"
+            f"{self.name}: {len(self.sessions)} session(s) on "
+            f"{len(self.counterpart_ids)} {self.counterpart_type}(s) within {window_hours}h"
         )

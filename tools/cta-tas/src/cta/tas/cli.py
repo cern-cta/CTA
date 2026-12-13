@@ -26,7 +26,7 @@ logger = logging.getLogger("cta-tas")
 
 class AlertStore(Protocol):
     def fetch_sessions(self, hours: int) -> list[TapeSession]: ...
-    def fetch_raised(self, hours: int) -> set[tuple[str, ResourceType, str]]: ...
+    def fetch_raised_alert_ref(self, hours: int) -> set[tuple[str, ResourceType, str]]: ...
     def record_alert(self, alert: Alert) -> None: ...
 
 
@@ -42,9 +42,11 @@ def apply_action(alert: Alert, cta_client: CtaClient, window_hours: int) -> None
             alert.action = "drive down"
     except CtaSdkError as exc:
         alert.action_error = str(exc)
-        logger.error("Action for alert %s on %s %s failed: %s", alert.job, alert.resource_type, alert.resource_id, exc)  # noqa: TRY400
+        logger.error(  # noqa: TRY400
+            "Action for alert %s on %s %s failed: %s", alert.name, alert.resource_type, alert.resource_id, exc
+        )
     else:
-        logger.info("Action for alert %s: %s %s", alert.job, alert.action, alert.resource_id)
+        logger.info("Action for alert %s: %s %s", alert.name, alert.action, alert.resource_id)
 
 
 def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None, dry_run: bool) -> list[Alert]:
@@ -54,7 +56,7 @@ def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None,
     """
     window = config.rolling_window_hours
     sessions = store.fetch_sessions(window)
-    already_raised = store.fetch_raised(window)
+    already_raised = store.fetch_raised_alert_ref(window)
     logger.info(
         "Scanning %d session(s) from the last %dh, %d alert(s) already raised",
         len(sessions),
@@ -62,13 +64,13 @@ def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None,
         len(already_raised),
     )
 
-    perform_cta_action = {job.name: job.perform_cta_action for job in config.jobs}
-    alerts = scan(sessions, config.jobs, already_raised)
+    perform_cta_action = {a.name: a.perform_cta_action for a in config.alerts}
+    alerts = scan(sessions, config.alerts, already_raised)
     for alert in alerts:
         logger.warning("Raising alert %s for %s %s", alert.describe(window), alert.resource_type, alert.resource_id)
         if dry_run:
             continue
-        if perform_cta_action[alert.job] and cta_client is not None:
+        if perform_cta_action[alert.name] and cta_client is not None:
             apply_action(alert, cta_client, window)
         store.record_alert(alert)
 
@@ -97,7 +99,7 @@ def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None,
 def main(config_file: Path | None, rolling_window_hours: int | None, dry_run: bool, verbose: int) -> None:
     """Tape Alerting System: detect recurring tape and drive failures.
 
-    Reads the finished tape sessions of the configured instance from PostgreSQL, runs the configured jobs and
+    Reads the finished tape sessions of the selected instances from PostgreSQL, evaluates the configured alerts and
     records new alerts in the tas_alerts_raised table, optionally disabling the tape or putting the drive down.
     """
     if config_file is None:
@@ -114,18 +116,21 @@ def main(config_file: Path | None, rolling_window_hours: int | None, dry_run: bo
         raise click.ClickException(f"Invalid configuration {config_file}: {exc}") from exc
 
     configure_logging(config.logging)
-    if not config.jobs:
-        logger.warning("No jobs configured in %s, nothing to do", config_file)
+    if not config.alerts:
+        logger.warning("No alerts configured in %s, nothing to do", config_file)
         return
     if dry_run:
         logger.warning("Dry run: no action will be taken and no alert recorded")
 
     cta_client = None
-    if not dry_run and any(job.perform_cta_action for job in config.jobs):
+    if not dry_run and any(a.perform_cta_action for a in config.alerts):
         cta_client = get_cta_client("CTA_ADMIN", **asdict(config.cta_admin))
 
-    with TasDatabase(config.database, config.instance) as store:
-        run_scan(config, store, cta_client, dry_run)
+    try:
+        with TasDatabase(config.database, config.instance_filter) as store:
+            run_scan(config, store, cta_client, dry_run)
+    except ValueError as exc:
+        raise click.ClickException(f"Invalid configuration {config_file}: {exc}") from exc
 
 
 if __name__ == "__main__":

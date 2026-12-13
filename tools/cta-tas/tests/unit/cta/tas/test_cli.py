@@ -11,7 +11,7 @@ from click.testing import CliRunner
 from cta.sdk.exceptions import BackendError
 from cta.sdk.models import TapeState
 from cta.tas.cli import main, run_scan
-from cta.tas.config import JobConfig, ResourceType, TasConfig
+from cta.tas.config import AlertConfig, ResourceType, TasConfig
 from cta.tas.models import Alert, TapeSession
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -26,7 +26,7 @@ class FakeStore:
     def fetch_sessions(self, hours: int) -> list[TapeSession]:
         return self.sessions
 
-    def fetch_raised(self, hours: int) -> set[tuple[str, ResourceType, str]]:
+    def fetch_raised_alert_ref(self, hours: int) -> set[tuple[str, ResourceType, str]]:
         return self.raised
 
     def record_alert(self, alert: Alert) -> None:
@@ -34,17 +34,17 @@ class FakeStore:
 
 
 def config(perform_cta_action: bool) -> TasConfig:
-    jobs = [
-        JobConfig(
+    alerts = [
+        AlertConfig(
             name=f"consecutive_{resource_type}",
-            check="consecutive_failures",
+            type="consecutive_failures",
             resource_type=resource_type,
             matching_sessions_threshold=2,
             perform_cta_action=perform_cta_action,
         )
         for resource_type in ("tape", "drive")
     ]
-    return TasConfig(instance="test", jobs=jobs).validate()
+    return TasConfig(instance_filter="test", alerts=alerts).validate()
 
 
 def failures() -> list[TapeSession]:
@@ -95,10 +95,10 @@ def test_run_scan_skips_already_raised():
 
 def test_cli_reports_invalid_config(tmp_path: Path):
     config_file = tmp_path / "cta-tas.toml"
-    config_file.write_text('[[jobs]]\nname = "a"\ncheck = "errors"\nresource_type = "tape"\n')
+    config_file.write_text('[[alerts]]\nname = "a"\ntype = "errors"\nresource_type = "tape"\n')
     result = CliRunner().invoke(main, ["-C", str(config_file)])
     assert result.exit_code == 1
-    assert "'instance' must be set" in result.output
+    assert "error_names" in result.output
 
 
 def test_cli_requires_config_file(tmp_path: Path):

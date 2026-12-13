@@ -13,23 +13,23 @@ from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
 _SESSIONS_QUERY = """
-    SELECT time, drive_name, host_name, logical_library, mount_type, status, tape_pool, vid, vo, fields
+    SELECT time, instance, drive_name, host_name, logical_library, mount_type, status, tape_pool, vid, vo, fields
     FROM {schema}.tape_session_finished
-    WHERE instance = %(instance)s AND time > now() - make_interval(hours => %(hours)s)
+    WHERE instance ~ %(instance_pattern)s AND time > now() - make_interval(hours => %(hours)s)
 """
 
 _RAISED_QUERY = """
     SELECT DISTINCT alert_name, resource_type, resource_id
     FROM {schema}.tas_alerts_raised
-    WHERE instance = %(instance)s AND time > now() - make_interval(hours => %(hours)s)
+    WHERE instance ~ %(instance_pattern)s AND time > now() - make_interval(hours => %(hours)s)
 """
 
 _INSERT_ALERT = """
     INSERT INTO {schema}.tas_alerts_raised (
-        time, instance, alert_name, resource_type, resource_id, session_count, counterpart_ids, mount_ids,
+        time, instance, alert_name, alert_type, resource_type, resource_id, session_count, counterpart_ids, mount_ids,
         matching_sessions_threshold, distinct_counterpart_ids_threshold, action, action_error
     ) VALUES (
-        %(time)s, %(instance)s, %(alert_name)s, %(resource_type)s, %(resource_id)s, %(session_count)s,
+        %(time)s, %(instance)s, %(alert_name)s, %(alert_type)s, %(resource_type)s, %(resource_id)s, %(session_count)s,
         %(counterpart_ids)s, %(mount_ids)s,
         %(matching_sessions_threshold)s, %(distinct_counterpart_ids_threshold)s, %(action)s, %(action_error)s
     )
@@ -42,10 +42,13 @@ class TasDatabase:
     Each recorded alert is committed immediately so that it deduplicates later runs even if this one fails.
     """
 
-    def __init__(self, config: DatabaseConfig, instance: str):
+    def __init__(self, config: DatabaseConfig, instance_filter: str | None):
         self._config = config
         self._schema = sql.Identifier(config.schema)
-        self._instance = instance
+        self._instance_filter = instance_filter
+        # Anchored so that the filter must match the whole instance name, as with re.fullmatch.
+        # Without a filter every non-NULL instance matches: recorded alerts require one.
+        self._instance_pattern = ".*" if instance_filter is None else f"^(?:{instance_filter})$"
         self._conn: psycopg.Connection[DictRow] | None = None
 
     def __enter__(self) -> TasDatabase:
@@ -61,6 +64,12 @@ class TasDatabase:
             autocommit=True,
             row_factory=dict_row,
         )
+        try:
+            self._conn.execute("SELECT '' ~ %s", (self._instance_pattern,))
+        except psycopg.errors.InvalidRegularExpression as exc:
+            self._conn.close()
+            self._conn = None
+            raise ValueError(f"Invalid instance_filter {self._instance_filter!r}: {exc}") from exc
         return self
 
     def __exit__(
@@ -76,13 +85,13 @@ class TasDatabase:
         return self._conn.execute(sql.SQL(query).format(schema=self._schema), params)  # type: ignore[arg-type]
 
     def fetch_sessions(self, hours: int) -> list[TapeSession]:
-        """Return this instance's tape sessions finished within the last ``hours``."""
-        rows = self._execute(_SESSIONS_QUERY, {"instance": self._instance, "hours": hours}).fetchall()
+        """Return the tape sessions of the selected instances finished within the last ``hours``."""
+        rows = self._execute(_SESSIONS_QUERY, {"instance_pattern": self._instance_pattern, "hours": hours}).fetchall()
         return [TapeSession.from_row(row) for row in rows]
 
-    def fetch_raised(self, hours: int) -> set[tuple[str, ResourceType, str]]:
+    def fetch_raised_alert_ref(self, hours: int) -> set[tuple[str, ResourceType, str]]:
         """Return the ``(alert name, resource_type, resource_id)`` of alerts raised within the last ``hours``."""
-        rows = self._execute(_RAISED_QUERY, {"instance": self._instance, "hours": hours}).fetchall()
+        rows = self._execute(_RAISED_QUERY, {"instance_pattern": self._instance_pattern, "hours": hours}).fetchall()
         return {(row["alert_name"], row["resource_type"], row["resource_id"]) for row in rows}
 
     def record_alert(self, alert: Alert) -> None:
@@ -90,8 +99,9 @@ class TasDatabase:
             _INSERT_ALERT,
             {
                 "time": alert.time,
-                "instance": self._instance,
-                "alert_name": alert.job,
+                "instance": alert.instance,
+                "alert_name": alert.name,
+                "alert_type": alert.type,
                 "resource_type": alert.resource_type,
                 "resource_id": alert.resource_id,
                 "session_count": len(alert.sessions),

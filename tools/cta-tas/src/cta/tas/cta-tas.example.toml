@@ -3,8 +3,10 @@
 
 # Example cta-tas configuration, usually installed as /etc/cta/cta-tas.toml.
 
-# CTA instance whose sessions are scanned, matched against the `instance` column of tape_session_finished.
-instance = "production"
+# PostgreSQL regular expression selecting the CTA instances whose sessions are scanned. It must match the whole
+# `instance` value of tape_session_finished, so "production" selects only that instance and "ctapps.*" selects
+# every instance whose name starts with ctapps. Omit it to scan every instance.
+instance_filter = "production"
 # Sessions and previously raised alerts are examined over this many hours.
 rolling_window_hours = 24
 
@@ -23,59 +25,60 @@ rolling_window_hours = 24
   # sslmode  = "verify-full"
   schema = "retention_3m"
 
-# Used only by jobs with `perform_cta_action = true`.
+# Used only by alerts with `perform_cta_action = true`. It must reach the frontend of every instance selected by
+# instance_filter.
 [cta_admin]
   exec_path = "/usr/bin/cta-admin"
   timeout   = 60
 
-  # name: unique job name, stored with every alert the job raises. Renaming a job forgets its already raised alerts.
-  # check: consecutive_failures | mount_count | errors
+  # name: unique alert name, stored with every alert raised. Renaming an alert forgets its already raised alerts.
+  # type: consecutive_failures | mount_count | errors
   # resource_type: tape | drive
-  # matching_sessions_threshold: minimum number of sessions matching the check.
+  # matching_sessions_threshold: minimum number of sessions matching the alert type.
   # distinct_counterpart_ids_threshold: minimum distinct drives (for a tape) or tapes (for a drive) among them.
   # perform_cta_action: disable the tape or put the drive down through cta-admin when the alert is raised.
 
-[[jobs]]
+[[alerts]]
   name                               = "consecutive_session_failed_tape"
-  check                              = "consecutive_failures"
+  type                               = "consecutive_failures"
   resource_type                      = "tape"
   matching_sessions_threshold        = 3
   distinct_counterpart_ids_threshold = 2
   perform_cta_action                 = true
 
-[[jobs]]
+[[alerts]]
   name                               = "consecutive_session_failed_drive"
-  check                              = "consecutive_failures"
+  type                               = "consecutive_failures"
   resource_type                      = "drive"
   matching_sessions_threshold        = 3
   distinct_counterpart_ids_threshold = 2
   perform_cta_action                 = true
 
-[[jobs]]
+[[alerts]]
   name                        = "too_many_mounts_tape"
-  check                       = "mount_count"
+  type                        = "mount_count"
   resource_type               = "tape"
   matching_sessions_threshold = 50
 
-[[jobs]]
+[[alerts]]
   name                               = "too_many_tape_alerts_tape"
-  check                              = "errors"
+  type                               = "errors"
   resource_type                      = "tape"
   matching_sessions_threshold        = 3
   distinct_counterpart_ids_threshold = 2
   error_names                        = ["Error_checkingTapeAlert"]
 
-[[jobs]]
+[[alerts]]
   name                               = "too_many_tape_position_errors_tape"
-  check                              = "errors"
+  type                               = "errors"
   resource_type                      = "tape"
   matching_sessions_threshold        = 3
   distinct_counterpart_ids_threshold = 2
   error_names                        = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
 
-[[jobs]]
+[[alerts]]
   name                               = "too_many_tape_position_errors_drive"
-  check                              = "errors"
+  type                               = "errors"
   resource_type                      = "drive"
   matching_sessions_threshold        = 3
   distinct_counterpart_ids_threshold = 2
