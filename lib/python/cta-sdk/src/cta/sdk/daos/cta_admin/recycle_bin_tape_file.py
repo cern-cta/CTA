@@ -72,6 +72,8 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
         self,
         *,
         vid: str | None = None,
+        archive_id: int | None = None,
+        copy_number: int | None = None,
         disk_file_ids: Iterable[str] | None = None,
         disk_instance_name: str | None = None,
         virtual_organization_name: str | None = None,
@@ -80,6 +82,8 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
     ) -> Iterator[RecycleBinTapeFile]:
         filters = {
             "vid": vid,
+            "id": archive_id,
+            "copynb": copy_number,
             "instance": disk_instance_name,
             "virtualorganisation": virtual_organization_name,
             "logunixtimemin": _epoch(min_deletion_time),

@@ -65,6 +65,18 @@ class TestList:
         assert len(list(dao.list(disk_file_ids=["df200"]))) == 1
         assert list(dao.list(disk_file_ids=["df200"], disk_instance_name="other")) == []
 
+    def test_list_by_archive_id(self, dao: RecycleBinTapeFileDaoMock):
+        assert len(list(dao.list(archive_id=200))) == 1
+        assert list(dao.list(archive_id=999)) == []
+
+    def test_list_by_copy_number(self, dao: RecycleBinTapeFileDaoMock):
+        assert len(list(dao.list(archive_id=200, copy_number=1))) == 1
+        assert list(dao.list(archive_id=200, copy_number=2)) == []
+
     def test_list_requires_a_filter(self, dao: RecycleBinTapeFileDaoMock):
         with pytest.raises(BackendError):
             list(dao.list())
+
+    def test_list_copy_number_alone_is_not_a_filter(self, dao: RecycleBinTapeFileDaoMock):
+        with pytest.raises(BackendError):
+            list(dao.list(copy_number=1))

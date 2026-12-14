@@ -14,6 +14,8 @@ def recycle_bin_tape_file():
 
 @recycle_bin_tape_file.command("list", aliases=["ls"])
 @click.option("--vid", "-v")
+@click.option("--archive-id", type=click.INT)
+@click.option("--copy-number", type=click.INT, help="Only with another filter.")
 @click.option("--disk-file-id", "--dfid", "disk_file_ids", multiple=True, help="Repeat for several files.")
 @click.option("--disk-instance", "--di")
 @click.option("--min-deletion-time", "--lmint", type=click.INT)
@@ -23,6 +25,8 @@ def recycle_bin_tape_file():
 def list_command(
     obj: AppContext,
     vid: str | None,
+    archive_id: int | None,
+    copy_number: int | None,
     disk_file_ids: tuple[str, ...],
     disk_instance: str | None,
     min_deletion_time: int | None,
@@ -30,13 +34,15 @@ def list_command(
     virtual_organization: str | None,
 ):
     """List CTA files in the recycle bin."""
-    if not any([vid, virtual_organization, disk_instance, disk_file_ids]):
+    if not any([vid, archive_id is not None, virtual_organization, disk_instance, disk_file_ids]):
         raise click.UsageError(
-            "You must specify one of: --vid, --disk-file-id, --disk-instance, or --virtual-organization"
+            "You must specify one of: --vid, --archive-id, --disk-file-id, --disk-instance, or --virtual-organization"
         )
 
     kwargs = {}
     kwargs |= {"vid": vid} if vid else {}
+    kwargs |= {"archive_id": archive_id} if archive_id is not None else {}
+    kwargs |= {"copy_number": copy_number} if copy_number is not None else {}
     kwargs |= {"virtual_organization_name": virtual_organization} if virtual_organization else {}
     kwargs |= {"min_deletion_time": min_deletion_time} if min_deletion_time else {}
     kwargs |= {"max_deletion_time": max_deletion_time} if max_deletion_time else {}

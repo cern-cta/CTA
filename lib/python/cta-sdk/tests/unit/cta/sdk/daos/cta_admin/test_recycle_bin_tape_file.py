@@ -118,6 +118,13 @@ class TestRecycleBinTapeFileDaoCtaAdmin:
         )
         assert len(return_objs) == 3
 
+    def test_list_by_archive_id_and_copy_number(self):
+        list(self.manager.list(archive_id=4302486079, copy_number=2))
+
+        self.mock_stream_run.assert_called_once_with(
+            ["cta-admin", "--jsonl", "recycletf", "ls", "--id", "4302486079", "--copynb", "2"]
+        )
+
     def test_list_with_disk_file_ids(self):
         list(self.manager.list(disk_file_ids=["31", "4296353178"], virtual_organization_name="IT"))
 

@@ -55,6 +55,8 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
         self,
         *,
         vid: str | None = None,
+        archive_id: int | None = None,
+        copy_number: int | None = None,
         disk_file_ids: Iterable[str] | None = None,
         disk_instance_name: str | None = None,
         virtual_organization_name: str | None = None,
@@ -62,8 +64,17 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
         max_deletion_time: datetime | int | None = None,
     ) -> Iterator[RecycleBinTapeFile]:
         ids = None if disk_file_ids is None else set(disk_file_ids)
-        # The same check as the frontend; unlike `tapefile ls`, disk file IDs do not need a disk instance
-        options = (vid, ids, disk_instance_name, virtual_organization_name, min_deletion_time, max_deletion_time)
+        # The same check as the frontend: unlike `tapefile ls`, disk file IDs do not need a disk instance, and the copy
+        # number does not count as a search option on its own
+        options = (
+            vid,
+            archive_id,
+            ids,
+            disk_instance_name,
+            virtual_organization_name,
+            min_deletion_time,
+            max_deletion_time,
+        )
         if all(option is None for option in options):
             raise BackendError("Must specify at least one search option", 1, "recycletf ls")
 
@@ -74,6 +85,8 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
             recycled
             for recycled in self._handler.iter(self.resource_type)
             if (vid is None or recycled.vid == vid)
+            and (archive_id is None or recycled.archive_id == archive_id)
+            and (copy_number is None or recycled.copy_number == copy_number)
             and (ids is None or recycled.disk_file.id in ids)
             and (disk_instance_name is None or recycled.disk_file.disk_instance_name == disk_instance_name)
             and (virtual_organization_name is None or recycled.virtual_organization_name == virtual_organization_name)

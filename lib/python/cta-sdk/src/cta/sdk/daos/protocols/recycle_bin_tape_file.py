@@ -78,6 +78,8 @@ class RecycleBinTapeFileDao(Protocol):
         self,
         *,
         vid: str | None = None,
+        archive_id: int | None = None,
+        copy_number: int | None = None,
         disk_file_ids: Iterable[str] | None = None,
         disk_instance_name: str | None = None,
         virtual_organization_name: str | None = None,
@@ -86,11 +88,13 @@ class RecycleBinTapeFileDao(Protocol):
     ) -> Iterator[RecycleBinTapeFile]:
         """List the recycle bin files matching all the given filters.
 
-        At least one filter other than the disk file IDs is required; the backend rejects other calls. Without
-        `disk_instance_name`, disk file IDs match the files of every disk instance.
+        At least one filter other than the disk file IDs and the copy number is required; the backend rejects other
+        calls. Without `disk_instance_name`, disk file IDs match the files of every disk instance.
 
         Args:
             vid: Only the files deleted from this tape (optional).
+            archive_id: Only the copies of the file with this archive file ID (optional).
+            copy_number: Only the copies with this copy number (optional).
             disk_file_ids: Only the files with these disk file IDs, as stored in the catalogue (optional).
             disk_instance_name: Only the files of this disk instance (optional).
             virtual_organization_name: Only the files of this virtual organization (optional).
