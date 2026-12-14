@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from cta.sdk.daos.mock import AdminUserDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import AdminUser, EntryLog, Metadata
 
 from .conftest import SEED_CREATION_TIME
@@ -52,7 +52,7 @@ class TestCreate:
         assert created.metadata.comment == "a new admin"
 
     def test_create_duplicate_raises(self, dao: AdminUserDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("admin_ci", comment="for the tests")
 
 
@@ -66,7 +66,7 @@ class TestUpdate:
         assert dao.get("admin_ci").metadata.creation.time == SEED_CREATION_TIME
 
     def test_update_missing_raises(self, dao: AdminUserDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("nobody", comment="x")
 
 
@@ -76,5 +76,5 @@ class TestDelete:
         assert list(dao.list()) == []
 
     def test_delete_missing_raises(self, dao: AdminUserDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("nobody")

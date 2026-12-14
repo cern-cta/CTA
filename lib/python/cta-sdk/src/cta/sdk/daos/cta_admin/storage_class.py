@@ -7,7 +7,7 @@ from typing import Any, override
 from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import StorageClassDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError
 from cta.sdk.models import Metadata, StorageClass
 
 
@@ -34,15 +34,11 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
 
     @override
     def get(self, name: str, /) -> StorageClass:
+        # `storageclass ls --name` fails with a user error for an unknown class: filter on the client side.
         try:
-            raw_sc = self._wrapper.get(self.resource_type, {"name": name})
-        except BackendError as e:
-            # issue in cta-cli no return code=2 and not [] on stdout
-            if "This result set is invalid" in e.error:
-                raise ResourceNotFoundError(self.resource_type, {"name": name}) from e
-            else:
-                raise
-
+            raw_sc = next(raw_item for raw_item in self._wrapper.list(self.resource_type) if raw_item["name"] == name)
+        except StopIteration as e:
+            raise ResourceNotFoundError(self.resource_type, {"name": name}) from e
         return self.raw_data_to_resource(raw_sc)
 
     @override

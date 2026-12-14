@@ -33,6 +33,9 @@ class ArchiveRouteDao(Protocol):
 
         Returns:
             ArchiveRoute: The archive route object containing route configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -54,6 +57,9 @@ class ArchiveRouteDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -78,6 +84,9 @@ class ArchiveRouteDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -102,5 +111,8 @@ class ArchiveRouteDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

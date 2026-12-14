@@ -29,6 +29,9 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             DiskInstance: The disk instance object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -48,6 +51,9 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -60,6 +66,9 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -72,5 +81,8 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

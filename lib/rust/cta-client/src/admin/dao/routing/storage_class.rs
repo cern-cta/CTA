@@ -7,7 +7,7 @@ use bon::bon;
 use cta_client_macros::admin_dao;
 use cta_model::routing::StorageClass;
 
-use crate::admin::{AdminError, AdminStream, commands::storage_class, dao::exactly_one};
+use crate::admin::{AdminError, AdminStream, commands::storage_class, dao::find_one};
 
 /// Storage classes: see [`StorageClass`].
 #[admin_dao]
@@ -16,9 +16,17 @@ pub struct StorageClasses;
 #[bon]
 impl StorageClasses {
     /// The storage class named `name`.
+    ///
+    /// Looked up on the client side.
     pub async fn get(&self, name: &str) -> Result<StorageClass, AdminError> {
-        let cmd = storage_class::Ls::builder().name(name).build();
-        exactly_one(self.client.stream_as(cmd).await?, "storage class", name).await
+        let wanted = name.to_owned();
+        find_one(
+            self.list().call().await?,
+            "storage class",
+            name,
+            move |class: &StorageClass| class.name == wanted,
+        )
+        .await
     }
 
     /// The storage classes (all of them, or those with files on a tape).

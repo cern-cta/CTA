@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import LogicalLibraryDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 from cta.sdk.models import LogicalLibraryState
 
 
@@ -50,7 +50,7 @@ class TestCreate:
             dao.create("ll_bad", physical_library_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: LogicalLibraryDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("loglib_ci", physical_library_name="physlib_ci", comment="for the tests")
 
 
@@ -64,7 +64,7 @@ class TestUpdate:
             dao.update("loglib_ci", physical_library_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: LogicalLibraryDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", comment="x")
 
 

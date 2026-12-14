@@ -8,7 +8,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler, as_timedelta
 from cta.sdk.daos.protocols import MountPolicyDao
-from cta.sdk.exceptions import BackendError
+from cta.sdk.exceptions import UserError
 from cta.sdk.models import ActivityMountRule, GroupMountRule, MountPolicy, UserMountRule
 
 
@@ -52,11 +52,7 @@ class MountPolicyDaoMock(MountPolicyDao):
             self._handler.iter(ActivityMountRule),
         ):
             if mr.mount_policy_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {mr} ",
-                    2,
-                    mr,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {mr} ", mr)
 
         self._handler.delete(self.resource_type, name)
 

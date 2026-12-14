@@ -29,6 +29,9 @@ class AdminUserDao(Protocol):
 
         Returns:
             AdminUser: The admin user matching the provided name.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -48,6 +51,9 @@ class AdminUserDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -60,6 +66,9 @@ class AdminUserDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -72,5 +81,8 @@ class AdminUserDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

@@ -30,6 +30,9 @@ class DriveDao(Protocol):
 
         Returns:
             Drive: The drive object matching the given name.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -56,6 +59,9 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -68,6 +74,9 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -82,6 +91,9 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -94,5 +106,8 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

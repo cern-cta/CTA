@@ -265,6 +265,11 @@ mod queue {
     }
 
     #[test]
+    fn order_by_defaults_to_queued_byte_count() {
+        assert_eq!(OrderBy::default(), OrderBy::QueuedByteCount);
+    }
+
+    #[test]
     fn summary_rejects_mixed_directions() {
         let mut requests = convert::<ShowQueuesItem, Queue>(cta_admin_jsonl!("requests.jsonl"));
         requests[1].request_type = RequestType::Retrieve;

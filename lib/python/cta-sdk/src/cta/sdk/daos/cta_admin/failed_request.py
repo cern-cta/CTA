@@ -74,7 +74,7 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
         )
 
     @override
-    def delete(self, id: str) -> None:
+    def delete(self, id: str, /) -> None:
         self._wrapper.delete(self.resource_type, {"objectid": id})
 
     @override

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from cta.sdk.daos.mock import ArchiveRouteDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 from cta.sdk.models import ArchiveRouteType
 
 DEFAULT = ArchiveRouteType.DEFAULT
@@ -51,7 +51,7 @@ class TestCreate:
             dao.create("sc_ci", 3, DEFAULT, tape_pool_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: ArchiveRouteDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("sc_ci", 1, DEFAULT, tape_pool_name="tp_ci", comment="for the tests")
 
 
@@ -69,7 +69,7 @@ class TestUpdate:
             dao.update("sc_ci", 1, DEFAULT, tape_pool_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: ArchiveRouteDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("sc_ci", 99, DEFAULT, comment="x")
 
 
@@ -80,5 +80,5 @@ class TestDelete:
             dao.get("sc_ci", 1, DEFAULT)
 
     def test_delete_missing_raises(self, dao: ArchiveRouteDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("sc_ci", 2, DEFAULT)

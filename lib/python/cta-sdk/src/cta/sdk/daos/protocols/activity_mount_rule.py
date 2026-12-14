@@ -31,6 +31,9 @@ class ActivityMountRuleDao(Protocol):
 
         Returns:
             ActivityMountRule: The activity mount rule object.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -52,6 +55,9 @@ class ActivityMountRuleDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -76,6 +82,9 @@ class ActivityMountRuleDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -100,5 +109,8 @@ class ActivityMountRuleDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

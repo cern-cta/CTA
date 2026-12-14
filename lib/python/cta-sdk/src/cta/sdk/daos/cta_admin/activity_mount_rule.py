@@ -34,19 +34,20 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
         )
 
     @override
-    def get(self, name: str, disk_instance: str, regex: str, /) -> ActivityMountRule:
+    def get(self, user_name: str, disk_instance_name: str, regex: str, /) -> ActivityMountRule:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_amr = next(
                 raw_item
                 for raw_item in self._wrapper.list(self.resource_type)
-                if raw_item["activityMountRule"] == name
-                and raw_item["diskInstance"] == disk_instance
+                if raw_item["activityMountRule"] == user_name
+                and raw_item["diskInstance"] == disk_instance_name
                 and raw_item["activityRegex"] == regex
             )
         except StopIteration as e:
             raise ResourceNotFoundError(
-                self.resource_type, {"activityMountRule": name, "diskInstance": disk_instance, "activityRegex": regex}
+                self.resource_type,
+                {"activityMountRule": user_name, "diskInstance": disk_instance_name, "activityRegex": regex},
             ) from e
 
         return self.raw_data_to_resource(raw_amr)
@@ -56,13 +57,15 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override
-    def delete(self, name: str, disk_instance: str, regex: str, /) -> None:
-        self._wrapper.delete(self.resource_type, {"name": name, "instance": disk_instance, "activityregex": regex})
+    def delete(self, user_name: str, disk_instance_name: str, regex: str, /) -> None:
+        self._wrapper.delete(
+            self.resource_type, {"name": user_name, "instance": disk_instance_name, "activityregex": regex}
+        )
 
     @override
     def create(
         self,
-        name: str,
+        user_name: str,
         disk_instance_name: str,
         regex: str,
         /,
@@ -73,7 +76,7 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
         self._wrapper.create(
             self.resource_type,
             {
-                "name": name,
+                "name": user_name,
                 "instance": disk_instance_name,
                 "activityregex": regex,
             },
@@ -86,7 +89,7 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
     @override
     def update(
         self,
-        name: str,
+        user_name: str,
         disk_instance_name: str,
         regex: str,
         /,
@@ -101,7 +104,7 @@ class ActivityMountRuleDaoCtaAdmin(ActivityMountRuleDao):
         self._wrapper.update(
             self.resource_type,
             {
-                "name": name,
+                "name": user_name,
                 "instance": disk_instance_name,
                 "activityregex": regex,
             },

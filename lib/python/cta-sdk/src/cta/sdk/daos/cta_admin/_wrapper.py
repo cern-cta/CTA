@@ -9,7 +9,7 @@ from collections.abc import Generator, Iterable, Mapping
 from logging import getLogger
 from typing import Any
 
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceConflictError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceConflictError, ResourceNotFoundError, UserError
 
 LOGGER = getLogger("cta.sdk")
 FLAG = object()
@@ -37,6 +37,13 @@ class CtaAdminWrapper:
         extra = {"XrdSecPROTOCOL": "sss", "XrdSecSSSKT": kt} if kt is not None and os.access(kt, os.R_OK) else {}
         return os.environ | extra
 
+    @staticmethod
+    def _error_from_exit_code(error: str, return_code: int, cmd: Any) -> BackendError:
+        """Exit code 2 means that `cta-admin` rejected the command; anything else is a backend failure."""
+        if return_code == UserError.RETURN_CODE:
+            return UserError(error, cmd)
+        return BackendError(error, return_code, cmd)
+
     def _run_command(
         self,
         cmd: list[str],
@@ -56,7 +63,7 @@ class CtaAdminWrapper:
             raise BackendError((e.stderr or b"").decode("utf-8"), 1, cmd) from e
 
         if cmd_call.returncode != 0:
-            raise BackendError(cmd_call.stderr, cmd_call.returncode, cmd_call.args)
+            raise self._error_from_exit_code(cmd_call.stderr, cmd_call.returncode, cmd_call.args)
 
         return cmd_call
 
@@ -87,7 +94,7 @@ class CtaAdminWrapper:
 
             else:
                 if proc.returncode != 0:
-                    raise BackendError(f"{stderr}", proc.returncode, cmd)
+                    raise self._error_from_exit_code(f"{stderr}", proc.returncode, cmd)
 
     @property
     def cta_version(self) -> dict[str, Any]:
@@ -102,50 +109,28 @@ class CtaAdminWrapper:
     ) -> None:
         payload = [resource_id] if isinstance(resource_id, str) else CtaAdminWrapper.build_options(resource_id)
         payload += CtaAdminWrapper.build_options(data)
-        try:
-            self._run_command([*self.base_command, resource_type, "add", *payload])
-        except BackendError as e:
-            if e.return_code == 2:
-                raise ResourceAlreadyExistsError(resource_type, resource_id) from e
-            raise
+        self._run_command([*self.base_command, resource_type, "add", *payload])
 
     def update(self, resource_type: str, resource_id: dict[str, Any] | str, data: dict[str, Any]) -> None:
         payload = [resource_id] if isinstance(resource_id, str) else CtaAdminWrapper.build_options(resource_id)
         payload += CtaAdminWrapper.build_options(data)
 
-        try:
-            self._run_command([*self.base_command, resource_type, "ch", *payload])
-        except BackendError as e:
-            if e.return_code == 2:
-                raise ResourceNotFoundError(resource_type, resource_id) from e
-            raise
+        self._run_command([*self.base_command, resource_type, "ch", *payload])
 
     def delete(self, resource_type: str, resource_id: dict[str, Any] | str, data: dict[str, Any] | None = None) -> None:
         payload = [resource_id] if isinstance(resource_id, str) else CtaAdminWrapper.build_options(resource_id)
         payload += CtaAdminWrapper.build_options(data)
 
-        try:
-            self._run_command([*self.base_command, resource_type, "rm", *payload])
-        except BackendError as e:
-            if e.return_code == 2:
-                raise ResourceNotFoundError(resource_type, resource_id) from e
-            raise
+        self._run_command([*self.base_command, resource_type, "rm", *payload])
 
     def get(self, resource_type: str, resource_id: dict[str, Any] | str) -> dict[str, Any]:
         payload = [resource_id] if isinstance(resource_id, str) else CtaAdminWrapper.build_options(resource_id)
-        try:
-            cmd_call = self._run_command([*self.base_command, resource_type, "ls", *payload])
-        except BackendError as e:
-            if e.return_code == 2:
-                raise ResourceNotFoundError(resource_type, resource_id) from e
-            raise
-        else:
-            if len(lines := cmd_call.stdout.splitlines()) > 1:
-                raise ResourceConflictError(resource_type, resource_id, len(lines))
-            elif len(lines) == 0:
-                raise ResourceNotFoundError(resource_type, resource_id)
-            else:
-                return json.loads(lines[0])
+        cmd_call = self._run_command([*self.base_command, resource_type, "ls", *payload])
+        if len(lines := cmd_call.stdout.splitlines()) > 1:
+            raise ResourceConflictError(resource_type, resource_id, len(lines))
+        if len(lines) == 0:
+            raise ResourceNotFoundError(resource_type, resource_id)
+        return json.loads(lines[0])
 
     def list(self, resource_type: str, filters: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         payload = CtaAdminWrapper.build_options(filters)

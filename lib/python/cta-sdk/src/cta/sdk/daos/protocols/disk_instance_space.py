@@ -31,6 +31,9 @@ class DiskInstanceSpaceDao(Protocol):
 
         Returns:
             DiskInstanceSpace: The disk instance space object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -51,6 +54,9 @@ class DiskInstanceSpaceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -76,6 +82,9 @@ class DiskInstanceSpaceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -100,5 +109,8 @@ class DiskInstanceSpaceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import MediaTypeDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ class TestCreate:
         assert mt.primary_density_code == 3
 
     def test_create_duplicate_raises(self, dao: MediaTypeDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("LTO8", cartridge_type="x", capacity=1, comment="for the tests")
 
 
@@ -50,7 +50,7 @@ class TestUpdate:
         assert mt.secondary_density_code == 9
 
     def test_update_missing_raises(self, dao: MediaTypeDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", cartridge_type="x")
 
 

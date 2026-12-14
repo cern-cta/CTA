@@ -29,6 +29,9 @@ class RepackQueueDao(Protocol):
 
         Returns:
             RepackQueue: The repack request object containing operation details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -48,6 +51,9 @@ class RepackQueueDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -74,5 +80,8 @@ class RepackQueueDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

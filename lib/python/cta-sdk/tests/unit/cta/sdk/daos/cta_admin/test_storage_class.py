@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import StorageClassDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
+from cta.sdk.exceptions import ResourceNotFoundError
 from cta.sdk.models import EntryLog, Metadata, StorageClass
 
 Dao = tuple[StorageClassDaoCtaAdmin, MagicMock]
@@ -92,12 +93,16 @@ class TestStorageClassDaoCtaAdmin:
             ]
         )
 
-    @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(0, 1)}], indirect=True)
+    @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_get_command(self, ref_obj: StorageClass):
         return_obj = self.manager.get("atlaspps")
-
-        self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "storageclass", "ls", "--name", "atlaspps"])
+        self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "storageclass", "ls"])
         assert asdict(return_obj) == asdict(ref_obj)
+
+    @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
+    def test_get_unknown_name_raises(self):
+        with pytest.raises(ResourceNotFoundError):
+            self.manager.get("missing")
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self):

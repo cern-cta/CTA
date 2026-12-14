@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import GroupMountRuleDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DiskInstance, GroupMountRule, MountPolicy
 
 
@@ -30,7 +30,7 @@ class GroupMountRuleDaoMock(GroupMountRuleDao):
             self._handler.get(DiskInstance, disk_instance_name)
             self._handler.get(MountPolicy, mount_policy_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         group_mount_rule = GroupMountRule(
             group_name,
             disk_instance_name,
@@ -66,6 +66,6 @@ class GroupMountRuleDaoMock(GroupMountRuleDao):
                 try:
                     group_mount_rule.mount_policy_name = self._handler.get(MountPolicy, mount_policy_name).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             group_mount_rule.metadata = self._handler.refresh_metadata(group_mount_rule.metadata, comment=comment)

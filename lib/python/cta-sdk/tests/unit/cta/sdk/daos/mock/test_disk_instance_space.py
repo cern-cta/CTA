@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from cta.sdk.daos.mock import DiskInstanceSpaceDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -50,7 +50,7 @@ class TestCreate:
             dao.create("space_bad", "ghost", free_space_url="u", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: DiskInstanceSpaceDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("space_ci", "instance_ci", free_space_url="u", comment="for the tests")
 
 
@@ -62,7 +62,7 @@ class TestUpdate:
         assert space.refresh_interval == timedelta(seconds=99)
 
     def test_update_missing_raises(self, dao: DiskInstanceSpaceDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", "instance_ci", free_space_url="u")
 
 

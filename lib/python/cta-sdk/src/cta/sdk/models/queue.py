@@ -1,10 +1,11 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from abc import ABC
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Annotated, Any, ClassVar, Final, Literal, overload, override
+from itertools import groupby
+from typing import Annotated, Final, Literal, override
 
 from cta.sdk.units import Byte
 
@@ -76,14 +77,33 @@ class Queue:
         return f"Queue({self.request_type},{self.tape_pool_name if self.vid is None else self.vid})"
 
 
-@dataclass
-class QueueSummary(ABC):
-    """Abstract Class to Grouped request information.
+GroupBy = Literal["logical_library_name", "tape_pool_name", "virtual_organization_name"]
+"""The [Queue][cta.sdk.models.queue.Queue] field the queues are grouped by in a summary."""
 
-    Each concrete class has to define the `group_by` class attribute to work
+OrderBy = Literal[
+    "min_age",
+    "oldest_age",
+    "queued_file_count",
+    "queued_byte_count",
+    "mount_count",
+    "transferred_file_count",
+    "transferred_byte_count",
+    "tapes_count",
+    "tapes_file_count",
+    "tapes_byte_count",
+    "tapes_capacity",
+    "highest_priority",
+]
+"""The [QueueSummary][cta.sdk.models.queue.QueueSummary] field the summaries are sorted by."""
+
+
+@dataclass
+class QueueSummary:
+    """The queues sharing a value of a field, summed up (see [summarize][cta.sdk.models.queue.summarize]).
 
     Attributes:
-        group_id: Value of the `group_by` field shared by the group
+        group_by: The [Queue][cta.sdk.models.queue.Queue] field the queues are grouped by
+        group_value: Value of the `group_by` field shared by the group
         min_age: Minimum age for files in grouped request
         oldest_age: Age of the oldest file in grouped request
         queued_file_count: Total queued file count in group
@@ -91,37 +111,15 @@ class QueueSummary(ABC):
         mount_count: Total current mount count in group
         transferred_file_count: Total current file count in group
         transferred_byte_count: Total current byte count in group
-        tapes_count: Total tape count in group
+        tapes_count: Distinct tapes the requests are for (retrieve queues only, `None` for archive queues)
         tapes_file_count: Total file count on tapes in group
         tapes_byte_count: Total byte count on tapes in group
         tapes_capacity: Total capacity of tapes in group
         highest_priority: Highest priority in group
     """
 
-    _registry: ClassVar[dict[str, type[QueueSummary]]] = {}
-    group_by: ClassVar[str]
-    """Key than subclasses need to specify"""
-
-    def __post_init__(self):
-        """Prevent instantiation of the abstract base class."""
-        if type(self) is QueueSummary:
-            raise TypeError("QueueSummary is abstract and cannot be instantiated")
-
-    @classmethod
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        """
-        Register the subclass for lookup by name.
-
-        Use the [grouped_by][cta.sdk.models.queue.QueueSummary.grouped_by] method for lookup.
-        """
-        super().__init_subclass__(**kwargs)
-
-        if cls.group_by in cls._registry:
-            raise ValueError(f"Duplicate group_by: {cls.group_by}")
-
-        cls._registry[cls.group_by] = cls
-
-    group_id: str
+    group_by: GroupBy
+    group_value: str
     min_age: timedelta = timedelta(seconds=1_000_000_000)
     oldest_age: timedelta = timedelta()
     queued_file_count: int = 0
@@ -135,47 +133,61 @@ class QueueSummary(ABC):
     tapes_capacity: Annotated[int, Byte] = 0
     highest_priority: int = 0
 
-    @overload
-    @classmethod
-    def grouped_by(cls, key: Literal["tape_pool_name"]) -> type[QueueSummaryByTapePool]: ...
-    @overload
-    @classmethod
-    def grouped_by(cls, key: Literal["logical_library_name"]) -> type[QueueSummaryByLogicalLibrary]: ...
-    @overload
-    @classmethod
-    def grouped_by(cls, key: Literal["virtual_organization_name"]) -> type[QueueSummaryByVirtualOrganization]: ...
-    @overload
-    @classmethod
-    def grouped_by(
-        cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
-    ) -> type[QueueSummary]: ...
-    @classmethod
-    def grouped_by(
-        cls, key: Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
-    ) -> type[QueueSummary]:
-        """Get a real QueueSummary with the corresponding grouping key set.
 
-        Returns:
-            type["QueueSummary"]: Concrete QueueSummary with `group_by` set
-        """
-        return cls._registry[key]
+def summarize(
+    queues: Sequence[Queue],
+    group_by: GroupBy,
+    order_by: OrderBy = "queued_byte_count",
+) -> list[QueueSummary]:
+    """Sum up the queues sharing a value of `group_by`, sorted by `order_by` (ascending).
 
+    The queues must all have the same request type; the distinct tapes are counted for retrieve queues only.
 
-@dataclass
-class QueueSummaryByTapePool(QueueSummary):
-    """User Request Summary with "tape_pool_name" as `group_by`."""
+    Args:
+        queues: The queues to summarize (all of the same request type).
+        group_by: The queue attribute to group by.
+        order_by: The summary attribute to sort by.
 
-    group_by: ClassVar[str] = "tape_pool_name"
-    """`tape_pool_name` as grouping key"""
+    Returns:
+        The aggregated statistics of each group.
 
+    Raises:
+        ValueError: If archive and retrieve queues are mixed.
+    """
+    if not queues:
+        return []
 
-@dataclass
-class QueueSummaryByLogicalLibrary(QueueSummary):
-    group_by: ClassVar[str] = "logical_library_name"
-    """`logical_library_name` as grouping key"""
+    request_type = queues[0].request_type
 
+    if any(request_type != q.request_type for q in queues):
+        raise ValueError("Only treat same type of queues, RETRIEVE or ARCHIVE")
 
-@dataclass
-class QueueSummaryByVirtualOrganization(QueueSummary):
-    group_by: ClassVar[str] = "virtual_organization_name"
-    """`virtual_organization_name` as grouping key"""
+    summaries: list[QueueSummary] = []
+
+    for value, members in groupby(
+        sorted(queues, key=lambda q: getattr(q, group_by)), key=lambda q: getattr(q, group_by)
+    ):
+        summary = QueueSummary(group_by, value)
+        tapes = set()
+
+        for q in members:
+            summary.queued_file_count += q.queued_file_count
+            summary.queued_byte_count += q.queued_byte_count
+            summary.mount_count += q.mount_count
+            summary.transferred_file_count += q.transferred_file_count
+            summary.transferred_byte_count += q.transferred_byte_count
+            summary.tapes_file_count += q.tapes_file_count
+            summary.tapes_byte_count += q.tapes_byte_count
+            summary.tapes_capacity += q.tapes_capacity
+            summary.min_age = min(q.min_age, summary.min_age)
+            summary.oldest_age = max(q.oldest_age, summary.oldest_age)
+            summary.highest_priority = max(q.priority, summary.highest_priority)
+            tapes.add(q.vid)
+
+        if request_type == RequestType.RETRIEVE:
+            summary.tapes_count = len(tapes)
+
+        summaries.append(summary)
+
+    # `tapes_count` is None for archive queues: sort it as 0, like the Rust client.
+    return sorted(summaries, key=lambda summary: getattr(summary, order_by) or 0)

@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import PhysicalLibraryDao
-from cta.sdk.exceptions import BackendError
+from cta.sdk.exceptions import UserError
 from cta.sdk.models import LogicalLibrary, PhysicalLibrary, PhysicalLibraryState
 
 
@@ -60,11 +60,7 @@ class PhysicalLibraryDaoMock(PhysicalLibraryDao):
     def delete(self, name: str, /) -> None:
         for ll in self._handler.iter(LogicalLibrary):
             if ll.physical_library_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {ll} ",
-                    2,
-                    ll,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {ll} ", ll)
 
         self._handler.delete(self.resource_type, name)
 

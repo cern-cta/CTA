@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import UserMountRuleDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ class TestCreate:
             dao.create("user_bad", "instance_ci", mount_policy_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: UserMountRuleDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("user_ci", "instance_ci", mount_policy_name="mp_ci", comment="for the tests")
 
 
@@ -55,7 +55,7 @@ class TestUpdate:
             dao.update("user_ci", "instance_ci", mount_policy_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: UserMountRuleDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", "instance_ci", comment="x")
 
 
@@ -66,5 +66,5 @@ class TestDelete:
             dao.get("user_ci", "instance_ci")
 
     def test_delete_missing_raises(self, dao: UserMountRuleDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost", "instance_ci")

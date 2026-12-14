@@ -33,17 +33,17 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
         )
 
     @override
-    def get(self, name: str, disk_instance: str, /) -> GroupMountRule:
+    def get(self, group_name: str, disk_instance_name: str, /) -> GroupMountRule:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_gmr = next(
                 raw_item
                 for raw_item in self._wrapper.list(self.resource_type)
-                if raw_item["groupMountRule"] == name and raw_item["diskInstance"] == disk_instance
+                if raw_item["groupMountRule"] == group_name and raw_item["diskInstance"] == disk_instance_name
             )
         except StopIteration as e:
             raise ResourceNotFoundError(
-                self.resource_type, {"groupMountRule": name, "diskInstance": disk_instance}
+                self.resource_type, {"groupMountRule": group_name, "diskInstance": disk_instance_name}
             ) from e
         return self.raw_data_to_resource(raw_gmr)
 
@@ -52,13 +52,13 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override
-    def delete(self, name: str, disk_instance: str, /) -> None:
-        self._wrapper.delete(self.resource_type, {"name": name, "instance": disk_instance})
+    def delete(self, group_name: str, disk_instance_name: str, /) -> None:
+        self._wrapper.delete(self.resource_type, {"name": group_name, "instance": disk_instance_name})
 
     @override
     def create(
         self,
-        name: str,
+        group_name: str,
         disk_instance_name: str,
         /,
         *,
@@ -68,7 +68,7 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
         self._wrapper.create(
             self.resource_type,
             {
-                "name": name,
+                "name": group_name,
                 "instance": disk_instance_name,
             },
             data={"mountpolicy": mount_policy_name, "comment": comment},
@@ -77,7 +77,7 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
     @override
     def update(
         self,
-        name: str,
+        group_name: str,
         disk_instance_name: str,
         /,
         *,
@@ -91,7 +91,7 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
         self._wrapper.update(
             self.resource_type,
             {
-                "name": name,
+                "name": group_name,
                 "instance": disk_instance_name,
             },
             data=data,

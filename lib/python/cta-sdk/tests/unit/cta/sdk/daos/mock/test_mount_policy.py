@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from cta.sdk.daos.mock import MountPolicyDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -44,7 +44,7 @@ class TestCreate:
         assert mp.min_retrieve_age == timedelta(seconds=120)
 
     def test_create_duplicate_raises(self, dao: MountPolicyDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("mp_ci", comment="for the tests")
 
 
@@ -56,7 +56,7 @@ class TestUpdate:
         assert mp.min_retrieve_age == timedelta(minutes=5)
 
     def test_update_missing_raises(self, dao: MountPolicyDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", archive_priority=1)
 
 

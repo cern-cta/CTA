@@ -14,8 +14,7 @@ from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_dataclasses
-from cta.sdk.daos.protocols.queue import GroupBy, OrderBy
-from cta.sdk.models import RequestType
+from cta.sdk.models import GroupBy, OrderBy, RequestType
 
 GroupByAlias = Literal["ll", "tp", "vo"]
 GROUP_BY_CHOICES = get_args(GroupBy) + get_args(GroupByAlias)

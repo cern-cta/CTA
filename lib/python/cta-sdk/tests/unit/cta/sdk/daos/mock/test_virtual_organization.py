@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import VirtualOrganizationDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -39,7 +39,7 @@ class TestCreate:
             dao.create("vo_bad", disk_instance_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: VirtualOrganizationDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("vo_ci", disk_instance_name="instance_ci", comment="for the tests")
 
 
@@ -56,7 +56,7 @@ class TestUpdate:
             dao.update("vo_ci", disk_instance_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: VirtualOrganizationDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", comment="x")
 
 

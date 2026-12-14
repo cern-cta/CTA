@@ -68,19 +68,24 @@ class TestRequestDaoCtaAdmin:
     def test_summary_command(self):
         return_objs = self.manager.list(request_type=RequestType.ARCHIVE)
 
-        return_obj = QueueDaoCtaAdmin.summary(list(return_objs), "tape_pool_name")
-        assert return_obj[1] == QueueSummary.grouped_by("tape_pool_name")(
-            "backup_HDFS",
-            timedelta(seconds=14400),
-            timedelta(seconds=7945),
-            11,
-            13719010203,
-            0,
-            0,
-            0,
-            None,
-            8322890,
-            18679761883902038,
-            12397000000000000,
-            250,
+        summaries = QueueDaoCtaAdmin.summary(list(return_objs), "tape_pool_name", "queued_byte_count")
+
+        # same input and expected values as `summary` in lib/rust/cta-model/src/scheduler/tests.rs
+        assert len(summaries) == 2
+        assert summaries[0].group_value == "vo_AMS"
+        assert summaries[1] == QueueSummary(
+            group_by="tape_pool_name",
+            group_value="backup_HDFS",
+            min_age=timedelta(seconds=14400),
+            oldest_age=timedelta(seconds=7945),
+            queued_file_count=11,
+            queued_byte_count=13719010203,
+            mount_count=0,
+            transferred_file_count=0,
+            transferred_byte_count=0,
+            tapes_count=None,
+            tapes_file_count=8322890,
+            tapes_byte_count=18679761883902038,
+            tapes_capacity=12397000000000000,
+            highest_priority=250,
         )

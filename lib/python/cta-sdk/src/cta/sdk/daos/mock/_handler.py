@@ -24,7 +24,7 @@ from typing import (
 )
 
 from cattrs.preconf.json import make_converter
-from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import EntryLog, Metadata
 
 
@@ -87,7 +87,9 @@ class CtaMockHandler:
         resource_file.parent.mkdir(parents=True, exist_ok=True)
 
         if resource_file.is_file():
-            raise ResourceAlreadyExistsError(self.class_to_dir_name(type(obj)), self.resource_id(*primary_keys))
+            raise UserError(
+                f"{self.class_to_dir_name(type(obj))}({self.resource_id(*primary_keys)}) already exists", obj
+            )
 
         resource_file.write_text(self.converter.dumps(obj))
 
@@ -95,7 +97,7 @@ class CtaMockHandler:
         resource_file = self._resource_file(resource_type, *primary_keys)
 
         if not resource_file.is_file():
-            raise ResourceNotFoundError(self.class_to_dir_name(resource_type), self.resource_id(*primary_keys))
+            raise self._missing_resource_error(resource_type, *primary_keys)
 
         resource_file.unlink()
 
@@ -122,10 +124,20 @@ class CtaMockHandler:
         resource_type: type[D],
         *primary_keys: Any,
     ) -> Generator[D]:
-        obj = self.get(resource_type, *primary_keys)
+        try:
+            obj = self.get(resource_type, *primary_keys)
+        except ResourceNotFoundError as e:
+            raise self._missing_resource_error(resource_type, *primary_keys) from e
         yield obj
 
         self._resource_file(resource_type, *primary_keys).write_text(self.converter.dumps(obj))
+
+    def _missing_resource_error(self, resource_type: type[DataClassProtocol], *primary_keys: Any) -> UserError:
+        """Error of a command (delete, update) on a missing resource, as the real backend reports it."""
+        return UserError(
+            f"{self.class_to_dir_name(resource_type)}({self.resource_id(*primary_keys)}) does not exist",
+            primary_keys,
+        )
 
     @staticmethod
     def class_to_dir_name(resource_type: type[DataClassProtocol]) -> str:

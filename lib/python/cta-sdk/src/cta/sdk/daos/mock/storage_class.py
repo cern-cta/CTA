@@ -7,7 +7,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import StorageClassDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import ArchiveRoute, RecycleBinTapeFile, StorageClass, TapeFile, VirtualOrganization
 
 
@@ -30,7 +30,7 @@ class StorageClassDaoMock(StorageClassDao):
         try:
             self._handler.get(VirtualOrganization, virtual_organization_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         storage_class = StorageClass(
             name,
             virtual_organization_name=virtual_organization_name,
@@ -51,11 +51,7 @@ class StorageClassDaoMock(StorageClassDao):
             self._handler.iter(ArchiveRoute),
         ):
             if obj.storage_class_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ",
-                    2,
-                    obj,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ", obj)
         self._handler.delete(self.resource_type, name)
 
     @override
@@ -85,7 +81,7 @@ class StorageClassDaoMock(StorageClassDao):
                         VirtualOrganization, virtual_organization_name
                     ).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
             if replica_count is not None:
                 storage_class.replica_count = replica_count
 

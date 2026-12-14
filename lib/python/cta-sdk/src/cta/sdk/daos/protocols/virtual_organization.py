@@ -29,6 +29,9 @@ class VirtualOrganizationDao(Protocol):
 
         Returns:
             VirtualOrganization: The virtual organization object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -48,6 +51,9 @@ class VirtualOrganizationDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -76,6 +82,9 @@ class VirtualOrganizationDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -104,5 +113,8 @@ class VirtualOrganizationDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

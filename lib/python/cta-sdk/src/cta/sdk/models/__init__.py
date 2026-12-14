@@ -37,11 +37,10 @@ from .mount_policy import MountPolicy
 from .mount_type import MountType
 from .physical_library import PhysicalLibrary, PhysicalLibraryState
 from .queue import (
+    GroupBy,
+    OrderBy,
     Queue,
     QueueSummary,
-    QueueSummaryByLogicalLibrary,
-    QueueSummaryByTapePool,
-    QueueSummaryByVirtualOrganization,
 )
 from .recycle_bin_tape_file import RecycleBinTapeFile
 from .repack_queue import (
@@ -84,6 +83,7 @@ __all__ = [
     "FailedRequestDiskFile",
     "FailedRequestSummary",
     "FailedRequestTapeFile",
+    "GroupBy",
     "GroupMountRule",
     "LogicalLibrary",
     "LogicalLibraryState",
@@ -91,13 +91,11 @@ __all__ = [
     "Metadata",
     "MountPolicy",
     "MountType",
+    "OrderBy",
     "PhysicalLibrary",
     "PhysicalLibraryState",
     "Queue",
     "QueueSummary",
-    "QueueSummaryByLogicalLibrary",
-    "QueueSummaryByTapePool",
-    "QueueSummaryByVirtualOrganization",
     "RecycleBinTapeFile",
     "RepackOperation",
     "RepackQueue",

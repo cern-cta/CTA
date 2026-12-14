@@ -29,6 +29,9 @@ class StorageClassDao(Protocol):
 
         Returns:
             StorageClass: The storage class object containing policy configuration.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -52,6 +55,9 @@ class StorageClassDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -74,6 +80,9 @@ class StorageClassDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -96,5 +105,8 @@ class StorageClassDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

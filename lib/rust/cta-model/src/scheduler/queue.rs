@@ -118,7 +118,7 @@ impl GroupBy {
 
 /// The field the summaries are sorted by in a [`summarize`].
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "snake_case")]
 pub enum OrderBy {
@@ -128,7 +128,8 @@ pub enum OrderBy {
     OldestAge,
     /// [`QueueSummary::queued_file_count`]
     QueuedFileCount,
-    /// [`QueueSummary::queued_byte_count`]
+    /// [`QueueSummary::queued_byte_count`] (the default)
+    #[default]
     QueuedByteCount,
     /// [`QueueSummary::mount_count`]
     MountCount,

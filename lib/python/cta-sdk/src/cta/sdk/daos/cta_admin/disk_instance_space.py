@@ -36,16 +36,16 @@ class DiskInstanceSpaceDaoCtaAdmin(DiskInstanceSpaceDao):
         )
 
     @override
-    def get(self, name: str, disk_instance: str, /) -> DiskInstanceSpace:
+    def get(self, name: str, disk_instance_name: str, /) -> DiskInstanceSpace:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_dis = next(
                 raw_item
                 for raw_item in self._wrapper.list(self.resource_type)
-                if raw_item["name"] == name and raw_item["diskInstance"] == disk_instance
+                if raw_item["name"] == name and raw_item["diskInstance"] == disk_instance_name
             )
         except StopIteration as e:
-            raise ResourceNotFoundError(self.resource_type, {"name": name, "diskInstance": disk_instance}) from e
+            raise ResourceNotFoundError(self.resource_type, {"name": name, "diskInstance": disk_instance_name}) from e
         return self.raw_data_to_resource(raw_dis)
 
     @override
@@ -53,8 +53,8 @@ class DiskInstanceSpaceDaoCtaAdmin(DiskInstanceSpaceDao):
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override
-    def delete(self, name: str, disk_instance: str, /) -> None:
-        self._wrapper.delete(self.resource_type, {"name": name, "diskinstance": disk_instance})
+    def delete(self, name: str, disk_instance_name: str, /) -> None:
+        self._wrapper.delete(self.resource_type, {"name": name, "diskinstance": disk_instance_name})
 
     @override
     def create(

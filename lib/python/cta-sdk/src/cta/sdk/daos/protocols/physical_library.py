@@ -30,6 +30,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             PhysicalLibrary: The physical library object containing hardware specifications.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -53,6 +56,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -89,6 +95,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -119,6 +128,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -131,6 +143,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -142,5 +157,8 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.mock import DiskInstanceDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 from cta.sdk.models import TapeFile
 
 from .conftest import SEED_CREATION_TIME
@@ -37,7 +37,7 @@ class TestCreate:
         assert dao.get("instance_new").metadata.comment == "new"
 
     def test_create_duplicate_raises(self, dao: DiskInstanceDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("instance_ci", comment="for the tests")
 
 
@@ -51,7 +51,7 @@ class TestUpdate:
         assert dao.get("instance_ci").metadata.creation.time == SEED_CREATION_TIME
 
     def test_update_missing_raises(self, dao: DiskInstanceDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", comment="x")
 
 
@@ -68,7 +68,7 @@ class TestDelete:
             dao.delete("instance_ci")
 
     def test_delete_missing_raises(self, dao: DiskInstanceDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost")
 
 

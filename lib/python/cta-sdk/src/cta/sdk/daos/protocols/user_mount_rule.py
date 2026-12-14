@@ -30,6 +30,9 @@ class UserMountRuleDao(Protocol):
 
         Returns:
             UserMountRule: The user mount rule object.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -50,6 +53,9 @@ class UserMountRuleDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -72,6 +78,9 @@ class UserMountRuleDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -94,5 +103,8 @@ class UserMountRuleDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

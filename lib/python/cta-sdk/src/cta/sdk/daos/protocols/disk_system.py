@@ -30,6 +30,9 @@ class DiskSystemDao(Protocol):
 
         Returns:
             DiskSystem: The disk system object containing policy configuration.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -49,6 +52,9 @@ class DiskSystemDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -78,6 +84,9 @@ class DiskSystemDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -102,5 +111,8 @@ class DiskSystemDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

@@ -7,7 +7,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import VirtualOrganizationDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DiskInstance, StorageClass, TapePool, VirtualOrganization
 
 
@@ -33,7 +33,7 @@ class VirtualOrganizationDaoMock(VirtualOrganizationDao):
         try:
             self._handler.get(DiskInstance, disk_instance_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         virtual_organization = VirtualOrganization(
             name,
             disk_instance_name=disk_instance_name,
@@ -56,11 +56,7 @@ class VirtualOrganizationDaoMock(VirtualOrganizationDao):
             self._handler.iter(TapePool),
         ):
             if obj.virtual_organization_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ",
-                    2,
-                    obj,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ", obj)
         self._handler.delete(self.resource_type, name)
 
     @override
@@ -85,7 +81,7 @@ class VirtualOrganizationDaoMock(VirtualOrganizationDao):
                 try:
                     virtual_organization.disk_instance_name = self._handler.get(DiskInstance, disk_instance_name).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
             if is_repack_vo is not None:
                 virtual_organization.is_repack_vo = is_repack_vo
             if max_read_drives is not None:

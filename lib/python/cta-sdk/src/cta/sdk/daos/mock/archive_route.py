@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import ArchiveRouteDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import ArchiveRoute, ArchiveRouteType, StorageClass, TapePool
 
 
@@ -31,7 +31,7 @@ class ArchiveRouteDaoMock(ArchiveRouteDao):
             self._handler.get(StorageClass, storage_class_name)
             self._handler.get(TapePool, tape_pool_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
 
         archive_route = ArchiveRoute(
             storage_class_name,
@@ -70,7 +70,7 @@ class ArchiveRouteDaoMock(ArchiveRouteDao):
                 try:
                     archive_route.tape_pool_name = self._handler.get(TapePool, tape_pool_name).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
                 archive_route.tape_pool_name = tape_pool_name
 
             archive_route.metadata = self._handler.refresh_metadata(archive_route.metadata, comment=comment)

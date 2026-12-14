@@ -52,6 +52,9 @@ class FailedRequestDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 

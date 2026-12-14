@@ -33,7 +33,7 @@ from cta.cli.click_extension.custom_types import TapeStateType, enum_choice
 from cta.cli.context import EXTRA_TPSRV, AppContext
 from cta.cli.display.encoders import encode_table_field
 from cta.cli.display.printers import print_dataclasses
-from cta.sdk.exceptions import ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DriveOperatingState, Tape, TapeState, VerificationStatus
 from cta.sdk.units import Byte, BytePerSecond
 from rich import print
@@ -466,6 +466,8 @@ if EXTRA_TPSRV:
             obj.cta_client.tape.update(vid, tape_pool_name=dstpool)
         except ResourceNotFoundError:
             LOGGER.exception("Tape pool %s does not exist", dstpool)
+        except UserError:
+            LOGGER.exception("Tape %s could not be moved to tape pool %s", vid, dstpool)
         else:
             LOGGER.info("Successfully moved tape %s to tapepool %s", vid, dstpool)
             return

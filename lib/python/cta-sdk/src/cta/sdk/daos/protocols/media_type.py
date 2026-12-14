@@ -29,6 +29,9 @@ class MediaTypeDao(Protocol):
 
         Returns:
             MediaType: The media type object containing cartridge specifications.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -48,6 +51,9 @@ class MediaTypeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -74,6 +80,9 @@ class MediaTypeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -98,5 +107,8 @@ class MediaTypeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

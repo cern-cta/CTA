@@ -30,6 +30,9 @@ class MountPolicyDao(Protocol):
 
         Returns:
             MountPolicy: The mount policy object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -49,6 +52,9 @@ class MountPolicyDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -77,6 +83,9 @@ class MountPolicyDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -103,5 +112,8 @@ class MountPolicyDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

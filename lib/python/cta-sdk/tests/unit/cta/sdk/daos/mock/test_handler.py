@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import (
     AdminUser,
     ArchiveRoute,
@@ -73,7 +73,7 @@ class TestCreate:
         assert asdict(handler.get(AdminUser, "brand_new")) == asdict(user)
 
     def test_create_duplicate_raises(self, handler: CtaMockHandler):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             handler.create(AdminUser("admin_ci", metadata=handler.generate_metadata()))
 
     def test_create_writes_expected_path(self, handler: CtaMockHandler, data_root: Path):
@@ -89,7 +89,7 @@ class TestDelete:
             handler.get(AdminUser, "admin_ci")
 
     def test_delete_missing_raises(self, handler: CtaMockHandler):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             handler.delete(AdminUser, "nobody")
 
 
@@ -110,7 +110,7 @@ class TestUpdateContextManager:
         assert handler.get(AdminUser, "admin_ci").metadata.comment == "changed"
 
     def test_update_missing_raises(self, handler: CtaMockHandler):
-        with pytest.raises(ResourceNotFoundError), handler.update(AdminUser, "nobody"):
+        with pytest.raises(UserError), handler.update(AdminUser, "nobody"):
             pass
 
 

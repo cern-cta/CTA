@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from cta.sdk.daos.mock import RepackQueueDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import RepackState
 
 
@@ -47,7 +47,7 @@ class TestCreate:
             dao.create("V99999", mount_policy_name="mp_ci")
 
     def test_create_duplicate_raises(self, dao: RepackQueueDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create("V00002", mount_policy_name="mp_ci")
 
 
@@ -58,5 +58,5 @@ class TestDelete:
             dao.get("V00002")
 
     def test_delete_missing_raises(self, dao: RepackQueueDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost")

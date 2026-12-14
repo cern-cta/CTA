@@ -7,7 +7,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler, as_timedelta
 from cta.sdk.daos.protocols import DiskSystemDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DiskInstanceSpace, DiskSystem
 
 
@@ -33,7 +33,7 @@ class DiskSystemDaoMock(DiskSystemDao):
         try:
             self._handler.get(DiskInstanceSpace, disk_instance_space_name, disk_instance_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         disk_system = DiskSystem(
             name,
             disk_instance_name=disk_instance_name,

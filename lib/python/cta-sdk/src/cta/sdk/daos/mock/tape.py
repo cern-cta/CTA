@@ -8,7 +8,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import TapeDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import (
     LogicalLibrary,
     MediaType,
@@ -49,7 +49,7 @@ class TapeDaoMock(TapeDao):
             media_type = self._handler.get(MediaType, media_type_name)
 
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
 
         tape = Tape(
             vid,
@@ -103,11 +103,7 @@ class TapeDaoMock(TapeDao):
             self._handler.iter(RecycleBinTapeFile),
         ):
             if obj.vid == vid:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({vid}), it is referenced by {obj} ",
-                    2,
-                    obj,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({vid}), it is referenced by {obj} ", obj)
 
         self._handler.delete(self.resource_type, vid)
 
@@ -155,8 +151,8 @@ class TapeDaoMock(TapeDao):
             and tape.encryption_key_name != encryption_key_name
             and tape.statistics.file_count != 0
         ):
-            raise BackendError(
-                f"Could not change an encryption key on a none empty tape: {self.resource_type}({tape.vid})", 2, {}
+            raise UserError(
+                f"Could not change an encryption key on a none empty tape: {self.resource_type}({tape.vid})", {}
             )
         tape.encryption_key_name = encryption_key_name
 
@@ -182,7 +178,7 @@ class TapeDaoMock(TapeDao):
                 try:
                     tape.capacity = self._handler.get(MediaType, media_type_name).capacity
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
             if vendor is not None:
                 tape.vendor = vendor
             if logical_library_name is not None:
@@ -192,7 +188,7 @@ class TapeDaoMock(TapeDao):
                     tape.physical_library_name = logical_library.physical_library_name
 
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             if tape_pool_name is not None:
                 try:
@@ -201,7 +197,7 @@ class TapeDaoMock(TapeDao):
                     tape.virtual_organization_name = tape_pool.virtual_organization_name
                     # We don't update the encryption_key_name on purpose here
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             if verification_status is not None:
                 tape.verification_status = verification_status

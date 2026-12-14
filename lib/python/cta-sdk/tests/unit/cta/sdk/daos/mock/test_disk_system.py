@@ -8,7 +8,7 @@ import pytest
 from cta.sdk.client.mock import CtaClientMock
 from cta.sdk.daos.mock import DiskSystemDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -65,7 +65,7 @@ class TestUpdate:
         assert ds.sleep_time == timedelta(seconds=10)
 
     def test_update_missing_raises(self, dao: DiskSystemDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", file_regex="x")
 
 
@@ -76,7 +76,7 @@ class TestDelete:
             dao.get("system_ci")
 
     def test_delete_missing_raises(self, dao: DiskSystemDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost")
 
 

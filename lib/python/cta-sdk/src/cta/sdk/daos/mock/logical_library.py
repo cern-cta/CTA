@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import LogicalLibraryDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import LogicalLibrary, LogicalLibraryState, PhysicalLibrary, Tape
 
 
@@ -29,7 +29,7 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
         try:
             self._handler.get(PhysicalLibrary, physical_library_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         logical_library = LogicalLibrary(
             name,
             physical_library_name=physical_library_name,
@@ -47,11 +47,7 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
     def delete(self, name: str, /) -> None:
         for tape in self._handler.iter(Tape):
             if tape.logical_library_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {tape} ",
-                    2,
-                    tape,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {tape} ", tape)
 
         self._handler.delete(self.resource_type, name)
 
@@ -79,7 +75,7 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
                         PhysicalLibrary, physical_library_name
                     ).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             logical_library.metadata = self._handler.refresh_metadata(logical_library.metadata, comment=comment)
 

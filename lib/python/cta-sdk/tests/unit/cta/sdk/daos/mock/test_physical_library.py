@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import PhysicalLibraryDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 from cta.sdk.models import PhysicalLibraryState
 
 
@@ -54,7 +54,7 @@ class TestCreate:
         assert pl.state is PhysicalLibraryState.ENABLED
 
     def test_create_duplicate_raises(self, dao: PhysicalLibraryDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create(
                 "physlib_ci",
                 manufacturer="x",
@@ -73,7 +73,7 @@ class TestUpdate:
         assert pl.available_cartridge_slots == 5
 
     def test_update_missing_raises(self, dao: PhysicalLibraryDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", location="x")
 
 

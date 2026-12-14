@@ -208,16 +208,29 @@ mod storage_class {
     #[tokio::test]
     async fn sends_the_commands() {
         let records = parse::<StorageClassLsItem>(cta_admin_jsonl!("storage_classes.jsonl"));
-        let reply = Reply::records([Data::SclsItem(records[1].clone())]);
-        let (class, cmd) = run(reply, |c| async move {
+        let reply = Reply::records(records.iter().cloned().map(Data::SclsItem));
+        let (class, cmd) = run(reply.clone(), |c| async move {
             c.storage_classes().get("cbacktest").await
         })
         .await;
         assert_eq!(class.name, "cbacktest");
-        assert_eq!(
-            cmd,
-            Sent::new(Cmd::Storageclass, SubCmd::SubcmdLs).str(StrKey::StorageClass, "cbacktest")
-        );
+        assert_eq!(cmd, Sent::new(Cmd::Storageclass, SubCmd::SubcmdLs));
+
+        let error = failure(reply, |c| async move {
+            c.storage_classes().get("missing").await
+        })
+        .await;
+        assert!(matches!(error, AdminError::NotFound { .. }), "{error}");
+
+        let reply = Reply::records([
+            Data::SclsItem(records[1].clone()),
+            Data::SclsItem(records[1].clone()),
+        ]);
+        let error = failure(reply, |c| async move {
+            c.storage_classes().get("cbacktest").await
+        })
+        .await;
+        assert!(matches!(error, AdminError::MoreThanOne { .. }), "{error}");
 
         let cmd =
             listed(|c| async move { c.storage_classes().list().vid("V01007").call().await }).await;

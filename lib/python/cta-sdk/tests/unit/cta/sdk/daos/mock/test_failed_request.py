@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import FailedRequestDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceNotFoundError
+from cta.sdk.exceptions import UserError
 from cta.sdk.models import RequestType
 
 
@@ -47,5 +47,5 @@ class TestDelete:
         assert {fr.id for fr in dao.list()} == {"fr_retrieve"}
 
     def test_delete_missing_raises(self, dao: FailedRequestDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost")

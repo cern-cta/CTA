@@ -7,7 +7,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import DiskInstanceDao
-from cta.sdk.exceptions import BackendError
+from cta.sdk.exceptions import UserError
 from cta.sdk.models import (
     ActivityMountRule,
     DiskInstance,
@@ -47,18 +47,10 @@ class DiskInstanceDaoMock(DiskInstanceDao):
             self._handler.iter(VirtualOrganization),
         ):
             if md.disk_instance_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {md} ",
-                    2,
-                    md,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {md} ", md)
         for tf in self._handler.iter(TapeFile):
             if tf.disk_file.disk_instance_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {tf} ",
-                    2,
-                    tf,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {tf} ", tf)
 
         self._handler.delete(self.resource_type, name)
 

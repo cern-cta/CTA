@@ -33,17 +33,17 @@ class UserMountRuleDaoCtaAdmin(UserMountRuleDao):
         )
 
     @override
-    def get(self, name: str, disk_instance: str, /) -> UserMountRule:
+    def get(self, user_name: str, disk_instance_name: str, /) -> UserMountRule:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_gmr = next(
                 raw_item
                 for raw_item in self._wrapper.list(self.resource_type)
-                if raw_item["requesterMountRule"] == name and raw_item["diskInstance"] == disk_instance
+                if raw_item["requesterMountRule"] == user_name and raw_item["diskInstance"] == disk_instance_name
             )
         except StopIteration as e:
             raise ResourceNotFoundError(
-                self.resource_type, {"requesterMountRule": name, "diskInstance": disk_instance}
+                self.resource_type, {"requesterMountRule": user_name, "diskInstance": disk_instance_name}
             ) from e
         return self.raw_data_to_resource(raw_gmr)
 
@@ -52,13 +52,13 @@ class UserMountRuleDaoCtaAdmin(UserMountRuleDao):
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override
-    def delete(self, name: str, disk_instance: str, /) -> None:
-        self._wrapper.delete(self.resource_type, {"name": name, "instance": disk_instance})
+    def delete(self, user_name: str, disk_instance_name: str, /) -> None:
+        self._wrapper.delete(self.resource_type, {"name": user_name, "instance": disk_instance_name})
 
     @override
     def create(
         self,
-        name: str,
+        user_name: str,
         disk_instance_name: str,
         /,
         *,
@@ -68,7 +68,7 @@ class UserMountRuleDaoCtaAdmin(UserMountRuleDao):
         self._wrapper.create(
             self.resource_type,
             {
-                "name": name,
+                "name": user_name,
                 "instance": disk_instance_name,
             },
             data={
@@ -80,7 +80,7 @@ class UserMountRuleDaoCtaAdmin(UserMountRuleDao):
     @override
     def update(
         self,
-        name: str,
+        user_name: str,
         disk_instance_name: str,
         /,
         *,
@@ -94,7 +94,7 @@ class UserMountRuleDaoCtaAdmin(UserMountRuleDao):
         self._wrapper.update(
             self.resource_type,
             {
-                "name": name,
+                "name": user_name,
                 "instance": disk_instance_name,
             },
             data=data,

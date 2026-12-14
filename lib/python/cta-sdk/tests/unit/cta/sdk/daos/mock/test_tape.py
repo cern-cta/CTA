@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import TapeDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 from cta.sdk.models import TapeMetadata, TapeState
 
 
@@ -97,7 +97,7 @@ class TestCreate:
             )
 
     def test_create_duplicate_raises(self, dao: TapeDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             dao.create(
                 "V00001",
                 media_type_name="LTO8",
@@ -131,7 +131,7 @@ class TestUpdate:
             dao.update("V00001", media_type_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: TapeDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", vendor="x")
 
 
@@ -163,5 +163,5 @@ class TestDelete:
             dao.delete("V00001")
 
     def test_delete_missing_raises(self, dao: TapeDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost")
