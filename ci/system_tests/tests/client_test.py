@@ -1048,6 +1048,8 @@ def test_retrieve_with_unreachable_free_space_endpoint(
         cta_cli.set_all_drives_down()
         cta_cli.set_drive_up(cta_taped.drive_name)
         file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
+        # Match the unique filename, allowing URL query parameters, within the catalogue's 100-character limit.
+        file_regexp = rf"/{re.escape(resource_name)}([?]|$)"
 
         # Create a temp new disk instance to retrieve to with our unreachable endpoint
         with (
@@ -1058,7 +1060,7 @@ def test_retrieve_with_unreachable_free_space_endpoint(
                 free_space_query_url=query,
                 refresh_interval=1,
             ),
-            TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, re.escape(str(file_path))),
+            TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, file_regexp),
         ):
             previous_lines = int(cta_taped.exec_with_output(f"wc -l < {log_file}"))
             eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
