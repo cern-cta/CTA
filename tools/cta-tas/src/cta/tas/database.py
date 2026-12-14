@@ -7,13 +7,14 @@ from types import TracebackType
 from typing import Any
 
 import psycopg
-from cta.tas.config import DatabaseConfig, ResourceType
-from cta.tas.models import Alert, TapeSession
+from cta.tas.config import DatabaseConfig
+from cta.tas.models import Alert, AlertRef, TapeSession
 from psycopg import sql
 from psycopg.rows import DictRow, dict_row
 
 _SESSIONS_QUERY = """
-    SELECT time, instance, drive_name, host_name, logical_library, mount_type, status, tape_pool, vid, vo, fields
+    SELECT time, instance, sched_backend, drive_name, host_name, logical_library, mount_type, status, tape_pool,
+        vid, vo, fields
     FROM {schema}.tape_session_finished
     WHERE instance ~ %(instance_pattern)s AND time > now() - make_interval(hours => %(hours)s)
 """
@@ -27,11 +28,11 @@ _RAISED_QUERY = """
 _INSERT_ALERT = """
     INSERT INTO {schema}.tas_alerts_raised (
         time, instance, alert_name, alert_type, resource_type, resource_id, session_count, counterpart_ids, mount_ids,
-        matching_sessions_threshold, distinct_counterpart_ids_threshold, action, action_error
+        min_matching_sessions, min_distinct_counterparts, action, action_error
     ) VALUES (
         %(time)s, %(instance)s, %(alert_name)s, %(alert_type)s, %(resource_type)s, %(resource_id)s, %(session_count)s,
         %(counterpart_ids)s, %(mount_ids)s,
-        %(matching_sessions_threshold)s, %(distinct_counterpart_ids_threshold)s, %(action)s, %(action_error)s
+        %(min_matching_sessions)s, %(min_distinct_counterparts)s, %(action)s, %(action_error)s
     )
 """
 
@@ -52,7 +53,6 @@ class TasDatabase:
         self._conn: psycopg.Connection[DictRow] | None = None
 
     def __enter__(self) -> TasDatabase:
-        # psycopg ignores parameters set to None, leaving them to libpq's environment and ~/.pgpass defaults.
         cfg = self._config
         self._conn = psycopg.Connection[DictRow].connect(
             host=cfg.host,
@@ -89,10 +89,10 @@ class TasDatabase:
         rows = self._execute(_SESSIONS_QUERY, {"instance_pattern": self._instance_pattern, "hours": hours}).fetchall()
         return [TapeSession.from_row(row) for row in rows]
 
-    def fetch_raised_alert_ref(self, hours: int) -> set[tuple[str, ResourceType, str]]:
-        """Return the ``(alert name, resource_type, resource_id)`` of alerts raised within the last ``hours``."""
+    def fetch_raised_alert_ref(self, hours: int) -> set[AlertRef]:
+        """Return the references of the alerts raised within the last ``hours``."""
         rows = self._execute(_RAISED_QUERY, {"instance_pattern": self._instance_pattern, "hours": hours}).fetchall()
-        return {(row["alert_name"], row["resource_type"], row["resource_id"]) for row in rows}
+        return {AlertRef(row["alert_name"], row["resource_type"], row["resource_id"]) for row in rows}
 
     def record_alert(self, alert: Alert) -> None:
         self._execute(
@@ -100,15 +100,15 @@ class TasDatabase:
             {
                 "time": alert.time,
                 "instance": alert.instance,
-                "alert_name": alert.name,
-                "alert_type": alert.type,
-                "resource_type": alert.resource_type,
+                "alert_name": alert.config.name,
+                "alert_type": alert.config.type,
+                "resource_type": alert.config.resource_type,
                 "resource_id": alert.resource_id,
                 "session_count": len(alert.sessions),
                 "counterpart_ids": alert.counterpart_ids,
                 "mount_ids": alert.mount_ids,
-                "matching_sessions_threshold": alert.matching_sessions_threshold,
-                "distinct_counterpart_ids_threshold": alert.distinct_counterpart_ids_threshold,
+                "min_matching_sessions": alert.config.min_matching_sessions,
+                "min_distinct_counterparts": alert.config.min_distinct_counterparts,
                 "action": alert.action,
                 "action_error": alert.action_error,
             },

@@ -3,13 +3,14 @@
 
 """Configuration dataclasses for the Tape Alerting System."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import Literal, get_args
 
+from cta.common.config import NOT_SET
 from cta.common.logging import LoggingConfiguration
 
 ResourceType = Literal["tape", "drive"]
-AlertType = Literal["consecutive_failures", "mount_count", "errors"]
+AlertType = Literal["consecutive_failures", "session_count", "session_errors"]
 
 
 @dataclass
@@ -19,21 +20,21 @@ class AlertConfig:
     Attributes:
         name: Unique alert name, recorded with every alert raised.
         type: Detection rule applied to the sessions of each tape or drive.
-            ``consecutive_failures`` counts failed sessions back to the previous success,
-            ``mount_count`` counts every session and ``errors`` counts sessions reporting any of ``error_names``.
+            ``consecutive_failures`` counts failed sessions back to the previous success, ``session_count`` counts
+            every session and ``session_errors`` counts sessions reporting any of ``error_names``.
         resource_type: Whether the alert watches tapes (by VID) or drives (by drive name).
-        matching_sessions_threshold: Minimum number of matching sessions needed to raise the alert.
-        distinct_counterpart_ids_threshold: Minimum number of distinct counterpart resources (drives for a tape
+        min_matching_sessions: Minimum number of matching sessions needed to raise the alert.
+        min_distinct_counterparts: Minimum number of distinct counterpart resources (drives for a tape
             alert, tapes for a drive alert) among the matching sessions.
-        error_names: ``Error_*`` session counters matched by the ``errors`` alert type.
+        error_names: ``Error_*`` session counters matched by the ``session_errors`` alert type.
         perform_cta_action: Disable the tape or put the drive down through cta-admin when the alert is raised.
     """
 
     name: str
     type: AlertType
     resource_type: ResourceType
-    matching_sessions_threshold: int = 1
-    distinct_counterpart_ids_threshold: int = 1
+    min_matching_sessions: int = 1
+    min_distinct_counterparts: int = 1
     error_names: list[str] = field(default_factory=list)
     perform_cta_action: bool = False
 
@@ -45,41 +46,98 @@ class AlertConfig:
                 f"Alert {self.name!r}: unknown resource_type {self.resource_type!r}, "
                 f"expected one of {get_args(ResourceType)}"
             )
-        if self.matching_sessions_threshold < 1 or self.distinct_counterpart_ids_threshold < 1:
-            raise ValueError(f"Alert {self.name!r}: thresholds must be at least 1")
-        if self.type == "errors" and not self.error_names:
-            raise ValueError(f"Alert {self.name!r}: the 'errors' alert type requires a non-empty error_names list")
+        if self.min_matching_sessions < 1 or self.min_distinct_counterparts < 1:
+            raise ValueError(
+                f"Alert {self.name!r}: min_matching_sessions and min_distinct_counterparts must be at least 1"
+            )
+        # The loader assigns TOML values unconverted, and a quoted "false" would be truthy.
+        if type(self.perform_cta_action) is not bool:
+            raise TypeError(
+                f"Alert {self.name!r}: perform_cta_action must be true or false, got {self.perform_cta_action!r}"
+            )
+        if self.type == "session_errors" and not self.error_names:
+            raise ValueError(
+                f"Alert {self.name!r}: the 'session_errors' alert type requires a non-empty error_names list"
+            )
         return self
 
 
 @dataclass
 class DatabaseConfig:
-    """PostgreSQL connection settings.
-
-    Connection parameters left unset, including the password, fall back to the standard ``PG*`` environment
-    variables and ``~/.pgpass``.
+    """PostgreSQL connection settings; every connection parameter but ``sslmode`` is required.
 
     Attributes:
+        sslmode: libpq ``sslmode``; defaults to libpq's own default, ``prefer``, which does not verify the server.
         schema: Schema holding the ``tape_session_finished`` and ``tas_alerts_raised`` tables.
     """
 
-    host: str | None = None
-    port: int | None = None
-    dbname: str | None = None
-    user: str | None = None
-    password: str | None = None
-    sslmode: str | None = None
+    host: str = NOT_SET
+    port: int = NOT_SET
+    dbname: str = NOT_SET
+    user: str = NOT_SET
+    password: str = NOT_SET
+    sslmode: str = "prefer"
     schema: str = "retention_3m"
+
+    def validate(self) -> DatabaseConfig:
+        if missing := [f.name for f in fields(self) if getattr(self, f.name) is NOT_SET]:
+            raise ValueError(f"'database' must set {', '.join(missing)}")
+        return self
 
 
 @dataclass
-class CtaAdminConfig:
-    """Settings of the cta-admin backend used to disable tapes and put drives down."""
+class CtaAdminAPIConfig:
+    """cta-admin settings reaching the frontend of one scheduler backend; every field but the keytab is required.
+
+    Attributes:
+        scheduler_namespace: Scheduler namespace served by this backend, as reported by ``cta-admin drive ls`` and
+            recorded in the ``sched_backend`` column of the sessions.
+        cta_conf_file: CTA CLI configuration file pointing at the frontend of this backend.
+        sss_keytab_file: Optional SSS keytab used to authenticate to that frontend. When unset, cta-admin uses the
+            ``CTAXrdSecSSSKT`` environment variable or its own default.
+    """
+
+    scheduler_namespace: str = NOT_SET
+    cta_conf_file: str = NOT_SET
+    sss_keytab_file: str | None = None
+
+    @property
+    def is_configured(self) -> bool:
+        """Whether any field is set, i.e. whether the section appears in the configuration."""
+        return any(getattr(self, f.name) not in (NOT_SET, None) for f in fields(self))
+
+    def validate(self, key: str) -> CtaAdminAPIConfig:
+        if missing := [f.name for f in fields(self) if getattr(self, f.name) is NOT_SET]:
+            raise ValueError(f"'cta_admin_apis.{key}' must set {', '.join(missing)}")
+        return self
+
+
+@dataclass
+class CtaAdminAPIsConfig:
+    """Settings of the cta-admin clients used to disable tapes and put drives down.
+
+    Attributes:
+        user: API of the user scheduler backend, required when an alert performs CTA actions. Without a repack API
+            it handles every action.
+        repack: Optional API of a separate repack scheduler backend, used for repacking tapes and for drives in
+            its namespace. When set, drives are routed by scheduler namespace between the two apis.
+    """
 
     exec_path: str = "/usr/bin/cta-admin"
     timeout: int = 60
-    sss_keytab_file: str | None = None
-    cta_conf_file: str | None = None
+    user: CtaAdminAPIConfig = field(default_factory=CtaAdminAPIConfig)
+    repack: CtaAdminAPIConfig = field(default_factory=CtaAdminAPIConfig)
+
+    def validate(self) -> CtaAdminAPIsConfig:
+        self.user.validate("user")
+        if not self.repack.is_configured:
+            return self
+        self.repack.validate("repack")
+        if self.user.scheduler_namespace == self.repack.scheduler_namespace:
+            raise ValueError(
+                "'cta_admin_apis.user' and 'cta_admin_apis.repack' must use different scheduler namespaces"
+            )
+        return self
 
 
 @dataclass
@@ -96,7 +154,7 @@ class TasConfig:
     rolling_window_hours: int = 24
     logging: LoggingConfiguration = field(default_factory=lambda: LoggingConfiguration(level="INFO"))
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
-    cta_admin: CtaAdminConfig = field(default_factory=CtaAdminConfig)
+    cta_admin_apis: CtaAdminAPIsConfig = field(default_factory=CtaAdminAPIsConfig)
     alerts: list[AlertConfig] = field(default_factory=list)
 
     def validate(self) -> TasConfig:
@@ -104,7 +162,10 @@ class TasConfig:
             raise ValueError("'instance_filter' must not be empty; omit it to select every instance")
         if self.rolling_window_hours < 1:
             raise ValueError(f"'rolling_window_hours' must be at least 1, got {self.rolling_window_hours}")
+        self.database.validate()
         names = [alert.validate().name for alert in self.alerts]
+        if any(alert.perform_cta_action for alert in self.alerts):
+            self.cta_admin_apis.validate()
         if duplicates := sorted({n for n in names if names.count(n) > 1}):
             raise ValueError(f"Duplicate alert names: {', '.join(duplicates)}")
         return self

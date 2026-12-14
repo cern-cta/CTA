@@ -6,9 +6,9 @@
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NamedTuple
 
-from cta.tas.config import AlertType, ResourceType
+from cta.tas.config import AlertConfig, ResourceType
 
 
 def _as_int(value: Any, default: int = 0) -> int:
@@ -26,6 +26,7 @@ class TapeSession:
     time: datetime
     drive_name: str
     instance: str | None = None
+    scheduler_namespace: str | None = None
     mount_id: str | None = None
     host_name: str | None = None
     logical_library_name: str | None = None
@@ -46,6 +47,7 @@ class TapeSession:
             time=row["time"],
             drive_name=row["drive_name"],
             instance=row.get("instance"),
+            scheduler_namespace=row.get("sched_backend"),
             mount_id=None if mount_id is None else str(mount_id),
             host_name=row.get("host_name"),
             logical_library_name=row.get("logical_library"),
@@ -76,21 +78,25 @@ class TapeSession:
         return self.vid if resource_type == "tape" else self.drive_name
 
 
+class AlertRef(NamedTuple):
+    """Identifies an alert across runs: at most one is raised per reference within the rolling window."""
+
+    name: str
+    resource_type: ResourceType
+    resource_id: str
+
+
 @dataclass
 class Alert:
-    """An alert raised for one tape or drive.
+    """An alert raised by an alert definition for one tape or drive.
 
-    ``sessions`` are the sessions matching the alert definition, newest first.
+    ``sessions`` are the sessions matching ``config``, newest first.
     ``action`` and ``action_error`` describe the reaction taken, if any.
     """
 
-    name: str
-    type: AlertType
-    resource_type: ResourceType
+    config: AlertConfig
     resource_id: str
     sessions: list[TapeSession]
-    matching_sessions_threshold: int
-    distinct_counterpart_ids_threshold: int
     time: datetime = field(default_factory=lambda: datetime.now(UTC))
     action: str | None = None
     action_error: str | None = None
@@ -101,8 +107,13 @@ class Alert:
         return self.sessions[0].instance if self.sessions else None
 
     @property
+    def scheduler_namespace(self) -> str | None:
+        """Scheduler namespace of the newest matching session."""
+        return self.sessions[0].scheduler_namespace if self.sessions else None
+
+    @property
     def counterpart_type(self) -> ResourceType:
-        return "drive" if self.resource_type == "tape" else "tape"
+        return "drive" if self.config.resource_type == "tape" else "tape"
 
     @property
     def counterpart_ids(self) -> list[str]:
@@ -116,12 +127,12 @@ class Alert:
     @property
     def should_raise(self) -> bool:
         return (
-            len(self.sessions) >= self.matching_sessions_threshold
-            and len(self.counterpart_ids) >= self.distinct_counterpart_ids_threshold
+            len(self.sessions) >= self.config.min_matching_sessions
+            and len(self.counterpart_ids) >= self.config.min_distinct_counterparts
         )
 
     def describe(self, window_hours: int) -> str:
         return (
-            f"{self.name}: {len(self.sessions)} session(s) on "
+            f"{self.config.name}: {len(self.sessions)} session(s) on "
             f"{len(self.counterpart_ids)} {self.counterpart_type}(s) within {window_hours}h"
         )

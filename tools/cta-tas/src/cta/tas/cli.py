@@ -4,21 +4,17 @@
 """Command-line entry point of the Tape Alerting System."""
 
 import logging
-from dataclasses import asdict
 from pathlib import Path
 from typing import Protocol
 
 import click
 from cta.common.config import CtaConfigLoader
 from cta.common.logging import configure_logging
-from cta.sdk import get_cta_client
-from cta.sdk.client.protocol import CtaClient
-from cta.sdk.exceptions import CtaSdkError
-from cta.sdk.models import TapeState
 from cta.tas import __version__
+from cta.tas.actions import CtaAdminAPIs, apply_action
 from cta.tas.checks import scan
-from cta.tas.config import ResourceType, TasConfig
-from cta.tas.models import Alert, TapeSession
+from cta.tas.config import TasConfig
+from cta.tas.models import Alert, AlertRef, TapeSession
 lazy from cta.tas.database import TasDatabase
 
 logger = logging.getLogger("cta-tas")
@@ -26,33 +22,14 @@ logger = logging.getLogger("cta-tas")
 
 class AlertStore(Protocol):
     def fetch_sessions(self, hours: int) -> list[TapeSession]: ...
-    def fetch_raised_alert_ref(self, hours: int) -> set[tuple[str, ResourceType, str]]: ...
+    def fetch_raised_alert_ref(self, hours: int) -> set[AlertRef]: ...
     def record_alert(self, alert: Alert) -> None: ...
 
 
-def apply_action(alert: Alert, cta_client: CtaClient, window_hours: int) -> None:
-    """Disable the alerted tape or put the alerted drive down, recording the outcome on the alert."""
-    reason = f"[TAS]: {alert.describe(window_hours)}"
-    try:
-        if alert.resource_type == "tape":
-            cta_client.tape.change_state(alert.resource_id, state=TapeState.DISABLED, reason=reason)
-            alert.action = "tape disabled"
-        else:
-            cta_client.drive.down(alert.resource_id, reason=reason)
-            alert.action = "drive down"
-    except CtaSdkError as exc:
-        alert.action_error = str(exc)
-        logger.error(  # noqa: TRY400
-            "Action for alert %s on %s %s failed: %s", alert.name, alert.resource_type, alert.resource_id, exc
-        )
-    else:
-        logger.info("Action for alert %s: %s %s", alert.name, alert.action, alert.resource_id)
-
-
-def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None, dry_run: bool) -> list[Alert]:
+def run_scan(config: TasConfig, store: AlertStore, apis: CtaAdminAPIs | None, dry_run: bool) -> list[Alert]:
     """Scan the rolling window, react to and record every new alert, and return the new alerts.
 
-    In dry-run mode alerts are only logged; ``cta_client`` may then be None.
+    In dry-run mode alerts are only logged; ``apis`` may then be None.
     """
     window = config.rolling_window_hours
     sessions = store.fetch_sessions(window)
@@ -64,14 +41,15 @@ def run_scan(config: TasConfig, store: AlertStore, cta_client: CtaClient | None,
         len(already_raised),
     )
 
-    perform_cta_action = {a.name: a.perform_cta_action for a in config.alerts}
     alerts = scan(sessions, config.alerts, already_raised)
     for alert in alerts:
-        logger.warning("Raising alert %s for %s %s", alert.describe(window), alert.resource_type, alert.resource_id)
+        logger.warning(
+            "Raising alert %s for %s %s", alert.describe(window), alert.config.resource_type, alert.resource_id
+        )
         if dry_run:
             continue
-        if perform_cta_action[alert.name] and cta_client is not None:
-            apply_action(alert, cta_client, window)
+        if alert.config.perform_cta_action and apis is not None:
+            apply_action(alert, apis, window)
         store.record_alert(alert)
 
     logger.info("Scan complete: %d new alert(s)", len(alerts))
@@ -122,13 +100,13 @@ def main(config_file: Path | None, rolling_window_hours: int | None, dry_run: bo
     if dry_run:
         logger.warning("Dry run: no action will be taken and no alert recorded")
 
-    cta_client = None
+    apis = None
     if not dry_run and any(a.perform_cta_action for a in config.alerts):
-        cta_client = get_cta_client("CTA_ADMIN", **asdict(config.cta_admin))
+        apis = CtaAdminAPIs.from_config(config.cta_admin_apis)
 
     try:
         with TasDatabase(config.database, config.instance_filter) as store:
-            run_scan(config, store, cta_client, dry_run)
+            run_scan(config, store, apis, dry_run)
     except ValueError as exc:
         raise click.ClickException(f"Invalid configuration {config_file}: {exc}") from exc
 

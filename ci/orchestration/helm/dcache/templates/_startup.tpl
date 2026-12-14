@@ -40,7 +40,7 @@ Keep init-host-certs last: the caller appends its certificate volume mount to th
             - name: dcache-config
               mountPath: /database-config
         - name: init-host-certs
-          image: docker.io/dcache/ci-init-cert:1.4
+          image: docker.io/dcache/ci-init-cert:1.4@sha256:a08774cda2ca0b156f9683203e5067cef4030ad00d61238ac6c7ecc33eb74c45
           securityContext:
             runAsUser: 0
             runAsGroup: 0

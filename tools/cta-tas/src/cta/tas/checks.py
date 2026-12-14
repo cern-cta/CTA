@@ -9,7 +9,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from typing import get_args
 
 from cta.tas.config import AlertConfig, ResourceType
-from cta.tas.models import Alert, TapeSession
+from cta.tas.models import Alert, AlertRef, TapeSession
 
 logger = logging.getLogger(__name__)
 
@@ -37,28 +37,20 @@ def evaluate(alert_config: AlertConfig, resource_id: str, history: Sequence[Tape
         history: The sessions of that tape or drive within the window, newest first.
 
     Returns:
-        The alert for the newest set of matching sessions reaching the alert's thresholds, otherwise None.
+        The alert for the newest set of matching sessions reaching the alert's minimums, otherwise None.
     """
     match alert_config.type:
         case "consecutive_failures":
             candidates: Iterable[list[TapeSession]] = _failure_runs(history)
-        case "mount_count":
+        case "session_count":
             candidates = [list(history)]
-        case "errors":
+        case "session_errors":
             candidates = [[s for s in history if s.has_any_error(alert_config.error_names)]]
         case _:
             raise ValueError(f"Alert {alert_config.name!r}: unknown type {alert_config.type!r}")
 
     for matching in candidates:
-        alert = Alert(
-            name=alert_config.name,
-            type=alert_config.type,
-            resource_type=alert_config.resource_type,
-            resource_id=resource_id,
-            sessions=matching,
-            matching_sessions_threshold=alert_config.matching_sessions_threshold,
-            distinct_counterpart_ids_threshold=alert_config.distinct_counterpart_ids_threshold,
-        )
+        alert = Alert(config=alert_config, resource_id=resource_id, sessions=matching)
         if alert.should_raise:
             return alert
     return None
@@ -78,14 +70,13 @@ def group_by_resource_id(sessions: Iterable[TapeSession], resource_type: Resourc
 def scan(
     sessions: Sequence[TapeSession],
     alert_configs: Iterable[AlertConfig],
-    already_raised: Iterable[tuple[str, ResourceType, str]] = (),
+    already_raised: Iterable[AlertRef] = (),
 ) -> list[Alert]:
     """Evaluate every alert definition over the sessions and return the new alerts.
 
     Each alert definition sees the whole window of every tape or drive, so a condition that occurred within the
     window is detected even when later sessions no longer satisfy it.
-    At most one alert is raised per name and resource, and none for the ``(name, resource_type, resource_id)``
-    triples in ``already_raised``.
+    At most one alert is raised per name and resource, and none for the references in ``already_raised``.
     """
     raised = set(already_raised)
     sessions_by_resource_type = {rtype: group_by_resource_id(sessions, rtype) for rtype in get_args(ResourceType)}
@@ -94,11 +85,11 @@ def scan(
     for alert_config in alert_configs:
         logger.debug("Evaluating alert %s", alert_config.name)
         for resource_id, history in sessions_by_resource_type[alert_config.resource_type].items():
-            key = (alert_config.name, alert_config.resource_type, resource_id)
-            if key in raised:
-                logger.debug("Alert %s for %s %s already raised, skipping", *key)
+            ref = AlertRef(alert_config.name, alert_config.resource_type, resource_id)
+            if ref in raised:
+                logger.debug("Alert %s for %s %s already raised, skipping", *ref)
                 continue
             if alert := evaluate(alert_config, resource_id, history):
                 alerts.append(alert)
-                raised.add(key)
+                raised.add(ref)
     return alerts

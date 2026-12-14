@@ -10,17 +10,17 @@ CREATE TABLE retention_3m.tas_alerts_raised (
 
     instance                             TEXT NOT NULL,
     alert_name                           TEXT NOT NULL,     -- name of the cta-tas alert definition
-    alert_type                           TEXT NOT NULL,     -- 'consecutive_failures', 'mount_count' or 'errors'
+    alert_type                           TEXT NOT NULL,     -- 'consecutive_failures', 'session_count' or 'session_errors'
     resource_type                        TEXT NOT NULL,     -- 'tape' or 'drive'
     resource_id                          TEXT NOT NULL,     -- VID or drive name
 
     session_count                        INTEGER NOT NULL,  -- number of sessions matching the alert definition
     counterpart_ids                      TEXT[] NOT NULL,   -- distinct drives (tape alert) or VIDs (drive alert) involved
     mount_ids                            TEXT[] NOT NULL,   -- mount IDs of the matching sessions, newest first
-    matching_sessions_threshold       INTEGER NOT NULL,
-    distinct_counterpart_ids_threshold  INTEGER NOT NULL,
+    min_matching_sessions                INTEGER NOT NULL,
+    min_distinct_counterparts            INTEGER NOT NULL,
 
-    action                               TEXT,              -- 'tape disabled', 'drive down', or NULL when no action was taken
+    action                               TEXT,              -- 'tape disabled', 'tape repacking-disabled', 'drive down', or NULL when no action was taken
     action_error                         TEXT,              -- error reported by CTA when the action failed
 
     PRIMARY KEY (time, alert_name, resource_type, resource_id, instance),
