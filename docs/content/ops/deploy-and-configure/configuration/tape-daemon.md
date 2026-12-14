@@ -75,8 +75,11 @@ Set `transfers.encryption_enabled = true` and set `transfers.encryption.key_file
 The default is `/etc/cta/tape-encryption-keys.json`.
 Both `cta-taped` and `cta-readtp` read the file when they need a key for a mount.
 Restrict read access to these processes and authorised administrators.
+For the packaged service, we recommend setting the file owner and group to `root:cta` and the permissions to `0640`.
 
 The file is a JSON object mapping exact catalogue key names to key strings.
+Each key name must be unique.
+Never replace the key material associated with an existing key name, as this can make previously encrypted tapes unreadable.
 For example, the following file uses placeholders for two versions of a key.
 
 ```json
