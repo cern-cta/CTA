@@ -29,11 +29,24 @@ pub use tape::TapeFile;
 
 /// Owner (user/group) of a namespace entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
-pub struct Owner(/* uid: */ pub u32, /* gid: */ pub u32);
+pub struct Owner {
+    /// User ID
+    pub uid: u32,
+    /// Group ID
+    pub gid: u32,
+}
+
+impl Owner {
+    /// The owner with user ID `uid` and group ID `gid`.
+    #[must_use]
+    pub fn new(uid: u32, gid: u32) -> Self {
+        Self { uid, gid }
+    }
+}
 
 impl From<common::OwnerId> for Owner {
     fn from(value: common::OwnerId) -> Self {
-        Owner(value.uid, value.gid)
+        Owner::new(value.uid, value.gid)
     }
 }
 

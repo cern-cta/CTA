@@ -45,7 +45,7 @@ fn service(name: &str, url: Option<&str>) -> Service {
 /// The metadata of the file, without the fields specific to an event
 fn metadata(file: &FileInfo) -> Metadata {
     Metadata {
-        archive_file_id: file.archive_file_id.unwrap_or_default(),
+        archive_file_id: file.archive_id.unwrap_or_default(),
         size: file.size.unwrap_or_default(),
         csb: (!file.checksums.is_empty()).then(|| ChecksumBlob {
             cs: file
@@ -61,8 +61,8 @@ fn metadata(file: &FileInfo) -> Metadata {
         xattr: file.xattr.clone().into_iter().collect(),
         disk_file_id: file.disk_file_id.clone().unwrap_or_default(),
         owner: file.owner.map(|owner| OwnerId {
-            uid: owner.0,
-            gid: owner.1,
+            uid: owner.uid,
+            gid: owner.gid,
         }),
         ..Metadata::default()
     }
@@ -84,8 +84,8 @@ fn notification(
         }),
         cli: Some(Client {
             user: Some(RequesterId {
-                username: requester.username.clone(),
-                groupname: requester.groupname.clone(),
+                username: requester.user_name.clone(),
+                groupname: requester.group_name.clone(),
             }),
             sec: None,
         }),
@@ -103,7 +103,7 @@ impl Event for Create {
     fn notification(&self, disk_instance: &str) -> Result<Notification, InvalidEvent> {
         self.validate()?;
         let file = Metadata {
-            storage_class: self.storage_class.clone(),
+            storage_class: self.storage_class_name.clone(),
             ..metadata(&self.file)
         };
         Ok(notification(
@@ -123,7 +123,7 @@ impl Event for Archive {
     fn notification(&self, disk_instance: &str) -> Result<Notification, InvalidEvent> {
         self.validate()?;
         let file = Metadata {
-            storage_class: self.storage_class.clone(),
+            storage_class: self.storage_class_name.clone(),
             ..metadata(&self.file)
         };
         Ok(Notification {

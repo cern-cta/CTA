@@ -6,14 +6,16 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import blob_checksum
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import FailedRequestDao
 from cta.sdk.models import (
+    ArchiveFile,
     FailedRequest,
     FailedRequestDiskFile,
     FailedRequestSummary,
-    FailedRequestTapeFile,
     RequestType,
+    TapeFile,
 )
 
 
@@ -27,6 +29,7 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
 
     @staticmethod
     def raw_data_to_resource(raw_data: dict[str, Any]) -> FailedRequest:
+        af = raw_data["af"]
         return FailedRequest(
             id=raw_data["objectId"],
             request_type=(
@@ -34,18 +37,28 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
             ),
             requester_name=raw_data["requester"]["username"],
             requester_group=raw_data["requester"]["groupname"],
-            archive_id=int(raw_data["af"]["archiveId"]),
-            storage_class_name=raw_data["af"]["storageClass"],
-            creation_time=datetime.fromtimestamp(int(raw_data["af"]["creationTime"]), tz=UTC),
-            size=int(raw_data["af"]["size"]),
+            archive_file=ArchiveFile(
+                archive_id=int(af["archiveId"]),
+                storage_class_name=af["storageClass"],
+                creation_time=datetime.fromtimestamp(int(af["creationTime"]), tz=UTC),
+                size=int(af["size"]),
+                # A failed request carries a checksum blob, absent from the JSON when it is empty.
+                checksums=[blob_checksum(checksum) for checksum in af.get("csb", {}).get("cs", [])],
+            ),
             disk_file=FailedRequestDiskFile(
-                disk_instance_name=raw_data["af"]["diskInstance"],
-                id=raw_data["af"].get("diskId", ""),
-                path=raw_data["af"]["df"]["path"],
+                disk_instance_name=af["diskInstance"],
+                id=af.get("diskId", ""),
+                path=af["df"]["path"],
             ),
             # Archive requests have no tape copy yet.
             tape_file=(
-                FailedRequestTapeFile(vid=tf["vid"], fseq=int(tf.get("fSeq", 0)), block_id=int(tf.get("blockId", 0)))
+                TapeFile(
+                    vid=tf["vid"],
+                    # The copy number is a field of the request, not of its tape file.
+                    copy_number=int(raw_data["copyNb"]),
+                    block_id=int(tf.get("blockId", 0)),
+                    fseq=int(tf.get("fSeq", 0)),
+                )
                 if (tf := raw_data.get("tf")) and tf.get("vid")
                 else None
             ),

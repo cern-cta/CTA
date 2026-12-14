@@ -62,14 +62,14 @@ impl TryFrom<RecycleTapeFileLsItem> for RecycleBinTapeFile {
                 disk_file: DiskFile {
                     disk_instance_name: val.disk_instance,
                     id: val.disk_file_id,
-                    owner: Owner(
-                        u32::try_from(val.disk_file_uid).map_err(|_| {
+                    owner: Owner {
+                        uid: u32::try_from(val.disk_file_uid).map_err(|_| {
                             ConversionError::invalid_value("disk_file_uid", val.disk_file_uid)
                         })?,
-                        u32::try_from(val.disk_file_gid).map_err(|_| {
+                        gid: u32::try_from(val.disk_file_gid).map_err(|_| {
                             ConversionError::invalid_value("disk_file_gid", val.disk_file_gid)
                         })?,
-                    ),
+                    },
                     path: val.disk_file_path,
                 },
             },

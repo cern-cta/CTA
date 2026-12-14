@@ -16,7 +16,7 @@ class QueueSummaryFormatter(DataClassBaseFormatter[QueueSummary], dataclass_type
         self,
     ) -> list[str]:
         return [
-            "group_id",
+            "group_value",
             "mount_count",
             "queued_byte_count",
             "queued_file_count",
@@ -29,10 +29,13 @@ class QueueSummaryFormatter(DataClassBaseFormatter[QueueSummary], dataclass_type
         ]
 
     @override
-    def table_headers(self) -> TableHeaders:
+    def table_headers(self, sample: QueueSummary | None = None) -> TableHeaders:
         """Get Rich-formatted column definitions for table display.
 
         Returns:
             List of tuples (column_name, formatting_options_dict).
         """
-        return [encode_table_header(self.dataclass_type.group_by, str), *super().table_headers()[1:]]
+        headers = super().table_headers(sample)
+        if sample is None:
+            return headers
+        return [encode_table_header(sample.group_by, str), *headers[1:]]

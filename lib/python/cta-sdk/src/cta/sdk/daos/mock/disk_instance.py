@@ -12,8 +12,8 @@ from cta.sdk.models import (
     ActivityMountRule,
     DiskInstance,
     DiskInstanceSpace,
+    File,
     GroupMountRule,
-    TapeFile,
     UserMountRule,
     VirtualOrganization,
 )
@@ -48,7 +48,7 @@ class DiskInstanceDaoMock(DiskInstanceDao):
         ):
             if md.disk_instance_name == name:
                 raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {md} ", md)
-        for tf in self._handler.iter(TapeFile):
+        for tf in self._handler.iter(File):
             if tf.disk_file.disk_instance_name == name:
                 raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {tf} ", tf)
 

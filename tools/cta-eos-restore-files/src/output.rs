@@ -6,7 +6,6 @@ use std::{borrow::Cow, io::IsTerminal};
 
 use cta_client::admin::AdminError;
 use cta_model::file::RecycleBinTapeFile;
-use serde_json::json;
 use tokio::pin;
 use tokio_stream::{Stream, StreamExt};
 
@@ -131,19 +130,9 @@ pub async fn output_as_table(
     Ok(())
 }
 
-/// Converts a `RecycleTapeFileLsItem` to JSON, ensuring all fields are serialized.
-/// This function documents the expected schema and catches schema drift at
-/// compile time if new fields are added to the proto.
-fn item_to_json(item: &RecycleBinTapeFile) -> serde_json::Value {
-    json!({
-        "archive_file": item.file.archive_file,
-        "tape_file": item.file.tape_file,
-        "disk_file": item.file.disk_file
-    })
-}
-
 /// Prints each item of `files` as a line of JSON.
-/// Each line is a complete JSON object representing one deleted file record.
+///
+/// Each line is a complete recycle-bin record, serialized from [`RecycleBinTapeFile`].
 pub async fn output_as_json(
     stream: impl Stream<Item = Result<RecycleBinTapeFile, AdminError>>,
 ) -> anyhow::Result<()> {
@@ -152,8 +141,7 @@ pub async fn output_as_json(
     while let Some(file) = stream.next().await {
         let file = file?;
         log::info!("{file:#?}");
-        let json = item_to_json(&file);
-        println!("{json}");
+        println!("{}", serde_json::to_string(&file)?);
     }
     Ok(())
 }

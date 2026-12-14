@@ -7,7 +7,7 @@ from typing import override
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import LogicalLibraryDao
 from cta.sdk.exceptions import ResourceNotFoundError, UserError
-from cta.sdk.models import LogicalLibrary, LogicalLibraryState, PhysicalLibrary, Tape
+from cta.sdk.models import LibraryState, LogicalLibrary, PhysicalLibrary, Tape
 
 
 class LogicalLibraryDaoMock(LogicalLibraryDao):
@@ -23,7 +23,7 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
         /,
         *,
         physical_library_name: str,
-        state: LogicalLibraryState = LogicalLibraryState.ENABLED,
+        state: LibraryState = LibraryState.ENABLED,
         comment: str,
     ) -> None:
         try:
@@ -52,7 +52,7 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
         self._handler.delete(self.resource_type, name)
 
     @override
-    def list(self, *, state: LogicalLibraryState | None = None) -> Iterator[LogicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[LogicalLibrary]:
         yield from (
             logical_library
             for logical_library in self._handler.iter(self.resource_type)
@@ -82,13 +82,13 @@ class LogicalLibraryDaoMock(LogicalLibraryDao):
     @override
     def disable(self, name: str, /, *, reason: str) -> None:
         with self._handler.update(self.resource_type, name) as logical_library:
-            logical_library.state = LogicalLibraryState.DISABLED
+            logical_library.state = LibraryState.DISABLED
             logical_library.state_reason = reason
             logical_library.metadata = self._handler.refresh_metadata(logical_library.metadata)
 
     @override
     def enable(self, name: str, /) -> None:
         with self._handler.update(self.resource_type, name) as logical_library:
-            logical_library.state = LogicalLibraryState.ENABLED
+            logical_library.state = LibraryState.ENABLED
             logical_library.state_reason = None
             logical_library.metadata = self._handler.refresh_metadata(logical_library.metadata)

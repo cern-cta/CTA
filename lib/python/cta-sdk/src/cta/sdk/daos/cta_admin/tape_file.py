@@ -9,7 +9,7 @@ from cta.sdk.daos.cta_admin._convert import file_options
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, TapeFile
+from cta.sdk.models import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile, File, Owner, TapeFile
 
 
 class TapeFileDaoCtaAdmin(TapeFileDao):
@@ -21,31 +21,34 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
         return "tapefile"
 
     @staticmethod
-    def raw_data_to_resource(raw_data: dict[str, Any]) -> TapeFile:
-        return TapeFile(
-            int(raw_data["af"]["archiveId"]),
-            storage_class_name=raw_data["af"]["storageClass"],
-            creation_time=datetime.fromtimestamp(int(raw_data["af"]["creationTime"]), tz=UTC),
-            size=int(raw_data["af"]["size"]),
-            checksums=[
-                Checksum(ChecksumAlgorithm(checksum["type"]), checksum["value"])
-                for checksum in raw_data["af"]["checksum"]
-            ],
-            disk_file=DiskFile(
-                id=raw_data["df"]["diskId"],
-                disk_instance_name=raw_data["df"]["diskInstance"],
-                uid=raw_data["df"]["ownerId"]["uid"],
-                gid=raw_data["df"]["ownerId"]["gid"],
-                path=raw_data["df"]["path"],
+    def raw_data_to_resource(raw_data: dict[str, Any]) -> File:
+        af, tf, df = raw_data["af"], raw_data["tf"], raw_data["df"]
+        return File(
+            archive_file=ArchiveFile(
+                archive_id=int(af["archiveId"]),
+                storage_class_name=af["storageClass"],
+                creation_time=datetime.fromtimestamp(int(af["creationTime"]), tz=UTC),
+                size=int(af["size"]),
+                checksums=[
+                    Checksum(ChecksumAlgorithm(checksum["type"]), checksum["value"]) for checksum in af["checksum"]
+                ],
             ),
-            vid=str(raw_data["tf"]["vid"]),
-            block_id=int(raw_data["tf"]["blockId"]),
-            fseq=int(raw_data["tf"]["fSeq"]),
-            copy_number=int(raw_data["tf"]["copyNb"]),
+            tape_file=TapeFile(
+                vid=str(tf["vid"]),
+                copy_number=int(tf["copyNb"]),
+                block_id=int(tf["blockId"]),
+                fseq=int(tf["fSeq"]),
+            ),
+            disk_file=DiskFile(
+                id=df["diskId"],
+                disk_instance_name=df["diskInstance"],
+                path=df["path"],
+                owner=Owner(uid=int(df["ownerId"]["uid"]), gid=int(df["ownerId"]["gid"])),
+            ),
         )
 
     @override
-    def get_all_copies(self, *args: int | str) -> tuple[TapeFile, ...]:
+    def get_all_copies(self, *args: int | str) -> tuple[File, ...]:
         resource_id = file_options(args)
         tape_files = tuple(
             self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type, resource_id)
@@ -55,7 +58,7 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
         return tape_files
 
     @override
-    def get(self, *args: int | str, vid: str) -> TapeFile:
+    def get(self, *args: int | str, vid: str) -> File:
         resource_id = file_options(args) | {"vid": vid}
 
         return self.raw_data_to_resource(self._wrapper.get(self.resource_type, resource_id))
@@ -67,7 +70,7 @@ class TapeFileDaoCtaAdmin(TapeFileDao):
         vid: str | None = None,
         disk_file_ids: Iterable[str] | None = None,
         disk_instance_name: str | None = None,
-    ) -> Iterator[TapeFile]:
+    ) -> Iterator[File]:
         filters = {"vid": vid, "instance": disk_instance_name}
         yield from (
             self.raw_data_to_resource(raw_item)

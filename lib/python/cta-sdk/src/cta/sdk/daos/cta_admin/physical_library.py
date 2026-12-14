@@ -8,7 +8,7 @@ from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import PhysicalLibraryDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import Metadata, PhysicalLibrary, PhysicalLibraryState
+from cta.sdk.models import LibraryState, Metadata, PhysicalLibrary
 
 
 class PhysicalLibraryDaoCtaAdmin(PhysicalLibraryDao):
@@ -32,7 +32,7 @@ class PhysicalLibraryDaoCtaAdmin(PhysicalLibraryDao):
             physical_cartridge_slots=int(raw_data["nbPhysicalCartridgeSlots"]),
             available_cartridge_slots=int(raw_data["nbAvailableCartridgeSlots"]),
             physical_drive_slots=int(raw_data["nbPhysicalDriveSlots"]),
-            state=PhysicalLibraryState.DISABLED if raw_data["isDisabled"] else PhysicalLibraryState.ENABLED,
+            state=LibraryState.DISABLED if raw_data["isDisabled"] else LibraryState.ENABLED,
             state_reason=r if (r := raw_data.get("disabledReason")) else None,
             metadata=Metadata(
                 entry_log(raw_data["creationLog"]),
@@ -51,11 +51,11 @@ class PhysicalLibraryDaoCtaAdmin(PhysicalLibraryDao):
         return self.raw_data_to_resource(raw_pl)
 
     @override
-    def list(self, *, state: PhysicalLibraryState | None = None) -> Iterator[PhysicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[PhysicalLibrary]:
         yield from (
             self.raw_data_to_resource(raw_item)
             for raw_item in self._wrapper.list(self.resource_type)
-            if (state is None or raw_item["isDisabled"] == (state == PhysicalLibraryState.DISABLED))
+            if (state is None or raw_item["isDisabled"] == (state == LibraryState.DISABLED))
         )
 
     @override

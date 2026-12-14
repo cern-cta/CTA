@@ -21,7 +21,7 @@ pub use notification::{Event, REQUESTER_INSTANCE};
 #[derive(Debug, Clone, Default, PartialEq, Eq, bon::Builder)]
 pub struct FileInfo {
     /// CTA archive file ID
-    pub archive_file_id: Option<u64>,
+    pub archive_id: Option<u64>,
     /// Disk file ID (for EOS, the file ID in decimal)
     #[builder(into)]
     pub disk_file_id: Option<String>,
@@ -32,8 +32,7 @@ pub struct FileInfo {
     pub owner: Option<Owner>,
     /// Size in bytes
     pub size: Option<u64>,
-    /// Checksums of the file, with their value as in the checksum blobs of the protocol (for Adler-32, the
-    /// little-endian bytes)
+    /// Checksums of the file, with their value most significant byte first
     #[builder(default)]
     pub checksums: Vec<Checksum>,
     /// Extended attributes
@@ -42,8 +41,8 @@ pub struct FileInfo {
 }
 
 impl FileInfo {
-    fn validate_archive_file_id(&self) -> Result<(), InvalidEvent> {
-        match self.archive_file_id {
+    fn validate_archive_id(&self) -> Result<(), InvalidEvent> {
+        match self.archive_id {
             Some(id) if id != 0 => Ok(()),
             _ => Err(InvalidEvent::MissingArchiveFileId),
         }
@@ -54,17 +53,17 @@ impl FileInfo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Requester {
     /// User name
-    pub username: String,
+    pub user_name: String,
     /// Group name
-    pub groupname: String,
+    pub group_name: String,
 }
 
 impl Requester {
-    /// The user `username` of the group `groupname`.
-    pub fn new(username: impl Into<String>, groupname: impl Into<String>) -> Self {
+    /// The user `user_name` of the group `group_name`.
+    pub fn new(user_name: impl Into<String>, group_name: impl Into<String>) -> Self {
         Self {
-            username: username.into(),
-            groupname: groupname.into(),
+            user_name: user_name.into(),
+            group_name: group_name.into(),
         }
     }
 }
@@ -76,7 +75,7 @@ pub struct Create {
     /// The file
     pub file: FileInfo,
     /// Storage class of the file
-    pub storage_class: String,
+    pub storage_class_name: String,
     /// The user creating the file
     pub requester: Requester,
 }
@@ -99,7 +98,7 @@ pub struct Archive {
     /// The file
     pub file: FileInfo,
     /// Storage class of the file (required)
-    pub storage_class: String,
+    pub storage_class_name: String,
     /// The user archiving the file
     pub requester: Requester,
     /// URL of the disk instance to read the file from
@@ -117,7 +116,7 @@ impl Archive {
     ///
     /// [`InvalidEvent::MissingStorageClass`] if the storage class is empty.
     pub fn validate(&self) -> Result<(), InvalidEvent> {
-        if self.storage_class.is_empty() {
+        if self.storage_class_name.is_empty() {
             return Err(InvalidEvent::MissingStorageClass);
         }
         Ok(())
@@ -128,7 +127,7 @@ impl Archive {
 #[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 #[builder(on(String, into))]
 pub struct Retrieve {
-    /// The file (`archive_file_id` required)
+    /// The file (`archive_id` required)
     pub file: FileInfo,
     /// The user retrieving the file
     pub requester: Requester,
@@ -152,7 +151,7 @@ impl Retrieve {
     ///
     /// [`InvalidEvent::MissingArchiveFileId`] if the file has no archive file ID (or 0).
     pub fn validate(&self) -> Result<(), InvalidEvent> {
-        self.file.validate_archive_file_id()
+        self.file.validate_archive_id()
     }
 }
 
@@ -160,7 +159,7 @@ impl Retrieve {
 #[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 #[builder(on(String, into))]
 pub struct CancelRetrieve {
-    /// The file (`archive_file_id` required)
+    /// The file (`archive_id` required)
     pub file: FileInfo,
     /// The user canceling the retrieval
     pub requester: Requester,
@@ -175,14 +174,14 @@ impl CancelRetrieve {
     ///
     /// [`InvalidEvent::MissingArchiveFileId`] if the file has no archive file ID (or 0).
     pub fn validate(&self) -> Result<(), InvalidEvent> {
-        self.file.validate_archive_file_id()
+        self.file.validate_archive_id()
     }
 }
 
 /// A file has been deleted (EOS: `DELETE`).
 #[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
 pub struct Delete {
-    /// The file (`archive_file_id` required)
+    /// The file (`archive_id` required)
     pub file: FileInfo,
     /// The user deleting the file
     pub requester: Requester,
@@ -195,7 +194,7 @@ impl Delete {
     ///
     /// [`InvalidEvent::MissingArchiveFileId`] if the file has no archive file ID (or 0).
     pub fn validate(&self) -> Result<(), InvalidEvent> {
-        self.file.validate_archive_file_id()
+        self.file.validate_archive_id()
     }
 }
 

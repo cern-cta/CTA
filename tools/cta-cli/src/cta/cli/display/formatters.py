@@ -215,8 +215,11 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         # raw columns name as source of truth for selection and ordering
         return [flat_obj.get(col_name, None) for col_name in self._raw_columns_names()]
 
-    def table_headers(self) -> TableHeaders:
+    def table_headers(self, sample: D | None = None) -> TableHeaders:
         """Get Rich-formatted column definitions for table display.
+
+        Args:
+            sample: An object of the table, for the formatters whose headers depend on the values.
 
         Returns:
             List of tuples (column_name, formatting_options_dict).
@@ -237,7 +240,7 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         default_parameters = {"overflow": "fold", "justify": "right"}
 
         for column_index, (header, col_types) in enumerate(
-            zip(self.table_headers(), self._raw_columns_types(), strict=False)
+            zip(self.table_headers(chunk[0] if chunk else None), self._raw_columns_types(), strict=False)
         ):
             override_parameters: dict[str, Any] = {}
             override_parameters |= {"justify": "left"} if any(ct is FreeText for ct in col_types) else {}

@@ -2,15 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from dataclasses import dataclass
-from enum import Enum
 from typing import Final, override
 
+from .library_state import LibraryState
 from .metadata import Metadata
-
-
-class PhysicalLibraryState(Enum):
-    DISABLED = "disabled"
-    ENABLED = "enabled"
 
 
 @dataclass(eq=False)
@@ -28,7 +23,7 @@ class PhysicalLibrary:
         physical_cartridge_slots: Number of slots for cartridges.
         available_cartridge_slots: Number of available slots for cartridges.
         physical_drive_slots: Number of drive slots.
-        is_disabled: True if the library is disabled.
+        state: Whether the tapes of the library can be mounted.
         state_reason: Optional reason why the library is disabled.
         metadata: Metadata about creation and updates.
     """
@@ -43,7 +38,7 @@ class PhysicalLibrary:
     physical_cartridge_slots: int
     available_cartridge_slots: int
     physical_drive_slots: int
-    state: PhysicalLibraryState
+    state: LibraryState
     state_reason: str | None
     metadata: Metadata
 

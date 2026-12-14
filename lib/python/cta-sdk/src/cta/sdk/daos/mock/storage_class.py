@@ -8,7 +8,7 @@ from typing import override
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import StorageClassDao
 from cta.sdk.exceptions import ResourceNotFoundError, UserError
-from cta.sdk.models import ArchiveRoute, RecycleBinTapeFile, StorageClass, TapeFile, VirtualOrganization
+from cta.sdk.models import ArchiveRoute, File, RecycleBinTapeFile, StorageClass, VirtualOrganization
 
 
 class StorageClassDaoMock(StorageClassDao):
@@ -46,12 +46,15 @@ class StorageClassDaoMock(StorageClassDao):
     @override
     def delete(self, name: str, /) -> None:
         for obj in chain(
-            self._handler.iter(TapeFile),
-            self._handler.iter(RecycleBinTapeFile),
-            self._handler.iter(ArchiveRoute),
+            (file for file in self._handler.iter(File) if file.archive_file.storage_class_name == name),
+            (
+                recycled
+                for recycled in self._handler.iter(RecycleBinTapeFile)
+                if recycled.file.archive_file.storage_class_name == name
+            ),
+            (route for route in self._handler.iter(ArchiveRoute) if route.storage_class_name == name),
         ):
-            if obj.storage_class_name == name:
-                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ", obj)
+            raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ", obj)
         self._handler.delete(self.resource_type, name)
 
     @override
@@ -59,7 +62,7 @@ class StorageClassDaoMock(StorageClassDao):
         if vid is None:
             yield from self._handler.iter(self.resource_type)
             return
-        names = {tape_file.storage_class_name for tape_file in self._handler.iter(TapeFile) if tape_file.vid == vid}
+        names = {file.archive_file.storage_class_name for file in self._handler.iter(File) if file.tape_file.vid == vid}
         yield from (
             storage_class for storage_class in self._handler.iter(self.resource_type) if storage_class.name in names
         )

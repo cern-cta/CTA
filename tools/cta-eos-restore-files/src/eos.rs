@@ -104,7 +104,7 @@ pub async fn restore_deleted_file(eos: &mut EosGrpcClient, file: &File) -> Resul
     let current_path = PathBuf::from(file.disk_file.path.clone());
     let secs_since_epoch = system_time_now();
 
-    let Owner(uid, gid) = file.disk_file.owner;
+    let Owner { uid, gid } = file.disk_file.owner;
 
     // Then, create the actual file
     let mut new_file = FileMdProto {

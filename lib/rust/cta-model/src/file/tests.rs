@@ -42,7 +42,7 @@ fn converts_the_records() {
                 disk_instance_name: "eosctapublicpps".into(),
                 id: "4296353178".into(),
                 path: String::new(),
-                owner: Owner(104_039, 2766),
+                owner: Owner::new(104_039, 2766),
             },
         }
     );
@@ -161,7 +161,7 @@ mod recycle_bin {
                         disk_instance_name: "eosctaatlaspps".into(),
                         id: "4301523000".into(),
                         path: "/eos/ctaatlaspps/ftstest/IBM1L9/ftstest1/1/test01000001".into(),
-                        owner: Owner(89_952, 2766),
+                        owner: Owner::new(89_952, 2766),
                     },
                 },
                 disk_file_id_when_deleted: "4301523000".into(),

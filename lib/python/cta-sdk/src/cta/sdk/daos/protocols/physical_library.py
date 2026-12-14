@@ -11,7 +11,7 @@ physical storage slots for cartridges and drive slots for tape drives.
 from collections.abc import Iterator
 from typing import Protocol
 
-from cta.sdk.models import PhysicalLibrary, PhysicalLibraryState
+from cta.sdk.models import LibraryState, PhysicalLibrary
 
 
 class PhysicalLibraryDao(Protocol):
@@ -36,7 +36,7 @@ class PhysicalLibraryDao(Protocol):
         """
         ...
 
-    def list(self, *, state: PhysicalLibraryState | None = None) -> Iterator[PhysicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[PhysicalLibrary]:
         """List physical libraries, optionally filtered by disabled status.
 
         Args:

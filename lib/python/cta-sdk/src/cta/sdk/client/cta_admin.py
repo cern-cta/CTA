@@ -30,7 +30,7 @@ from cta.sdk.daos.cta_admin import (
     VirtualOrganizationDaoCtaAdmin,
 )
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import CtaCliVersion, CtaServerVersion, CtaVersion
+from cta.sdk.models import ComponentVersion, CtaVersion
 
 
 class CtaClientCtaAdmin(CtaClient):
@@ -66,13 +66,13 @@ class CtaClientCtaAdmin(CtaClient):
     def cta_version(self) -> CtaVersion:
         raw_version = self._cta_admin_wrapper.cta_version
         return CtaVersion(
-            cli_version=CtaCliVersion(
+            cli_version=ComponentVersion(
                 raw_version["clientVersion"]["ctaVersion"],
-                raw_version["clientVersion"].get("xrootdSsiProtobufInterfaceVersion"),
+                raw_version["clientVersion"].get("xrootdSsiProtobufInterfaceVersion") or None,
             ),
-            server_version=CtaServerVersion(
+            server_version=ComponentVersion(
                 raw_version["serverVersion"]["ctaVersion"],
-                raw_version["serverVersion"].get("xrootdSsiProtobufInterfaceVersion"),
+                raw_version["serverVersion"].get("xrootdSsiProtobufInterfaceVersion") or None,
             ),
             catalogue_connection_string=raw_version["catalogueConnectionString"],
             catalogue_version=raw_version["catalogueVersion"],

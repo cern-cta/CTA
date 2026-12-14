@@ -9,7 +9,7 @@ from cta.sdk.daos.cta_admin._convert import file_options
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, RecycleBinTapeFile
+from cta.sdk.models import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile, File, Owner, RecycleBinTapeFile, TapeFile
 
 
 def _epoch(time: datetime | int | None) -> int | None:
@@ -27,28 +27,34 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
     @staticmethod
     def raw_data_to_resource(raw_data: dict[str, Any]) -> RecycleBinTapeFile:
         return RecycleBinTapeFile(
-            int(raw_data["archiveFileId"]),
-            storage_class_name=raw_data["storageClass"],
-            creation_time=datetime.fromtimestamp(int(raw_data["archiveFileCreationTime"]), tz=UTC),
-            size=int(raw_data["sizeInBytes"]),
-            checksums=[
-                Checksum(ChecksumAlgorithm(checksum["type"]), checksum["value"]) for checksum in raw_data["checksum"]
-            ],
-            disk_file=DiskFile(
-                id=raw_data["diskFileId"],
-                disk_instance_name=raw_data["diskInstance"],
-                uid=int(raw_data["diskFileUid"]),
-                gid=int(raw_data["diskFileGid"]),
-                path=raw_data["diskFilePath"],
+            file=File(
+                archive_file=ArchiveFile(
+                    archive_id=int(raw_data["archiveFileId"]),
+                    storage_class_name=raw_data["storageClass"],
+                    creation_time=datetime.fromtimestamp(int(raw_data["archiveFileCreationTime"]), tz=UTC),
+                    size=int(raw_data["sizeInBytes"]),
+                    checksums=[
+                        Checksum(ChecksumAlgorithm(checksum["type"]), checksum["value"])
+                        for checksum in raw_data["checksum"]
+                    ],
+                ),
+                tape_file=TapeFile(
+                    vid=str(raw_data["vid"]),
+                    copy_number=int(raw_data["copyNb"]),
+                    block_id=int(raw_data["blockId"]),
+                    fseq=int(raw_data["fseq"]),
+                ),
+                disk_file=DiskFile(
+                    id=raw_data["diskFileId"],
+                    disk_instance_name=raw_data["diskInstance"],
+                    path=raw_data["diskFilePath"],
+                    owner=Owner(uid=int(raw_data["diskFileUid"]), gid=int(raw_data["diskFileGid"])),
+                ),
             ),
-            vid=str(raw_data["vid"]),
-            block_id=int(raw_data["blockId"]),
-            fseq=int(raw_data["fseq"]),
-            copy_number=int(raw_data["copyNb"]),
+            disk_file_id_when_deleted=raw_data["diskFileIdWhenDeleted"],
             deletion_time=datetime.fromtimestamp(int(raw_data["recycleLogTime"]), tz=UTC),
             deletion_reason=raw_data["reasonLog"],
             virtual_organization_name=raw_data["virtualOrganization"],
-            disk_file_id_when_deleted=raw_data["diskFileIdWhenDeleted"],
         )
 
     @override

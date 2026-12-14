@@ -12,7 +12,7 @@ import pytest
 from cta.sdk.daos.cta_admin import TapeFileDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeFileDao
-from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, TapeFile
+from cta.sdk.models import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile, File, Owner, TapeFile
 
 Dao = tuple[TapeFileDao, MagicMock]
 
@@ -23,24 +23,22 @@ def raw_data() -> str:
 
 
 @pytest.fixture(scope="module")
-def ref_obj() -> TapeFile:
-    return TapeFile(
-        archive_id=4303580667,
-        storage_class_name="digital_memory",
-        creation_time=datetime(2023, 2, 23, 15, 37, 50, tzinfo=UTC),
-        size=5,
-        checksums=[Checksum(ChecksumAlgorithm.ADLER32, "058801ab")],
+def ref_obj() -> File:
+    return File(
+        archive_file=ArchiveFile(
+            archive_id=4303580667,
+            storage_class_name="digital_memory",
+            creation_time=datetime(2023, 2, 23, 15, 37, 50, tzinfo=UTC),
+            size=5,
+            checksums=[Checksum(ChecksumAlgorithm.ADLER32, "058801ab")],
+        ),
+        tape_file=TapeFile(vid="I72052", copy_number=1, block_id=0, fseq=1),
         disk_file=DiskFile(
             id="4296353178",
             disk_instance_name="eosctapublicpps",
-            uid=104039,
-            gid=2766,
             path="",
+            owner=Owner(uid=104039, gid=2766),
         ),
-        vid="I72052",
-        fseq=1,
-        block_id=0,
-        copy_number=1,
     )
 
 
@@ -52,7 +50,7 @@ class TestTapeFileDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(0, 1)}], indirect=True)
-    def test_get_command(self, ref_obj: TapeFile):
+    def test_get_command(self, ref_obj: File):
         return_obj = self.manager.get(4303580667, vid="I72052")
 
         self.mock_run.assert_called_once_with(
@@ -78,14 +76,14 @@ class TestTapeFileDaoCtaAdmin:
         assert asdict(return_obj) == asdict(ref_obj)
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(0, 2)}], indirect=True)
-    def test_get_all_copies_command(self, ref_obj: TapeFile):
+    def test_get_all_copies_command(self, ref_obj: File):
         return_obj = self.manager.get_all_copies(4303580667)
 
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "tapefile", "ls", "--id", "4303580667"])
         assert len(return_obj) == 2
         assert return_obj[0] == ref_obj
         # equality only compares the key (archive id, vid, fseq)
-        assert [tape_file.copy_number for tape_file in return_obj] == [1, 2]
+        assert [file.tape_file.copy_number for file in return_obj] == [1, 2]
 
     @pytest.mark.parametrize("args", [("disk_file_id",), (4303580667, "eos"), (True,), ()])
     def test_bad_file_identity_raises_before_sending(self, args: tuple[Any, ...]):
@@ -164,7 +162,7 @@ def test_keeps_every_checksum(raw_data: str):
 
     tape_file = TapeFileDaoCtaAdmin.raw_data_to_resource(record)
 
-    assert tape_file.checksums == [
+    assert tape_file.archive_file.checksums == [
         Checksum(ChecksumAlgorithm.ADLER32, "058801ab"),
         Checksum(ChecksumAlgorithm.CRC32C, "0a0b0c0d"),
     ]

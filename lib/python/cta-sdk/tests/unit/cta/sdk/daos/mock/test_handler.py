@@ -15,6 +15,7 @@ from cta.sdk.models import (
     DiskInstanceSpace,
     DiskSystem,
     MountPolicy,
+    RecycleBinTapeFile,
     Tape,
     TapeMetadata,
 )
@@ -79,6 +80,15 @@ class TestCreate:
     def test_create_writes_expected_path(self, handler: CtaMockHandler, data_root: Path):
         handler.create(AdminUser("path_check", metadata=handler.generate_metadata()))
         assert (data_root / "adminuser" / "path_check.json").is_file()
+
+    def test_create_takes_the_key_of_nested_final_fields(self, handler: CtaMockHandler, data_root: Path):
+        recycled = handler.get(RecycleBinTapeFile, 200, "V00001", 9)
+        handler.delete(RecycleBinTapeFile, 200, "V00001", 9)
+
+        handler.create(recycled)
+
+        assert CtaMockHandler.primary_keys(recycled) == [200, "V00001", 9]
+        assert (data_root / "recyclebintapefile" / "200__V00001__9.json").is_file()
 
 
 class TestDelete:

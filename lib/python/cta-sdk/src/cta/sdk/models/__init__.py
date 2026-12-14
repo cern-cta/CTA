@@ -11,7 +11,9 @@ Warning:
     The attributes typed with Final keyword represents the primary (composite or not) key of
     the object. These attributes are the one used to compute the hash of the object and to
     the equality method. So technically, two objects can be different in terms of all their
-    attributes but still equals through `==` operator.
+    attributes but still equals through `==` operator. A Final attribute holding a dataclass contributes that
+    dataclass's own Final attributes to the key (e.g. a [File][cta.sdk.models.file.File] is identified by the
+    archive id of its archive file and the tape and position of its tape file).
 
 Info:
     Most of dataclasses are not supposed to be instanciate manually, but being created
@@ -21,21 +23,23 @@ Info:
 
 from .activity_mount_rule import ActivityMountRule
 from .admin_user import AdminUser
-from .archive_file import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile
+from .archive_file import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile, Owner
 from .archive_route import ArchiveRoute, ArchiveRouteType
-from .cta_version import CtaCliVersion, CtaServerVersion, CtaVersion
+from .cta_version import ComponentVersion, CtaVersion
 from .disk_instance import DiskInstance
 from .disk_instance_space import DiskInstanceSpace
 from .disk_system import DiskSystem
 from .drive import Drive, DriveConfig, DriveMetadata, DriveOperatingState
-from .failed_request import FailedRequest, FailedRequestDiskFile, FailedRequestSummary, FailedRequestTapeFile
+from .failed_request import FailedRequest, FailedRequestDiskFile, FailedRequestSummary
+from .file import File
 from .group_mount_rule import GroupMountRule
-from .logical_library import LogicalLibrary, LogicalLibraryState
+from .library_state import LibraryState
+from .logical_library import LogicalLibrary
 from .media_type import MediaType
 from .metadata import EntryLog, Metadata
 from .mount_policy import MountPolicy
 from .mount_type import MountType
-from .physical_library import PhysicalLibrary, PhysicalLibraryState
+from .physical_library import PhysicalLibrary
 from .queue import (
     GroupBy,
     OrderBy,
@@ -67,8 +71,7 @@ __all__ = [
     "ArchiveRouteType",
     "Checksum",
     "ChecksumAlgorithm",
-    "CtaCliVersion",
-    "CtaServerVersion",
+    "ComponentVersion",
     "CtaVersion",
     "DiskFile",
     "DiskInstance",
@@ -82,18 +85,18 @@ __all__ = [
     "FailedRequest",
     "FailedRequestDiskFile",
     "FailedRequestSummary",
-    "FailedRequestTapeFile",
+    "File",
     "GroupBy",
     "GroupMountRule",
+    "LibraryState",
     "LogicalLibrary",
-    "LogicalLibraryState",
     "MediaType",
     "Metadata",
     "MountPolicy",
     "MountType",
     "OrderBy",
+    "Owner",
     "PhysicalLibrary",
-    "PhysicalLibraryState",
     "Queue",
     "QueueSummary",
     "RecycleBinTapeFile",

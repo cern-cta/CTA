@@ -31,7 +31,7 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
     @override
     def get_all_copies(self, *args: Any) -> tuple[RecycleBinTapeFile, ...]:
         matches, identity = file_matcher(args)
-        copies = tuple(recycled for recycled in self._handler.iter(self.resource_type) if matches(recycled))
+        copies = tuple(recycled for recycled in self._handler.iter(self.resource_type) if matches(recycled.file))
         if not copies:
             raise ResourceNotFoundError(self._handler.class_to_dir_name(self.resource_type), identity)
         return copies
@@ -43,7 +43,7 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
             return next(
                 recycled
                 for recycled in self._handler.iter(self.resource_type)
-                if matches(recycled) and recycled.vid == vid
+                if matches(recycled.file) and recycled.file.tape_file.vid == vid
             )
         except StopIteration as e:
             raise ResourceNotFoundError(
@@ -84,11 +84,11 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
         yield from (
             recycled
             for recycled in self._handler.iter(self.resource_type)
-            if (vid is None or recycled.vid == vid)
-            and (archive_id is None or recycled.archive_id == archive_id)
-            and (copy_number is None or recycled.copy_number == copy_number)
-            and (ids is None or recycled.disk_file.id in ids)
-            and (disk_instance_name is None or recycled.disk_file.disk_instance_name == disk_instance_name)
+            if (vid is None or recycled.file.tape_file.vid == vid)
+            and (archive_id is None or recycled.file.archive_file.archive_id == archive_id)
+            and (copy_number is None or recycled.file.tape_file.copy_number == copy_number)
+            and (ids is None or recycled.file.disk_file.id in ids)
+            and (disk_instance_name is None or recycled.file.disk_file.disk_instance_name == disk_instance_name)
             and (virtual_organization_name is None or recycled.virtual_organization_name == virtual_organization_name)
             and (min_time is None or recycled.deletion_time >= min_time)
             and (max_time is None or recycled.deletion_time <= max_time)

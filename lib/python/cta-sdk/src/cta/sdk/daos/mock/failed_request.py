@@ -65,6 +65,6 @@ class FailedRequestDaoMock(FailedRequestDao):
                 ),
             )
             summary.total_file_count += 1
-            summary.total_byte_count += failed_request.size
+            summary.total_byte_count += failed_request.archive_file.size
 
         return list(summaries.values())

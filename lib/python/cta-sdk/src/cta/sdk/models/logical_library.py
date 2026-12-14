@@ -2,15 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from dataclasses import dataclass
-from enum import Enum
 from typing import Final, override
 
+from .library_state import LibraryState
 from .metadata import Metadata
-
-
-class LogicalLibraryState(Enum):
-    DISABLED = "disabled"
-    ENABLED = "enabled"
 
 
 @dataclass(eq=False)
@@ -20,14 +15,14 @@ class LogicalLibrary:
     Attributes:
         name: Unique name of the logical library.
         physical_library_name: Name of the physical library that backs this logical library.
-        is_disabled: Indicates if the library is disabled.
+        state: Whether the tapes of the library can be mounted.
         state_reason: Optional state reason.
         metadata: Metadata about creation and updates.
     """
 
     name: Final[str]
     physical_library_name: str
-    state: LogicalLibraryState
+    state: LibraryState
     state_reason: str | None
     metadata: Metadata
 

@@ -10,7 +10,7 @@ import pytest
 from cta.sdk.daos.cta_admin import RecycleBinTapeFileDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
-from cta.sdk.models import Checksum, ChecksumAlgorithm, DiskFile, RecycleBinTapeFile
+from cta.sdk.models import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile, File, Owner, RecycleBinTapeFile, TapeFile
 
 Dao = tuple[RecycleBinTapeFileDao, MagicMock]
 
@@ -23,26 +23,26 @@ def raw_data() -> str:
 @pytest.fixture(scope="module")
 def ref_obj() -> RecycleBinTapeFile:
     return RecycleBinTapeFile(
-        archive_id=4302486079,
-        storage_class_name="ftstest_IBM1L9",
-        creation_time=datetime(2022, 10, 28, 15, 39, 46, tzinfo=UTC),
-        size=1024000,
-        checksums=[Checksum(ChecksumAlgorithm.ADLER32, "1184ddbc")],
-        disk_file=DiskFile(
-            id="4301523000",
-            disk_instance_name="eosctaatlaspps",
-            uid=89952,
-            gid=2766,
-            path="/eos/ctaatlaspps/ftstest/IBM1L9/ftstest1/1/test01000001",
+        file=File(
+            archive_file=ArchiveFile(
+                archive_id=4302486079,
+                storage_class_name="ftstest_IBM1L9",
+                creation_time=datetime(2022, 10, 28, 15, 39, 46, tzinfo=UTC),
+                size=1024000,
+                checksums=[Checksum(ChecksumAlgorithm.ADLER32, "1184ddbc")],
+            ),
+            tape_file=TapeFile(vid="L85033", copy_number=1, block_id=13000383, fseq=1000032),
+            disk_file=DiskFile(
+                id="4301523000",
+                disk_instance_name="eosctaatlaspps",
+                path="/eos/ctaatlaspps/ftstest/IBM1L9/ftstest1/1/test01000001",
+                owner=Owner(uid=89952, gid=2766),
+            ),
         ),
-        vid="L85033",
-        fseq=1000032,
-        block_id=13000383,
-        copy_number=1,
+        disk_file_id_when_deleted="4301523000",
         deletion_time=datetime(2023, 3, 26, 20, 56, 42, tzinfo=UTC),
         deletion_reason="File deleted by fts3ops from the eosctaatlaspps instance",
         virtual_organization_name="IT",
-        disk_file_id_when_deleted="4301523000",
     )
 
 
@@ -87,7 +87,7 @@ class TestRecycleBinTapeFileDaoCtaAdmin:
         assert len(return_obj) == 2
         assert return_obj[0] == ref_obj
         # equality only compares the key (archive id, vid, fseq)
-        assert [file.copy_number for file in return_obj] == [1, 2]
+        assert [recycled.file.tape_file.copy_number for recycled in return_obj] == [1, 2]
         assert return_obj[0].disk_file_id_when_deleted == ref_obj.disk_file_id_when_deleted
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)

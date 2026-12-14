@@ -10,11 +10,11 @@ from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import TapeDao
 from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import (
+    File,
     LogicalLibrary,
     MediaType,
     RecycleBinTapeFile,
     Tape,
-    TapeFile,
     TapeMetadata,
     TapePool,
     TapeState,
@@ -99,11 +99,10 @@ class TapeDaoMock(TapeDao):
     @override
     def delete(self, vid: str, /) -> None:
         for obj in chain(
-            self._handler.iter(TapeFile),
-            self._handler.iter(RecycleBinTapeFile),
+            (file for file in self._handler.iter(File) if file.tape_file.vid == vid),
+            (recycled for recycled in self._handler.iter(RecycleBinTapeFile) if recycled.file.tape_file.vid == vid),
         ):
-            if obj.vid == vid:
-                raise UserError(f"You can not delete {self.resource_type}({vid}), it is referenced by {obj} ", obj)
+            raise UserError(f"You can not delete {self.resource_type}({vid}), it is referenced by {obj} ", obj)
 
         self._handler.delete(self.resource_type, vid)
 

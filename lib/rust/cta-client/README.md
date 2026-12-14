@@ -184,7 +184,7 @@ the event first); this crate routes it to the RPC of the event and sends it:
 ```rust
 let client = WorkflowClient::connect(&config, "ctaeos").await?;
 
-let file = FileInfo::builder().archive_file_id(4242).disk_file_id(42).path("/eos/f").build();
+let file = FileInfo::builder().archive_id(4242).disk_file_id(42).path("/eos/f").build();
 let event = Retrieve::builder()
     .file(file)
     .requester(Requester::new("user", "group"))

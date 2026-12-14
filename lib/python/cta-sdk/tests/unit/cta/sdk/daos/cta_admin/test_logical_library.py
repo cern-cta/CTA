@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import LogicalLibraryDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import EntryLog, LogicalLibrary, LogicalLibraryState, Metadata
+from cta.sdk.models import EntryLog, LibraryState, LogicalLibrary, Metadata
 
 Dao = tuple[LogicalLibraryDaoCtaAdmin, MagicMock]
 
@@ -24,7 +24,7 @@ def ref_obj() -> LogicalLibrary:
     return LogicalLibrary(
         name="IBM1L9",
         physical_library_name="IBMLIB1",
-        state=LogicalLibraryState.ENABLED,
+        state=LibraryState.ENABLED,
         state_reason=None,
         metadata=Metadata(
             creation=EntryLog("CASTOR", "CASTOR", datetime(2021, 8, 27, 9, 52, 11, tzinfo=UTC)),
@@ -43,7 +43,7 @@ class TestLogicalLibraryDaoCtaAdmin:
 
     def test_create_command(self):
         self.manager.create(
-            "test_ll", physical_library_name="test_pl", state=LogicalLibraryState.DISABLED, comment="for the tests"
+            "test_ll", physical_library_name="test_pl", state=LibraryState.DISABLED, comment="for the tests"
         )
 
         self.mock_run.assert_called_once_with(
@@ -134,7 +134,7 @@ class TestLogicalLibraryDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(2)}], indirect=True)
     def test_list_command(self):
-        return_objs = list(self.manager.list(state=LogicalLibraryState.ENABLED))
+        return_objs = list(self.manager.list(state=LibraryState.ENABLED))
 
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "logicallibrary", "ls", "--disabled", "false"])
         assert len(return_objs) == 2

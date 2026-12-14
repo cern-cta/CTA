@@ -27,7 +27,7 @@
 //! let client = WorkflowClient::connect(&config, "eosctaatlas").await?;
 //!
 //! let file = FileInfo::builder()
-//!     .archive_file_id(4_242)
+//!     .archive_id(4_242)
 //!     .disk_file_id("42")
 //!     .path("/eos/atlas/file")
 //!     .size(1_024)
@@ -35,7 +35,7 @@
 //!     .build();
 //! let event = Archive::builder()
 //!     .file(file)
-//!     .storage_class("atlas")
+//!     .storage_class_name("atlas")
 //!     .requester(Requester::new("atlas001", "zp"))
 //!     .service_url("root://eosatlas.example.org//eos/atlas/file?eos.lfn=fxid:0000002a")
 //!     .build();

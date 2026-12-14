@@ -37,6 +37,19 @@ class Checksum:
     value: str
 
 
+@dataclass(frozen=True)
+class Owner:
+    """Owner of a file on a disk instance.
+
+    Attributes:
+        uid: User id.
+        gid: Group id.
+    """
+
+    uid: int
+    gid: int
+
+
 @dataclass(eq=False)
 class DiskFile:
     """Representation of a file on a disk instance.
@@ -44,16 +57,14 @@ class DiskFile:
     Attributes:
         id: Disk file id on the disk instance.
         disk_instance_name: Disk instance name.
-        uid: Owner user id of the file on the disk instance.
-        gid: Owner group id of the file on the disk instance.
         path: Path of the file on the disk instance.
+        owner: Owner of the file on the disk instance.
     """
 
     id: Final[str]
     disk_instance_name: Final[str]
-    uid: int
-    gid: int
     path: str
+    owner: Owner
 
     @override
     def __str__(self) -> str:
@@ -79,8 +90,7 @@ class ArchiveFile:
         storage_class_name: Name of the storage class.
         creation_time: Archival time when the first copy of the file was written.
         size: Number of bytes of the file.
-        checksums: Checksums of the file, at most one per algorithm (none for failed requests).
-        disk_file: Disk file metadata.
+        checksums: Checksums of the file, at most one per algorithm.
     """
 
     archive_id: Final[int]
@@ -88,7 +98,6 @@ class ArchiveFile:
     creation_time: datetime
     size: Annotated[int, Byte]
     checksums: list[Checksum]
-    disk_file: DiskFile
 
     @override
     def __str__(self) -> str:

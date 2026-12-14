@@ -29,7 +29,7 @@ from cta.sdk.daos.mock import (
     VirtualOrganizationDaoMock,
 )
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.models import CtaCliVersion, CtaServerVersion, CtaVersion
+from cta.sdk.models import ComponentVersion, CtaVersion
 
 
 class CtaClientMock(CtaClient):
@@ -48,11 +48,11 @@ class CtaClientMock(CtaClient):
     @override
     def cta_version(self) -> CtaVersion:
         return CtaVersion(
-            cli_version=CtaCliVersion(
+            cli_version=ComponentVersion(
                 "UNSET",
                 "UNSET",
             ),
-            server_version=CtaServerVersion(
+            server_version=ComponentVersion(
                 "UNSET",
                 "UNSET",
             ),

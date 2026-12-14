@@ -158,10 +158,10 @@ fn requester() -> Requester {
 /// A file with every field set
 fn full_file() -> FileInfo {
     FileInfo::builder()
-        .archive_file_id(123)
+        .archive_id(123)
         .disk_file_id("42")
         .path("/eos/ctaeos/file")
-        .owner(Owner(1000, 1001))
+        .owner(Owner::new(1000, 1001))
         .size(4096)
         .checksums(vec![Checksum::new(
             ChecksumAlgorithm::Adler32,
@@ -194,7 +194,7 @@ async fn events_are_sent_to_their_rpc() {
     assert_sent_to(
         Create::builder()
             .file(file())
-            .storage_class("SC")
+            .storage_class_name("SC")
             .requester(requester())
             .build(),
         "Create",
@@ -203,7 +203,7 @@ async fn events_are_sent_to_their_rpc() {
     assert_sent_to(
         Archive::builder()
             .file(file())
-            .storage_class("SC")
+            .storage_class_name("SC")
             .requester(requester())
             .build(),
         "Archive",
@@ -260,7 +260,7 @@ mod checked_locally {
     async fn archive_without_storage_class() {
         let event = Archive::builder()
             .file(full_file())
-            .storage_class("")
+            .storage_class_name("")
             .requester(requester())
             .build();
         assert_rejected(event, InvalidEvent::MissingStorageClass).await;
@@ -279,7 +279,7 @@ mod checked_locally {
     #[tokio::test]
     async fn cancel_retrieve_with_zero_archive_file_id() {
         let event = CancelRetrieve::builder()
-            .file(FileInfo::builder().archive_file_id(0).build())
+            .file(FileInfo::builder().archive_id(0).build())
             .requester(requester())
             .request_objectstore_id("store-abc")
             .build();
@@ -304,7 +304,7 @@ mod errors {
 
     fn delete() -> Delete {
         Delete::builder()
-            .file(FileInfo::builder().archive_file_id(1).build())
+            .file(FileInfo::builder().archive_id(1).build())
             .requester(requester())
             .build()
     }
@@ -384,7 +384,7 @@ mod errors {
 async fn timeout_is_sent() {
     let (client, calls) = serve(success()).await;
     let delete = Delete::builder()
-        .file(FileInfo::builder().archive_file_id(1).build())
+        .file(FileInfo::builder().archive_id(1).build())
         .requester(requester())
         .build();
 
@@ -423,7 +423,7 @@ async fn request_and_response_as_json() {
     let (client, _) = serve(reply).await;
     let event = Create::builder()
         .file(full_file())
-        .storage_class("SC")
+        .storage_class_name("SC")
         .requester(requester())
         .build();
 

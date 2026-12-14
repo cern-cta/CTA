@@ -3,10 +3,13 @@
   "request_type": "retrieve",
   "requester_name": "bob",
   "requester_group": "cms",
-  "archive_id": 100,
-  "storage_class_name": "sc_ci",
-  "creation_time": "2024-01-01T09:00:00+00:00",
-  "size": 1024,
+  "archive_file": {
+    "archive_id": 100,
+    "storage_class_name": "sc_ci",
+    "creation_time": "2024-01-01T09:00:00+00:00",
+    "size": 1024,
+    "checksums": []
+  },
   "disk_file": {
     "disk_instance_name": "instance_ci",
     "id": "df100",
@@ -15,7 +18,8 @@
   "tape_file": {
     "vid": "V00002",
     "fseq": 2,
-    "block_id": 20
+    "block_id": 20,
+    "copy_number": 2
   },
   "tape_pool_name": "tp_ci",
   "total_retries": 1,

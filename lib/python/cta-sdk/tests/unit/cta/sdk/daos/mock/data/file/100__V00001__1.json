@@ -1,0 +1,29 @@
+{
+  "archive_file": {
+    "archive_id": 100,
+    "storage_class_name": "sc_ci",
+    "creation_time": "2024-01-01T09:00:00+00:00",
+    "size": 1024,
+    "checksums": [
+      {
+        "type": "ADLER32",
+        "value": "0xdeadbeef"
+      }
+    ]
+  },
+  "tape_file": {
+    "vid": "V00001",
+    "copy_number": 1,
+    "block_id": 10,
+    "fseq": 1
+  },
+  "disk_file": {
+    "id": "df100",
+    "disk_instance_name": "instance_ci",
+    "path": "/eos/ci/df100",
+    "owner": {
+      "uid": 1000,
+      "gid": 1000
+    }
+  }
+}

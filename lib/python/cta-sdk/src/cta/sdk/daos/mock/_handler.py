@@ -5,7 +5,7 @@ import base64
 import re
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import Field, fields, replace
+from dataclasses import Field, fields, is_dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from getpass import getuser
@@ -76,12 +76,7 @@ class CtaMockHandler:
         self,
         obj: DataClassProtocol,
     ) -> None:
-        primary_keys = [
-            getattr(obj, field.name)
-            for field in fields(obj)
-            if get_origin(field.type) is Final
-            or (get_origin(field.type) is Annotated and get_args(field.type)[0] is Final)
-        ]
+        primary_keys = self.primary_keys(obj)
 
         resource_file = self._resource_file(type(obj), *primary_keys)
         resource_file.parent.mkdir(parents=True, exist_ok=True)
@@ -138,6 +133,25 @@ class CtaMockHandler:
             f"{self.class_to_dir_name(resource_type)}({self.resource_id(*primary_keys)}) does not exist",
             primary_keys,
         )
+
+    @staticmethod
+    def primary_keys(obj: DataClassProtocol) -> list[Any]:
+        """Return the values of the Final fields of `obj`, in order.
+
+        A Final field holding a dataclass contributes the primary keys of that dataclass.
+        """
+        keys: list[Any] = []
+        for field in fields(obj):
+            if not (
+                get_origin(field.type) is Final
+                or (get_origin(field.type) is Annotated and get_args(field.type)[0] is Final)
+            ):
+                continue
+            value = getattr(obj, field.name)
+            keys.extend(
+                CtaMockHandler.primary_keys(value) if is_dataclass(value) and not isinstance(value, type) else [value]
+            )
+        return keys
 
     @staticmethod
     def class_to_dir_name(resource_type: type[DataClassProtocol]) -> str:

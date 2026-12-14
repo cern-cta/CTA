@@ -11,7 +11,7 @@ logical access patterns independent of physical arrangements.
 from collections.abc import Iterator
 from typing import Protocol
 
-from cta.sdk.models import LogicalLibrary, LogicalLibraryState
+from cta.sdk.models import LibraryState, LogicalLibrary
 
 
 class LogicalLibraryDao(Protocol):
@@ -36,7 +36,7 @@ class LogicalLibraryDao(Protocol):
         """
         ...
 
-    def list(self, *, state: LogicalLibraryState | None = None) -> Iterator[LogicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[LogicalLibrary]:
         """List logical libraries, optionally filtered by disabled status.
 
         Args:
@@ -68,7 +68,7 @@ class LogicalLibraryDao(Protocol):
         /,
         *,
         physical_library_name: str,
-        state: LogicalLibraryState = LogicalLibraryState.ENABLED,
+        state: LibraryState = LibraryState.ENABLED,
         comment: str,
     ) -> None:
         """Create a new logical library.

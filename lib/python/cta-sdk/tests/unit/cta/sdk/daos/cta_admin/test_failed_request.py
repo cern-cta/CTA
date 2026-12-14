@@ -11,11 +11,14 @@ import pytest
 from cta.sdk.daos.cta_admin import FailedRequestDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.models import (
+    ArchiveFile,
+    Checksum,
+    ChecksumAlgorithm,
     FailedRequest,
     FailedRequestDiskFile,
     FailedRequestSummary,
-    FailedRequestTapeFile,
     RequestType,
+    TapeFile,
 )
 
 Dao = tuple[FailedRequestDaoCtaAdmin, MagicMock]
@@ -33,16 +36,19 @@ def ref_obj() -> FailedRequest:
         request_type=RequestType.RETRIEVE,
         requester_name="ctaops",
         requester_group="adm",
-        archive_id=4299888572,
-        storage_class_name="",
-        creation_time=datetime(2025, 6, 11, 14, 46, 11, tzinfo=UTC),
-        size=1024000,
+        archive_file=ArchiveFile(
+            archive_id=4299888572,
+            storage_class_name="",
+            creation_time=datetime(2025, 6, 11, 14, 46, 11, tzinfo=UTC),
+            size=1024000,
+            checksums=[],
+        ),
         disk_file=FailedRequestDiskFile(
             disk_instance_name="",
             id="",
             path="/eos/ctaatlaspps/ftstest/IBM460/a75bd88e-8c11-4652-a672-b6a268968343/0/test00000005",
         ),
-        tape_file=FailedRequestTapeFile(vid="I72509", fseq=1, block_id=0),
+        tape_file=TapeFile(vid="I72509", copy_number=1, block_id=0, fseq=1),
         tape_pool_name="",
         total_retries=0,
         logs="",
@@ -109,3 +115,13 @@ def test_archive_request_has_no_tape_copy(raw_data: str):
 
     assert failed_request.request_type is RequestType.ARCHIVE
     assert failed_request.tape_file is None
+
+
+def test_checksum_blob_is_read_most_significant_first(raw_data: str):
+    record = json.loads(raw_data.splitlines()[0])
+    # The blob holds the Adler-32 0x1184ddbc least significant byte first, base64-encoded.
+    record["af"]["csb"] = {"cs": [{"type": "ADLER32", "value": "vN2EEQ=="}]}
+
+    failed_request = FailedRequestDaoCtaAdmin.raw_data_to_resource(record)
+
+    assert failed_request.archive_file.checksums == [Checksum(ChecksumAlgorithm.ADLER32, "1184ddbc")]

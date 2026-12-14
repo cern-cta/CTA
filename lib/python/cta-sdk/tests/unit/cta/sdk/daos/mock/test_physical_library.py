@@ -5,7 +5,7 @@ import pytest
 from cta.sdk.daos.mock import PhysicalLibraryDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
-from cta.sdk.models import PhysicalLibraryState
+from cta.sdk.models import LibraryState
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ class TestGet:
         pl = dao.get("physlib_ci")
         assert pl.manufacturer == "IBM"
         assert pl.physical_cartridge_slots == 1000
-        assert pl.state is PhysicalLibraryState.ENABLED
+        assert pl.state is LibraryState.ENABLED
 
     def test_get_missing_raises(self, dao: PhysicalLibraryDaoMock):
         with pytest.raises(ResourceNotFoundError):
@@ -30,10 +30,10 @@ class TestList:
         assert "physlib_ci" in {pl.name for pl in dao.list()}
 
     def test_list_filter_enabled(self, dao: PhysicalLibraryDaoMock):
-        assert "physlib_ci" in {pl.name for pl in dao.list(state=PhysicalLibraryState.ENABLED)}
+        assert "physlib_ci" in {pl.name for pl in dao.list(state=LibraryState.ENABLED)}
 
     def test_list_filter_disabled_empty(self, dao: PhysicalLibraryDaoMock):
-        assert list(dao.list(state=PhysicalLibraryState.DISABLED)) == []
+        assert list(dao.list(state=LibraryState.DISABLED)) == []
 
 
 class TestCreate:
@@ -51,7 +51,7 @@ class TestCreate:
         assert pl.gui_url == ""
         # available_cartridge_slots defaults to physical_cartridge_slots when omitted.
         assert pl.available_cartridge_slots == 10
-        assert pl.state is PhysicalLibraryState.ENABLED
+        assert pl.state is LibraryState.ENABLED
 
     def test_create_duplicate_raises(self, dao: PhysicalLibraryDaoMock):
         with pytest.raises(UserError):
@@ -81,14 +81,14 @@ class TestEnableDisable:
     def test_disable(self, dao: PhysicalLibraryDaoMock):
         dao.disable("physlib_ci", reason="offline")
         pl = dao.get("physlib_ci")
-        assert pl.state is PhysicalLibraryState.DISABLED
+        assert pl.state is LibraryState.DISABLED
         assert pl.state_reason == "offline"
 
     def test_enable_clears_reason(self, dao: PhysicalLibraryDaoMock):
         dao.disable("physlib_ci", reason="offline")
         dao.enable("physlib_ci")
         pl = dao.get("physlib_ci")
-        assert pl.state is PhysicalLibraryState.ENABLED
+        assert pl.state is LibraryState.ENABLED
         assert pl.state_reason is None
 
 

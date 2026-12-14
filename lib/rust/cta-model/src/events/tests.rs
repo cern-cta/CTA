@@ -21,7 +21,7 @@ fn archive_needs_a_storage_class() {
     let event = |storage_class: &str| {
         Archive::builder()
             .file(FileInfo::default())
-            .storage_class(storage_class)
+            .storage_class_name(storage_class)
             .requester(requester())
             .build()
     };
@@ -30,14 +30,14 @@ fn archive_needs_a_storage_class() {
 }
 
 #[test]
-fn events_on_archived_files_need_an_archive_file_id() {
-    for (archive_file_id, expected) in [
+fn events_on_archived_files_need_an_archive_id() {
+    for (archive_id, expected) in [
         (None, Err(InvalidEvent::MissingArchiveFileId)),
         (Some(0), Err(InvalidEvent::MissingArchiveFileId)),
         (Some(1), Ok(())),
     ] {
         let file = FileInfo {
-            archive_file_id,
+            archive_id,
             ..FileInfo::default()
         };
         let retrieve = Retrieve::builder()
@@ -60,10 +60,10 @@ fn events_on_archived_files_need_an_archive_file_id() {
 /// A file with every field set
 fn full_file() -> FileInfo {
     FileInfo::builder()
-        .archive_file_id(123)
+        .archive_id(123)
         .disk_file_id("42")
         .path("/eos/ctaeos/file")
-        .owner(Owner(1000, 1001))
+        .owner(Owner::new(1000, 1001))
         .size(4096)
         .checksums(vec![Checksum::new(
             ChecksumAlgorithm::Adler32,
@@ -122,7 +122,7 @@ mod notification {
     fn unset_fields_are_defaults() {
         let event = Create::builder()
             .file(FileInfo::default())
-            .storage_class("SC")
+            .storage_class_name("SC")
             .requester(requester())
             .build();
 
@@ -138,7 +138,7 @@ mod notification {
     fn archive() {
         let event = Archive::builder()
             .file(full_file())
-            .storage_class("SC")
+            .storage_class_name("SC")
             .requester(requester())
             .service_url("root://eos")
             .report_url("eosQuery://report")
