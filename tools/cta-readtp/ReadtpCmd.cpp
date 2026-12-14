@@ -563,6 +563,7 @@ void ReadtpCmd::configureEncryption(cta::tape::daemon::VolumeInfo& volInfo, cta:
       if (encryptionStatus.on) {
         params.emplace_back("encryption", "on");
         params.emplace_back("encryptionKeyName", encryptionStatus.keyName);
+        params.emplace_back("encryptionKeyFile", encryptionStatus.keyFile);
         m_log(cta::log::INFO, "Drive encryption enabled for this mount", params);
       } else {
         params.emplace_back("encryption", "off");

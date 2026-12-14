@@ -88,6 +88,7 @@ TEST_F(EncryptionControlTest, NewTapeUsesExplicitPoolKeyAndRecordsName) {
   const auto status = m_control.enable(m_drive, m_volume, m_catalogue, true);
   EXPECT_TRUE(status.on);
   EXPECT_EQ(status.keyName, "other");
+  EXPECT_EQ(status.keyFile, m_file.path());
 }
 
 TEST_F(EncryptionControlTest, RefusedKeyAssignmentDisablesNonemptyTapeBeforeDriveSetup) {

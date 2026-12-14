@@ -38,7 +38,7 @@ EncryptionControl::EncryptionStatus EncryptionControl::enable(drive::DriveInterf
 
   if (!m_keyStore || !keyName) {
     disable(drive);
-    return {false, ""};
+    return {false, "", ""};
   }
 
   const auto key = m_keyStore->getKey(*keyName);
@@ -63,7 +63,7 @@ EncryptionControl::EncryptionStatus EncryptionControl::enable(drive::DriveInterf
   }
 
   drive.setEncryptionKey(key);
-  return {true, *keyName};
+  return {true, *keyName, m_keyStore->path()};
 }
 
 bool EncryptionControl::disable(drive::DriveInterface& drive) const {

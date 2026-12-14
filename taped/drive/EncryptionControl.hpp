@@ -27,6 +27,7 @@ public:
   struct EncryptionStatus {
     bool on;
     std::string keyName;
+    std::string keyFile;
   };
 
   /// An enabled controller requires an absolute key file path.

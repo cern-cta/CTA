@@ -273,7 +273,9 @@ void TapeReadSingleThread::run() {
         {
           auto encryptionStatus = m_encryptionControl.enable(m_drive, m_volInfo, m_catalogue, false);
           if (encryptionStatus.on) {
-            encryptionLogParams.add("encryption", "on").add("encryptionKeyName", encryptionStatus.keyName);
+            encryptionLogParams.add("encryption", "on")
+              .add("encryptionKeyName", encryptionStatus.keyName)
+              .add("encryptionKeyFile", encryptionStatus.keyFile);
             m_logContext.log(log::INFO, "Drive encryption enabled for this mount");
           } else {
             encryptionLogParams.add("encryption", "off");
