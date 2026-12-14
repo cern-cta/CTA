@@ -160,6 +160,7 @@ Provides the daemon that manages tape drives and tape I/O for CTA.
 %config(noreplace) %{_sysconfdir}/logrotate.d/cta-taped
 %{_bindir}/cta-taped
 %doc %{_docdir}/cta-taped/examples/cta-taped.example.toml
+%doc %{_docdir}/cta-taped/examples/tape-encryption-keys.schema.json
 %{_mandir}/man1/cta-taped.1*
 %{_unitdir}/cta-taped.service
 

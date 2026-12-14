@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CTA tape encryption keys",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": {
+    "minLength": 1,
+    "pattern": "^[^\\u0000]+$"
+  },
+  "additionalProperties": {
+    "description": "Raw key string. CTA limits the UTF-8 representation to 32 bytes.",
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 32,
+    "pattern": "^[^\\u0000]+$"
+  }
+}

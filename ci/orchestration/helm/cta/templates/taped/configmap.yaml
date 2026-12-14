@@ -132,6 +132,6 @@ data:
 
     {{- if $encryptionEnabled }}
     [transfers.encryption]
-      external_key_script = {{ $config.transfers.encryption.externalKeyScript | quote }}
+      key_file = {{ $config.transfers.encryption.keyFile | quote }}
     {{- end }}
 {{- end }}

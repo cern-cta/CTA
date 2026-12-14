@@ -68,6 +68,7 @@ add_dependencies(cta-example-config-checks cta-taped-config-check)
 add_manpage (cta-taped)
 
 install (TARGETS cta-taped DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES tape-encryption-keys.schema.json DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cta-taped/examples)
 install (FILES ${CMAKE_CURRENT_BINARY_DIR}/cta-taped.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 if(NOT CTA_USE_PGSCHED)
   install (FILES cta-taped.example.toml

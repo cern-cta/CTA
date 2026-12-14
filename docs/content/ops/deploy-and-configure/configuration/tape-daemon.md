@@ -70,9 +70,34 @@ Algorithm creation or execution failures can trigger linear fallback.
 
 ## Set up encryption
 
-Enabling encryption in taped does not encrypt every tape automatically.
-Configure tape/pool keys and the site's key-management integration before using encrypted media.
-Use the `[transfers.encryption]` section of the [annotated example](#example-configuration) for daemon settings and [Tape Drive Concepts](../../../concepts/tape/drives.md) for the encryption model.
+Enabling [drive encryption](../../../concepts/tape/drives.md#encryption) in `cta-taped` does not encrypt every tape automatically.
+Set `transfers.encryption_enabled = true` and set `transfers.encryption.key_file` to an absolute path.
+The default is `/etc/cta/tape-encryption-keys.json`.
+Both `cta-taped` and `cta-readtp` read the file when they need a key for a mount.
+Restrict read access to these processes and authorised administrators.
+
+The file is a JSON object mapping exact catalogue key names to key strings.
+For example, the following file uses placeholders for two versions of a key.
+
+```json
+{
+  "atlas_v1": "replace-with-the-first-key",
+  "atlas_v2": "replace-with-the-second-key"
+}
+```
+
+CTA passes the decoded string bytes directly to the drive, without hexadecimal or Base64 decoding.
+Keys must contain 1 to 32 bytes and cannot contain NUL.
+The drive interface pads shorter keys with zeros.
+The packaged schema at `/usr/share/doc/cta-taped/examples/tape-encryption-keys.schema.json` checks the file structure and string lengths in characters.
+CTA checks the selected key in bytes at mount time.
+If the file cannot be read or parsed, or the required key is missing or invalid, the mount fails.
+
+For the first encrypted write, set an explicit key name on the tape pool.
+CTA records that name on the tape and uses it for subsequent reads and appends.
+Add the new key alongside the old keys.
+Replace the file atomically on each server so encrypted sessions read a complete file at mount time.
+Then update the pool's key name. No restart is needed.
 
 ## Validate and apply changes
 

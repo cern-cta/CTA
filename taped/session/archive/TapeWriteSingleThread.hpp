@@ -46,7 +46,7 @@ public:
                         uint64_t bytesBeforeFlush,
                         const bool useLbp,
                         const bool useEncryption,
-                        const std::string& externalEncryptionKeyScript,
+                        const std::string& encryptionKeyFile,
                         const cta::ArchiveMount& archiveMount,
                         const uint32_t tapeLoadTimeout,
                         const uint32_t tapeUnloadTimeout,

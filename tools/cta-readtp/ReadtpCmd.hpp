@@ -8,6 +8,7 @@
 #include "ReadtpCmdLineArgs.hpp"
 #include "TapeFseqRange.hpp"
 #include "TapeFseqRangeListSequence.hpp"
+#include "catalogue/Catalogue.hpp"
 #include "common/CmdLineTool.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "common/log/DummyLogger.hpp"
@@ -22,10 +23,6 @@
 #include <memory>
 
 namespace cta {
-
-namespace catalogue {
-class Catalogue;
-}
 
 namespace common::dataStructures {
 class Tape;

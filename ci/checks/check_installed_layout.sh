@@ -167,6 +167,7 @@ log_task "Checking examples and their package ownership ($package_format)..."
 # Debian: https://www.debian.org/doc/debian-policy/ch-docs.html#examples
 # Fedora: https://docs.fedoraproject.org/en-US/packaging-guidelines/#_documentation
 examples=(
+  cta-taped:tape-encryption-keys.schema.json
   cta-admin:cta-admin.example.conf
   cta-admin-api:jwt-revoke-list.example.toml
   cta-workflow-api:jwt-revoke-list.example.toml

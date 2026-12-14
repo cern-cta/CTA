@@ -1310,7 +1310,7 @@ TEST_P(TapeSessionTest, ArchiveAsyncFetchFailureDrainsAndMarksSessionUnsuccessfu
         config.archive.fetch_max_bytes = 1024;
         config.archive.flush_max_files = 1;
         config.archive.flush_max_bytes = 1024;
-        // Keep this transfer test independent of external key scripts and catalogue encryption settings.
+        // Keep this transfer test independent of key files and catalogue encryption settings.
         config.encryption.reset();
         config.no_block_move_timeout_secs = 600;
         TapeSession session(logger, system, info, changer, mount, config, 1, 1, getCatalogue());
@@ -1371,7 +1371,7 @@ TEST_P(TapeSessionTest, ArchiveDrainDuringFetchCompletesAcquiredJob) {
         config.archive.fetch_max_bytes = 1024;
         config.archive.flush_max_files = 1;
         config.archive.flush_max_bytes = 1024;
-        // Keep this transfer test independent of external key scripts and catalogue encryption settings.
+        // Keep this transfer test independent of key files and catalogue encryption settings.
         config.encryption.reset();
         config.no_block_move_timeout_secs = 600;
         TapeSession session(logger, system, info, changer, mount, config, 1, 1, getCatalogue());

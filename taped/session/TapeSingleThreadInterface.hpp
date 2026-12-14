@@ -189,14 +189,14 @@ public:
   ///
   /// Borrow drive, media changer and tracker; copy volume metadata and log context.
   /// The logger must also outlive the worker; tapeLoadTimeout is the readiness timeout in seconds.
-  /// A nonempty encryption script path must be absolute.
+  /// A nonempty encryption key file path must be absolute.
   TapeSingleThreadInterface(cta::tape::drive::DriveInterface& drive,
                             cta::mediachanger::MediaChangerProxy& mc,
                             TapeSessionTracker& tracker,
                             const VolumeInfo& volInfo,
                             const cta::log::LogContext& lc,
                             const bool useEncryption,
-                            const std::string& externalEncryptionKeyScript,
+                            const std::string& encryptionKeyFile,
                             const uint32_t tapeLoadTimeout,
                             const uint32_t tapeUnloadTimeout)
       : m_drive(drive),
@@ -205,7 +205,7 @@ public:
         m_vid(volInfo.vid),
         m_logContext(lc),
         m_volInfo(volInfo),
-        m_encryptionControl(useEncryption, externalEncryptionKeyScript),
+        m_encryptionControl(useEncryption, encryptionKeyFile),
         m_tapeLoadTimeout(tapeLoadTimeout),
         m_tapeUnloadTimeout(tapeUnloadTimeout) {}
 };  // class TapeSingleThreadInterface

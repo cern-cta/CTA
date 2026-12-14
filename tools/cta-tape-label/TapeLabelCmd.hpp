@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "catalogue/Catalogue.hpp"
 #include "common/CmdLineTool.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/StdoutLogger.hpp"
@@ -15,10 +16,6 @@
 #include <memory>
 
 namespace cta {
-
-namespace catalogue {
-class Catalogue;
-}
 
 namespace tape::tapelabel {
 

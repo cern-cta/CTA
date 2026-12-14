@@ -270,18 +270,18 @@ struct ArchiveTransferConfig final {
   }
 };
 
-/// Tape encryption and external key-script settings.
+/// Tape encryption settings.
 struct EncryptionConfig final {
-  /// Executable that obtains keys using the protocol expected by EncryptionControl.
-  std::string external_key_script = "/usr/local/bin/cta-get-encryption-key.sh";
+  /// Absolute path to the JSON object mapping catalogue key names to key material.
+  std::string key_file = "/etc/cta/tape-encryption-keys.json";
 
   static constexpr std::size_t memberCount() { return 1; }
 
-  /// Require a key-script path for the selected encryption feature.
+  /// Require an absolute key file path for the selected encryption feature.
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
-    if (external_key_script.empty()) {
-      result.addError("external_key_script", "cannot be empty when encryption is enabled");
+    if (!key_file.starts_with('/')) {
+      result.addError("key_file", "must be an absolute path when encryption is enabled");
     }
     return result;
   }

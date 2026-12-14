@@ -157,10 +157,10 @@ public:
                                  const bool enableLBBforWrite) final;
 
   /// Throw cta::exception::Exception because key installation is not simulated.
-  void setEncryptionKey(const std::string& encryption_key) final;
+  void setEncryptionKey(const std::string& encryption_key) override;
 
   /// Apply failure injection, then return false because encryption is unsupported.
-  bool clearEncryptionKey() final;
+  bool clearEncryptionKey() override;
 
   /// Always return false; encryption is not simulated.
   bool isEncryptionCapEnabled() final;
