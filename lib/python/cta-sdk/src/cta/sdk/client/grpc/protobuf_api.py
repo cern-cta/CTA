@@ -86,8 +86,8 @@ def file_info_to_pb_options(file_info: WorkflowFileInfo) -> dict[str, t.Any]:
     """Convert WorkflowFileInfo to a dict of protobuf options."""
     options = {}
 
-    if file_info.archive_file_id:
-        options["archive_file_id"] = int(file_info.archive_file_id)
+    if file_info.archive_id:
+        options["archive_file_id"] = int(file_info.archive_id)
 
     if file_info.size:
         options["size"] = int(file_info.size)

@@ -12,7 +12,7 @@ from pathlib import Path
 class WorkflowFileInfo:
     """File metadata used to build workflow requests."""
 
-    archive_file_id: str | None = None
+    archive_id: str | None = None
     id: int | None = None
     path: str | None = None
     uid: str | None = None

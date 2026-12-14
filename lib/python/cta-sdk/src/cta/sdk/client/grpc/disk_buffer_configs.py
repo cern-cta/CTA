@@ -20,7 +20,7 @@ def get_disk_buffer_mode_url(key: str, workflow_cfg: WorkflowConfig, file_info: 
     if workflow_cfg.disk_buffer_mode == "eos-test":
         return eos_test(
             workflow_cfg.disk_endpoint,
-            file_info.archive_file_id,
+            file_info.archive_id,
             file_info.path,
             file_info.fxid,
         )[key]

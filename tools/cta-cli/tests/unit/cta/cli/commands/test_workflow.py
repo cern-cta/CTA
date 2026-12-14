@@ -69,7 +69,7 @@ def mock_send_wf_event(monkeypatch: pytest.MonkeyPatch):
 def test_info_pb_opts():
     """The metadata dictionary should expand to owner and checksum-aware protobuf fields."""
     file_info = WorkflowFileInfo(
-        archive_file_id="123",
+        archive_id="123",
         id=42,
         path="/dummy/path",
         uid="1000",
@@ -105,7 +105,7 @@ def test_archive_explicit(mock_send_wf_event: dict[str, Any]):
     client = WorkflowRpcClient(workflow_cfg=cfg)
     captured = mock_send_wf_event
 
-    file_info = WorkflowFileInfo(archive_file_id="777", id=99, path="/to/file", size=42, uid="1001", gid="1002")
+    file_info = WorkflowFileInfo(archive_id="777", id=99, path="/to/file", size=42, uid="1001", gid="1002")
     outcome = client.send_archive_event(
         file_info,
         "SC",
@@ -140,7 +140,7 @@ def test_archive_lookup(mock_send_wf_event: dict[str, Any], monkeypatch: pytest.
 
     monkeypatch.setattr(workflow_api, "get_disk_buffer_mode_url", fake_disk_buffer_config_lookup)
 
-    file_info = WorkflowFileInfo(archive_file_id="777", id=99, path="/to/file", size=42, uid="1001", gid="1002")
+    file_info = WorkflowFileInfo(archive_id="777", id=99, path="/to/file", size=42, uid="1001", gid="1002")
     outcome = client.send_archive_event(
         file_info,
         "SC",
@@ -163,7 +163,7 @@ def test_prepare_missing_dst(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(workflow_api, "get_disk_buffer_mode_url", fake_disk_buffer_config_lookup)
 
-    file_info = WorkflowFileInfo(archive_file_id="555", id=11, path="/data/file")
+    file_info = WorkflowFileInfo(archive_id="555", id=11, path="/data/file")
 
     with pytest.raises(WorkflowConfigError, match="Destination URL for prepare event"):
         client.send_prepare_event(
@@ -190,7 +190,7 @@ def test_prepare_flags(mock_send_wf_event: dict[str, Any], monkeypatch: pytest.M
 
     monkeypatch.setattr(workflow_api, "get_disk_buffer_mode_url", fake_lookup)
 
-    file_info = WorkflowFileInfo(archive_file_id="555", id=11, path="/data/file")
+    file_info = WorkflowFileInfo(archive_id="555", id=11, path="/data/file")
     outcome = client.send_prepare_event(
         file_info,
         "volume-001",
@@ -212,7 +212,7 @@ def test_abort_contract(mock_send_wf_event: dict[str, Any]):
     client = WorkflowRpcClient(workflow_cfg=cfg)
     captured = mock_send_wf_event
 
-    file_info = WorkflowFileInfo(archive_file_id="901")
+    file_info = WorkflowFileInfo(archive_id="901")
     client.send_abort_prepare_event(file_info, "store-abc", ("u", "g"))
 
     assert captured["event_type"] == cta_eos_pb2.Workflow.ABORT_PREPARE
@@ -230,7 +230,7 @@ def test_disk_buffer_mode_eos_test(mock_send_wf_event: dict[str, Any], monkeypat
     client = WorkflowRpcClient(workflow_cfg=cfg)
     captured = mock_send_wf_event
 
-    file_info = WorkflowFileInfo(archive_file_id="555", id=42, path="/data/file.txt")
+    file_info = WorkflowFileInfo(archive_id="555", id=42, path="/data/file.txt")
     outcome = client.send_archive_event(
         file_info,
         "SC",
@@ -296,7 +296,7 @@ def test_timeout_configuration(monkeypatch: pytest.MonkeyPatch):
         fake_grpc_stub,
     )
 
-    file_info = WorkflowFileInfo(archive_file_id="123", id=1, path="/test")
+    file_info = WorkflowFileInfo(archive_id="123", id=1, path="/test")
     client.send_delete_event(file_info, ("u", "g"))
 
     assert captured_call_args["timeout"] == custom_timeout
@@ -330,7 +330,7 @@ def test_create_suppresses_submission_message_raw(monkeypatch: pytest.MonkeyPatc
         [
             "--storage-class",
             "SC",
-            "--archive-file-id",
+            "--archive-id",
             "123",
             "--id",
             "1",
@@ -376,7 +376,7 @@ def test_create_suppresses_submission_message_json(monkeypatch: pytest.MonkeyPat
         [
             "--storage-class",
             "SC",
-            "--archive-file-id",
+            "--archive-id",
             "123",
             "--id",
             "1",
