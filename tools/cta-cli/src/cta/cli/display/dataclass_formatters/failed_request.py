@@ -3,6 +3,7 @@
 
 from typing import override
 
+from cta.cli.display.dataclass_formatters.tape_file import last_segment_labels
 from cta.cli.display.formatters import DataClassBaseFormatter
 from cta.sdk.models import FailedRequest
 
@@ -25,3 +26,7 @@ class FailedRequestFormatter(DataClassBaseFormatter[FailedRequest], dataclass_ty
             "total_retries",
             "logs",
         ]
+
+    @override
+    def _column_labels(self) -> dict[str, str]:
+        return last_segment_labels([c for c in self._default_raw_columns_names() if c.startswith("archive_file.")])

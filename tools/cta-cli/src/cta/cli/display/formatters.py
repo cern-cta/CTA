@@ -224,10 +224,19 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         Returns:
             List of tuples (column_name, formatting_options_dict).
         """
+        labels = self._column_labels()
         return [
-            encode_table_header(col_name, *col_types)
+            encode_table_header(labels.get(col_name, col_name), *col_types)
             for col_name, col_types in zip(self._raw_columns_names(), self._raw_columns_types(), strict=False)
         ]
+
+    def _column_labels(self) -> dict[str, str]:
+        """Get the names to show for some columns instead of their field path.
+
+        Returns:
+            Dict of column name (field path) to label. Columns missing from it are shown by their path.
+        """
+        return {}
 
     def table_columns_parameters(self, chunk: list[D] | None = None) -> TableColumnsParameters:
         """Get Rich-formatted column definitions for table display.

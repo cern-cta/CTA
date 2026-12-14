@@ -73,22 +73,22 @@ class TestFailedRequestFormatter:
         headers = [header.plain for header in formatter.table_headers(failed_request)]
         entry = dict(zip(headers, (value.plain for value in formatter.table_entry(failed_request)), strict=True))
 
-        assert entry["ARCHIVE_FILE.ARCHIVE_ID"] == "4299888572"
-        assert entry["ARCHIVE_FILE.STORAGE_CLASS"] == "sc_ci"
+        assert entry["ARCHIVE_ID"] == "4299888572"
+        assert entry["STORAGE_CLASS"] == "sc_ci"
 
 
 class TestFileFormatters:
-    def test_file_columns_reach_into_the_parts_of_the_file(self):
+    def test_file_columns_are_labelled_by_their_field(self):
         row = table_row(FILE)
 
-        assert row["ARCHIVE_FILE.ARCHIVE_ID"] == "4299888572"
-        assert row["TAPE_FILE.VID"] == "V00001"
-        assert row["TAPE_FILE.FSEQ"] == "1"
+        assert row["ARCHIVE_ID"] == "4299888572"
+        assert row["VID"] == "V00001"
+        assert row["FSEQ"] == "1"
 
     def test_recycle_bin_tape_file_shows_the_columns_of_its_file(self):
         recycled = RecycleBinTapeFile(FILE, "df1", datetime(2024, 6, 1, tzinfo=UTC), "user delete", "vo_ci")
 
         row = table_row(recycled)
 
-        assert row["FILE.ARCHIVE_FILE.ARCHIVE_ID"] == "4299888572"
-        assert row["FILE.TAPE_FILE.VID"] == "V00001"
+        assert row["ARCHIVE_ID"] == "4299888572"
+        assert row["VID"] == "V00001"
