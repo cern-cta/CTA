@@ -45,7 +45,7 @@ MediaState VirtualDrive::refreshDevice() {
     return MediaState::Ready;
   }
   // An interrupted move still requires robotic cleanup, even without a readable cartridge.
-  return std::filesystem::exists(m_layout.driveLock(m_driveName)) ? MediaState::NotReady : MediaState::Absent;
+  return std::filesystem::exists(m_layout.driveLockPath(m_driveName)) ? MediaState::NotReady : MediaState::Absent;
 }
 
 void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /*retryWhenAbsent*/) {

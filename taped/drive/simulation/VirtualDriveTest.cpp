@@ -151,13 +151,13 @@ TEST_F(VirtualDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
   std::ofstream(slotsDir() / "ST0001.tape");
   std::ofstream(slotsDir() / "ST0002.tape");
   changer.mountTapeReadWrite("ST0001", slot);
-  EXPECT_TRUE(fs::exists(layout.driveLock(m_drive)));
+  EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
   EXPECT_THROW(changer.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0002.tape"));
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 
   changer.dismountTape("", slot);
-  EXPECT_FALSE(fs::exists(layout.driveLock(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
   changer.mountTapeReadWrite("ST0002", slot);
   EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
 }
@@ -168,13 +168,13 @@ TEST_F(VirtualDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   writeTapeMetadata("ST0001");
   std::ofstream(slotsDir() / "ST0001.tape");
-  std::ofstream(layout.driveLock(m_drive));
+  std::ofstream(layout.driveLockPath(m_drive));
   VirtualDrive drive(m_drive, m_lib, m_baseDir);
   EXPECT_EQ(MediaState::NotReady, drive.refreshDevice());
   EXPECT_THROW(changer.dismountTape("ST0001", slot), cta::exception::Exception);
   EXPECT_THROW(changer.mountTapeReadWrite("ST0001", slot), cta::exception::Exception);
   changer.dismountTape("", slot);
-  EXPECT_FALSE(fs::exists(layout.driveLock(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
   EXPECT_EQ(MediaState::Absent, drive.refreshDevice());
 
   mountBlankTape("ST0002");
@@ -241,14 +241,14 @@ TEST_F(VirtualDriveTest, AmbiguousDriveContentsRequireRecovery) {
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   mountBlankTape("ST0001");
   mountBlankTape("ST0002");
-  std::ofstream(layout.driveLock(m_drive));
+  std::ofstream(layout.driveLockPath(m_drive));
 
   EXPECT_THROW(drive.refreshDevice(), cta::exception::Exception);
   EXPECT_THROW(changer.dismountTape("", slot), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
-  EXPECT_TRUE(fs::exists(layout.driveLock(m_drive)));
-  EXPECT_FALSE(fs::exists(layout.changerLock()));
+  EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.changerLockPath()));
 }
 
 TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
@@ -406,12 +406,12 @@ TEST_F(VirtualDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   EXPECT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
-  EXPECT_TRUE(fs::exists(layout.changerLock()));
+  EXPECT_TRUE(fs::exists(layout.changerLockPath()));
   EXPECT_FALSE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_THROW(other.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
   mount.get();
   EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(1000));
-  EXPECT_FALSE(fs::exists(layout.changerLock()));
+  EXPECT_FALSE(fs::exists(layout.changerLockPath()));
   EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0002")));

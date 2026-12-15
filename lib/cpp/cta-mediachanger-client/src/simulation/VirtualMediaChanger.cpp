@@ -20,8 +20,19 @@
 
 namespace {
 
+// Creates an empty lock file without taking ownership of its lifetime. Returns zero or the creation errno.
+// O_CREAT | O_EXCL atomically creates the file only if absent, returning EEXIST if it already exists.
+// O_WRONLY opens it for writing; no data is written, and the descriptor is closed immediately.
+int createLockFile(const std::filesystem::path& path) {
+  const int fd = ::open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
+  if (fd < 0) {
+    return errno;
+  }
+  ::close(fd);
+  return 0;
+}
+
 // RAII guard for the single-changer robot lock (changer/.lock).
-// Lock file is created with O_CREAT|O_EXCL (atomic on POSIX).
 // Callers spin-wait with 50 ms backoff up to timeoutMs (default 30 s).
 struct ChangerGuard {
   const std::filesystem::path m_lockPath;
@@ -29,17 +40,16 @@ struct ChangerGuard {
   ChangerGuard(std::filesystem::path lockPath, uint32_t timeoutMs) : m_lockPath(std::move(lockPath)) {
     constexpr int kRetryMs = 50;
     for (uint64_t waited = 0;; waited += kRetryMs) {
-      int fd = ::open(m_lockPath.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
-      if (fd >= 0) {
-        ::close(fd);
+      const int error = createLockFile(m_lockPath);
+      if (error == 0) {
         return;
       }
-      if (errno != EEXIST) {
-        throw cta::exception::Exception("StressMediaChanger: cannot acquire changer lock at " + m_lockPath.string()
-                                        + ": " + std::strerror(errno));
+      if (error != EEXIST) {
+        throw cta::exception::Exception("VirtualMediaChanger: cannot acquire changer lock at " + m_lockPath.string()
+                                        + ": " + std::strerror(error));
       }
       if (waited >= timeoutMs) {
-        throw cta::exception::Exception("StressMediaChanger: timeout (" + std::to_string(timeoutMs / 1000)
+        throw cta::exception::Exception("VirtualMediaChanger: timeout (" + std::to_string(timeoutMs / 1000)
                                         + " s) waiting for changer lock at " + m_lockPath.string()
                                         + " — another mount/dismount is stuck or a previous run left a stale lock");
       }
@@ -85,20 +95,20 @@ void VirtualMediaChanger::mountTapeReadWrite(const std::string& vid, const Libra
 }
 
 void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot& /*slot*/) {
-  const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
+  const ChangerGuard guard(m_layout.changerLockPath(), m_changerTimeoutMs);
 
   std::filesystem::path drivePath;
   if (vid.empty()) {
     // Cleanup without a known VID ejects the single cartridge present in the drive.
     drivePath = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
     if (drivePath.empty()) {
-      std::filesystem::remove(m_layout.driveLock(m_driveName));
+      std::filesystem::remove(m_layout.driveLockPath(m_driveName));
       return;  // Cleanup also clears an orphaned occupancy marker.
     }
   } else {
     drivePath = m_layout.driveTapePath(m_driveName, vid);
     if (!std::filesystem::exists(drivePath)) {
-      if (std::filesystem::exists(m_layout.driveLock(m_driveName))) {
+      if (std::filesystem::exists(m_layout.driveLockPath(m_driveName))) {
         throw cta::exception::Exception("VirtualMediaChanger::dismountTape: occupied drive does not contain vid=" + vid
                                         + "; retry with an empty VID for cleanup");
       }
@@ -112,7 +122,7 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
 
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
   std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
-  std::filesystem::remove(m_layout.driveLock(m_driveName));
+  std::filesystem::remove(m_layout.driveLockPath(m_driveName));
 }
 
 void VirtualMediaChanger::mountTape(const std::string& vid) {
@@ -120,7 +130,7 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
   const auto changerTape = m_layout.changerTapePath(vid);
   const auto drivePath = m_layout.driveTapePath(m_driveName, vid);
 
-  const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
+  const ChangerGuard guard(m_layout.changerLockPath(), m_changerTimeoutMs);
   // Match rmcd's cartridge lookup before attempting a move into the destination.
   if (std::filesystem::exists(changerTape)) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume in use: vid=" + vid
@@ -139,8 +149,8 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume not in library: vid=" + vid);
   }
 
-  const auto driveLock = m_layout.driveLock(m_driveName);
-  bool occupied = std::filesystem::exists(driveLock);
+  const auto driveLockPath = m_layout.driveLockPath(m_driveName);
+  bool occupied = std::filesystem::exists(driveLockPath);
   for (const auto& entry : std::filesystem::directory_iterator(m_layout.driveDirectory(m_driveName))) {
     occupied = occupied || entry.path().extension() == ".tape";
   }
@@ -151,12 +161,11 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
 
   // This persistent marker represents occupancy, including an interrupted mount.
   // Dismount (also used by the cleaner session) clears it after ejecting the cartridge.
-  const int fd = ::open(driveLock.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
-  if (fd < 0) {
+  const int error = createLockFile(driveLockPath);
+  if (error != 0) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive occupancy marker at "
-                                    + driveLock.string() + ": " + std::strerror(errno));
+                                    + driveLockPath.string() + ": " + std::strerror(error));
   }
-  ::close(fd);
   std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/
   // The robot remains occupied while transporting the cartridge.
   if (m_mountDurationMaxMs > 0) {
