@@ -16,6 +16,7 @@ _ctadev() {
     command="${COMP_WORDS[1]}"
 
     local global_opts="
+        -h
         --help
         --platform
         --scheduler-type
@@ -28,6 +29,7 @@ _ctadev() {
     "
 
     local build_opts="
+        -r
         --reset
         --refresh-build-container
         --clean-build-dirs
@@ -62,10 +64,51 @@ _ctadev() {
         --reset-scheduler
         --copy-secret
         --infra-values
+        --virtual-drives
         --cta-values
         --eos-values
         --namespace
     "
+
+    # Match the CLI boundary: option values precede the test name; everything after it belongs to pytest.
+    local seen_test=false
+    if [[ "$command" == "test" || "$command" == "all" ]]; then
+        local i
+        for ((i=2; i<COMP_CWORD; ++i)); do
+            case "${COMP_WORDS[i]}" in
+                --platform|--scheduler-type|--cta-version|--sanitizers|--build-generator|--cmake-build-type|\
+                --cta-image-tag|--cta-image-registry|--eos-image-repository|--eos-image-tag|\
+                --dcache-image-repository|--dcache-image-tag|--catalogue-secret|--scheduler-secret|\
+                --copy-secret|--infra-values|--cta-values|--eos-values|--dcache-values|--namespace)
+                    ((++i))
+                    ;;
+                -*) ;;
+                *)
+                    seen_test=true
+                    break
+                    ;;
+            esac
+        done
+    fi
+
+    if [[ "$seen_test" == true ]]; then
+        case "$prev" in
+            --test-config|--connection-config)
+                compopt -o filenames
+                mapfile -t COMPREPLY < <(compgen -f -- "$cur")
+                return
+                ;;
+            --namespace|-k|-m)
+                return
+                ;;
+        esac
+        if [[ "$cur" == -* ]]; then
+            mapfile -t COMPREPLY < <(compgen -W \
+                "-h --help --namespace --setup --verification --teardown --teardown-first
+                 --test-config --connection-config --lf --ff -k" -- "$cur")
+        fi
+        return
+    fi
 
     #
     # Complete values for options that expect one.
@@ -118,42 +161,21 @@ _ctadev() {
     #
     if [[ $COMP_CWORD -eq 1 ]]; then
         COMPREPLY=( $(compgen -W \
-            "build images deploy test up debug all install help" \
+            "build images deploy test up debug all install help -h --help" \
             -- "$cur") )
         return
     fi
 
-    #
-    # Complete test name.
-    #
-    if [[ "$command" == "test" || "$command" == "all" ]]; then
-        local i
-        local seen_test=false
-
-        for ((i=2; i<COMP_CWORD; ++i)); do
-            if [[ "${COMP_WORDS[i]}" != -* ]]; then
-                seen_test=true
-                break
-            fi
-        done
-
-        if [[ "$seen_test" == true && "$cur" == -* ]]; then
-            mapfile -t COMPREPLY < <(compgen -W \
-                "--setup --verification --teardown --teardown-first --lf --ff -k" -- "$cur")
-            return
+    # Complete the optional test name after any cta-dev options and their values.
+    if [[ ( "$command" == "test" || "$command" == "all" ) && "$cur" != -* ]]; then
+        local tests="setup verification teardown"
+        if [[ -d "${project_root}/ci/system_tests/tests" ]]; then
+            tests+=" $(for f in "${project_root}"/ci/system_tests/tests/*_test.py; do
+                basename "$f" _test.py
+            done)"
         fi
-
-        if [[ "$seen_test" == false && "$cur" != -* ]]; then
-            local tests=""
-            if [[ -d "${project_root}/ci/system_tests/tests" ]]; then
-                tests=$(for f in "${project_root}"/ci/system_tests/tests/*_test.py; do
-                    basename "$f" _test.py
-                done)
-            fi
-
-            COMPREPLY=( $(compgen -W "$tests" -- "$cur") )
-            return
-        fi
+        COMPREPLY=( $(compgen -W "$tests" -- "$cur") )
+        return
     fi
 
     #
