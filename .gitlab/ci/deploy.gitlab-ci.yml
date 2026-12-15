@@ -92,6 +92,7 @@ stop-mr-review-app:
   image: $IMAGE_RENOVATE
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
+    LOG_LEVEL: "debug"
     RENOVATE_PLATFORM: "gitlab"
     RENOVATE_ENDPOINT: "$CI_API_V4_URL"
     RENOVATE_TOKEN: "$CI_API_TOKEN"

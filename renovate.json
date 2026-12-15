@@ -23,6 +23,12 @@
   "minimumReleaseAgeBehaviour": "timestamp-required",
   "internalChecksFilter": "strict",
   "prConcurrentLimit": 3,
+  "logLevelRemap": [
+    {
+      "matchMessage": "/^Error updating branch(:|$)/",
+      "newLogLevel": "error"
+    }
+  ],
   "semanticCommits": "disabled",
   "commitMessagePrefix": "[ci]",
   "commitMessageAction": "Update",
@@ -269,6 +275,16 @@
         "protobuf"
       ],
       "rangeStrategy": "bump"
+    },
+    {
+      "description": "The uv installer URL uses the Docker tag for version updates and has no image digest.",
+      "matchFileNames": [
+        ".devcontainer/devcontainer.json"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/astral-sh/uv"
+      ],
+      "pinDigests": false
     },
     {
       "description": "The telemetry chart consumes a separate tag; update versions without inserting a digest into it.",
