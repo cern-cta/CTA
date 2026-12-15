@@ -188,8 +188,8 @@ def test_register_tapes_in_catalogue(
 
     # Then add the tapes for each library
     for library, taped in sorted(virtual_libraries.items()):
-        for vid in taped.list_virtual_tapes_in_slots():
-            add_tape(vid=vid, media_type=taped.read_virtual_tape_media_type(vid), logical_library=library)
+        for vid, media_type in sorted(taped.read_virtual_tapes_in_slots().items()):
+            add_tape(vid=vid, media_type=media_type, logical_library=library)
 
 
 # =========================================================================

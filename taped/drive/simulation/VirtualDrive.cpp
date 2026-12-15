@@ -10,6 +10,9 @@
 #include "common/simulation/VirtualTapeLookup.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 
+#include <cryptopp/filters.h>
+#include <cryptopp/hex.h>
+#include <cryptopp/sha.h>
 #include <cstring>
 #include <fstream>
 #include <thread>
@@ -288,7 +291,16 @@ cta::tape::drive::driveStatus VirtualDrive::getDriveStatus() {
 }
 
 std::string VirtualDrive::getSerialNumber() {
-  return "VTL-" + m_driveName;
+  // UHL1/UTL1 labels have a 12-character serial field. Truncating generated drive names would discard
+  // their distinguishing suffixes, so use a stable SHA-256 prefix instead. Both identity APIs use this
+  // value; 48 bits make collisions unlikely, but do not guarantee uniqueness.
+  CryptoPP::SHA256 hash;
+  std::string serial;
+  CryptoPP::StringSource source(
+    m_driveName,
+    true,
+    new CryptoPP::HashFilter(hash, new CryptoPP::HexEncoder(new CryptoPP::StringSink(serial))));
+  return serial.substr(0, 12);
 }
 
 cta::tape::drive::LBPInfo VirtualDrive::getLBPInfo() {
@@ -308,15 +320,12 @@ cta::tape::SCSI::Structures::RAO::udsLimits VirtualDrive::getLimitUDS() {
 }
 
 cta::tape::drive::deviceInfo VirtualDrive::getDeviceInfo() {
-  // UTL1::verifyCommon() checks serialNumber against the value written at archive
-  // time, so it must be non-empty.  Capped at 12 chars to fit UHL1/UTL1 field
-  // width without silent truncation.
   deviceInfo devInfo;
   devInfo.product = "VirtualDrive";
   devInfo.productRevisionLevel = "0.0";
   devInfo.vendor = "CTA";
   devInfo.isPIsupported = false;
-  devInfo.serialNumber = m_driveName.substr(0, 12);
+  devInfo.serialNumber = getSerialNumber();
   return devInfo;
 }
 
