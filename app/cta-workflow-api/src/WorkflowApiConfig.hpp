@@ -60,10 +60,18 @@ struct ArchiveConfig final {
   bool zero_length_files_forbidden = true;
   /// VOs exempt from the 0-length file restriction
   std::vector<std::string> zero_length_vo_exceptions;
+  /// Number of archive file IDs fetched per batch.
+  uint64_t archive_file_id_batch_size = 1;
 
-  static constexpr std::size_t memberCount() { return 2; }
+  static constexpr std::size_t memberCount() { return 3; }
 
-  cta::runtime::ValidationResult validate() const { return {}; }
+  cta::runtime::ValidationResult validate() const {
+    cta::runtime::ValidationResult result;
+    if (archive_file_id_batch_size == 0) {
+      result.addError("archive_file_id_batch_size", "must be greater than zero");
+    }
+    return result;
+  }
 };
 
 /// Prepare (retrieve) request options of the workflow API.

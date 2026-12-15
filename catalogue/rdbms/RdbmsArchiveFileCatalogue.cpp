@@ -49,6 +49,12 @@ uint64_t RdbmsArchiveFileCatalogue::checkAndGetNextArchiveFileId(const std::stri
                                                                  const std::string& storageClassName,
                                                                  const common::dataStructures::RequesterIdentity& user,
                                                                  uint64_t archiveFileIdBatchSize) {
+  if (archiveFileIdBatchSize == 0) {
+    throw exception::Exception(
+      std::string(__FUNCTION__)
+      + ": archiveFileIdBatchSize must be greater than 0, this indicates a configuration or programming error");
+  }
+
   try {
     const auto storageClass = catalogue::StorageClass(storageClassName);
     const auto copyToPoolMap = getCachedTapeCopyToPoolMap(storageClass, false);

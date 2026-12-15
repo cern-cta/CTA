@@ -108,7 +108,7 @@ WorkflowEvent::WorkflowEvent(const service_resources::ServiceResources& serviceR
 #endif
       m_lc(serviceResources.getLogContext()),
       m_verificationMountPolicy(config.requests.prepare.verification_mount_policy),
-      m_archiveFileIdBatchSize(config.catalogue.client.archive_file_id_batch_size),
+      m_archiveFileIdBatchSize(config.requests.archive.archive_file_id_batch_size),
       m_zeroLengthFilesDisallowed(config.requests.archive.zero_length_files_forbidden),
       m_zeroLengthFilesDisallowedExceptions {config.requests.archive.zero_length_vo_exceptions.begin(),
                                              config.requests.archive.zero_length_vo_exceptions.end()} {

@@ -79,11 +79,6 @@ private:
    */
   uint32_t m_maxTriesToConnect;
 
-  /**
-   * The number of archive file IDs fetched from the database when the pool gets empty.
-   */
-  uint64_t m_archiveFileIdBatchSize;
-
 };  // class OracleCatalogueFactory
 
 }  // namespace catalogue
