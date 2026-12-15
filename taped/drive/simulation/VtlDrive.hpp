@@ -5,12 +5,12 @@
 #pragma once
 
 #include "InMemoryTape.hpp"
+#include "common/simulation/VirtualLibraryConfig.hpp"
 #include "common/simulation/VirtualLibraryLayout.hpp"
 #include "taped/drive/DriveInterface.hpp"
 
 #include <chrono>
 #include <filesystem>
-#include <limits>
 #include <map>
 #include <string>
 
@@ -91,7 +91,7 @@ public:
 
   void spaceFileMarksForward(size_t count) override { m_tape.spaceFileMarksForward(count); }
 
-  /// Persist the mounted cartridge only when its media type enables persistOnFlush.
+  /// Persist the mounted cartridge only when its media type enables persist_on_flush.
   void flush(void) override;
 
   void writeSyncFileMarks(size_t count) override { m_tape.writeSyncFileMarks(count); }
@@ -174,17 +174,6 @@ public:
 
   void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int) override { files.reverse(); }
 
-  // Per-media-type properties loaded at construction time.
-  struct MediaTypeInfo {
-    uint64_t capacityBytes = std::numeric_limits<uint64_t>::max();
-    // Adaptive-throttle ceilings in files/sec (one HDR1 block per file).
-    // 0 = disabled (transfer at RAM speed).
-    uint32_t maxWriteRateHz = 0;
-    uint32_t maxReadRateHz = 0;
-    // Persist on flush as well as unload; otherwise transfers remain in memory until unload.
-    bool persistOnFlush = false;
-  };
-
 private:
   const std::string m_driveName;
   const common::simulation::VirtualLibraryLayout m_layout;
@@ -194,7 +183,7 @@ private:
   lbpToUse m_lbpToUse = lbpToUse::disabled;
 
   // Media-type properties indexed by name, loaded once at construction.
-  std::map<std::string, MediaTypeInfo> m_mediaTypes;
+  std::map<std::string, common::simulation::VirtualMediaTypeConfig> m_mediaTypes;
 
   // Full path to the *.tape file in drives/<driveName>/ after waitUntilTapeLoaded().
   // Empty when no tape is loaded in the current session.
@@ -206,11 +195,9 @@ private:
   uint64_t m_mountBytesWritten = 0;
   uint64_t m_mountBytesRead = 0;
 
-  // Per-file rate limits and clocks, reset when a cartridge is loaded.
-  uint32_t m_maxWriteRateHz = 0;
-  uint32_t m_maxReadRateHz = 0;
-  // Set from MediaTypeInfo::persistOnFlush at each waitUntilTapeLoaded call; see flush().
-  bool m_persistOnFlush = false;
+  // Active cartridge's file-rate limits (zero disables throttling) and flush policy.
+  common::simulation::VirtualMediaSimulationConfig m_simulationConfig;
+
   // Default-constructed time_point (epoch) signals "no file transferred yet on this cartridge".
   // Both are reset when a cartridge is loaded, so the tape change is not mistaken for queue wait.
   std::chrono::steady_clock::time_point m_lastWriteBlockTime;
@@ -238,7 +225,7 @@ private:
   void parseMediaTypes();
 
   // Resolve cartridge metadata; throws if missing, invalid or referencing an unknown type.
-  MediaTypeInfo infoForVid(const std::string& vid) const;
+  const common::simulation::VirtualMediaTypeConfig& infoForVid(const std::string& vid) const;
 };
 
 }  // namespace cta::tape::drive
