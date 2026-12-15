@@ -49,7 +49,6 @@ void writeConfiguration(const fs::path& baseDir,
   fs::create_directories(confDir);
   std::ofstream f(confDir / "library.toml");
   f << "[library]\n"
-    << "name = \"" << lib << "\"\n"
     << "changer_timeout_ms = 0\n"
     << "mount_duration_min_ms = " << settings.mountDurationMinMs << "\n"
     << "mount_duration_max_ms = " << settings.mountDurationMaxMs << "\n";
@@ -592,7 +591,7 @@ TEST_F(VirtualDriveTest, MountDurationRangeAllowsZeroMinimum) {
 
 TEST_F(VirtualDriveTest, ConfigurationDefaults) {
   const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
-  std::ofstream(confPath) << "[library]\nname = \"test-lib\"\n";
+  std::ofstream(confPath) << "[library]\n";
   const auto config = cta::runtime::loadFromToml<cta::common::simulation::VirtualLibraryFileConfig>(confPath.string());
   EXPECT_EQ(0, config.library.mount_duration_min_ms);
   EXPECT_EQ(0, config.library.mount_duration_max_ms);
@@ -744,6 +743,44 @@ TEST_F(VirtualDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
   drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
   EXPECT_EQ(sizeof(hdrbuf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
   EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+}
+
+TEST_F(VirtualDriveTest, CompressionStatsCountTransfersSinceReset) {
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeBlock("payload", 7);
+  auto stats = drive.getCompression();
+  EXPECT_EQ(7u, stats.fromHost);
+  EXPECT_EQ(7u, stats.toTape);
+  EXPECT_EQ(0u, stats.fromTape);
+  EXPECT_EQ(0u, stats.toHost);
+  drive.unloadTape();
+  remountTape("ST0001");
+
+  // Loading persisted blocks is not a tape transfer.
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  stats = drive.getCompression();
+  EXPECT_EQ(0u, stats.toTape);
+  EXPECT_EQ(0u, stats.fromTape);
+  char buffer[7];
+  drive.readExactBlock(buffer, sizeof(buffer), "payload");
+  drive.writeBlock("new", 3);
+  drive.clearCompressionStats();
+  stats = drive.getCompression();
+  EXPECT_EQ(0u, stats.fromHost);
+  EXPECT_EQ(0u, stats.toTape);
+  EXPECT_EQ(0u, stats.fromTape);
+  EXPECT_EQ(0u, stats.toHost);
+  EXPECT_EQ(7u, drive.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+  EXPECT_EQ(3u, drive.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+
+  drive.rewind();
+  EXPECT_EQ(7, drive.readBlock(buffer, sizeof(buffer)));
+  stats = drive.getCompression();
+  EXPECT_EQ(0u, stats.toTape);
+  EXPECT_EQ(7u, stats.fromTape);
+  EXPECT_EQ(7u, stats.toHost);
 }
 
 TEST_F(VirtualDriveTest, GetSerialNumber_IncludesDriveName) {

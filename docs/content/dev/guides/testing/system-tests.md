@@ -101,7 +101,6 @@ virtualTapeLibrary:
 ```
 
 Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
-Drives select the media type using the longest matching VID prefix.
 A library can reference multiple media types.
 Set each library’s `mountDurationMinMs` and `mountDurationMaxMs` to bound the uniformly sampled robot transport time during mounting, excluding time waiting for the robot.
 Equal bounds give a fixed duration; both zero disable the delay, and the maximum must be at least the minimum.

@@ -97,6 +97,20 @@ void VirtualDrive::flush(void) {
   }
 }
 
+compressionStats VirtualDrive::getCompression() {
+  const auto& current = session();
+  compressionStats stats;
+  stats.fromHost = stats.toTape = current.m_bytesWritten - current.m_bytesWrittenAtCompressionReset;
+  stats.fromTape = stats.toHost = current.m_bytesRead - current.m_bytesReadAtCompressionReset;
+  return stats;
+}
+
+void VirtualDrive::clearCompressionStats() {
+  auto& current = session();
+  current.m_bytesWrittenAtCompressionReset = current.m_bytesWritten;
+  current.m_bytesReadAtCompressionReset = current.m_bytesRead;
+}
+
 bool VirtualDrive::isFileHeader(const void* data, size_t count) {
   return count >= 4 && std::memcmp(data, "HDR1", 4) == 0;
 }

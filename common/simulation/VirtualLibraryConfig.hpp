@@ -89,20 +89,16 @@ struct VirtualTapeConfig {
 
 /// Library-wide robot settings from library.toml.
 struct VirtualLibraryConfig {
-  std::string name {};
   // Robot transport time during mounting, excluding time spent waiting for the robot.
   // Equal bounds give a fixed duration; both zero disable the delay.
   uint32_t mount_duration_min_ms = 0;
   uint32_t mount_duration_max_ms = 0;
   uint32_t changer_timeout_ms = 30'000;
 
-  static constexpr std::size_t memberCount() { return 4; }
+  static constexpr std::size_t memberCount() { return 3; }
 
   runtime::ValidationResult validate() const {
     runtime::ValidationResult result;
-    if (name.empty()) {
-      result.addError("name", "cannot be empty");
-    }
     if (mount_duration_max_ms < mount_duration_min_ms) {
       result.addError("mount_duration_max_ms", "must be greater than or equal to mount_duration_min_ms");
     }

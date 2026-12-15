@@ -248,19 +248,4 @@ TEST(InMemoryTape, WriteImmediateFileMarks_BehavesLikeSyncFileMarks) {
   EXPECT_NO_THROW(tape.readFileMark("test"));
 }
 
-TEST(InMemoryTape, CompressionStats) {
-  InMemoryTape tape;
-  tape.clearCompressionStats();
-
-  const std::string d(100, 'A');
-  tape.writeBlock(d.data(), d.size());
-
-  const auto stats = tape.getCompression();
-  EXPECT_EQ(100u, stats.toTape);
-  EXPECT_EQ(stats.toTape, stats.fromTape);
-
-  tape.clearCompressionStats();
-  EXPECT_EQ(0u, tape.getCompression().toTape);
-}
-
 }  // namespace unitTests

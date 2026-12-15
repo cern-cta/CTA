@@ -29,19 +29,6 @@ void InMemoryTape::loadBlocks(std::vector<Block> blocks) {
   m_blocks = std::move(blocks);
 }
 
-compressionStats InMemoryTape::getCompression() {
-  compressionStats stats;
-  for (unsigned int i = m_beginOfCompressStats; i < m_blocks.size(); ++i) {
-    stats.toTape += m_blocks[i].data.length();
-  }
-  stats.fromTape = stats.toTape;
-  return stats;
-}
-
-void InMemoryTape::clearCompressionStats() {
-  m_beginOfCompressStats = m_blocks.size();
-}
-
 void InMemoryTape::positionToLogicalObject(uint32_t blockId) {
   if (blockId > m_blocks.size()) {
     throw cta::exception::Exception("InMemoryTape: trying to position beyond the end of data");
