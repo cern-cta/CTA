@@ -146,8 +146,8 @@ public:
 /// @brief Common tape I/O and control contract for hardware drives and in-memory substitutes.
 ///
 /// Implemented by DriveGeneric (real SCSI drives), FakeDrive (unit-test double with failure
-/// injection), and VtlDrive (persistent virtual drive for stress/scale testing).
-/// VtlDrive delegates tape I/O to an InMemoryTape member.
+/// injection), and VirtualDrive (persistent virtual drive for stress/scale testing).
+/// VirtualDrive delegates tape I/O to an InMemoryTape member.
 ///
 /// Operations may throw on device, system-call or unsupported-feature errors.
 /// Callers must serialize operations on a drive and stop all users before destroying it.

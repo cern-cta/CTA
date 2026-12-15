@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "VtlDrive.hpp"
+#include "VirtualDrive.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
@@ -29,18 +29,18 @@ namespace cta::tape::drive {
 // The format is little-endian on all platforms where CTA runs (x86-64).
 // An empty file (size 0) means a blank tape.
 
-VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir)
+VirtualDrive::VirtualDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
       m_layout(std::move(baseDir), std::move(logicalLibraryName)),
       m_tape(std::numeric_limits<uint64_t>::max()) {
   parseMediaTypes();
 }
 
-bool VtlDrive::hasTapeInPlace() {
+bool VirtualDrive::hasTapeInPlace() {
   return !m_unloaded && !common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName)).empty();
 }
 
-MediaState VtlDrive::refreshDevice() {
+MediaState VirtualDrive::refreshDevice() {
   if (hasTapeInPlace()) {
     return MediaState::Ready;
   }
@@ -48,7 +48,7 @@ MediaState VtlDrive::refreshDevice() {
   return std::filesystem::exists(m_layout.driveLock(m_driveName)) ? MediaState::NotReady : MediaState::Absent;
 }
 
-void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /*retryWhenAbsent*/) {
+void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /*retryWhenAbsent*/) {
   // Cleanup may request readiness again; do not discard unsaved blocks.
   if (!m_currentTapePath.empty()) {
     return;
@@ -81,7 +81,7 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /
   m_lastReadBlockTime = {};
 }
 
-void VtlDrive::unloadTape() {
+void VirtualDrive::unloadTape() {
   if (!m_currentTapePath.empty()) {
     saveTape();
     m_currentTapePath.clear();
@@ -89,17 +89,17 @@ void VtlDrive::unloadTape() {
   m_unloaded = true;
 }
 
-void VtlDrive::flush(void) {
+void VirtualDrive::flush(void) {
   if (m_simulationConfig.persist_on_flush && !m_currentTapePath.empty()) {
     saveTape();
   }
 }
 
-bool VtlDrive::isFileHeader(const void* data, size_t count) {
+bool VirtualDrive::isFileHeader(const void* data, size_t count) {
   return count >= 4 && std::memcmp(data, "HDR1", 4) == 0;
 }
 
-void VtlDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last) {
+void VirtualDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last) {
   if (rateHz == 0) {
     return;
   }
@@ -113,7 +113,7 @@ void VtlDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& 
   last = std::chrono::steady_clock::now();
 }
 
-void VtlDrive::writeBlock(const void* data, size_t count) {
+void VirtualDrive::writeBlock(const void* data, size_t count) {
   // One throttle per file: HDR1 is the first block the writer emits for a file.
   if (isFileHeader(data, count)) {
     throttle(m_simulationConfig.max_write_rate_hz, m_lastWriteBlockTime);
@@ -122,7 +122,7 @@ void VtlDrive::writeBlock(const void* data, size_t count) {
   m_mountBytesWritten += count;
 }
 
-ssize_t VtlDrive::readBlock(void* data, size_t count) {
+ssize_t VirtualDrive::readBlock(void* data, size_t count) {
   const ssize_t read = m_tape.readBlock(data, count);
   if (read > 0) {
     m_mountBytesRead += static_cast<uint64_t>(read);
@@ -130,7 +130,7 @@ ssize_t VtlDrive::readBlock(void* data, size_t count) {
   return read;
 }
 
-void VtlDrive::readExactBlock(void* data, size_t count, const std::string& ctx) {
+void VirtualDrive::readExactBlock(void* data, size_t count, const std::string& ctx) {
   m_tape.readExactBlock(data, count, ctx);
   m_mountBytesRead += count;
   // One throttle per file, as on the write side. The content is only known once read, so the
@@ -140,13 +140,13 @@ void VtlDrive::readExactBlock(void* data, size_t count, const std::string& ctx) 
   }
 }
 
-void VtlDrive::saveTape() const {
+void VirtualDrive::saveTape() const {
   const auto tmpPath = std::filesystem::path(m_currentTapePath.string() + ".tmp");
 
   {
     std::ofstream f(tmpPath, std::ios::binary | std::ios::trunc);
     if (!f) {
-      throw cta::exception::Exception("VtlDrive::saveTape: cannot open " + tmpPath.string() + " for writing");
+      throw cta::exception::Exception("VirtualDrive::saveTape: cannot open " + tmpPath.string() + " for writing");
     }
 
     const auto write32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
@@ -167,7 +167,7 @@ void VtlDrive::saveTape() const {
     f.flush();
     if (!f) {
       std::filesystem::remove(tmpPath);
-      throw cta::exception::Exception("VtlDrive::saveTape: I/O error writing " + tmpPath.string()
+      throw cta::exception::Exception("VirtualDrive::saveTape: I/O error writing " + tmpPath.string()
                                       + " (disk full? check shared volume space)");
     }
   }
@@ -175,7 +175,7 @@ void VtlDrive::saveTape() const {
   std::filesystem::rename(tmpPath, m_currentTapePath);
 }
 
-void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
+void VirtualDrive::loadTape(const std::filesystem::path& tapePath) {
   if (std::filesystem::file_size(tapePath) == 0) {
     // Empty files represent blank tapes awaiting explicit labeling.
     m_tape.loadBlocks({});
@@ -184,18 +184,18 @@ void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
 
   std::ifstream f(tapePath, std::ios::binary);
   if (!f) {
-    throw cta::exception::Exception("VtlDrive::loadTape: cannot open " + tapePath.string() + " for reading");
+    throw cta::exception::Exception("VirtualDrive::loadTape: cannot open " + tapePath.string() + " for reading");
   }
 
   uint32_t magic = 0, version = 0;
   f.read(reinterpret_cast<char*>(&magic), sizeof(magic));
   f.read(reinterpret_cast<char*>(&version), sizeof(version));
   if (!f || magic != k_magic) {
-    throw cta::exception::Exception("VtlDrive::loadTape: " + tapePath.string() + " has wrong magic (got "
+    throw cta::exception::Exception("VirtualDrive::loadTape: " + tapePath.string() + " has wrong magic (got "
                                     + std::to_string(magic) + ", expected " + std::to_string(k_magic) + ")");
   }
   if (version != k_version) {
-    throw cta::exception::Exception("VtlDrive::loadTape: " + tapePath.string() + " has unsupported version "
+    throw cta::exception::Exception("VirtualDrive::loadTape: " + tapePath.string() + " has unsupported version "
                                     + std::to_string(version));
   }
 
@@ -205,25 +205,25 @@ void VtlDrive::loadTape(const std::filesystem::path& tapePath) {
     uint64_t sz = 0;
     f.read(reinterpret_cast<char*>(&sz), sizeof(sz));
     if (!f) {
-      throw cta::exception::Exception("VtlDrive::loadTape: truncated block size in " + tapePath.string());
+      throw cta::exception::Exception("VirtualDrive::loadTape: truncated block size in " + tapePath.string());
     }
     if (sz > 0) {
       block.data.resize(sz);
       f.read(block.data.data(), static_cast<std::streamsize>(sz));
       if (!f) {
-        throw cta::exception::Exception("VtlDrive::loadTape: truncated block in " + tapePath.string());
+        throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
       }
     }
     f.read(reinterpret_cast<char*>(&block.remainingSpaceAfter), sizeof(block.remainingSpaceAfter));
     if (!f) {
-      throw cta::exception::Exception("VtlDrive::loadTape: truncated block in " + tapePath.string());
+      throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
     }
     blocks.push_back(std::move(block));
   }
   m_tape.loadBlocks(std::move(blocks));
 }
 
-void VtlDrive::parseMediaTypes() {
+void VirtualDrive::parseMediaTypes() {
   const auto config =
     runtime::loadFromToml<common::simulation::VirtualMediaTypesConfig>(m_layout.mediaTypesFile().string());
   for (const auto& mediaType : config.media_types) {
@@ -231,7 +231,7 @@ void VtlDrive::parseMediaTypes() {
   }
 }
 
-const common::simulation::VirtualMediaTypeConfig& VtlDrive::infoForVid(const std::string& vid) const {
+const common::simulation::VirtualMediaTypeConfig& VirtualDrive::infoForVid(const std::string& vid) const {
   const auto path = m_layout.tapeConfigFile(vid);
   const auto config = runtime::loadFromToml<common::simulation::VirtualTapeConfig>(path.string());
   const auto it = m_mediaTypes.find(config.media_type);
@@ -242,7 +242,7 @@ const common::simulation::VirtualMediaTypeConfig& VtlDrive::infoForVid(const std
   return it->second;
 }
 
-cta::tape::drive::driveStatus VtlDrive::getDriveStatus() {
+cta::tape::drive::driveStatus VirtualDrive::getDriveStatus() {
   driveStatus st;
   st.ready = true;
   st.writeProtection = false;
@@ -252,11 +252,11 @@ cta::tape::drive::driveStatus VtlDrive::getDriveStatus() {
   return st;
 }
 
-std::string VtlDrive::getSerialNumber() {
+std::string VirtualDrive::getSerialNumber() {
   return "VTL-" + m_driveName;
 }
 
-cta::tape::drive::LBPInfo VtlDrive::getLBPInfo() {
+cta::tape::drive::LBPInfo VirtualDrive::getLBPInfo() {
   LBPInfo info;
   info.method = 0;
   info.methodLength = 0;
@@ -265,14 +265,14 @@ cta::tape::drive::LBPInfo VtlDrive::getLBPInfo() {
   return info;
 }
 
-cta::tape::SCSI::Structures::RAO::udsLimits VtlDrive::getLimitUDS() {
+cta::tape::SCSI::Structures::RAO::udsLimits VirtualDrive::getLimitUDS() {
   cta::tape::SCSI::Structures::RAO::udsLimits lims;
   lims.maxSize = 30000;
   lims.maxSupported = 30;
   return lims;
 }
 
-cta::tape::drive::deviceInfo VtlDrive::getDeviceInfo() {
+cta::tape::drive::deviceInfo VirtualDrive::getDeviceInfo() {
   // UTL1::verifyCommon() checks serialNumber against the value written at archive
   // time, so it must be non-empty.  Capped at 12 chars to fit UHL1/UTL1 field
   // width without silent truncation.
@@ -285,27 +285,27 @@ cta::tape::drive::deviceInfo VtlDrive::getDeviceInfo() {
   return devInfo;
 }
 
-void VtlDrive::enableCRC32CLogicalBlockProtectionReadOnly() {
+void VirtualDrive::enableCRC32CLogicalBlockProtectionReadOnly() {
   m_lbpToUse = lbpToUse::crc32cReadOnly;
 }
 
-void VtlDrive::enableCRC32CLogicalBlockProtectionReadWrite() {
+void VirtualDrive::enableCRC32CLogicalBlockProtectionReadWrite() {
   m_lbpToUse = lbpToUse::crc32cReadWrite;
 }
 
-void VtlDrive::disableLogicalBlockProtection() {
+void VirtualDrive::disableLogicalBlockProtection() {
   m_lbpToUse = lbpToUse::disabled;
 }
 
-lbpToUse VtlDrive::getLbpToUse() {
+lbpToUse VirtualDrive::getLbpToUse() {
   return m_lbpToUse;
 }
 
-bool VtlDrive::isWriteProtected() {
+bool VirtualDrive::isWriteProtected() {
   return false;
 }
 
-std::vector<endOfWrapPosition> VtlDrive::getEndOfWrapPositions() {
+std::vector<endOfWrapPosition> VirtualDrive::getEndOfWrapPositions() {
   return {
     {0, 208310, 0},
     {1, 416271, 0},

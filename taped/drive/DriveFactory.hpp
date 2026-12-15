@@ -16,7 +16,7 @@ namespace cta::tape::drive {
 /// The borrowed system wrapper must outlive the returned drive.
 std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::virtualWrapper& sw);
 
-/// Create a VtlDrive for virtual://<base_dir>, otherwise discover and open a hardware drive.
+/// Create a VirtualDrive for virtual://<base_dir>, otherwise discover and open a hardware drive.
 /// Initialize the returned drive info from driveInfo.
 /// The borrowed system wrapper must outlive the returned drive.
 /// On failure, stage identifies the discovery, lookup or opening step when supplied.

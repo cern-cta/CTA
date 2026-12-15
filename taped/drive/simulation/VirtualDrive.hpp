@@ -19,11 +19,11 @@ namespace cta::tape::drive {
 /// Filesystem-backed virtual drive for development and system tests.
 /// Tape blocks are held in memory and saved on unload, or on flush when configured.
 /// The media changer moves cartridge files between slots and drive directories.
-class VtlDrive : public DriveInterface {
+class VirtualDrive : public DriveInterface {
 public:
   /// Read shared media types from baseDir/config/media-types.toml.
-  VtlDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir);
-  ~VtlDrive() override = default;
+  VirtualDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir);
+  ~VirtualDrive() override = default;
 
   /// Load the cartridge selected by the changer.
   void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
