@@ -31,11 +31,13 @@ public:
 
   std::filesystem::path changerDirectory() const { return contentsDirectory() / "changer"; }
 
-  std::filesystem::path changerLock() const { return changerDirectory() / ".lock"; }
+  std::filesystem::path changerLockPath() const { return changerDirectory() / ".lock"; }
 
   std::filesystem::path drivesDirectory() const { return contentsDirectory() / "drives"; }
 
-  std::filesystem::path driveLock(const std::string& driveName) const { return driveDirectory(driveName) / ".lock"; }
+  std::filesystem::path driveLockPath(const std::string& driveName) const {
+    return driveDirectory(driveName) / ".lock";
+  }
 
   std::filesystem::path driveDirectory(const std::string& driveName) const { return drivesDirectory() / driveName; }
 
