@@ -74,7 +74,7 @@ void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bo
                                   .m_simulation = info.simulation};
 }
 
-VirtualDrive::VirtualTapeSession& VirtualDrive::session() {
+VirtualTapeSession& VirtualDrive::session() {
   if (!m_session) {
     throw MediaNotReady("No virtual tape session open in drive " + m_driveName + "; call waitUntilTapeLoaded first");
   }
