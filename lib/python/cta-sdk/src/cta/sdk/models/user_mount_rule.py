@@ -7,7 +7,7 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class UserMountRule:
     """Used to map a client and mount policy based on client identity.
 
@@ -25,14 +25,8 @@ class UserMountRule:
 
     @override
     def __str__(self) -> str:
-        return f"UserMountRule({self.user_name})"
+        return f"UserMountRule({self.user_name}, {self.disk_instance_name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.user_name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, UserMountRule):
-            return False
-        return self.user_name == other.user_name and self.disk_instance_name == other.disk_instance_name
+    def key(self) -> tuple[str, str]:
+        """Return the key identifying the resource."""
+        return (self.user_name, self.disk_instance_name)

@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import LogicalLibraryDao
 from cta.sdk.exceptions import ResourceNotFoundError
-from cta.sdk.models import LogicalLibrary, LogicalLibraryState, Metadata
+from cta.sdk.models import LibraryState, LogicalLibrary, Metadata
 
 
 class LogicalLibraryDaoCtaAdmin(LogicalLibraryDao):
@@ -24,15 +24,11 @@ class LogicalLibraryDaoCtaAdmin(LogicalLibraryDao):
         return LogicalLibrary(
             raw_data["name"],
             physical_library_name=raw_data["physicalLibrary"],
-            state=LogicalLibraryState.DISABLED if raw_data["isDisabled"] else LogicalLibraryState.ENABLED,
+            state=LibraryState.DISABLED if raw_data["isDisabled"] else LibraryState.ENABLED,
             state_reason=r if (r := raw_data["disabledReason"]) else None,
             metadata=Metadata(
-                raw_data["creationLog"]["username"],
-                raw_data["creationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["creationLog"]["time"]), tz=UTC),
-                raw_data["lastModificationLog"]["username"],
-                raw_data["lastModificationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["lastModificationLog"]["time"]), tz=UTC),
+                entry_log(raw_data["creationLog"]),
+                entry_log(raw_data["lastModificationLog"]),
                 raw_data["comment"],
             ),
         )
@@ -47,9 +43,9 @@ class LogicalLibraryDaoCtaAdmin(LogicalLibraryDao):
         return self.raw_data_to_resource(raw_ll)
 
     @override
-    def list(self, *, state: LogicalLibraryState | None = None) -> Iterator[LogicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[LogicalLibrary]:
         filters = {}
-        filters |= {} if state is None else {"disabled": str(state == LogicalLibraryState.DISABLED).lower()}
+        filters |= {} if state is None else {"disabled": str(state == LibraryState.DISABLED).lower()}
         yield from (
             self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type, filters=filters)
         )
@@ -65,12 +61,12 @@ class LogicalLibraryDaoCtaAdmin(LogicalLibraryDao):
         /,
         *,
         physical_library_name: str,
-        state: LogicalLibraryState = LogicalLibraryState.DISABLED,
-        comment: str = "From python cta-sdk",
+        state: LibraryState = LibraryState.ENABLED,
+        comment: str,
     ) -> None:
         data = {
             "physicallibrary": physical_library_name,
-            "disabled": str(state == LogicalLibraryState.DISABLED).lower(),
+            "disabled": str(state == LibraryState.DISABLED).lower(),
             "comment": comment,
         }
 

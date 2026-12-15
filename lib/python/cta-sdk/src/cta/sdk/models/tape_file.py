@@ -2,35 +2,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from dataclasses import dataclass
-from typing import Final, override
-
-from .archive_file import ArchiveFile
+from typing import Final
 
 
-@dataclass(eq=False)
-class TapeFile(ArchiveFile):
-    """File stored on tape.
+@dataclass(frozen=True)
+class TapeFile:
+    """A copy of an archived file on tape.
 
     Attributes:
         vid: Volume id of the tape.
-        fseq: File position on the tape.
+        copy_number: Number of this copy of the file (1..N).
         block_id: Block id on the tape.
+        fseq: File position on the tape.
     """
 
     vid: Final[str]
-    fseq: Final[int]
+    copy_number: int
     block_id: int
+    fseq: Final[int]
 
-    @override
-    def __str__(self) -> str:
-        return f"TapeFile({self.archive_id},{self.vid},{self.fseq})"
-
-    @override
-    def __hash__(self) -> int:
-        return hash((self.archive_id, self.vid, self.fseq))
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, TapeFile):
-            return False
-        return self.archive_id == other.archive_id and self.vid == other.vid and self.fseq == other.fseq
+    def key(self) -> tuple[str, int]:
+        """Return the key identifying the copy: its tape and position on the tape."""
+        return (self.vid, self.fseq)

@@ -4,7 +4,7 @@
 """Tape pool Dao protocol.
 
 This module defines operations for managing tape pools, which are collections of tapes
-organized by virtual organisation and used as destinations for archival operations.
+organized by virtual organization and used as destinations for archival operations.
 Tape pools support encryption, supply pool relationships, and writable tape management.
 """
 
@@ -30,6 +30,9 @@ class TapePoolDao(Protocol):
 
         Returns:
             TapePool: The tape pool object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -37,13 +40,13 @@ class TapePoolDao(Protocol):
         self,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         encrypted: bool | None = None,
     ) -> Iterator[TapePool]:
-        """List tape pools, optionally filtered by virtual organisation and encryption status.
+        """List tape pools, optionally filtered by virtual organization and encryption status.
 
         Args:
-            virtual_organisation_name: Filter by virtual organisation name (optional).
+            virtual_organization_name: Filter by virtual organization name (optional).
             encrypted: Filter by encryption status (True for encrypted, False for
                       unencrypted, None for all pools). Default: None.
 
@@ -60,6 +63,9 @@ class TapePoolDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -68,27 +74,29 @@ class TapePoolDao(Protocol):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         min_writable_tape_count: int = 1,
         encryption_key_name: str | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new tape pool.
 
         Args:
             name: The name of the new tape pool.
-            virtual_organisation_name: The virtual organisation this pool belongs to.
+            virtual_organization_name: The virtual organization this pool belongs to.
             min_writable_tape_count: Minimum number of writable tapes to maintain
                                     (default: 1).
             encryption_key_name: The name of the encryption key for the pool (optional).
             supply_tape_pool_names: List of supply tape pool names to replenish this pool
                                    (optional).
-            comment: Optional description of the tape pool
-                    (default: "From python cta-sdk").
+            comment: Description of the tape pool.
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -97,7 +105,7 @@ class TapePoolDao(Protocol):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         min_writable_tape_count: int | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
         comment: str | None = None,
@@ -106,13 +114,16 @@ class TapePoolDao(Protocol):
 
         Args:
             name: The name of the tape pool to update.
-            virtual_organisation_name: The new virtual organisation (optional).
+            virtual_organization_name: The new virtual organization (optional).
             min_writable_tape_count: The new minimum writable tape count (optional).
             supply_tape_pool_names: The new list of supply tape pool names (optional).
             comment: The new tape pool comment (optional).
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -124,6 +135,9 @@ class TapePoolDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -136,5 +150,8 @@ class TapePoolDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

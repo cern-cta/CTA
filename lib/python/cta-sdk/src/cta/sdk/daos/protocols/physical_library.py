@@ -11,7 +11,7 @@ physical storage slots for cartridges and drive slots for tape drives.
 from collections.abc import Iterator
 from typing import Protocol
 
-from cta.sdk.models import PhysicalLibrary, PhysicalLibraryState
+from cta.sdk.models import LibraryState, PhysicalLibrary
 
 
 class PhysicalLibraryDao(Protocol):
@@ -30,10 +30,13 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             PhysicalLibrary: The physical library object containing hardware specifications.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
-    def list(self, *, state: PhysicalLibraryState | None = None) -> Iterator[PhysicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[PhysicalLibrary]:
         """List physical libraries, optionally filtered by disabled status.
 
         Args:
@@ -53,6 +56,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -70,7 +76,7 @@ class PhysicalLibraryDao(Protocol):
         type: str | None = None,
         location: str | None = None,
         available_cartridge_slots: int | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new physical library.
 
@@ -85,11 +91,13 @@ class PhysicalLibraryDao(Protocol):
             type: The library type classification (optional).
             location: The physical location of the library (optional).
             available_cartridge_slots: The number of available cartridge slots (optional).
-            comment: Optional description of the physical library
-                    (default: "From python cta-sdk").
+            comment: Description of the physical library.
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -120,6 +128,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -132,6 +143,9 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -143,5 +157,8 @@ class PhysicalLibraryDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

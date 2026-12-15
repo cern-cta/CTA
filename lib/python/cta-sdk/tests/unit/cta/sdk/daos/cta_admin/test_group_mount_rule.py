@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import GroupMountRuleDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import GroupMountRule, Metadata
+from cta.sdk.models import EntryLog, GroupMountRule, Metadata
 
 Dao = tuple[GroupMountRuleDaoCtaAdmin, MagicMock]
 
@@ -26,12 +26,8 @@ def ref_obj() -> GroupMountRule:
         disk_instance_name="eosctapublicpps",
         mount_policy_name="ctapublicpps",
         metadata=Metadata(
-            creation_user_name="vyurchen",
-            creation_host_name="eosctafst0108.cern.ch",
-            creation_time=datetime(2021, 6, 16, 6, 38, 15, tzinfo=UTC),
-            update_user_name="vyurchen",
-            update_host_name="eosctafst0108.cern.ch",
-            update_time=datetime(2021, 6, 16, 6, 38, 15, tzinfo=UTC),
+            creation=EntryLog("vyurchen", "eosctafst0108.cern.ch", datetime(2021, 6, 16, 6, 38, 15, tzinfo=UTC)),
+            update=EntryLog("vyurchen", "eosctafst0108.cern.ch", datetime(2021, 6, 16, 6, 38, 15, tzinfo=UTC)),
             comment="Group for tests",
         ),
     )

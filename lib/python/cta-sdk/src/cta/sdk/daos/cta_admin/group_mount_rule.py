@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import GroupMountRuleDao
 from cta.sdk.exceptions import ResourceNotFoundError
@@ -26,28 +26,24 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
             disk_instance_name=raw_data["diskInstance"],
             mount_policy_name=raw_data["mountPolicy"],
             metadata=Metadata(
-                raw_data["creationLog"]["username"],
-                raw_data["creationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["creationLog"]["time"]), tz=UTC),
-                raw_data["lastModificationLog"]["username"],
-                raw_data["lastModificationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["lastModificationLog"]["time"]), tz=UTC),
+                entry_log(raw_data["creationLog"]),
+                entry_log(raw_data["lastModificationLog"]),
                 raw_data["comment"],
             ),
         )
 
     @override
-    def get(self, name: str, disk_instance: str, /) -> GroupMountRule:
+    def get(self, group_name: str, disk_instance_name: str, /) -> GroupMountRule:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_gmr = next(
                 raw_item
                 for raw_item in self._wrapper.list(self.resource_type)
-                if raw_item["groupMountRule"] == name and raw_item["diskInstance"] == disk_instance
+                if raw_item["groupMountRule"] == group_name and raw_item["diskInstance"] == disk_instance_name
             )
         except StopIteration as e:
             raise ResourceNotFoundError(
-                self.resource_type, {"groupMountRule": name, "diskInstance": disk_instance}
+                self.resource_type, {"groupMountRule": group_name, "diskInstance": disk_instance_name}
             ) from e
         return self.raw_data_to_resource(raw_gmr)
 
@@ -56,23 +52,23 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override
-    def delete(self, name: str, disk_instance: str, /) -> None:
-        self._wrapper.delete(self.resource_type, {"name": name, "instance": disk_instance})
+    def delete(self, group_name: str, disk_instance_name: str, /) -> None:
+        self._wrapper.delete(self.resource_type, {"name": group_name, "instance": disk_instance_name})
 
     @override
     def create(
         self,
-        name: str,
+        group_name: str,
         disk_instance_name: str,
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,
             {
-                "name": name,
+                "name": group_name,
                 "instance": disk_instance_name,
             },
             data={"mountpolicy": mount_policy_name, "comment": comment},
@@ -81,7 +77,7 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
     @override
     def update(
         self,
-        name: str,
+        group_name: str,
         disk_instance_name: str,
         /,
         *,
@@ -95,7 +91,7 @@ class GroupMountRuleDaoCtaAdmin(GroupMountRuleDao):
         self._wrapper.update(
             self.resource_type,
             {
-                "name": name,
+                "name": group_name,
                 "instance": disk_instance_name,
             },
             data=data,

@@ -11,8 +11,8 @@
 use std::{os::unix::ffi::OsStringExt, path::PathBuf};
 
 use anyhow::{Result, anyhow};
-use cta_client::types::{ChecksumType, File, Owner};
 use cta_grpc_common::utils::system_time_now;
+use cta_model::file::{ChecksumAlgorithm, File, Owner};
 use eos_client::{DEFAULT_FILE_MODE, EosGrpcClient, Error};
 use eos_protobuf::eos::rpc::{Checksum, FileMdProto, Time};
 
@@ -49,7 +49,7 @@ pub async fn restore_deleted_file(eos: &mut EosGrpcClient, file: &File) -> Resul
         .archive_file
         .checksums
         .iter()
-        .find(|cs| cs.r#type == ChecksumType::Adler32)
+        .find(|cs| cs.r#type == ChecksumAlgorithm::Adler32)
     {
         Some(cs) => cs.clone(),
         None => {
@@ -93,7 +93,7 @@ pub async fn restore_deleted_file(eos: &mut EosGrpcClient, file: &File) -> Resul
     let container_id = eos
         .add_container(
             &parent_dir.to_string_lossy(),
-            &file.archive_file.storage_class,
+            &file.archive_file.storage_class_name,
             true,
             None,
         )
@@ -104,14 +104,13 @@ pub async fn restore_deleted_file(eos: &mut EosGrpcClient, file: &File) -> Resul
     let current_path = PathBuf::from(file.disk_file.path.clone());
     let secs_since_epoch = system_time_now();
 
-    // .unwrap(): recycle-bin entries always carry owner information
-    let Owner(uid, gid) = file.disk_file.owner.as_ref().unwrap();
+    let Owner { uid, gid } = file.disk_file.owner;
 
     // Then, create the actual file
     let mut new_file = FileMdProto {
         cont_id: container_id,
-        uid: *uid as u64,
-        gid: *gid as u64,
+        uid: u64::from(uid),
+        gid: u64::from(gid),
         size: file.archive_file.size,
         layout_id: DEFAULT_FILE_LAYOUT,
         flags: DEFAULT_FILE_MODE.bits(),
@@ -146,7 +145,7 @@ pub async fn restore_deleted_file(eos: &mut EosGrpcClient, file: &File) -> Resul
     // 1. Archive File ID
     new_file.xattrs.insert(
         "sys.archive.file_id".to_string(),
-        file.archive_file.id.to_string().into(),
+        file.archive_file.archive_id.to_string().into(),
     );
 
     // 2. Birth Time

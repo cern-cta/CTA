@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import StorageClassDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError
 from cta.sdk.models import Metadata, StorageClass
 
 
@@ -23,35 +23,30 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
     def raw_data_to_resource(raw_data: dict[str, Any]) -> StorageClass:
         return StorageClass(
             raw_data["name"],
-            virtual_organisation_name=raw_data["vo"],
+            virtual_organization_name=raw_data["vo"],
             replica_count=int(raw_data["nbCopies"]),
             metadata=Metadata(
-                raw_data["creationLog"]["username"],
-                raw_data["creationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["creationLog"]["time"]), tz=UTC),
-                raw_data["lastModificationLog"]["username"],
-                raw_data["lastModificationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["lastModificationLog"]["time"]), tz=UTC),
+                entry_log(raw_data["creationLog"]),
+                entry_log(raw_data["lastModificationLog"]),
                 raw_data["comment"],
             ),
         )
 
     @override
     def get(self, name: str, /) -> StorageClass:
+        # `storageclass ls --name` fails with a user error for an unknown class: filter on the client side.
         try:
-            raw_sc = self._wrapper.get(self.resource_type, {"name": name})
-        except BackendError as e:
-            # issue in cta-cli no return code=2 and not [] on stdout
-            if "This result set is invalid" in e.error:
-                raise ResourceNotFoundError(self.resource_type, {"name": name}) from e
-            else:
-                raise
-
+            raw_sc = next(raw_item for raw_item in self._wrapper.list(self.resource_type) if raw_item["name"] == name)
+        except StopIteration as e:
+            raise ResourceNotFoundError(self.resource_type, {"name": name}) from e
         return self.raw_data_to_resource(raw_sc)
 
     @override
-    def list(self) -> Iterator[StorageClass]:
-        yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
+    def list(self, *, vid: str | None = None) -> Iterator[StorageClass]:
+        filters = {} if vid is None else {"vid": vid}
+        yield from (
+            self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type, filters=filters)
+        )
 
     @override
     def delete(self, name: str, /) -> None:
@@ -63,9 +58,9 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         replica_count: int = 1,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,
@@ -73,7 +68,7 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
                 "name": name,
             },
             data={
-                "virtualorganisation": virtual_organisation_name,
+                "virtualorganisation": virtual_organization_name,
                 "numberofcopies": replica_count,
                 "comment": comment,
             },
@@ -85,12 +80,12 @@ class StorageClassDaoCtaAdmin(StorageClassDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         replica_count: int | None = None,
         comment: str | None = None,
     ) -> None:
         data = {}
-        data |= {} if virtual_organisation_name is None else {"virtualorganisation": virtual_organisation_name}
+        data |= {} if virtual_organization_name is None else {"virtualorganisation": virtual_organization_name}
         data |= {} if replica_count is None else {"numberofcopies": replica_count}
         data |= {} if comment is None else {"comment": comment}
 

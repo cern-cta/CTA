@@ -3,25 +3,36 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import override
+from typing import Final, override
 
-from .tape_file import TapeFile
+from .file import File
 
 
-@dataclass(eq=False)
-class RecycleBinTapeFile(TapeFile):
-    """Represent a file in the recycle bin.
+@dataclass
+class RecycleBinTapeFile:
+    """A deleted copy of an archived file, kept in the recycle bin of the catalogue.
+
+    Identified by the key of its file.
 
     Attributes:
-        deletion_time: Time when the file was deleted
-        deletion_reason: Reason for deletion
-        virtual_organisation_name: Name of the virtual organisation
+        file: The file, as it was before its deletion.
+        disk_file_id_when_deleted: Disk file id the file had when it was deleted.
+        deletion_time: Time when the file was deleted.
+        deletion_reason: Reason for deletion.
+        virtual_organization_name: Name of the virtual organization the file belonged to.
     """
 
+    file: Final[File]
+    disk_file_id_when_deleted: str
     deletion_time: datetime
     deletion_reason: str
-    virtual_organisation_name: str
+    virtual_organization_name: str
 
     @override
     def __str__(self) -> str:
-        return f"RecycleBinFile({self.archive_id},{self.vid},{self.fseq})"
+        archive_id, vid, fseq = self.file.archive_file.archive_id, self.file.tape_file.vid, self.file.tape_file.fseq
+        return f"RecycleBinTapeFile({archive_id},{vid},{fseq})"
+
+    def key(self) -> tuple[int, str, int]:
+        """Return the key of the deleted file."""
+        return self.file.key()

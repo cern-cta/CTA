@@ -130,7 +130,7 @@ def print_as_table(
 
     dataclass_formatter = DataClassFormatterProvider.get(type(first_chunk[0]), *exclude_fields)
 
-    table_headers = dataclass_formatter.table_headers()
+    table_headers = dataclass_formatter.table_headers(first_chunk[0])
     table_columns_parameters = dataclass_formatter.table_columns_parameters(chunk=chunk)
 
     def make_table(chunk: Iterable[DataClassProtocol], *, show_header: bool) -> Table:

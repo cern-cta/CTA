@@ -30,6 +30,9 @@ class DriveDao(Protocol):
 
         Returns:
             Drive: The drive object matching the given name.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -56,18 +59,24 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
+    def update(self, name: str, /, *, comment: str) -> None:
         """Update a tape drive's metadata.
 
         Args:
             name: The name of the tape drive to update.
-            comment: A comment to associate with the drive (optional).
+            comment: The new comment of the drive, which must not be blank.
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -82,6 +91,9 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -94,5 +106,8 @@ class DriveDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

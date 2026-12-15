@@ -5,7 +5,7 @@
 
 The Cli layer is tested against a mocked [CtaClient][cta.sdk.client.protocol.CtaClient]:
 commands are exercised through Click's ``CliRunner`` and the assertions target the Cli
-behaviour (argument parsing, guard clauses, the exact Dao call, printed feedback) rather
+behavior (argument parsing, guard clauses, the exact Dao call, printed feedback) rather
 than the backend, which owns its own test-suite.
 """
 
@@ -24,8 +24,12 @@ from cta.sdk.models import (
     DriveConfig,
     DriveMetadata,
     DriveOperatingState,
+    EntryLog,
+    LabelFormat,
     Metadata,
     MountType,
+    Queue,
+    RequestType,
     Tape,
     TapeMetadata,
     TapePool,
@@ -34,7 +38,6 @@ from cta.sdk.models import (
     TapeSessionState,
     TapeState,
     TapeStatistics,
-    UserRequest,
 )
 
 CREATION_TIME = datetime(2024, 1, 1, 9, 0, 0)
@@ -44,12 +47,8 @@ UPDATE_TIME = datetime(2024, 6, 1, 12, 0, 0)
 def make_metadata(comment: str = "a comment") -> Metadata:
     """Build a [Metadata][cta.sdk.models.metadata.Metadata] with fixed timestamps."""
     return Metadata(
-        creation_user_name="ctaops",
-        creation_host_name="tpsrv001",
-        creation_time=CREATION_TIME,
-        update_user_name="ctaops",
-        update_host_name="tpsrv001",
-        update_time=UPDATE_TIME,
+        creation=EntryLog("ctaops", "tpsrv001", CREATION_TIME),
+        update=EntryLog("ctaops", "tpsrv001", UPDATE_TIME),
         comment=comment,
     )
 
@@ -71,12 +70,9 @@ def make_tape(vid: str = "V00001", **overrides: Any) -> Tape:
         "metadata",
         TapeMetadata(
             **vars(make_metadata()),
-            label_time=None,
-            label_drive_name=None,
-            last_write_time=None,
-            last_write_drive_name=None,
-            last_read_time=None,
-            last_read_drive_name=None,
+            label=None,
+            last_write=None,
+            last_read=None,
             update_state_time=UPDATE_TIME,
             update_state_info="",
             write_mount_count=0,
@@ -90,10 +86,10 @@ def make_tape(vid: str = "V00001", **overrides: Any) -> Tape:
         "logical_library_name": "LL1",
         "physical_library_name": "PL1",
         "tape_pool_name": "test_pool",
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "encryption_key_name": None,
         "capacity": 18_000_000_000_000,
-        "format": "CTA",
+        "format": LabelFormat.CTA,
         "state": TapeState.ACTIVE,
         "state_reason": "",
         "verification_status": None,
@@ -110,7 +106,7 @@ def make_tape_session(session_id: int = 1, **overrides: Any) -> TapeSession:
         "mount_type": MountType.ARCHIVE,
         "file_transferred_count": 10,
         "byte_transferred_count": 1_000_000,
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "state": TapeSessionState.TRANSFERRING,
         "duration": timedelta(minutes=5),
     }
@@ -150,7 +146,7 @@ def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
     statistics = overrides.pop("statistics", TapePoolStatistics(tape_count=2, file_count=10, capacity=2000, usage=500))
     metadata = overrides.pop("metadata", make_metadata())
     defaults: dict[str, Any] = {
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "min_writable_tape_count": 1,
         "encryption_key_name": None,
         "supply_tape_pool_names": [],
@@ -159,13 +155,13 @@ def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
     return TapePool(name=name, statistics=statistics, metadata=metadata, **defaults)
 
 
-def make_user_request(**overrides: Any) -> UserRequest:
-    """Build a [UserRequest][cta.sdk.models.user_request.UserRequest]."""
+def make_queue(**overrides: Any) -> Queue:
+    """Build a [Queue][cta.sdk.models.queue.Queue]."""
     defaults: dict[str, Any] = {
-        "mount_type": MountType.ARCHIVE,
+        "request_type": RequestType.ARCHIVE,
         "tape_pool_name": "test_pool",
         "vid": "V00001",
-        "virtual_organisation_name": "vo1",
+        "virtual_organization_name": "vo1",
         "logical_library_name": "LL1",
         "queued_file_count": 5,
         "queued_byte_count": 1_000,
@@ -183,7 +179,7 @@ def make_user_request(**overrides: Any) -> UserRequest:
         "tapes_capacity": 10_000,
     }
     defaults.update(overrides)
-    return UserRequest(**defaults)
+    return Queue(**defaults)
 
 
 @pytest.fixture

@@ -8,7 +8,7 @@ creating, updating, deleting, and querying tapes, as well as reclaiming
 space and changing tape state.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Protocol
 
 from cta.sdk.models import Tape, TapeState, VerificationStatus
@@ -31,6 +31,9 @@ class TapeDao(Protocol):
 
         Returns:
             Tape: The tape object matching the given VID.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -42,9 +45,9 @@ class TapeDao(Protocol):
         vendor: str | None = None,
         logical_library_name: str | None = None,
         tape_pool_name: str | None = None,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         full: bool | None = None,
-        fxid_file: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
         state: TapeState | None = None,
         purchase_order: str | None = None,
         physical_library_name: str | None = None,
@@ -59,9 +62,10 @@ class TapeDao(Protocol):
             vendor: Filter by vendor name (optional).
             logical_library_name: Filter by logical library name (optional).
             tape_pool_name: Filter by tape pool name (optional).
-            virtual_organisation_name: Filter by virtual organisation name (optional).
+            virtual_organization_name: Filter by virtual organization name (optional).
             full: Filter by whether the tape is full (optional).
-            fxid_file: Path to a file containing a list of FXIDs to filter by (optional).
+            disk_file_ids: Only the tapes holding the files with these disk file IDs, as stored in the catalogue
+                (optional).
             state: Filter by tape state (optional).
             purchase_order: Filter by purchase order reference (optional).
             physical_library_name: Filter by physical library name (optional).
@@ -81,6 +85,9 @@ class TapeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -92,6 +99,9 @@ class TapeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -106,7 +116,7 @@ class TapeDao(Protocol):
         tape_pool_name: str,
         full: bool = False,
         purchase_order: str | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new tape.
 
@@ -118,11 +128,13 @@ class TapeDao(Protocol):
             tape_pool_name: The name of the tape pool to assign the tape to.
             full: Whether the tape is already full (default: False).
             purchase_order: An optional purchase order reference.
-            comment: An optional comment for the tape
-                     (default: "From python cta-sdk").
+            comment: Description of the tape.
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -158,6 +170,9 @@ class TapeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -171,5 +186,8 @@ class TapeDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

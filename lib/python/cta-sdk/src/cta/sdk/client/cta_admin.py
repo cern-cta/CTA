@@ -19,18 +19,18 @@ from cta.sdk.daos.cta_admin import (
     MediaTypeDaoCtaAdmin,
     MountPolicyDaoCtaAdmin,
     PhysicalLibraryDaoCtaAdmin,
+    QueueDaoCtaAdmin,
     RecycleBinTapeFileDaoCtaAdmin,
-    RepackRequestDaoCtaAdmin,
+    RepackQueueDaoCtaAdmin,
     StorageClassDaoCtaAdmin,
     TapeDaoCtaAdmin,
     TapeFileDaoCtaAdmin,
     TapePoolDaoCtaAdmin,
     UserMountRuleDaoCtaAdmin,
-    UserRequestDaoCtaAdmin,
-    VirtualOrganisationDaoCtaAdmin,
+    VirtualOrganizationDaoCtaAdmin,
 )
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import CtaCliVersion, CtaServerVersion, CtaVersion
+from cta.sdk.models import ComponentVersion, CtaVersion
 
 
 class CtaClientCtaAdmin(CtaClient):
@@ -41,7 +41,7 @@ class CtaClientCtaAdmin(CtaClient):
         sss_keytab_file: str | None = None,
         cta_conf_file: str | None = None,
     ) -> None:
-        """Initialise the CTA_ADMIN backend client.
+        """Initialize the CTA_ADMIN backend client.
 
         Args:
             exec_path: Path to the cta-admin executable
@@ -66,13 +66,13 @@ class CtaClientCtaAdmin(CtaClient):
     def cta_version(self) -> CtaVersion:
         raw_version = self._cta_admin_wrapper.cta_version
         return CtaVersion(
-            cli_version=CtaCliVersion(
+            cli_version=ComponentVersion(
                 raw_version["clientVersion"]["ctaVersion"],
-                raw_version["clientVersion"].get("xrootdSsiProtobufInterfaceVersion"),
+                raw_version["clientVersion"].get("xrootdSsiProtobufInterfaceVersion") or None,
             ),
-            server_version=CtaServerVersion(
+            server_version=ComponentVersion(
                 raw_version["serverVersion"]["ctaVersion"],
-                raw_version["serverVersion"].get("xrootdSsiProtobufInterfaceVersion"),
+                raw_version["serverVersion"].get("xrootdSsiProtobufInterfaceVersion") or None,
             ),
             catalogue_connection_string=raw_version["catalogueConnectionString"],
             catalogue_version=raw_version["catalogueVersion"],
@@ -209,17 +209,17 @@ class CtaClientCtaAdmin(CtaClient):
 
     @property
     @override
-    def virtual_organisation(self) -> VirtualOrganisationDaoCtaAdmin:
-        if "_virtual_organisation" not in self.__dict__:
-            self._virtual_organisation = VirtualOrganisationDaoCtaAdmin(self._cta_admin_wrapper)
-        return self._virtual_organisation
+    def virtual_organization(self) -> VirtualOrganizationDaoCtaAdmin:
+        if "_virtual_organization" not in self.__dict__:
+            self._virtual_organization = VirtualOrganizationDaoCtaAdmin(self._cta_admin_wrapper)
+        return self._virtual_organization
 
     @property
     @override
-    def repack_request(self) -> RepackRequestDaoCtaAdmin:
-        if "_repack_request" not in self.__dict__:
-            self._repack_request = RepackRequestDaoCtaAdmin(self._cta_admin_wrapper)
-        return self._repack_request
+    def repack_queue(self) -> RepackQueueDaoCtaAdmin:
+        if "_repack_queue" not in self.__dict__:
+            self._repack_queue = RepackQueueDaoCtaAdmin(self._cta_admin_wrapper)
+        return self._repack_queue
 
     @property
     @override
@@ -230,7 +230,7 @@ class CtaClientCtaAdmin(CtaClient):
 
     @property
     @override
-    def user_request(self) -> UserRequestDaoCtaAdmin:
-        if "_user_request" not in self.__dict__:
-            self._user_request = UserRequestDaoCtaAdmin(self._cta_admin_wrapper)
-        return self._user_request
+    def queue(self) -> QueueDaoCtaAdmin:
+        if "_queue" not in self.__dict__:
+            self._queue = QueueDaoCtaAdmin(self._cta_admin_wrapper)
+        return self._queue

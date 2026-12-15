@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,7 +10,16 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import TapeDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
+from cta.sdk.models import (
+    EntryLog,
+    LabelFormat,
+    Tape,
+    TapeLog,
+    TapeMetadata,
+    TapeState,
+    TapeStatistics,
+    VerificationStatus,
+)
 
 Dao = tuple[TapeDaoCtaAdmin, MagicMock]
 
@@ -34,10 +44,10 @@ def ref_obj() -> Tape:
         logical_library_name="IBMLIB3-TS1160",
         physical_library_name="IBMLIB3",
         tape_pool_name="supply_alltypes",
-        virtual_organisation_name="IT",
+        virtual_organization_name="IT",
         encryption_key_name=None,
         capacity=20000000000000,
-        format="CTA",
+        format=LabelFormat.CTA,
         state=TapeState.ACTIVE,
         state_reason="",
         verification_status=VerificationStatus(
@@ -56,19 +66,12 @@ def ref_obj() -> Tape:
             file_count=0,
         ),
         metadata=TapeMetadata(
-            creation_user_name="vlado",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC),
-            update_user_name="vlado",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 10, 20, 9, 48, 25, tzinfo=UTC),
+            creation=EntryLog("vlado", "cta-frontend01", datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC)),
+            update=EntryLog("vlado", "ctapreproductionfrontend11", datetime(2025, 10, 20, 9, 48, 25, tzinfo=UTC)),
             comment="",
-            label_drive_name="IBMLIB3-TS1160-F14C1R2",
-            label_time=datetime(2025, 10, 20, 9, 48, 24, tzinfo=UTC),
-            last_write_drive_name="IBMLIB3-TS1160-F14C1R2",
-            last_write_time=datetime(2025, 2, 12, 8, 45, 49, tzinfo=UTC),
-            last_read_drive_name="IBMLIB4-TS1160-F08C2R2",
-            last_read_time=datetime(2025, 3, 19, 17, 3, 34, tzinfo=UTC),
+            label=TapeLog("IBMLIB3-TS1160-F14C1R2", datetime(2025, 10, 20, 9, 48, 24, tzinfo=UTC)),
+            last_write=TapeLog("IBMLIB3-TS1160-F14C1R2", datetime(2025, 2, 12, 8, 45, 49, tzinfo=UTC)),
+            last_read=TapeLog("IBMLIB4-TS1160-F08C2R2", datetime(2025, 3, 19, 17, 3, 34, tzinfo=UTC)),
             update_state_info="vlado@cta-frontend01",
             update_state_time=datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC),
             write_mount_count=99,
@@ -91,6 +94,7 @@ class TestTapeDaoCtaAdmin:
             vendor="test_vendor",
             logical_library_name="test_ll",
             tape_pool_name="test_tp",
+            comment="for the tests",
         )
 
         self.mock_run.assert_called_once_with(
@@ -112,7 +116,7 @@ class TestTapeDaoCtaAdmin:
                 "--full",
                 "false",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 
@@ -185,12 +189,17 @@ class TestTapeDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self):
-        return_objs = list(self.manager.list(full=False, virtual_organisation_name="IT"))
+        return_objs = list(self.manager.list(full=False, virtual_organization_name="IT"))
 
         self.mock_stream_run.assert_called_once_with(
             ["cta-admin", "--jsonl", "tape", "ls", "--virtualorganisation", "IT", "--full", "false"]
         )
         assert len(return_objs) == 3
+
+    def test_list_with_disk_file_ids_is_not_supported(self):
+        with pytest.raises(NotImplementedError):
+            list(self.manager.list(disk_file_ids=["4296353178"]))
+        self.mock_stream_run.assert_not_called()
 
     def test_change_state(self):
         self.manager.change_state("test_vid", state=TapeState.BROKEN, reason="state_reason")
@@ -210,3 +219,23 @@ class TestTapeDaoCtaAdmin:
                 "test_vid",
             ]
         )
+
+    @pytest.mark.parametrize(
+        ("raw_format", "expected"),
+        [
+            ("CTA", LabelFormat.CTA),
+            ("OSM", LabelFormat.OSM),
+            ("Enstore", LabelFormat.ENSTORE),
+            ("EnstoreLarge", LabelFormat.ENSTORE_LARGE),
+        ],
+    )
+    def test_label_formats(self, raw_data: str, raw_format: str, expected: LabelFormat):
+        raw_tape = json.loads(raw_data.splitlines()[0]) | {"labelFormat": raw_format}
+        assert TapeDaoCtaAdmin.raw_data_to_resource(raw_tape).format is expected
+
+    def test_absent_logs_are_none(self, raw_data: str):
+        raw_tape = json.loads(raw_data.splitlines()[0])
+        for log in ("labelLog", "lastWrittenLog", "lastReadLog"):
+            del raw_tape[log]
+        metadata = TapeDaoCtaAdmin.raw_data_to_resource(raw_tape).metadata
+        assert (metadata.label, metadata.last_write, metadata.last_read) == (None, None, None)

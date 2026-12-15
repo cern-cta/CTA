@@ -5,7 +5,7 @@ import base64
 import re
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import Field, fields, replace
+from dataclasses import Field, fields, is_dataclass, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from getpass import getuser
@@ -24,8 +24,8 @@ from typing import (
 )
 
 from cattrs.preconf.json import make_converter
-from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
-from cta.sdk.models import Metadata
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
+from cta.sdk.models import EntryLog, Metadata
 
 
 class DataClassProtocol(Protocol):
@@ -49,7 +49,7 @@ INVALID_WINDOWS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1F]')
 
 
 def as_timedelta(value: int | timedelta) -> timedelta:
-    """Normalise a duration given either as seconds or as a timedelta."""
+    """Normalize a duration given either as seconds or as a timedelta."""
     return value if isinstance(value, timedelta) else timedelta(seconds=value)
 
 
@@ -68,7 +68,7 @@ class CtaMockHandler:
         # make_converter() registers the preconf JSON hooks (datetime, ...);
         # instantiating JsonConverter() directly leaves them unregistered.
         self.converter = make_converter()
-        # cattrs ships no timedelta hook: serialise durations as seconds.
+        # cattrs ships no timedelta hook: serialize durations as seconds.
         self.converter.register_unstructure_hook(timedelta, lambda td: td.total_seconds())
         self.converter.register_structure_hook(timedelta, lambda v, _: timedelta(seconds=float(v)))
 
@@ -76,18 +76,15 @@ class CtaMockHandler:
         self,
         obj: DataClassProtocol,
     ) -> None:
-        primary_keys = [
-            getattr(obj, field.name)
-            for field in fields(obj)
-            if get_origin(field.type) is Final
-            or (get_origin(field.type) is Annotated and get_args(field.type)[0] is Final)
-        ]
+        primary_keys = self.primary_keys(obj)
 
         resource_file = self._resource_file(type(obj), *primary_keys)
         resource_file.parent.mkdir(parents=True, exist_ok=True)
 
         if resource_file.is_file():
-            raise ResourceAlreadyExistsError(self.class_to_dir_name(type(obj)), self.resource_id(*primary_keys))
+            raise UserError(
+                f"{self.class_to_dir_name(type(obj))}({self.resource_id(*primary_keys)}) already exists", obj
+            )
 
         resource_file.write_text(self.converter.dumps(obj))
 
@@ -95,7 +92,7 @@ class CtaMockHandler:
         resource_file = self._resource_file(resource_type, *primary_keys)
 
         if not resource_file.is_file():
-            raise ResourceNotFoundError(self.class_to_dir_name(resource_type), self.resource_id(*primary_keys))
+            raise self._missing_resource_error(resource_type, *primary_keys)
 
         resource_file.unlink()
 
@@ -122,10 +119,39 @@ class CtaMockHandler:
         resource_type: type[D],
         *primary_keys: Any,
     ) -> Generator[D]:
-        obj = self.get(resource_type, *primary_keys)
+        try:
+            obj = self.get(resource_type, *primary_keys)
+        except ResourceNotFoundError as e:
+            raise self._missing_resource_error(resource_type, *primary_keys) from e
         yield obj
 
         self._resource_file(resource_type, *primary_keys).write_text(self.converter.dumps(obj))
+
+    def _missing_resource_error(self, resource_type: type[DataClassProtocol], *primary_keys: Any) -> UserError:
+        """Error of a command (delete, update) on a missing resource, as the real backend reports it."""
+        return UserError(
+            f"{self.class_to_dir_name(resource_type)}({self.resource_id(*primary_keys)}) does not exist",
+            primary_keys,
+        )
+
+    @staticmethod
+    def primary_keys(obj: DataClassProtocol) -> list[Any]:
+        """Return the values of the Final fields of `obj`, in order.
+
+        A Final field holding a dataclass contributes the primary keys of that dataclass.
+        """
+        keys: list[Any] = []
+        for field in fields(obj):
+            if not (
+                get_origin(field.type) is Final
+                or (get_origin(field.type) is Annotated and get_args(field.type)[0] is Final)
+            ):
+                continue
+            value = getattr(obj, field.name)
+            keys.extend(
+                CtaMockHandler.primary_keys(value) if is_dataclass(value) and not isinstance(value, type) else [value]
+            )
+        return keys
 
     @staticmethod
     def class_to_dir_name(resource_type: type[DataClassProtocol]) -> str:
@@ -141,36 +167,24 @@ class CtaMockHandler:
         return self.root_dir / self.class_to_dir_name(resource_type) / (self.resource_id(*primary_keys) + ".json")
 
     @staticmethod
-    def gen_creation_metadata() -> dict[str, Any]:
-        return {
-            "creation_user_name": getuser(),
-            "creation_host_name": gethostname(),
-            "creation_time": datetime.now(tz=UTC),
-        }
-
-    @staticmethod
-    def gen_update_metadata() -> dict[str, Any]:
-        return {
-            "update_user_name": getuser(),
-            "update_host_name": gethostname(),
-            "update_time": datetime.now(tz=UTC),
-        }
+    def generate_entry_log() -> EntryLog:
+        """Log an action of the current user, from this host, now."""
+        return EntryLog(getuser(), gethostname(), datetime.now(tz=UTC))
 
     @staticmethod
     def generate_metadata(comment: str = "From python cta-sdk") -> Metadata:
-        return Metadata(
-            **CtaMockHandler.gen_creation_metadata(), **CtaMockHandler.gen_update_metadata(), comment=comment
-        )
+        log = CtaMockHandler.generate_entry_log()
+        return Metadata(creation=log, update=log, comment=comment)
 
     @staticmethod
     def refresh_metadata(metadata: M, /, *, comment: str | None = None) -> M:
-        """Return `metadata` with the update fields regenerated, creation fields untouched.
+        """Return `metadata` with the update log regenerated and the creation log untouched.
 
         Uses `replace` so that subclasses (e.g. `TapeMetadata`) keep their own type and extra fields.
         """
         return replace(
             metadata,
-            **CtaMockHandler.gen_update_metadata(),
+            update=CtaMockHandler.generate_entry_log(),
             **({} if comment is None else {"comment": comment}),
         )
 

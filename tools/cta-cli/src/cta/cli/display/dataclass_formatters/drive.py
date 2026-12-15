@@ -1,13 +1,20 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import override
+from typing import Any, override
 
 from cta.cli.display.encoders import TableFieldEncoder, encode_table_field
 from cta.cli.display.formatters import DataClassBaseFormatter, TableEntry
 from cta.cli.models.drive import EnrichedDrive
 from cta.sdk.models import Drive, DriveOperatingState
 from rich.text import Text
+
+
+def add_session_speed(json_object: dict[str, Any], drive: Drive) -> dict[str, Any]:
+    """Add the speed, a property of the tape session, to the JSON object of a drive."""
+    if drive.tape_session is not None:
+        json_object["tape_session"]["speed"] = drive.tape_session.speed
+    return json_object
 
 
 class DriveFormatter(DataClassBaseFormatter[Drive], dataclass_type=Drive):
@@ -24,13 +31,17 @@ class DriveFormatter(DataClassBaseFormatter[Drive], dataclass_type=Drive):
             "tape_session.state",
             "tape_session.vid",
             "tape_session.tape_pool_name",
-            "tape_session.virtual_organisation_name",
+            "tape_session.virtual_organization_name",
             "tape_session.file_transferred_count",
             "tape_session.speed",
             "state_change_age",
             "metadata.last_refresh_age",
             "state_reason",
         ]
+
+    @override
+    def _json_object(self, obj: Drive) -> dict[str, Any]:
+        return add_session_speed(super()._json_object(obj), obj)
 
     @override
     def table_entry(self, obj: Drive) -> TableEntry:
@@ -69,7 +80,7 @@ class EnrichedDriveFormatter(DataClassBaseFormatter[EnrichedDrive], dataclass_ty
             "tape_session.state",
             "tape_session.vid",
             "tape_session.tape_pool_name",
-            "tape_session.virtual_organisation_name",
+            "tape_session.virtual_organization_name",
             "tape_session.file_transferred_count",
             "tape_session.speed",
             "state_change_age",
@@ -79,6 +90,10 @@ class EnrichedDriveFormatter(DataClassBaseFormatter[EnrichedDrive], dataclass_ty
             "location.ordinal",
             "state_reason",
         ]
+
+    @override
+    def _json_object(self, obj: EnrichedDrive) -> dict[str, Any]:
+        return add_session_speed(super()._json_object(obj), obj)
 
     @override
     def table_entry(self, obj: EnrichedDrive) -> TableEntry:

@@ -6,8 +6,8 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import PhysicalLibraryDao
-from cta.sdk.exceptions import BackendError
-from cta.sdk.models import LogicalLibrary, PhysicalLibrary, PhysicalLibraryState
+from cta.sdk.exceptions import UserError
+from cta.sdk.models import LibraryState, LogicalLibrary, PhysicalLibrary
 
 
 class PhysicalLibraryDaoMock(PhysicalLibraryDao):
@@ -31,7 +31,7 @@ class PhysicalLibraryDaoMock(PhysicalLibraryDao):
         type: str | None = None,
         location: str | None = None,
         available_cartridge_slots: int | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         physical_library = PhysicalLibrary(
             name,
@@ -46,7 +46,7 @@ class PhysicalLibraryDaoMock(PhysicalLibraryDao):
                 available_cartridge_slots if available_cartridge_slots is not None else physical_cartridge_slots
             ),
             physical_drive_slots=physical_drive_slots,
-            state=PhysicalLibraryState.ENABLED,
+            state=LibraryState.ENABLED,
             state_reason=None,
             metadata=self._handler.generate_metadata(comment=comment),
         )
@@ -60,16 +60,12 @@ class PhysicalLibraryDaoMock(PhysicalLibraryDao):
     def delete(self, name: str, /) -> None:
         for ll in self._handler.iter(LogicalLibrary):
             if ll.physical_library_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {ll} ",
-                    2,
-                    ll,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {ll} ", ll)
 
         self._handler.delete(self.resource_type, name)
 
     @override
-    def list(self, *, state: PhysicalLibraryState | None = None) -> Iterator[PhysicalLibrary]:
+    def list(self, *, state: LibraryState | None = None) -> Iterator[PhysicalLibrary]:
         yield from (
             physical_library
             for physical_library in self._handler.iter(self.resource_type)
@@ -109,13 +105,13 @@ class PhysicalLibraryDaoMock(PhysicalLibraryDao):
     @override
     def disable(self, name: str, /, *, reason: str) -> None:
         with self._handler.update(self.resource_type, name) as physical_library:
-            physical_library.state = PhysicalLibraryState.DISABLED
+            physical_library.state = LibraryState.DISABLED
             physical_library.state_reason = reason
             physical_library.metadata = self._handler.refresh_metadata(physical_library.metadata)
 
     @override
     def enable(self, name: str, /) -> None:
         with self._handler.update(self.resource_type, name) as physical_library:
-            physical_library.state = PhysicalLibraryState.ENABLED
+            physical_library.state = LibraryState.ENABLED
             physical_library.state_reason = None
             physical_library.metadata = self._handler.refresh_metadata(physical_library.metadata)

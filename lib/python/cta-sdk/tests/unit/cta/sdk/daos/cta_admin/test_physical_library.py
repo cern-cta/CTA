@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import PhysicalLibraryDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, PhysicalLibrary, PhysicalLibraryState
+from cta.sdk.models import EntryLog, LibraryState, Metadata, PhysicalLibrary
 
 Dao = tuple[PhysicalLibraryDaoCtaAdmin, MagicMock]
 
@@ -32,15 +32,11 @@ def ref_obj() -> PhysicalLibrary:
         physical_cartridge_slots=22356,
         available_cartridge_slots=22356,
         physical_drive_slots=48,
-        state=PhysicalLibraryState.ENABLED,
+        state=LibraryState.ENABLED,
         state_reason=None,
         metadata=Metadata(
-            creation_user_name="vlado",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2023, 7, 14, 9, 22, 20, tzinfo=UTC),
-            update_user_name="vlado",
-            update_host_name="cta-frontend01",
-            update_time=datetime(2024, 2, 1, 12, 28, 11, tzinfo=UTC),
+            creation=EntryLog("vlado", "cta-frontend01", datetime(2023, 7, 14, 9, 22, 20, tzinfo=UTC)),
+            update=EntryLog("vlado", "cta-frontend01", datetime(2024, 2, 1, 12, 28, 11, tzinfo=UTC)),
             comment="",
         ),
     )
@@ -60,6 +56,7 @@ class TestPhysicalLibraryDaoCtaAdmin:
             model="test_model",
             physical_cartridge_slots=1000,
             physical_drive_slots=10,
+            comment="for the tests",
         )
 
         self.mock_run.assert_called_once_with(
@@ -79,7 +76,7 @@ class TestPhysicalLibraryDaoCtaAdmin:
                 "--nbphysicaldriveslots",
                 "10",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 
@@ -156,7 +153,7 @@ class TestPhysicalLibraryDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_list_command(self):
-        return_objs = list(self.manager.list(state=PhysicalLibraryState.DISABLED))
+        return_objs = list(self.manager.list(state=LibraryState.DISABLED))
 
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "physicallibrary", "ls"])
         assert len(return_objs) == 1

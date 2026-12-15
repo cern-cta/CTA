@@ -7,7 +7,7 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class DiskInstance:
     """Disk buffer instance where files transit temporary.
 
@@ -23,12 +23,6 @@ class DiskInstance:
     def __str__(self):
         return f"DiskInstance({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, DiskInstance):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

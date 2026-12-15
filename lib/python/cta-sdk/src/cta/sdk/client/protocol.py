@@ -36,15 +36,15 @@ from cta.sdk.daos.protocols import (
     MediaTypeDao,
     MountPolicyDao,
     PhysicalLibraryDao,
+    QueueDao,
     RecycleBinTapeFileDao,
-    RepackRequestDao,
+    RepackQueueDao,
     StorageClassDao,
     TapeDao,
     TapeFileDao,
     TapePoolDao,
     UserMountRuleDao,
-    UserRequestDao,
-    VirtualOrganisationDao,
+    VirtualOrganizationDao,
 )
 from cta.sdk.models import CtaVersion
 
@@ -115,7 +115,7 @@ class CtaClient(Protocol):
         """Archive route manager.
 
         Provides access to manage the mapping between storage classes,
-        virtual organisations, and tape pools.
+        virtual organizations, and tape pools.
 
         Returns:
             ArchiveRouteDao: Manager for archive routes
@@ -303,38 +303,38 @@ class CtaClient(Protocol):
         ...
 
     @property
-    def virtual_organisation(self) -> VirtualOrganisationDao:
-        """Virtual organisation manager.
+    def virtual_organization(self) -> VirtualOrganizationDao:
+        """Virtual organization manager.
 
-        Provides access to manage virtual organisations, which represent
+        Provides access to manage virtual organizations, which represent
         logical groupings of users and resources for quota and billing.
 
         Returns:
-            VirtualOrganisationDao: Manager for virtual organisations
+            VirtualOrganizationDao: Manager for virtual organizations
         """
         ...
 
     @property
-    def repack_request(self) -> RepackRequestDao:
+    def repack_queue(self) -> RepackQueueDao:
         """Tape repack request manager.
 
         Provides access to manage tape repack operations, which consolidate
         data on partially-full tapes.
 
         Returns:
-            RepackRequestDao: Manager for repack requests
+            RepackQueueDao: Manager for repack requests
         """
         ...
 
     @property
-    def user_request(self) -> UserRequestDao:
+    def queue(self) -> QueueDao:
         """Archive/retrieve request manager.
 
         Provides access to query and manage archive and retrieve requests
         submitted by users or applications.
 
         Returns:
-            UserRequestDao: Manager for requests
+            QueueDao: Manager for requests
         """
         ...
 

@@ -16,7 +16,7 @@ class AdminUserDaoMock(AdminUserDao):
         self._handler = mock_handler
 
     @override
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         user = AdminUser(
             name,
             metadata=self._handler.generate_metadata(comment=comment),
@@ -36,6 +36,6 @@ class AdminUserDaoMock(AdminUserDao):
         yield from self._handler.iter(self.resource_type)
 
     @override
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
+    def update(self, name: str, /, *, comment: str) -> None:
         with self._handler.update(self.resource_type, name) as user:
             user.metadata = self._handler.refresh_metadata(user.metadata, comment=comment)

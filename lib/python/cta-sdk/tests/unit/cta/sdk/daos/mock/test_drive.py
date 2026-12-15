@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import DriveDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DriveOperatingState
 
 
@@ -38,7 +38,7 @@ class TestUpdate:
         assert dao.get("drive_ci").metadata.comment == "new drive comment"
 
     def test_update_missing_raises(self, dao: DriveDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", comment="x")
 
 
@@ -74,5 +74,5 @@ class TestDelete:
         assert list(dao.list()) == []
 
     def test_delete_missing_raises(self, dao: DriveDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost")

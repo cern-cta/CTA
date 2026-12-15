@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
@@ -46,9 +47,9 @@ def ref_obj() -> Drive:
             mount_type=MountType.RETRIEVE,
             file_transferred_count=54,
             byte_transferred_count=318701085660,
-            virtual_organisation_name="NA62",
+            virtual_organization_name="NA62",
             state=TapeSessionState.TRANSFERRING,
-            duration=timedelta(seconds=832),
+            duration=timedelta(seconds=856),
         ),
         state_change_age=timedelta(seconds=832),
         config=DriveConfig(
@@ -96,6 +97,76 @@ def ref_obj() -> Drive:
             comment="New Drive",
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("raw_mount_type", "mount_type"),
+    [
+        ("RETRIEVE", MountType.RETRIEVE),
+        ("ARCHIVE_FOR_USER", MountType.ARCHIVE),
+        ("ARCHIVE_FOR_REPACK", MountType.ARCHIVE),
+        ("ARCHIVE_ALL_TYPES", MountType.ARCHIVE),
+        ("LABEL", MountType.LABEL),
+    ],
+)
+def test_tape_session_mount_type(raw_data: str, raw_mount_type: str, mount_type: MountType):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"mountType": raw_mount_type}
+    tape_session = DriveDaoCtaAdmin.raw_data_to_resource(raw_drive).tape_session
+    assert tape_session is not None
+    assert tape_session.mount_type is mount_type
+
+
+def test_no_mount_has_no_tape_session(raw_data: str):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"mountType": "NO_MOUNT"}
+    assert DriveDaoCtaAdmin.raw_data_to_resource(raw_drive).tape_session is None
+
+
+def test_unknown_mount_type_is_rejected(raw_data: str):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"mountType": "UNKNOWN_MOUNT_TYPE"}
+    with pytest.raises(KeyError):
+        DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
+
+
+@pytest.mark.parametrize(
+    ("raw_status", "state"),
+    [
+        ("DOWN", DriveOperatingState.DOWN),
+        ("UP", DriveOperatingState.UP),
+        ("PROBING", DriveOperatingState.UP),
+        ("SHUTDOWN", DriveOperatingState.UP),
+    ],
+)
+def test_status_without_tape_session(raw_data: str, raw_status: str, state: DriveOperatingState):
+    # the drive still reports a mount type
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"driveStatus": raw_status, "mountType": "RETRIEVE"}
+    drive = DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
+    assert drive.state is state
+    assert drive.tape_session is None
+
+
+@pytest.mark.parametrize(
+    ("raw_status", "state"),
+    [
+        *((state.name, state) for state in TapeSessionState),
+        ("DRAININGTODISK", TapeSessionState.DRAINING_TO_DISK),
+        ("CLEANINGUP", TapeSessionState.CLEANING_UP),
+    ],
+)
+def test_tape_session_state(raw_data: str, raw_status: str, state: TapeSessionState):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"driveStatus": raw_status}
+    tape_session = DriveDaoCtaAdmin.raw_data_to_resource(raw_drive).tape_session
+    assert tape_session is not None
+    assert tape_session.state is state
+
+
+@pytest.mark.parametrize("raw_mount_type", ["NO_MOUNT", "RETRIEVE"])
+def test_unknown_status_is_rejected(raw_data: str, raw_mount_type: str):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {
+        "driveStatus": "UNKNOWN_DRIVE_STATUS",
+        "mountType": raw_mount_type,
+    }
+    with pytest.raises(KeyError):
+        DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
 
 
 class TestDriveDaoCtaAdmin:

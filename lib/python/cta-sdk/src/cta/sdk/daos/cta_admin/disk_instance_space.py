@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any, override
 
+from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import DiskInstanceSpaceDao
 from cta.sdk.exceptions import ResourceNotFoundError
@@ -28,27 +29,23 @@ class DiskInstanceSpaceDaoCtaAdmin(DiskInstanceSpaceDao):
             refresh_interval=timedelta(seconds=int(raw_data["refreshInterval"])),
             free_space=int(raw_data["freeSpace"]),
             metadata=Metadata(
-                raw_data["creationLog"]["username"],
-                raw_data["creationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["creationLog"]["time"]), tz=UTC),
-                raw_data["lastModificationLog"]["username"],
-                raw_data["lastModificationLog"]["host"],
-                datetime.fromtimestamp(int(raw_data["lastModificationLog"]["time"]), tz=UTC),
+                entry_log(raw_data["creationLog"]),
+                entry_log(raw_data["lastModificationLog"]),
                 raw_data["comment"],
             ),
         )
 
     @override
-    def get(self, name: str, disk_instance: str, /) -> DiskInstanceSpace:
+    def get(self, name: str, disk_instance_name: str, /) -> DiskInstanceSpace:
         """Avoid to use multiple times, there is performance issue prefer list()."""
         try:
             raw_dis = next(
                 raw_item
                 for raw_item in self._wrapper.list(self.resource_type)
-                if raw_item["name"] == name and raw_item["diskInstance"] == disk_instance
+                if raw_item["name"] == name and raw_item["diskInstance"] == disk_instance_name
             )
         except StopIteration as e:
-            raise ResourceNotFoundError(self.resource_type, {"name": name, "diskInstance": disk_instance}) from e
+            raise ResourceNotFoundError(self.resource_type, {"name": name, "diskInstance": disk_instance_name}) from e
         return self.raw_data_to_resource(raw_dis)
 
     @override
@@ -56,8 +53,8 @@ class DiskInstanceSpaceDaoCtaAdmin(DiskInstanceSpaceDao):
         yield from (self.raw_data_to_resource(raw_item) for raw_item in self._wrapper.list(self.resource_type))
 
     @override
-    def delete(self, name: str, disk_instance: str, /) -> None:
-        self._wrapper.delete(self.resource_type, {"name": name, "diskinstance": disk_instance})
+    def delete(self, name: str, disk_instance_name: str, /) -> None:
+        self._wrapper.delete(self.resource_type, {"name": name, "diskinstance": disk_instance_name})
 
     @override
     def create(
@@ -68,7 +65,7 @@ class DiskInstanceSpaceDaoCtaAdmin(DiskInstanceSpaceDao):
         *,
         free_space_url: str,
         refresh_interval: int | timedelta = 10,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         self._wrapper.create(
             self.resource_type,

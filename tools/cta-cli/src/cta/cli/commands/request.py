@@ -4,7 +4,7 @@
 """Commands for querying and summarizing CTA requests.
 
 This module provides commands to view queued archive and retrieve request information,
-with optional grouping by tape pool, logical library, or virtual organisation.
+with optional grouping by tape pool, logical library, or virtual organization.
 """
 
 from typing import Literal, get_args
@@ -14,8 +14,7 @@ from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_dataclasses
-from cta.sdk.daos.protocols.user_request import GroupBy, OrderBy
-from cta.sdk.models import MountType
+from cta.sdk.models import GroupBy, OrderBy, RequestType
 
 GroupByAlias = Literal["ll", "tp", "vo"]
 GROUP_BY_CHOICES = get_args(GroupBy) + get_args(GroupByAlias)
@@ -36,13 +35,14 @@ def request():
 @click.option(
     "--type",
     "-t",
-    type=click.Choice([f.name for f in MountType], case_sensitive=False),
-    callback=enum_choice(MountType),
+    "request_type",
+    type=click.Choice([f.name for f in RequestType], case_sensitive=False),
+    callback=enum_choice(RequestType),
 )
 @click.pass_obj
-def list_command(obj: AppContext, type: MountType | None):
+def list_command(obj: AppContext, request_type: RequestType | None):
     """List CTA requests by type."""
-    queues = obj.cta_client.user_request.list(request_type=type)
+    queues = obj.cta_client.queue.list(request_type=request_type)
     print_dataclasses(queues, display_config=obj.config.display)
 
 
@@ -50,8 +50,9 @@ def list_command(obj: AppContext, type: MountType | None):
 @click.option(
     "--type",
     "-t",
-    type=click.Choice([f.name for f in MountType], case_sensitive=False),
-    callback=enum_choice(MountType),
+    "request_type",
+    type=click.Choice([f.name for f in RequestType], case_sensitive=False),
+    callback=enum_choice(RequestType),
     required=True,
 )
 @click.option(
@@ -70,13 +71,13 @@ def list_command(obj: AppContext, type: MountType | None):
 @click.pass_obj
 def summary(
     obj: AppContext,
-    type: MountType,
+    request_type: RequestType,
     group_by: GroupBy,
     order_by: OrderBy,
 ):
-    """Show request summary grouped by tape pool, library, or virtual organisation."""
-    queues = list(obj.cta_client.user_request.list(request_type=type))
-    summary = obj.cta_client.user_request.summary(
+    """Show request summary grouped by tape pool, library, or virtual organization."""
+    queues = list(obj.cta_client.queue.list(request_type=request_type))
+    summary = obj.cta_client.queue.summary(
         queues,
         group_by=group_by,
         order_by=order_by,

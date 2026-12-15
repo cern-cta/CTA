@@ -4,8 +4,8 @@
 import pytest
 from cta.sdk.daos.mock import LogicalLibraryDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
-from cta.sdk.models import LogicalLibraryState
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
+from cta.sdk.models import LibraryState
 
 
 @pytest.fixture
@@ -17,7 +17,7 @@ class TestGet:
     def test_get_seeded(self, dao: LogicalLibraryDaoMock):
         ll = dao.get("loglib_ci")
         assert ll.physical_library_name == "physlib_ci"
-        assert ll.state is LogicalLibraryState.ENABLED
+        assert ll.state is LibraryState.ENABLED
 
     def test_get_missing_raises(self, dao: LogicalLibraryDaoMock):
         with pytest.raises(ResourceNotFoundError):
@@ -29,29 +29,29 @@ class TestList:
         assert {"loglib_ci", "loglib_disabled"} <= {ll.name for ll in dao.list()}
 
     def test_list_filter_enabled(self, dao: LogicalLibraryDaoMock):
-        names = {ll.name for ll in dao.list(state=LogicalLibraryState.ENABLED)}
+        names = {ll.name for ll in dao.list(state=LibraryState.ENABLED)}
         assert "loglib_ci" in names
         assert "loglib_disabled" not in names
 
     def test_list_filter_disabled(self, dao: LogicalLibraryDaoMock):
-        names = {ll.name for ll in dao.list(state=LogicalLibraryState.DISABLED)}
+        names = {ll.name for ll in dao.list(state=LibraryState.DISABLED)}
         assert names == {"loglib_disabled"}
 
 
 class TestCreate:
     def test_create_defaults_enabled(self, dao: LogicalLibraryDaoMock):
-        dao.create("ll_new", physical_library_name="physlib_ci")
+        dao.create("ll_new", physical_library_name="physlib_ci", comment="for the tests")
         ll = dao.get("ll_new")
-        assert ll.state is LogicalLibraryState.ENABLED
+        assert ll.state is LibraryState.ENABLED
         assert ll.state_reason is None
 
     def test_create_missing_physical_library_raises(self, dao: LogicalLibraryDaoMock):
         with pytest.raises(BackendError):
-            dao.create("ll_bad", physical_library_name="ghost")
+            dao.create("ll_bad", physical_library_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: LogicalLibraryDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("loglib_ci", physical_library_name="physlib_ci")
+        with pytest.raises(UserError):
+            dao.create("loglib_ci", physical_library_name="physlib_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -64,7 +64,7 @@ class TestUpdate:
             dao.update("loglib_ci", physical_library_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: LogicalLibraryDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", comment="x")
 
 
@@ -72,13 +72,13 @@ class TestEnableDisable:
     def test_disable_sets_state_and_reason(self, dao: LogicalLibraryDaoMock):
         dao.disable("loglib_ci", reason="maintenance")
         ll = dao.get("loglib_ci")
-        assert ll.state is LogicalLibraryState.DISABLED
+        assert ll.state is LibraryState.DISABLED
         assert ll.state_reason == "maintenance"
 
     def test_enable_clears_reason(self, dao: LogicalLibraryDaoMock):
         dao.enable("loglib_disabled")
         ll = dao.get("loglib_disabled")
-        assert ll.state is LogicalLibraryState.ENABLED
+        assert ll.state is LibraryState.ENABLED
         assert ll.state_reason is None
 
 

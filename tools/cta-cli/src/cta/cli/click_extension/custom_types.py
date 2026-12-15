@@ -127,8 +127,3 @@ def enum_choice[E: Enum](enum_type: type[E]) -> Callable[[click.Context, click.P
         return enum_type[value.upper()] if value is not None else None
 
     return convert
-
-
-def uppercase_choice(ctx: click.Context, param: click.Parameter, value: str | None) -> str | None:
-    """Normalize a validated case-insensitive Click choice."""
-    return value.upper() if value is not None else None

@@ -7,8 +7,8 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import TapePoolDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
-from cta.sdk.models import ArchiveRoute, Tape, TapePool, TapePoolStatistics, VirtualOrganisation
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
+from cta.sdk.models import ArchiveRoute, Tape, TapePool, TapePoolStatistics, VirtualOrganization
 
 
 class TapePoolDaoMock(TapePoolDao):
@@ -23,23 +23,23 @@ class TapePoolDaoMock(TapePoolDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str,
+        virtual_organization_name: str,
         min_writable_tape_count: int = 1,
         encryption_key_name: str | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
-            self._handler.get(VirtualOrganisation, virtual_organisation_name)
+            self._handler.get(VirtualOrganization, virtual_organization_name)
             if supply_tape_pool_names is not None:
                 [
                     self._handler.get(TapePool, tp_name) for tp_name in supply_tape_pool_names
                 ]  # use list just to consume iterator
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         tape_pool = TapePool(
             name,
-            virtual_organisation_name=virtual_organisation_name,
+            virtual_organization_name=virtual_organization_name,
             min_writable_tape_count=min_writable_tape_count,
             encryption_key_name=encryption_key_name,
             supply_tape_pool_names=list(supply_tape_pool_names or []),
@@ -59,18 +59,10 @@ class TapePoolDaoMock(TapePoolDao):
             self._handler.iter(ArchiveRoute),
         ):
             if obj.tape_pool_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ",
-                    2,
-                    obj,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ", obj)
         for obj in self._handler.iter(TapePool):
             if name in obj.supply_tape_pool_names:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ",
-                    2,
-                    obj,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {obj} ", obj)
         self._handler.delete(self.resource_type, name)
 
     @override
@@ -78,13 +70,13 @@ class TapePoolDaoMock(TapePoolDao):
         self,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         encrypted: bool | None = None,
     ) -> Iterator[TapePool]:
         yield from (
             tape_pool
             for tape_pool in self._handler.iter(self.resource_type)
-            if (virtual_organisation_name is None or tape_pool.virtual_organisation_name == virtual_organisation_name)
+            if (virtual_organization_name is None or tape_pool.virtual_organization_name == virtual_organization_name)
             and (encrypted is None or (tape_pool.encryption_key_name is not None) == encrypted)
         )
 
@@ -94,19 +86,19 @@ class TapePoolDaoMock(TapePoolDao):
         name: str,
         /,
         *,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         min_writable_tape_count: int | None = None,
         supply_tape_pool_names: Iterable[str] | None = None,
         comment: str | None = None,
     ) -> None:
         with self._handler.update(self.resource_type, name) as tape_pool:
-            if virtual_organisation_name is not None:
+            if virtual_organization_name is not None:
                 try:
-                    tape_pool.virtual_organisation_name = self._handler.get(
-                        VirtualOrganisation, virtual_organisation_name
+                    tape_pool.virtual_organization_name = self._handler.get(
+                        VirtualOrganization, virtual_organization_name
                     ).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
             if min_writable_tape_count is not None:
                 tape_pool.min_writable_tape_count = min_writable_tape_count
             if supply_tape_pool_names is not None:
@@ -115,7 +107,7 @@ class TapePoolDaoMock(TapePoolDao):
                         self._handler.get(TapePool, tp_name).name for tp_name in supply_tape_pool_names
                     ]
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             tape_pool.metadata = self._handler.refresh_metadata(tape_pool.metadata, comment=comment)
 

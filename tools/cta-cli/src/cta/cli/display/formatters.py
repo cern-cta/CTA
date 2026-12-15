@@ -146,7 +146,11 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         Returns:
             JSON string representation.
         """
-        return json.dumps(asdict(obj), cls=CtaSdkJsonEncoder)
+        return json.dumps(self._json_object(obj), cls=CtaSdkJsonEncoder)
+
+    def _json_object(self, obj: D) -> dict[str, Any]:
+        """Get the content of the JSON output: the fields of the object, without its properties."""
+        return asdict(obj)
 
     def to_table(self, obj: D) -> Table:
         """Convert dataclass object to Rich table.
@@ -215,16 +219,28 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         # raw columns name as source of truth for selection and ordering
         return [flat_obj.get(col_name, None) for col_name in self._raw_columns_names()]
 
-    def table_headers(self) -> TableHeaders:
+    def table_headers(self, sample: D | None = None) -> TableHeaders:
         """Get Rich-formatted column definitions for table display.
+
+        Args:
+            sample: An object of the table, for the formatters whose headers depend on the values.
 
         Returns:
             List of tuples (column_name, formatting_options_dict).
         """
+        labels = self._column_labels()
         return [
-            encode_table_header(col_name, *col_types)
+            encode_table_header(labels.get(col_name, col_name), *col_types)
             for col_name, col_types in zip(self._raw_columns_names(), self._raw_columns_types(), strict=False)
         ]
+
+    def _column_labels(self) -> dict[str, str]:
+        """Get the names to show for some columns instead of their field path.
+
+        Returns:
+            Dict of column name (field path) to label. Columns missing from it are shown by their path.
+        """
+        return {}
 
     def table_columns_parameters(self, chunk: list[D] | None = None) -> TableColumnsParameters:
         """Get Rich-formatted column definitions for table display.
@@ -237,7 +253,7 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         default_parameters = {"overflow": "fold", "justify": "right"}
 
         for column_index, (header, col_types) in enumerate(
-            zip(self.table_headers(), self._raw_columns_types(), strict=False)
+            zip(self.table_headers(chunk[0] if chunk else None), self._raw_columns_types(), strict=False)
         ):
             override_parameters: dict[str, Any] = {}
             override_parameters |= {"justify": "left"} if any(ct is FreeText for ct in col_types) else {}

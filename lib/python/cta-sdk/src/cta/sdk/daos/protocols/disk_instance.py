@@ -29,6 +29,9 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             DiskInstance: The disk instance object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -48,19 +51,24 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         """Create a new disk instance.
 
         Args:
             name: The name of the new disk instance.
-            comment: Optional description of the disk instance
-                    (default: "From python cta-sdk").
+            comment: Description of the disk instance.
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -73,5 +81,8 @@ class DiskInstanceDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

@@ -7,15 +7,15 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import DiskInstanceDao
-from cta.sdk.exceptions import BackendError
+from cta.sdk.exceptions import UserError
 from cta.sdk.models import (
     ActivityMountRule,
     DiskInstance,
     DiskInstanceSpace,
+    File,
     GroupMountRule,
-    TapeFile,
     UserMountRule,
-    VirtualOrganisation,
+    VirtualOrganization,
 )
 
 
@@ -26,7 +26,7 @@ class DiskInstanceDaoMock(DiskInstanceDao):
         self._handler = mock_handler
 
     @override
-    def create(self, name: str, /, *, comment: str = "From python cta-sdk") -> None:
+    def create(self, name: str, /, *, comment: str) -> None:
         disk_instance = DiskInstance(
             name,
             metadata=self._handler.generate_metadata(comment=comment),
@@ -44,21 +44,13 @@ class DiskInstanceDaoMock(DiskInstanceDao):
             self._handler.iter(GroupMountRule),
             self._handler.iter(ActivityMountRule),
             self._handler.iter(DiskInstanceSpace),
-            self._handler.iter(VirtualOrganisation),
+            self._handler.iter(VirtualOrganization),
         ):
             if md.disk_instance_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {md} ",
-                    2,
-                    md,
-                )
-        for tf in self._handler.iter(TapeFile):
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {md} ", md)
+        for tf in self._handler.iter(File):
             if tf.disk_file.disk_instance_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {tf} ",
-                    2,
-                    tf,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {tf} ", tf)
 
         self._handler.delete(self.resource_type, name)
 

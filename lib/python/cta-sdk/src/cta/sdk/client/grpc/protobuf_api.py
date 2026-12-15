@@ -51,10 +51,18 @@ def build_channel(workflow_cfg: WorkflowConfig) -> grpc.Channel:
 
 def build_metadata(workflow_cfg: WorkflowConfig) -> list[tuple[str, str]]:
     """Build gRPC metadata for authentication, including the JWT token."""
-    token = workflow_cfg.jwt_token_file and Path(workflow_cfg.jwt_token_file).read_text().strip()
-    metadata = [("authorization", f"Bearer {token}")] if token else []
-    LOGGER.debug("Setting metadata for gRPC call: %s", metadata)
-    return metadata
+    token_file = workflow_cfg.jwt_token_file
+    token = Path(token_file).read_text().strip() if token_file else None
+
+    # Never log the token itself: it is a credential.
+    if token:
+        LOGGER.debug("Authenticating the gRPC call with the JWT from %s", token_file)
+        return [("authorization", f"Bearer {token}")]
+    if token_file:
+        LOGGER.warning("The JWT file %s is empty: sending the gRPC call without authentication", token_file)
+    else:
+        LOGGER.debug("No JWT file configured: sending the gRPC call without authentication")
+    return []
 
 
 def call_rpc_with_error_handling(
@@ -86,8 +94,8 @@ def file_info_to_pb_options(file_info: WorkflowFileInfo) -> dict[str, t.Any]:
     """Convert WorkflowFileInfo to a dict of protobuf options."""
     options = {}
 
-    if file_info.archive_file_id:
-        options["archive_file_id"] = int(file_info.archive_file_id)
+    if file_info.archive_id:
+        options["archive_file_id"] = int(file_info.archive_id)
 
     if file_info.size:
         options["size"] = int(file_info.size)

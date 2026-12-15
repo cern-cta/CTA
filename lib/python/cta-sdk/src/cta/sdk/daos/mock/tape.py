@@ -1,20 +1,21 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from itertools import chain
 from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import TapeDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import (
+    File,
+    LabelFormat,
     LogicalLibrary,
     MediaType,
     RecycleBinTapeFile,
     Tape,
-    TapeFile,
     TapeMetadata,
     TapePool,
     TapeState,
@@ -41,7 +42,7 @@ class TapeDaoMock(TapeDao):
         tape_pool_name: str,
         full: bool = False,
         purchase_order: str | None = None,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             logical_library = self._handler.get(LogicalLibrary, logical_library_name)
@@ -49,7 +50,7 @@ class TapeDaoMock(TapeDao):
             media_type = self._handler.get(MediaType, media_type_name)
 
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
 
         tape = Tape(
             vid,
@@ -59,10 +60,10 @@ class TapeDaoMock(TapeDao):
             logical_library_name=logical_library_name,
             physical_library_name=logical_library.physical_library_name,
             tape_pool_name=tape_pool_name,
-            virtual_organisation_name=tape_pool.virtual_organisation_name,
+            virtual_organization_name=tape_pool.virtual_organization_name,
             encryption_key_name=tape_pool.encryption_key_name,
             capacity=media_type.capacity,
-            format="",
+            format=LabelFormat.CTA,
             state=TapeState.ACTIVE,
             state_reason="",
             verification_status=None,
@@ -75,15 +76,12 @@ class TapeDaoMock(TapeDao):
                 file_count=0,
             ),
             metadata=TapeMetadata(
-                **self._handler.gen_creation_metadata(),
-                **self._handler.gen_update_metadata(),
+                creation=(log := self._handler.generate_entry_log()),
+                update=log,
                 comment=comment,
-                label_time=None,
-                label_drive_name=None,
-                last_write_time=None,
-                last_write_drive_name=None,
-                last_read_time=None,
-                last_read_drive_name=None,
+                label=None,
+                last_write=None,
+                last_read=None,
                 update_state_time=datetime.now(tz=UTC),
                 update_state_info="",
                 write_mount_count=0,
@@ -99,15 +97,10 @@ class TapeDaoMock(TapeDao):
     @override
     def delete(self, vid: str, /) -> None:
         for obj in chain(
-            self._handler.iter(TapeFile),
-            self._handler.iter(RecycleBinTapeFile),
+            (file for file in self._handler.iter(File) if file.tape_file.vid == vid),
+            (recycled for recycled in self._handler.iter(RecycleBinTapeFile) if recycled.file.tape_file.vid == vid),
         ):
-            if obj.vid == vid:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({vid}), it is referenced by {obj} ",
-                    2,
-                    obj,
-                )
+            raise UserError(f"You can not delete {self.resource_type}({vid}), it is referenced by {obj} ", obj)
 
         self._handler.delete(self.resource_type, vid)
 
@@ -120,17 +113,17 @@ class TapeDaoMock(TapeDao):
         vendor: str | None = None,
         logical_library_name: str | None = None,
         tape_pool_name: str | None = None,
-        virtual_organisation_name: str | None = None,
+        virtual_organization_name: str | None = None,
         full: bool | None = None,
-        fxid_file: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
         state: TapeState | None = None,
         purchase_order: str | None = None,
         physical_library_name: str | None = None,
         missing_file_copies: bool = False,
     ) -> Iterator[Tape]:
-        if fxid_file is not None or missing_file_copies:
+        if disk_file_ids is not None or missing_file_copies:
             raise NotImplementedError(
-                "'fxid_file' and 'missing_file_copies' filters need the archive file catalogue, "
+                "'disk_file_ids' and 'missing_file_copies' filters need the archive file catalogue, "
                 "which the MOCK backend does not model"
             )
 
@@ -141,7 +134,7 @@ class TapeDaoMock(TapeDao):
             and (vendor is None or tape.vendor == vendor)
             and (logical_library_name is None or tape.logical_library_name == logical_library_name)
             and (tape_pool_name is None or tape.tape_pool_name == tape_pool_name)
-            and (virtual_organisation_name is None or tape.virtual_organisation_name == virtual_organisation_name)
+            and (virtual_organization_name is None or tape.virtual_organization_name == virtual_organization_name)
             and (full is None or tape.statistics.is_full == full)
             and (state is None or tape.state == state)
             and (purchase_order is None or tape.purchase_order == purchase_order)
@@ -155,8 +148,8 @@ class TapeDaoMock(TapeDao):
             and tape.encryption_key_name != encryption_key_name
             and tape.statistics.file_count != 0
         ):
-            raise BackendError(
-                f"Could not change an encryption key on a none empty tape: {self.resource_type}({tape.vid})", 2, {}
+            raise UserError(
+                f"Could not change an encryption key on a none empty tape: {self.resource_type}({tape.vid})", {}
             )
         tape.encryption_key_name = encryption_key_name
 
@@ -182,7 +175,7 @@ class TapeDaoMock(TapeDao):
                 try:
                     tape.capacity = self._handler.get(MediaType, media_type_name).capacity
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
             if vendor is not None:
                 tape.vendor = vendor
             if logical_library_name is not None:
@@ -192,16 +185,16 @@ class TapeDaoMock(TapeDao):
                     tape.physical_library_name = logical_library.physical_library_name
 
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             if tape_pool_name is not None:
                 try:
                     tape_pool = self._handler.get(TapePool, tape_pool_name)
                     tape.tape_pool_name = tape_pool.name
-                    tape.virtual_organisation_name = tape_pool.virtual_organisation_name
+                    tape.virtual_organization_name = tape_pool.virtual_organization_name
                     # We don't update the encryption_key_name on purpose here
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             if verification_status is not None:
                 tape.verification_status = verification_status

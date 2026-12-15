@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import GroupMountRuleDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -28,20 +28,20 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: GroupMountRuleDaoMock):
-        dao.create("group_new", "instance_ci", mount_policy_name="mp_ci")
+        dao.create("group_new", "instance_ci", mount_policy_name="mp_ci", comment="for the tests")
         assert dao.get("group_new", "instance_ci").mount_policy_name == "mp_ci"
 
     def test_create_missing_disk_instance_raises(self, dao: GroupMountRuleDaoMock):
         with pytest.raises(BackendError):
-            dao.create("group_bad", "ghost", mount_policy_name="mp_ci")
+            dao.create("group_bad", "ghost", mount_policy_name="mp_ci", comment="for the tests")
 
     def test_create_missing_mount_policy_raises(self, dao: GroupMountRuleDaoMock):
         with pytest.raises(BackendError):
-            dao.create("group_bad", "instance_ci", mount_policy_name="ghost")
+            dao.create("group_bad", "instance_ci", mount_policy_name="ghost", comment="for the tests")
 
     def test_create_duplicate_raises(self, dao: GroupMountRuleDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("group_ci", "instance_ci", mount_policy_name="mp_ci")
+        with pytest.raises(UserError):
+            dao.create("group_ci", "instance_ci", mount_policy_name="mp_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -54,7 +54,7 @@ class TestUpdate:
             dao.update("group_ci", "instance_ci", mount_policy_name="ghost")
 
     def test_update_missing_resource_raises(self, dao: GroupMountRuleDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", "instance_ci", comment="x")
 
 
@@ -65,5 +65,5 @@ class TestDelete:
             dao.get("group_ci", "instance_ci")
 
     def test_delete_missing_raises(self, dao: GroupMountRuleDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.delete("ghost", "instance_ci")

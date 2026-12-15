@@ -7,7 +7,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler, as_timedelta
 from cta.sdk.daos.protocols import DiskInstanceSpaceDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DiskInstance, DiskInstanceSpace, DiskSystem
 
 
@@ -26,12 +26,12 @@ class DiskInstanceSpaceDaoMock(DiskInstanceSpaceDao):
         *,
         free_space_url: str,
         refresh_interval: int | timedelta = 10,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstance, disk_instance_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         disk_instance_space = DiskInstanceSpace(
             name,
             disk_instance_name,
@@ -50,11 +50,7 @@ class DiskInstanceSpaceDaoMock(DiskInstanceSpaceDao):
     def delete(self, name: str, disk_instance_name: str, /) -> None:
         for ds in self._handler.iter(DiskSystem):
             if ds.disk_instance_space_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {ds} ",
-                    2,
-                    ds,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {ds} ", ds)
         self._handler.delete(self.resource_type, name, disk_instance_name)
 
     @override

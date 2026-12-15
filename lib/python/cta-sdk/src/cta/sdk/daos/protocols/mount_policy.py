@@ -30,6 +30,9 @@ class MountPolicyDao(Protocol):
 
         Returns:
             MountPolicy: The mount policy object containing configuration details.
+
+        Raises:
+            ResourceNotFoundError: If no resource matches.
         """
         ...
 
@@ -49,6 +52,9 @@ class MountPolicyDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -61,7 +67,7 @@ class MountPolicyDao(Protocol):
         min_archive_age: timedelta | int = 14_400,
         retrieve_priority: int = 150,
         min_retrieve_age: timedelta | int = 14_400,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         """Create a new mount policy.
 
@@ -73,11 +79,13 @@ class MountPolicyDao(Protocol):
             retrieve_priority: Priority level for retrieve operations (default: 150).
             min_retrieve_age: Minimum age of archived data before retrieval allowed (seconds or timedelta,
                             default: 14400 seconds / 4 hours).
-            comment: Optional description of the mount policy
-                    (default: "From python cta-sdk").
+            comment: Description of the mount policy.
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...
 
@@ -104,5 +112,8 @@ class MountPolicyDao(Protocol):
 
         Returns:
             None
+
+        Raises:
+            UserError: If the frontend rejects the command.
         """
         ...

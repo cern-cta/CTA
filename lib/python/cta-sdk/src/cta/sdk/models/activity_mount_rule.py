@@ -7,7 +7,7 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class ActivityMountRule:
     """Used to map a client and mount policy based on activity xattr of the file.
 
@@ -29,16 +29,6 @@ class ActivityMountRule:
     def __str__(self):
         return f"ActivityMountRule({self.user_name}, {self.disk_instance_name}, {self.regex})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash((self.user_name, self.disk_instance_name, self.regex))
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, ActivityMountRule):
-            return False
-        return (
-            self.user_name == other.user_name
-            and self.disk_instance_name == other.disk_instance_name
-            and self.regex == other.regex
-        )
+    def key(self) -> tuple[str, str, str]:
+        """Return the key identifying the resource."""
+        return (self.user_name, self.disk_instance_name, self.regex)

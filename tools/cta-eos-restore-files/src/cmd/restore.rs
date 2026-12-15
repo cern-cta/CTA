@@ -3,13 +3,10 @@
 
 use std::collections::HashMap;
 
-use anyhow::Context;
-use cta_client::{
-    client::{CtaGrpcClient, StreamingClientType},
-    errors::ChecksumTypeError,
-    types::{Checksum, ChecksumType, DiskFile, File, FileSelector},
-};
+use anyhow::{Context, bail};
+use cta_client::admin::{AdminClient, AdminError};
 use cta_grpc_common::EndpointConfig;
+use cta_model::file::{Checksum, ChecksumAlgorithm, DiskFile, File};
 use eos_client::EosEndpointMap;
 use eos_protobuf::eos::rpc::{MdId, Type};
 use tokio_stream::StreamExt;
@@ -17,15 +14,23 @@ use tokio_stream::StreamExt;
 use crate::{cli::CommonOptions, eos::restore_deleted_file};
 
 async fn do_sanity_check(
-    streaming_client: &mut CtaGrpcClient<StreamingClientType>,
+    client: &AdminClient,
     endpoint_map: &mut EosEndpointMap,
     file: File,
 ) -> anyhow::Result<()> {
     // Let's get the metadata
-    let tape_file = streaming_client.get_file(file.archive_file.id).await?;
+    let archive_file_id = file.archive_file.archive_id;
+    let vid = &file.tape_file.vid;
+    let tape_file = match client.tape_files().get(archive_file_id, vid).await {
+        Err(AdminError::NotFound { .. }) => {
+            bail!("Copy of file {archive_file_id} on tape {vid} not found in CTA")
+        }
+        copy => copy?,
+    };
+    log::debug!("Retrieved tape file information: {tape_file:?}");
     let DiskFile {
         id: disk_id,
-        instance: disk_instance,
+        disk_instance_name: disk_instance,
         ..
     } = tape_file.disk_file;
 
@@ -55,22 +60,22 @@ async fn do_sanity_check(
     .map_err(|e| anyhow::anyhow!("sys.archive.file_id is not a valid u64: {}", e))?;
 
     // Check that the archive_file_ids match
-    if eos_file_id != file.archive_file.id {
+    if eos_file_id != file.archive_file.archive_id {
         eprintln!(
             "Sanity check: file IDs don't match (eos = {eos_file_id}, cta = {})",
-            file.archive_file.id
+            file.archive_file.archive_id
         );
         std::process::exit(1);
     }
 
     log::info!("File IDs match ({eos_file_id})!");
 
-    let eos_checksums: anyhow::Result<HashMap<ChecksumType, Checksum>> = eos_metadata
+    let eos_checksums: anyhow::Result<HashMap<ChecksumAlgorithm, Checksum>> = eos_metadata
         .checksums
         .into_iter()
         .map(|c| {
             let checksum_type_str = c.r#type.clone();
-            let ty = ChecksumType::try_from_eos(c.r#type).map_err(|e| {
+            let ty = ChecksumAlgorithm::try_from_eos(c.r#type).map_err(|e| {
                 anyhow::anyhow!(
                     "Can't parse EOS checksum type '{}': {}",
                     checksum_type_str,
@@ -83,15 +88,14 @@ async fn do_sanity_check(
 
     let eos_checksums = eos_checksums.context("Failed to parse EOS checksums from metadata")?;
 
-    let cta_checksums: HashMap<ChecksumType, Checksum> = file
+    let cta_checksums: HashMap<ChecksumAlgorithm, Checksum> = file
         .archive_file
         .checksums
         .iter()
-        .map(|cs| -> Result<_, ChecksumTypeError<()>> { Ok((cs.r#type, cs.clone())) })
-        .collect::<Result<_, ChecksumTypeError<_>>>()
-        .map_err(|e| anyhow::anyhow!("Error parsing CTA checksums: {e:?}"))?;
+        .map(|cs| (cs.r#type, cs.clone()))
+        .collect();
 
-    let matching: Vec<&ChecksumType> = eos_checksums
+    let matching: Vec<&ChecksumAlgorithm> = eos_checksums
         .iter()
         .filter(|(ty, eos_cs)| cta_checksums.get(ty) == Some(eos_cs))
         .map(|(ty, _)| ty)
@@ -121,26 +125,16 @@ pub(crate) async fn command(
     endpoint_map: &mut EosEndpointMap,
     common: CommonOptions,
 ) -> anyhow::Result<()> {
-    let mut streaming_client = CtaGrpcClient::new_streaming(config).await?;
-    let mut deleted_files = streaming_client
-        .list_deleted_files(
-            FileSelector::builder()
-                .maybe_vid(common.vid)
-                .maybe_disk_instance(common.disk_instance)
-                .maybe_archive_file_id(common.archive_file_id)
-                .maybe_copy_number(common.copy_number)
-                .maybe_file_ids(common.file_ids)
-                .build(),
-        )
-        .await?;
+    let client = AdminClient::connect(config).await?;
+    let mut deleted_files = common.deleted_files(&client).await?;
 
     while let Some(file) = deleted_files.next().await {
-        let mut file = file?;
+        let mut file = file?.file;
         let File {
             disk_file:
                 DiskFile {
                     id: ref old_disk_file_id,
-                    instance: ref disk_instance,
+                    disk_instance_name: ref disk_instance,
                     ..
                 },
             ..
@@ -157,12 +151,16 @@ pub(crate) async fn command(
             file.disk_file.id = new_disk_file_id.to_string();
         };
 
-        let mut sync_client = CtaGrpcClient::new_unary(config).await?;
-        sync_client.restore_deleted_file_copy(&file).await?;
+        log::info!(
+            "Restoring file copy in CTA catalogue: {}",
+            file.disk_file.path
+        );
+        let message = client.recycle_bin_tape_files().restore(&file).await?;
+        log::info!("Restored file copy in CTA catalogue: {message}");
 
         log::info!("Running a sanity check on the recovered file...");
 
-        do_sanity_check(&mut streaming_client, endpoint_map, file).await?;
+        do_sanity_check(&client, endpoint_map, file).await?;
         println!("Sanity check OK.");
     }
     Ok(())

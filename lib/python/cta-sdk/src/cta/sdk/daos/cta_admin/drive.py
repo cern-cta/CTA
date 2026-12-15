@@ -17,6 +17,27 @@ from cta.sdk.models import (
     TapeSessionState,
 )
 
+# cta-admin mount types; `NO_MOUNT` means the drive has no tape session.
+_MOUNT_TYPES: dict[str, MountType | None] = {
+    "NO_MOUNT": None,
+    "ARCHIVE_FOR_USER": MountType.ARCHIVE,
+    "ARCHIVE_FOR_REPACK": MountType.ARCHIVE,
+    "ARCHIVE_ALL_TYPES": MountType.ARCHIVE,
+    "RETRIEVE": MountType.RETRIEVE,
+    "LABEL": MountType.LABEL,
+}
+
+# cta-admin drive statuses; `None` for those of a drive without a tape session, whatever its mount type.
+_SESSION_STATES: dict[str, TapeSessionState | None] = {
+    "DOWN": None,
+    "UP": None,
+    "PROBING": None,
+    "SHUTDOWN": None,
+    **{state.name: state for state in TapeSessionState},
+    "DRAININGTODISK": TapeSessionState.DRAINING_TO_DISK,
+    "CLEANINGUP": TapeSessionState.CLEANING_UP,
+}
+
 
 class DriveDaoCtaAdmin(DriveDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
@@ -28,6 +49,15 @@ class DriveDaoCtaAdmin(DriveDao):
 
     @staticmethod
     def raw_data_to_resource(raw_data: dict[str, Any]) -> Drive:
+        """Convert a cta-admin drive record.
+
+        Raises:
+            KeyError: If the drive status or the mount type is unknown.
+        """
+        # Looked up unconditionally, to reject unknown values even when there is no tape session.
+        mount_type = _MOUNT_TYPES[raw_data["mountType"]]
+        session_state = _SESSION_STATES[raw_data["driveStatus"]]
+
         drive = Drive(
             name=raw_data["driveName"],
             logical_library_name=raw_data["logicalLibrary"],
@@ -51,21 +81,17 @@ class DriveDaoCtaAdmin(DriveDao):
             ),
         )
 
-        if raw_data["mountType"] != "NO_MOUNT":
+        if mount_type is not None and session_state is not None:
             drive.tape_session = TapeSession(
                 id=int(raw_data["sessionId"]),
                 vid=raw_data["vid"],
                 tape_pool_name=raw_data["tapepool"],
-                mount_type=MountType.RETRIEVE if raw_data["mountType"] == "RETRIEVE" else MountType.ARCHIVE,
+                mount_type=mount_type,
                 file_transferred_count=int(raw_data["filesTransferredInSession"]),
                 byte_transferred_count=int(raw_data["bytesTransferredInSession"]),
-                virtual_organisation_name=raw_data["vo"],
-                state=TapeSessionState[
-                    {"DRAININGTODISK": "DRAINING_TO_DISK", "CLEANINGUP": "CLEANING_UP"}.get(
-                        raw_data["driveStatus"], raw_data["driveStatus"]
-                    )
-                ],
-                duration=timedelta(seconds=int(raw_data["driveStatusSince"])),
+                virtual_organization_name=raw_data["vo"],
+                state=session_state,
+                duration=timedelta(seconds=int(raw_data["sessionElapsedTime"])),
             )
 
         return drive
@@ -86,10 +112,8 @@ class DriveDaoCtaAdmin(DriveDao):
         self._wrapper.delete(self.resource_type, name, {"force": FLAG} if force else {})
 
     @override
-    def update(self, name: str, /, *, comment: str | None = None) -> None:
-        data = {}
-        data |= {} if comment is None else {"comment": comment}
-        self._wrapper.update(self.resource_type, name, data)
+    def update(self, name: str, /, *, comment: str) -> None:
+        self._wrapper.update(self.resource_type, name, {"comment": comment})
 
     @override
     def down(self, name: str, /, *, reason: str, force: bool = False) -> None:

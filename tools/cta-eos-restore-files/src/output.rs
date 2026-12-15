@@ -4,8 +4,8 @@
 //! Rendering of recycle-bin listings to stdout.
 use std::{borrow::Cow, io::IsTerminal};
 
-use cta_client::{errors::Error, types::File};
-use serde_json::json;
+use cta_client::admin::AdminError;
+use cta_model::file::RecycleBinTapeFile;
 use tokio::pin;
 use tokio_stream::{Stream, StreamExt};
 
@@ -96,7 +96,7 @@ fn paint(color: bool, code: &str, s: &str) -> String {
 
 /// Renders the recycle-bin items of `iter` to stdout as a table.
 pub async fn output_as_table(
-    stream: impl Stream<Item = Result<File, Error>>,
+    stream: impl Stream<Item = Result<RecycleBinTapeFile, AdminError>>,
 ) -> anyhow::Result<()> {
     let table = TablePrinter::new([
         ("archive_file_id", 16),
@@ -113,19 +113,16 @@ pub async fn output_as_table(
     while let Some(item) = stream.next().await {
         let item = item?;
         log::info!("{item:#?}");
+        let id_when_deleted = &item.disk_file_id_when_deleted;
+        let item = &item.file;
         table.print_row([
-            Cow::Owned(item.archive_file.id.to_string()),
+            Cow::Owned(item.archive_file.archive_id.to_string()),
             Cow::Borrowed(&item.disk_file.id),
-            Cow::Borrowed(
-                item.disk_file
-                    .id_when_deleted
-                    .as_ref()
-                    .unwrap_or(&"-".into()),
-            ),
-            Cow::Borrowed(&item.disk_file.instance),
+            Cow::Borrowed(id_when_deleted),
+            Cow::Borrowed(&item.disk_file.disk_instance_name),
             Cow::Borrowed(&item.tape_file.vid),
             Cow::Borrowed(&item.disk_file.path),
-            Cow::Owned(item.tape_file.copy_nb.to_string()),
+            Cow::Owned(item.tape_file.copy_number.to_string()),
         ]);
     }
 
@@ -133,27 +130,18 @@ pub async fn output_as_table(
     Ok(())
 }
 
-/// Converts a `RecycleTapeFileLsItem` to JSON, ensuring all fields are serialized.
-/// This function documents the expected schema and catches schema drift at
-/// compile time if new fields are added to the proto.
-fn item_to_json(item: &File) -> serde_json::Value {
-    json!({
-        "archive_file": item.archive_file,
-        "tape_file": item.tape_file,
-        "disk_file": item.disk_file
-    })
-}
-
 /// Prints each item of `files` as a line of JSON.
-/// Each line is a complete JSON object representing one deleted file record.
-pub async fn output_as_json(stream: impl Stream<Item = Result<File, Error>>) -> anyhow::Result<()> {
+///
+/// Each line is a complete recycle-bin record, serialized from [`RecycleBinTapeFile`].
+pub async fn output_as_json(
+    stream: impl Stream<Item = Result<RecycleBinTapeFile, AdminError>>,
+) -> anyhow::Result<()> {
     pin!(stream);
 
     while let Some(file) = stream.next().await {
         let file = file?;
         log::info!("{file:#?}");
-        let json = item_to_json(&file);
-        println!("{json}");
+        println!("{}", serde_json::to_string(&file)?);
     }
     Ok(())
 }

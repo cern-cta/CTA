@@ -7,21 +7,21 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class StorageClass:
     """
-    Used to separate archive workflow (file location on tapes) within a virtual organisation.
+    Used to separate archive workflow (file location on tapes) within a virtual organization.
 
     Attributes:
         name: Unique name of the storage class.
-        virtual_organisation_name: Name of the virtual organisation this storage class belongs to.
+        virtual_organization_name: Name of the virtual organization this storage class belongs to.
         replica_count: Number of file copies on distinct tapes (specify number of archive routes needed for this storage
             class).
         metadata: Metadata about creation and updates.
     """
 
     name: Final[str]
-    virtual_organisation_name: str
+    virtual_organization_name: str
     replica_count: int
     metadata: Metadata
 
@@ -29,12 +29,6 @@ class StorageClass:
     def __str__(self) -> str:
         return f"StorageClass({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, StorageClass):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

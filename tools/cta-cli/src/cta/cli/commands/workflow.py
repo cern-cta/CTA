@@ -72,11 +72,11 @@ class WorkflowFileInfo(WorkflowFileInfoBase):
     @property
     def color_repr(self) -> str:
         if self.path:
-            return f"[cyan]{self.path}[/cyan] ([magenta]{self.archive_file_id}[/magenta])"
+            return f"[cyan]{self.path}[/cyan] ([magenta]{self.archive_id}[/magenta])"
         elif self.id:
-            return f"[cyan]0x{self.fxid}[/cyan] ([magenta]{self.archive_file_id}[/magenta])"
-        elif self.archive_file_id:
-            return f"file ([magenta]{self.archive_file_id}[/magenta])"
+            return f"[cyan]0x{self.fxid}[/cyan] ([magenta]{self.archive_id}[/magenta])"
+        elif self.archive_id:
+            return f"file ([magenta]{self.archive_id}[/magenta])"
         else:
             return "file"
 
@@ -85,7 +85,7 @@ class WorkflowFileInfo(WorkflowFileInfoBase):
         import json
 
         data = json.load(f)
-        fi = cls(archive_file_id=data["xattr"].get("sys.archive.file_id"))
+        fi = cls(archive_id=data["xattr"].get("sys.archive.file_id"))
         fi.checksum = data.pop("checksumvalue", None) if data.pop("checksumtype", None) == "adler" else None
 
         return load_data(fi, data)
@@ -127,12 +127,11 @@ def file_info_options(required: set[str] | frozenset[str] = frozenset()):
             has_all_required = all(v is not None for k, v in individual.items() if k in required_fields)
 
             if file_info_path and has_some_individual:
-                raise click.UsageError("--file-info cannot be combined with --id/--path/--uid/--gid/--archive-file-id")
+                raise click.UsageError("--file-info cannot be combined with --id/--path/--uid/--gid/--archive-id")
             if file_info_path:
                 file_info = WorkflowFileInfo.from_file(file_info_path)
             elif has_all_required:
-                archive_file_id = individual.pop("archive_file_id")
-                file_info = WorkflowFileInfo(archive_file_id, **individual)
+                file_info = WorkflowFileInfo(**individual)
             else:
                 required_fields = ", ".join(f"--{f.replace('_', '-')}" for f in required_fields)
                 raise click.UsageError(f"Provide either --file-info or all of {required_fields}")
@@ -273,7 +272,7 @@ def create(
 @workflow.command(aliases=["arch"])
 @click.option("--storage-class", required=True, help="Storage class identifier.")
 @click.option("--service-url", help="Optional service URL for the archive operation.")
-@file_info_options(required={"archive_file_id", "id", "path", "size"})
+@file_info_options(required={"archive_id", "id", "path", "size"})
 @click.pass_obj
 def archive(
     obj: AppContext,
@@ -300,7 +299,7 @@ def archive(
 @click.option("--verify-only", is_flag=True, help="Prepare only a verify (do not actually stage)")
 @click.option("--vid", help="Stage from a particular volume (provide ID)")
 @click.option("--service-url", help="Optional service URL for the prepare operation.")
-@file_info_options(required={"archive_file_id", "id", "path"})
+@file_info_options(required={"archive_id", "id", "path"})
 @click.pass_obj
 def prepare(obj: AppContext, file_info: WorkflowFileInfo, service_url: str | None, verify_only: bool, vid: str | None):
     with _workflow_client(obj) as (client, options):
@@ -318,7 +317,7 @@ def prepare(obj: AppContext, file_info: WorkflowFileInfo, service_url: str | Non
 
 @workflow.command(aliases=["abort"])
 @click.option("--object-store-id", required=True, help="Object store ID to abort.")
-@file_info_options(required={"archive_file_id"})
+@file_info_options(required={"archive_id"})
 @click.pass_obj
 def abort_prepare(obj: AppContext, file_info: WorkflowFileInfo, object_store_id: str):
     with _workflow_client(obj) as (client, options):
@@ -333,7 +332,7 @@ def abort_prepare(obj: AppContext, file_info: WorkflowFileInfo, object_store_id:
 
 
 @workflow.command(aliases=["del"])
-@file_info_options(required={"archive_file_id", "id", "path"})
+@file_info_options(required={"archive_id", "id", "path"})
 @click.pass_obj
 def delete(
     obj: AppContext,

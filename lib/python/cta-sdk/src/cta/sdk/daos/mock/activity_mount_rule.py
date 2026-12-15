@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import ActivityMountRuleDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import ActivityMountRule, DiskInstance, MountPolicy
 
 
@@ -25,13 +25,13 @@ class ActivityMountRuleDaoMock(ActivityMountRuleDao):
         /,
         *,
         mount_policy_name: str,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         try:
             self._handler.get(DiskInstance, disk_instance_name)
             self._handler.get(MountPolicy, mount_policy_name)
         except ResourceNotFoundError as e:
-            raise BackendError("Linked resource does not exist", 2, {}) from e
+            raise UserError("Linked resource does not exist", {}) from e
         activity_mount_rule = ActivityMountRule(
             user_name,
             disk_instance_name,
@@ -60,6 +60,7 @@ class ActivityMountRuleDaoMock(ActivityMountRuleDao):
         disk_instance_name: str,
         regex: str,
         /,
+        *,
         mount_policy_name: str | None = None,
         comment: str | None = None,
     ) -> None:
@@ -68,6 +69,6 @@ class ActivityMountRuleDaoMock(ActivityMountRuleDao):
                 try:
                     activity_mount_rule.mount_policy_name = self._handler.get(MountPolicy, mount_policy_name).name
                 except ResourceNotFoundError as e:
-                    raise BackendError("Linked resource does not exist", 2, {}) from e
+                    raise UserError("Linked resource does not exist", {}) from e
 
             activity_mount_rule.metadata = self._handler.refresh_metadata(activity_mount_rule.metadata, comment=comment)

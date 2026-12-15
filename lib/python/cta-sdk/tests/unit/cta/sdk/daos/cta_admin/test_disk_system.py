@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import DiskSystemDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import DiskSystem, Metadata
+from cta.sdk.models import DiskSystem, EntryLog, Metadata
 
 Dao = tuple[DiskSystemDaoCtaAdmin, MagicMock]
 
@@ -29,12 +29,8 @@ def ref_obj() -> DiskSystem:
         desired_min_free_space=1000000000000,
         sleep_time=timedelta(hours=1),
         metadata=Metadata(
-            creation_user_name="vyurchen",
-            creation_host_name="cta-frontend01",
-            creation_time=datetime(2022, 10, 24, 9, 32, 39, tzinfo=UTC),
-            update_user_name="vyurchen",
-            update_host_name="cta-frontend01",
-            update_time=datetime(2022, 10, 24, 9, 32, 39, tzinfo=UTC),
+            creation=EntryLog("vyurchen", "cta-frontend01", datetime(2022, 10, 24, 9, 32, 39, tzinfo=UTC)),
+            update=EntryLog("vyurchen", "cta-frontend01", datetime(2022, 10, 24, 9, 32, 39, tzinfo=UTC)),
             comment="free space for ftstest on eosctaatlaspps",
         ),
     )

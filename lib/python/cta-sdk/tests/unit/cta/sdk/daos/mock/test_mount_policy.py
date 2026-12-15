@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from cta.sdk.daos.mock import MountPolicyDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -32,20 +32,20 @@ class TestList:
 
 class TestCreate:
     def test_create_with_defaults(self, dao: MountPolicyDaoMock):
-        dao.create("mp_new")
+        dao.create("mp_new", comment="for the tests")
         mp = dao.get("mp_new")
         assert mp.archive_priority == 250
         assert mp.min_archive_age == timedelta(seconds=14_400)
 
     def test_create_int_ages_become_timedelta(self, dao: MountPolicyDaoMock):
-        dao.create("mp_ints", min_archive_age=60, min_retrieve_age=120)
+        dao.create("mp_ints", min_archive_age=60, min_retrieve_age=120, comment="for the tests")
         mp = dao.get("mp_ints")
         assert mp.min_archive_age == timedelta(seconds=60)
         assert mp.min_retrieve_age == timedelta(seconds=120)
 
     def test_create_duplicate_raises(self, dao: MountPolicyDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("mp_ci")
+        with pytest.raises(UserError):
+            dao.create("mp_ci", comment="for the tests")
 
 
 class TestUpdate:
@@ -56,13 +56,13 @@ class TestUpdate:
         assert mp.min_retrieve_age == timedelta(minutes=5)
 
     def test_update_missing_raises(self, dao: MountPolicyDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", archive_priority=1)
 
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: MountPolicyDaoMock):
-        dao.create("mp_free")
+        dao.create("mp_free", comment="for the tests")
         dao.delete("mp_free")
         with pytest.raises(ResourceNotFoundError):
             dao.get("mp_free")

@@ -54,7 +54,7 @@ cta_client.disk_instance.update("my-new-instance", comment="Updated via SDK")
 cta_client.tape_pool.create(
     "my-pool",
     media_type="LTO9",
-    virtual_organisation="test-vo",
+    virtual_organization="test-vo",
     comment="Test pool"
 )
 ```
@@ -98,8 +98,8 @@ from cta.sdk import get_cta_client
 from cta.sdk.exceptions import (
     CtaSdkError,
     ResourceNotFoundError,
-    ResourceAlreadyExistsError,
     ResourceConflictError,
+    UserError,
     BackendError
 )
 
@@ -110,15 +110,19 @@ try:
     cta_client.tape.get("NonExistentVID")
 except ResourceNotFoundError as e:
     print(f"Tape not found: {e}")
-except ResourceAlreadyExistsError as e:
-    print(f"Resource already exists: {e}")
 except ResourceConflictError as e:
     print(f"Conflict occurred: {e}")
+except UserError as e:
+    print(f"Command rejected by CTA: {e}")
 except BackendError as e:
     print(f"Backend error (likely cta-admin command failure): {e}")
 except CtaSdkError as e:
     print(f"Unexpected SDK error: {e}")
 ```
+
+`ResourceNotFoundError` and `ResourceConflictError` are raised only by lookups (`get`).
+Commands that change the catalogue (`create`, `update`, `delete`, ...) raise `UserError` when CTA rejects them, for example because the resource does not exist, already exists or is still in use; the message says which.
+`UserError` is a subclass of `BackendError`, so it must be caught first.
 
 
 !!! info

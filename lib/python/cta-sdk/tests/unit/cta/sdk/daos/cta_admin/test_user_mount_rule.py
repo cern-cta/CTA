@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import UserMountRuleDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, UserMountRule
+from cta.sdk.models import EntryLog, Metadata, UserMountRule
 
 Dao = tuple[UserMountRuleDaoCtaAdmin, MagicMock]
 
@@ -26,12 +26,8 @@ def ref_obj() -> UserMountRule:
         disk_instance_name="eosctaatlaspps",
         mount_policy_name="rucioit",
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="ctapreproductionfrontend11",
-            creation_time=datetime(2025, 5, 5, 8, 24, 41, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 5, 5, 9, 45, 9, tzinfo=UTC),
+            creation=EntryLog("jleduc", "ctapreproductionfrontend11", datetime(2025, 5, 5, 8, 24, 41, tzinfo=UTC)),
+            update=EntryLog("jleduc", "ctapreproductionfrontend11", datetime(2025, 5, 5, 9, 45, 9, tzinfo=UTC)),
             comment="AMS for rucio IT Service service tests (operations #1644)",
         ),
     )

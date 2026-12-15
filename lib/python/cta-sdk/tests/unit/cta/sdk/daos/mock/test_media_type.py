@@ -4,7 +4,7 @@
 import pytest
 from cta.sdk.daos.mock import MediaTypeDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 
 @pytest.fixture
@@ -30,14 +30,16 @@ class TestList:
 
 class TestCreate:
     def test_create_then_get(self, dao: MediaTypeDaoMock):
-        dao.create("LTO9", cartridge_type="LTO-9", capacity=18_000_000_000_000, primary_density_code=3)
+        dao.create(
+            "LTO9", cartridge_type="LTO-9", capacity=18_000_000_000_000, primary_density_code=3, comment="for the tests"
+        )
         mt = dao.get("LTO9")
         assert mt.capacity == 18_000_000_000_000
         assert mt.primary_density_code == 3
 
     def test_create_duplicate_raises(self, dao: MediaTypeDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("LTO8", cartridge_type="x", capacity=1)
+        with pytest.raises(UserError):
+            dao.create("LTO8", cartridge_type="x", capacity=1, comment="for the tests")
 
 
 class TestUpdate:
@@ -48,13 +50,13 @@ class TestUpdate:
         assert mt.secondary_density_code == 9
 
     def test_update_missing_raises(self, dao: MediaTypeDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", cartridge_type="x")
 
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: MediaTypeDaoMock):
-        dao.create("MT_free", cartridge_type="x", capacity=1)
+        dao.create("MT_free", cartridge_type="x", capacity=1, comment="for the tests")
         dao.delete("MT_free")
         with pytest.raises(ResourceNotFoundError):
             dao.get("MT_free")

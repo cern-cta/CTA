@@ -4,8 +4,8 @@
 import pytest
 from cta.sdk.daos.mock import PhysicalLibraryDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceAlreadyExistsError, ResourceNotFoundError
-from cta.sdk.models import PhysicalLibraryState
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
+from cta.sdk.models import LibraryState
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ class TestGet:
         pl = dao.get("physlib_ci")
         assert pl.manufacturer == "IBM"
         assert pl.physical_cartridge_slots == 1000
-        assert pl.state is PhysicalLibraryState.ENABLED
+        assert pl.state is LibraryState.ENABLED
 
     def test_get_missing_raises(self, dao: PhysicalLibraryDaoMock):
         with pytest.raises(ResourceNotFoundError):
@@ -30,27 +30,39 @@ class TestList:
         assert "physlib_ci" in {pl.name for pl in dao.list()}
 
     def test_list_filter_enabled(self, dao: PhysicalLibraryDaoMock):
-        assert "physlib_ci" in {pl.name for pl in dao.list(state=PhysicalLibraryState.ENABLED)}
+        assert "physlib_ci" in {pl.name for pl in dao.list(state=LibraryState.ENABLED)}
 
     def test_list_filter_disabled_empty(self, dao: PhysicalLibraryDaoMock):
-        assert list(dao.list(state=PhysicalLibraryState.DISABLED)) == []
+        assert list(dao.list(state=LibraryState.DISABLED)) == []
 
 
 class TestCreate:
     def test_create_with_optional_defaults(self, dao: PhysicalLibraryDaoMock):
         dao.create(
-            "pl_new", manufacturer="Spectra", model="TFinity", physical_cartridge_slots=10, physical_drive_slots=2
+            "pl_new",
+            manufacturer="Spectra",
+            model="TFinity",
+            physical_cartridge_slots=10,
+            physical_drive_slots=2,
+            comment="for the tests",
         )
         pl = dao.get("pl_new")
         assert pl.type == ""
         assert pl.gui_url == ""
         # available_cartridge_slots defaults to physical_cartridge_slots when omitted.
         assert pl.available_cartridge_slots == 10
-        assert pl.state is PhysicalLibraryState.ENABLED
+        assert pl.state is LibraryState.ENABLED
 
     def test_create_duplicate_raises(self, dao: PhysicalLibraryDaoMock):
-        with pytest.raises(ResourceAlreadyExistsError):
-            dao.create("physlib_ci", manufacturer="x", model="y", physical_cartridge_slots=1, physical_drive_slots=1)
+        with pytest.raises(UserError):
+            dao.create(
+                "physlib_ci",
+                manufacturer="x",
+                model="y",
+                physical_cartridge_slots=1,
+                physical_drive_slots=1,
+                comment="for the tests",
+            )
 
 
 class TestUpdate:
@@ -61,7 +73,7 @@ class TestUpdate:
         assert pl.available_cartridge_slots == 5
 
     def test_update_missing_raises(self, dao: PhysicalLibraryDaoMock):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             dao.update("ghost", location="x")
 
 
@@ -69,20 +81,27 @@ class TestEnableDisable:
     def test_disable(self, dao: PhysicalLibraryDaoMock):
         dao.disable("physlib_ci", reason="offline")
         pl = dao.get("physlib_ci")
-        assert pl.state is PhysicalLibraryState.DISABLED
+        assert pl.state is LibraryState.DISABLED
         assert pl.state_reason == "offline"
 
     def test_enable_clears_reason(self, dao: PhysicalLibraryDaoMock):
         dao.disable("physlib_ci", reason="offline")
         dao.enable("physlib_ci")
         pl = dao.get("physlib_ci")
-        assert pl.state is PhysicalLibraryState.ENABLED
+        assert pl.state is LibraryState.ENABLED
         assert pl.state_reason is None
 
 
 class TestDelete:
     def test_delete_unreferenced(self, dao: PhysicalLibraryDaoMock):
-        dao.create("pl_free", manufacturer="x", model="y", physical_cartridge_slots=1, physical_drive_slots=1)
+        dao.create(
+            "pl_free",
+            manufacturer="x",
+            model="y",
+            physical_cartridge_slots=1,
+            physical_drive_slots=1,
+            comment="for the tests",
+        )
         dao.delete("pl_free")
         with pytest.raises(ResourceNotFoundError):
             dao.get("pl_free")

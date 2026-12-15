@@ -250,7 +250,10 @@ cta::xrd::Data FailedRequestLsResponseStream::getNextRetrieveJobsData() {
   fr_item->mutable_requester()->set_username(item.request.requester.name);
   fr_item->mutable_requester()->set_groupname(item.request.requester.group);
   fr_item->mutable_af()->set_archive_id(item.request.archiveFileID);
+  fr_item->mutable_af()->set_disk_instance(item.diskInstance);
+  fr_item->mutable_af()->set_disk_id(item.diskFileId);
   fr_item->mutable_af()->set_size(item.fileSize);
+  fr_item->mutable_af()->set_storage_class(item.storageClass);
   fr_item->mutable_af()->mutable_df()->set_path(item.request.diskFileInfo.path);
   fr_item->mutable_af()->set_creation_time(item.request.creationLog.time);
   fr_item->mutable_tf()->set_vid(vid);

@@ -3,17 +3,18 @@
 
 from dataclasses import dataclass
 from datetime import timedelta
-from enum import Enum
+from enum import auto
 from typing import Annotated, Final, NewType, override
 
 from cta.sdk.units import FreeText
 
+from .named_enum import NamedEnum
 from .tape_session import TapeSession
 
 DriveConfig = NewType("DriveConfig", dict[str, str])
 
 
-class DriveOperatingState(Enum):
+class DriveOperatingState(NamedEnum):
     """Operating State of drive.
 
     Attributes:
@@ -21,8 +22,8 @@ class DriveOperatingState(Enum):
         DOWN: Drive not available for CTA operation
     """
 
-    UP = "up"
-    DOWN = "down"
+    UP = auto()
+    DOWN = auto()
 
 
 @dataclass
@@ -42,7 +43,7 @@ class DriveMetadata:
     comment: Annotated[str, FreeText]
 
 
-@dataclass(eq=False)
+@dataclass
 class Drive:
     """Represent a drive object within CTA.
 
@@ -80,12 +81,6 @@ class Drive:
     def __str__(self) -> str:
         return f"Drive({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, Drive):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

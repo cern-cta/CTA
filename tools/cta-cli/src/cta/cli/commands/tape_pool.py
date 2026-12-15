@@ -16,15 +16,15 @@ def tape_pool():
 
 @tape_pool.command(aliases=["add"])
 @click.argument("name")
-@click.option("--virtual-organisation", "--vo", required=True)
+@click.option("--virtual-organization", "--vo", required=True)
 @click.option("--partial-tape-number", "--ptn", required=True, type=click.INT)
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
-def create(obj: AppContext, name: str, virtual_organisation: str, partial_tape_number: int, comment: str):
+def create(obj: AppContext, name: str, virtual_organization: str, partial_tape_number: int, comment: str):
     """Create a tapepool to CTA."""
     obj.cta_client.tape_pool.create(
         name,
-        virtual_organisation_name=virtual_organisation,
+        virtual_organization_name=virtual_organization,
         min_writable_tape_count=partial_tape_number,
         comment=comment,
     )
@@ -33,7 +33,7 @@ def create(obj: AppContext, name: str, virtual_organisation: str, partial_tape_n
 
 @tape_pool.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--virtual-organisation", "--vo")
+@click.option("--virtual-organization", "--vo")
 @click.option("--partial-tape-number", "--ptn", type=click.INT)
 @click.option("--encryption-key", "--ek")
 @click.option("--supply", "-s")
@@ -42,7 +42,7 @@ def create(obj: AppContext, name: str, virtual_organisation: str, partial_tape_n
 def update(
     obj: AppContext,
     name: str,
-    virtual_organisation: str | None,
+    virtual_organization: str | None,
     partial_tape_number: int | None,
     encryption_key: str | None,
     supply: str | None,
@@ -52,7 +52,7 @@ def update(
     supply_pools = supply.split(",") if supply else None
     obj.cta_client.tape_pool.update(
         name,
-        virtual_organisation_name=virtual_organisation,
+        virtual_organization_name=virtual_organization,
         min_writable_tape_count=partial_tape_number,
         supply_tape_pool_names=supply_pools,
         comment=comment,
@@ -63,13 +63,13 @@ def update(
 
 
 @tape_pool.command("list", aliases=["ls"])
-@click.option("--virtual-organisation", "--vo")
+@click.option("--virtual-organization", "--vo")
 @click.option("--encrypted/--not-encrypted", "-e/--ne", default=None)
 @click.pass_obj
-def list_command(obj: AppContext, virtual_organisation: str | None, encrypted: bool | None):
+def list_command(obj: AppContext, virtual_organization: str | None, encrypted: bool | None):
     """List CTA tape pools."""
     print_dataclasses(
-        obj.cta_client.tape_pool.list(virtual_organisation_name=virtual_organisation, encrypted=encrypted),
+        obj.cta_client.tape_pool.list(virtual_organization_name=virtual_organization, encrypted=encrypted),
         display_config=obj.config.display,
     )
 

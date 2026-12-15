@@ -5,29 +5,16 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
-class CtaCliVersion:
-    """CTA CLI version (cta-admin).
+class ComponentVersion:
+    """The version of one side of the connection (the client or the frontend).
 
     Attributes:
-        version: The version of cli client used
-        xrootd_ssi_protobuf_version: xrootD interface version.
+        version: CTA version of the component
+        proto_version: Version of the protobuf interface (`xrootd-ssi-protobuf-interface`), if reported
     """
 
     version: str
-    xrootd_ssi_protobuf_version: str | None
-
-
-@dataclass(frozen=True)
-class CtaServerVersion:
-    """CTA server version (frontend).
-
-    Attributes:
-        version: The version of cta frontend used
-        xrootd_ssi_protobuf_version: xrootD interface version
-    """
-
-    version: str
-    xrootd_ssi_protobuf_version: str | None
+    proto_version: str | None
 
 
 @dataclass(frozen=True)
@@ -44,8 +31,8 @@ class CtaVersion:
         instance_name: Namespace used by current deployment
     """
 
-    cli_version: CtaCliVersion
-    server_version: CtaServerVersion
+    cli_version: ComponentVersion
+    server_version: ComponentVersion
     catalogue_connection_string: str
     catalogue_version: str
     is_upgrading: bool

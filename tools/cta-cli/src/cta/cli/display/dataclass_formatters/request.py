@@ -5,11 +5,11 @@ from typing import override
 
 from cta.cli.display.encoders import encode_table_header
 from cta.cli.display.formatters import DataClassBaseFormatter, TableHeaders
-from cta.sdk.models import UserRequestSummary
+from cta.sdk.models import QueueSummary
 
 
-class UserRequestSummaryFormatter(DataClassBaseFormatter[UserRequestSummary], dataclass_type=UserRequestSummary):
-    """Custom Dataclass Formatter for [UserRequestSummary][cta.sdk.models.user_request.UserRequestSummary]."""
+class QueueSummaryFormatter(DataClassBaseFormatter[QueueSummary], dataclass_type=QueueSummary):
+    """Custom Dataclass Formatter for [QueueSummary][cta.sdk.models.queue.QueueSummary]."""
 
     @override
     def _default_raw_columns_names(
@@ -29,10 +29,13 @@ class UserRequestSummaryFormatter(DataClassBaseFormatter[UserRequestSummary], da
         ]
 
     @override
-    def table_headers(self) -> TableHeaders:
+    def table_headers(self, sample: QueueSummary | None = None) -> TableHeaders:
         """Get Rich-formatted column definitions for table display.
 
         Returns:
             List of tuples (column_name, formatting_options_dict).
         """
-        return [encode_table_header(self.dataclass_type.group_key, str), *super().table_headers()[1:]]
+        headers = super().table_headers(sample)
+        if sample is None:
+            return headers
+        return [encode_table_header(sample.group_by, str), *headers[1:]]

@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import TapePoolDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import Metadata, TapePool, TapePoolStatistics
+from cta.sdk.models import EntryLog, Metadata, TapePool, TapePoolStatistics
 
 Dao = tuple[TapePoolDaoCtaAdmin, MagicMock]
 
@@ -23,18 +23,14 @@ def raw_data() -> str:
 def ref_obj() -> TapePool:
     return TapePool(
         name="atlaspps",
-        virtual_organisation_name="ATLAS",
+        virtual_organization_name="ATLAS",
         min_writable_tape_count=1,
         encryption_key_name=None,
         supply_tape_pool_names=["supply_alltypes"],
         statistics=TapePoolStatistics(tape_count=1, file_count=864, capacity=18000000000000, usage=1586358122465),
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="eosctafst0017.cern.ch",
-            creation_time=datetime(2020, 6, 29, 20, 58, 6, tzinfo=UTC),
-            update_user_name="vlado",
-            update_host_name="ctapreproductionfrontend11",
-            update_time=datetime(2025, 5, 7, 10, 3, 11, tzinfo=UTC),
+            creation=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 58, 6, tzinfo=UTC)),
+            update=EntryLog("vlado", "ctapreproductionfrontend11", datetime(2025, 5, 7, 10, 3, 11, tzinfo=UTC)),
             comment="tape pool for atlaspps",
         ),
     )
@@ -48,7 +44,7 @@ class TestTapePoolDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_tp", virtual_organisation_name="test_vo")
+        self.manager.create("test_tp", virtual_organization_name="test_vo", comment="for the tests")
 
         self.mock_run.assert_called_once_with(
             [
@@ -63,7 +59,7 @@ class TestTapePoolDaoCtaAdmin:
                 "--partialtapesnumber",
                 "1",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 
@@ -84,7 +80,7 @@ class TestTapePoolDaoCtaAdmin:
     def test_update_command(self):
         self.manager.update(
             "test_tp",
-            virtual_organisation_name="test_vo",
+            virtual_organization_name="test_vo",
             min_writable_tape_count=3,
             supply_tape_pool_names=["a", "b", "c"],
             comment="new_comment",
@@ -118,7 +114,7 @@ class TestTapePoolDaoCtaAdmin:
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(1, 2)}], indirect=True)
     def test_list_command(self):
-        return_objs = list(self.manager.list(encrypted=False, virtual_organisation_name="IT"))
+        return_objs = list(self.manager.list(encrypted=False, virtual_organization_name="IT"))
 
         self.mock_run.assert_called_once_with(
             ["cta-admin", "--jsonl", "tapepool", "ls", "--virtualorganisation", "IT", "--encrypted", "false"]

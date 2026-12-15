@@ -15,7 +15,7 @@ from cta.cli.context import EXTRA_TPSRV, AppContext, tapeserver_option
 from cta.cli.display.encoders import encode_table_field
 from cta.cli.display.printers import print_dataclasses
 from cta.sdk.exceptions import ResourceNotFoundError as CTAResourceNotFoundError
-from cta.sdk.models import Drive, DriveOperatingState, LogicalLibraryState
+from cta.sdk.models import Drive, DriveOperatingState, LibraryState
 from cta.sdk.units import Byte, BytePerSecond
 from rich import print
 
@@ -36,9 +36,7 @@ def list_command(obj: AppContext, all: bool, local: bool | None = None):
 
     def update_drives_with_disabled_libraries(drives: Iterable[Drive]) -> list[Drive]:
         drives = list(drives)
-        disabled_library_names = [
-            ll.name for ll in obj.cta_client.logical_library.list(state=LogicalLibraryState.DISABLED)
-        ]
+        disabled_library_names = [ll.name for ll in obj.cta_client.logical_library.list(state=LibraryState.DISABLED)]
         for d in drives:
             if d.logical_library_name in disabled_library_names:
                 d.logical_library_name = "!" + d.logical_library_name
@@ -176,9 +174,9 @@ def down(obj: AppContext, name: str | None, reason: str, force: bool, local: boo
 
 @drive.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--comment", "-c")
+@click.option("--comment", "-c", required=True)
 @click.pass_obj
-def update(obj: AppContext, name: str, comment: str | None):
+def update(obj: AppContext, name: str, comment: str):
     """Update the comment of a drive."""
     obj.cta_client.drive.update(name, comment=comment)
     print(f"Drive({name}) UPDATED")

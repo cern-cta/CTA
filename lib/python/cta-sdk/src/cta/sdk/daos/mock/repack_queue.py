@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: 2023-2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+from collections.abc import Iterator
+from datetime import timedelta
+from typing import override
+
+from cta.sdk.daos.mock._handler import CtaMockHandler
+from cta.sdk.daos.protocols import RepackQueueDao
+from cta.sdk.models import (
+    RepackOperation,
+    RepackQueue,
+    RepackStartInfo,
+    RepackState,
+    RepackStatistics,
+    Tape,
+)
+
+
+class RepackQueueDaoMock(RepackQueueDao):
+    resource_type = RepackQueue
+
+    def __init__(self, mock_handler: CtaMockHandler):
+        self._handler = mock_handler
+
+    @override
+    def create(
+        self,
+        vid: str,
+        /,
+        *,
+        mount_policy_name: str,
+        no_recall: bool = False,
+        buffer_url: str | None = None,
+        max_files_to_select: int | None = None,
+        operation: RepackOperation = RepackOperation.BOTH,
+    ) -> None:
+        # `RepackQueue` has no field for mount_policy_name, no_recall, max_files_to_select or
+        # operation, so those only steer the request that the real scheduler would run;
+        # here they are accepted for signature compatibility but not persisted.
+        tape = self._handler.get(Tape, vid)
+
+        repack_queue = RepackQueue(
+            vid,
+            tape_pool_name=tape.tape_pool_name,
+            state=RepackState.PENDING,
+            failed_file_count=0,
+            disk_buffer_url=buffer_url or "",
+            duration=timedelta(),
+            finished_time=None,
+            destination_infos=[],
+            last_expanded_fseq=0,
+            start_info=RepackStartInfo(
+                file_count=tape.statistics.file_count,
+                byte_count=tape.statistics.logical_usage,
+                creation=self._handler.generate_entry_log(),
+                is_all_files_selected_at_start=max_files_to_select is None,
+            ),
+            retrieve_statistics=RepackStatistics(
+                total_file_count=tape.statistics.file_count,
+                total_byte_count=tape.statistics.logical_usage,
+                transferred_file_count=0,
+                transferred_byte_count=0,
+                failed_file_count=0,
+                failed_byte_count=0,
+            ),
+            archive_statistics=RepackStatistics(
+                total_file_count=tape.statistics.file_count,
+                total_byte_count=tape.statistics.logical_usage,
+                transferred_file_count=0,
+                transferred_byte_count=0,
+                failed_file_count=0,
+                failed_byte_count=0,
+            ),
+        )
+        self._handler.create(repack_queue)
+
+    @override
+    def get(self, vid: str, /) -> RepackQueue:
+        return self._handler.get(self.resource_type, vid)
+
+    @override
+    def delete(self, vid: str, /) -> None:
+        self._handler.delete(self.resource_type, vid)
+
+    @override
+    def list(self) -> Iterator[RepackQueue]:
+        yield from self._handler.iter(self.resource_type)

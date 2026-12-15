@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import DiskInstanceDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import DiskInstance, Metadata
+from cta.sdk.models import DiskInstance, EntryLog, Metadata
 
 Dao = tuple[DiskInstanceDaoCtaAdmin, MagicMock]
 
@@ -24,12 +24,8 @@ def ref_obj() -> DiskInstance:
     return DiskInstance(
         name="eosctaatlaspps",
         metadata=Metadata(
-            creation_user_name="mvelosob",
-            creation_host_name="ctapreproductionfrontend01",
-            creation_time=datetime(2022, 4, 27, 13, 10, 9, tzinfo=UTC),
-            update_user_name="mvelosob",
-            update_host_name="ctapreproductionfrontend01",
-            update_time=datetime(2022, 4, 27, 13, 10, 9, tzinfo=UTC),
+            creation=EntryLog("mvelosob", "ctapreproductionfrontend01", datetime(2022, 4, 27, 13, 10, 9, tzinfo=UTC)),
+            update=EntryLog("mvelosob", "ctapreproductionfrontend01", datetime(2022, 4, 27, 13, 10, 9, tzinfo=UTC)),
             comment="eosctaatlaspps instance for existing archive file entries",
         ),
     )

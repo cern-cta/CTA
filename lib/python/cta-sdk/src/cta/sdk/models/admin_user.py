@@ -7,7 +7,7 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class AdminUser:
     """Administrator user of CTA, allowed to run Admin commands.
 
@@ -23,12 +23,6 @@ class AdminUser:
     def __str__(self):
         return f"AdminUser({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, AdminUser):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

@@ -6,7 +6,7 @@ from typing import override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.protocols import MediaTypeDao
-from cta.sdk.exceptions import BackendError
+from cta.sdk.exceptions import UserError
 from cta.sdk.models import MediaType, Tape
 
 
@@ -26,7 +26,7 @@ class MediaTypeDaoMock(MediaTypeDao):
         capacity: int,
         primary_density_code: int = 0,
         secondary_density_code: int = 0,
-        comment: str = "From python cta-sdk",
+        comment: str,
     ) -> None:
         media_type = MediaType(
             name,
@@ -46,11 +46,7 @@ class MediaTypeDaoMock(MediaTypeDao):
     def delete(self, name: str, /) -> None:
         for tape in self._handler.iter(Tape):
             if tape.media_type_name == name:
-                raise BackendError(
-                    f"You can not delete {self.resource_type}({name}), it is referenced by {tape} ",
-                    2,
-                    tape,
-                )
+                raise UserError(f"You can not delete {self.resource_type}({name}), it is referenced by {tape} ", tape)
         self._handler.delete(self.resource_type, name)
 
     @override

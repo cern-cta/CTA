@@ -10,7 +10,7 @@ from cta.sdk.units import Byte
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class DiskInstanceSpace:
     """Represents a separate partition on disk, used to separate archive and retrieve space.
 
@@ -34,12 +34,6 @@ class DiskInstanceSpace:
     def __str__(self):
         return f"DiskInstanceSpace({self.name}, {self.disk_instance_name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash((self.name, self.disk_instance_name))
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, DiskInstanceSpace):
-            return False
-        return self.name == other.name and self.disk_instance_name == other.disk_instance_name
+    def key(self) -> tuple[str, str]:
+        """Return the key identifying the resource."""
+        return (self.name, self.disk_instance_name)

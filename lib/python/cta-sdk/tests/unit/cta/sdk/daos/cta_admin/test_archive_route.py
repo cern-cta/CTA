@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import ArchiveRouteDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import ArchiveRoute, ArchiveRouteType, Metadata
+from cta.sdk.models import ArchiveRoute, ArchiveRouteType, EntryLog, Metadata
 
 Dao = tuple[ArchiveRouteDaoCtaAdmin, MagicMock]
 
@@ -27,12 +27,8 @@ def ref_obj() -> ArchiveRoute:
         type=ArchiveRouteType.DEFAULT,
         tape_pool_name="atlaspps",
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="eosctafst0017.cern.ch",
-            creation_time=datetime(2020, 6, 29, 20, 59, 41, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="eosctafst0017.cern.ch",
-            update_time=datetime(2020, 6, 29, 20, 59, 41, tzinfo=UTC),
+            creation=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 59, 41, tzinfo=UTC)),
+            update=EntryLog("jleduc", "eosctafst0017.cern.ch", datetime(2020, 6, 29, 20, 59, 41, tzinfo=UTC)),
             comment="atlaspps storage class on physical tapes",
         ),
     )
@@ -46,7 +42,7 @@ class TestArchiveRouteDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_sc", 1, ArchiveRouteType.DEFAULT, tape_pool_name="test_tp")
+        self.manager.create("test_sc", 1, ArchiveRouteType.DEFAULT, tape_pool_name="test_tp", comment="for the tests")
 
         self.mock_run.assert_called_once_with(
             [
@@ -63,7 +59,7 @@ class TestArchiveRouteDaoCtaAdmin:
                 "--tapepool",
                 "test_tp",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

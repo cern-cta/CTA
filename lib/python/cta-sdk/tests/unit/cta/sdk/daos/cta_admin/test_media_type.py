@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import MediaTypeDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import MediaType, Metadata
+from cta.sdk.models import EntryLog, MediaType, Metadata
 
 Dao = tuple[MediaTypeDaoCtaAdmin, MagicMock]
 
@@ -28,12 +28,8 @@ def ref_obj() -> MediaType:
         primary_density_code=84,
         secondary_density_code=0,
         metadata=Metadata(
-            creation_user_name="jleduc",
-            creation_host_name="cta-frontend01.cern.ch",
-            creation_time=datetime(2020, 6, 29, 21, 8, 22, tzinfo=UTC),
-            update_user_name="jleduc",
-            update_host_name="cta-frontend01.cern.ch",
-            update_time=datetime(2020, 6, 29, 21, 8, 22, tzinfo=UTC),
+            creation=EntryLog("jleduc", "cta-frontend01.cern.ch", datetime(2020, 6, 29, 21, 8, 22, tzinfo=UTC)),
+            update=EntryLog("jleduc", "cta-frontend01.cern.ch", datetime(2020, 6, 29, 21, 8, 22, tzinfo=UTC)),
             comment="IBM 3592JC cartridge formated at 7 TB",
         ),
     )
@@ -47,7 +43,7 @@ class TestMediaTypeDaoCtaAdmin:
         self.mock_stream_run = mock_wrapper[1][1]
 
     def test_create_command(self):
-        self.manager.create("test_mt", cartridge_type="test_type", capacity=10)
+        self.manager.create("test_mt", cartridge_type="test_type", capacity=10, comment="for the tests")
 
         self.mock_run.assert_called_once_with(
             [
@@ -66,7 +62,7 @@ class TestMediaTypeDaoCtaAdmin:
                 "--secondarydensitycode",
                 "0",
                 "--comment",
-                "From python cta-sdk",
+                "for the tests",
             ]
         )
 

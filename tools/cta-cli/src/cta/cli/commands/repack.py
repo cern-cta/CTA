@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal
-
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
-from cta.cli.click_extension.custom_types import uppercase_choice
+from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_dataclasses
+from cta.sdk.models import RepackOperation
 from rich import print
 
 
@@ -20,10 +19,12 @@ def repack():
 @click.argument("name")
 @click.option("--mount-policy", "--mp", required=True)
 @click.option(
+    "--operation",
     "--action",
-    type=click.Choice(["MOVE", "ADDCOPIES"], case_sensitive=False),
-    callback=uppercase_choice,
-    help="Does BOTH by default",
+    type=click.Choice([o.name for o in RepackOperation], case_sensitive=False),
+    default=RepackOperation.BOTH.name,
+    callback=enum_choice(RepackOperation),
+    show_default=True,
 )
 @click.option("--buffer-url", "--burl")
 @click.option("--max-files-to-select", "--mfts", type=click.INT)
@@ -33,28 +34,28 @@ def create(
     obj: AppContext,
     name: str,
     mount_policy: str,
-    action: Literal["MOVE", "ADDCOPIES"],
+    operation: RepackOperation,
     buffer_url: str | None,
     max_files_to_select: int | None,
     no_recall: bool,
 ):
     """Create CTA tape repack."""
-    obj.cta_client.repack_request.create(
+    obj.cta_client.repack_queue.create(
         name,
         mount_policy_name=mount_policy,
-        custom_operation=action,
+        operation=operation,
         buffer_url=buffer_url,
         max_files_to_select=max_files_to_select,
         no_recall=no_recall,
     )
-    print(f"RepackRequest({name}) CREATED")
+    print(f"RepackQueue({name}) CREATED")
 
 
 @repack.command("list", aliases=["ls"])
 @click.pass_obj
 def list_command(obj: AppContext):
     """List CTA tape repacks in CTA."""
-    print_dataclasses(obj.cta_client.repack_request.list(), display_config=obj.config.display)
+    print_dataclasses(obj.cta_client.repack_queue.list(), display_config=obj.config.display)
 
 
 @repack.command()
@@ -62,7 +63,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get tape repack registered in CTA."""
-    print_dataclasses(obj.cta_client.repack_request.get(name), display_config=obj.config.display)
+    print_dataclasses(obj.cta_client.repack_queue.get(name), display_config=obj.config.display)
 
 
 @repack.command(aliases=["rm"])
@@ -70,5 +71,5 @@ def get(obj: AppContext, name: str):
 @click.pass_obj
 def delete(obj: AppContext, name: str):
     """Remove a CTA tape repack."""
-    obj.cta_client.repack_request.delete(name)
-    print(f"RepackRequest({name}) DELETED")
+    obj.cta_client.repack_queue.delete(name)
+    print(f"RepackQueue({name}) DELETED")

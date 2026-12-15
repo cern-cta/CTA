@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import ResourceAlreadyExistsError, ResourceNotFoundError
+from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import (
     AdminUser,
     ArchiveRoute,
@@ -15,6 +15,7 @@ from cta.sdk.models import (
     DiskInstanceSpace,
     DiskSystem,
     MountPolicy,
+    RecycleBinTapeFile,
     Tape,
     TapeMetadata,
 )
@@ -51,7 +52,7 @@ class TestGet:
         admin = handler.get(AdminUser, "admin_ci")
         assert admin.name == "admin_ci"
         assert admin.metadata.comment == "Admin CI"
-        assert admin.metadata.creation_time == SEED_CREATION_TIME
+        assert admin.metadata.creation.time == SEED_CREATION_TIME
 
     def test_get_missing_raises(self, handler: CtaMockHandler):
         with pytest.raises(ResourceNotFoundError):
@@ -73,12 +74,21 @@ class TestCreate:
         assert asdict(handler.get(AdminUser, "brand_new")) == asdict(user)
 
     def test_create_duplicate_raises(self, handler: CtaMockHandler):
-        with pytest.raises(ResourceAlreadyExistsError):
+        with pytest.raises(UserError):
             handler.create(AdminUser("admin_ci", metadata=handler.generate_metadata()))
 
     def test_create_writes_expected_path(self, handler: CtaMockHandler, data_root: Path):
         handler.create(AdminUser("path_check", metadata=handler.generate_metadata()))
         assert (data_root / "adminuser" / "path_check.json").is_file()
+
+    def test_create_takes_the_key_of_nested_final_fields(self, handler: CtaMockHandler, data_root: Path):
+        recycled = handler.get(RecycleBinTapeFile, 200, "V00001", 9)
+        handler.delete(RecycleBinTapeFile, 200, "V00001", 9)
+
+        handler.create(recycled)
+
+        assert CtaMockHandler.primary_keys(recycled) == [200, "V00001", 9]
+        assert (data_root / "recyclebintapefile" / "200__V00001__9.json").is_file()
 
 
 class TestDelete:
@@ -89,7 +99,7 @@ class TestDelete:
             handler.get(AdminUser, "admin_ci")
 
     def test_delete_missing_raises(self, handler: CtaMockHandler):
-        with pytest.raises(ResourceNotFoundError):
+        with pytest.raises(UserError):
             handler.delete(AdminUser, "nobody")
 
 
@@ -110,7 +120,7 @@ class TestUpdateContextManager:
         assert handler.get(AdminUser, "admin_ci").metadata.comment == "changed"
 
     def test_update_missing_raises(self, handler: CtaMockHandler):
-        with pytest.raises(ResourceNotFoundError), handler.update(AdminUser, "nobody"):
+        with pytest.raises(UserError), handler.update(AdminUser, "nobody"):
             pass
 
 
@@ -134,15 +144,15 @@ class TestMetadataHelpers:
     def test_generate_metadata_default_comment(self):
         meta = CtaMockHandler.generate_metadata()
         assert meta.comment == "From python cta-sdk"
-        assert meta.creation_time == meta.update_time or meta.creation_time <= meta.update_time
+        assert meta.creation.time == meta.update.time or meta.creation.time <= meta.update.time
 
     def test_refresh_metadata_preserves_creation_and_updates_update(self, handler: CtaMockHandler):
         original = handler.get(AdminUser, "admin_ci").metadata
         refreshed = handler.refresh_metadata(original, comment="new comment")
-        assert refreshed.creation_time == original.creation_time
-        assert refreshed.creation_user_name == original.creation_user_name
+        assert refreshed.creation.time == original.creation.time
+        assert refreshed.creation.user_name == original.creation.user_name
         assert refreshed.comment == "new comment"
-        assert refreshed.update_time >= original.update_time
+        assert refreshed.update.time >= original.update.time
 
     def test_refresh_metadata_keeps_comment_when_none(self, handler: CtaMockHandler):
         original = handler.get(AdminUser, "admin_ci").metadata

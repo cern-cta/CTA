@@ -7,7 +7,7 @@ from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import EXTRA_TPSRV, AppContext, tapeserver_option
 from cta.cli.display.printers import print_dataclasses
 from cta.sdk.exceptions import ResourceNotFoundError as CTAResourceNotFoundError
-from cta.sdk.models import PhysicalLibraryState
+from cta.sdk.models import LibraryState
 from rich import print
 
 
@@ -113,7 +113,7 @@ def enable(obj: AppContext, name: str):
 @click.pass_obj
 def list_command(obj: AppContext, disabled: bool | None, local: bool | None = None):
     """List physical libraries registered in CTA."""
-    state = None if disabled is None else (PhysicalLibraryState.DISABLED if disabled else PhysicalLibraryState.ENABLED)
+    state = None if disabled is None else (LibraryState.DISABLED if disabled else LibraryState.ENABLED)
 
     if EXTRA_TPSRV:
         from cta.cli.models.physical_library import EnrichedPhysicalLibrary

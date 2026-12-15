@@ -26,9 +26,9 @@ def create(obj: AppContext, name: str, comment: str):
 
 @admin.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--comment", "-c")
+@click.option("--comment", "-c", required=True)
 @click.pass_obj
-def update(obj: AppContext, name: str, comment: str | None):
+def update(obj: AppContext, name: str, comment: str):
     """Change CTA admin user."""
     obj.cta_client.admin_user.update(name, comment=comment)
     print(f"AdminUser({name}) UPDATED")
