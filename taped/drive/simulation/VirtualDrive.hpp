@@ -22,6 +22,7 @@ struct VirtualTapeSession {
   std::filesystem::path m_path;
   InMemoryTape m_tape;
   common::simulation::VirtualMediaSimulationConfig m_simulation;
+  bool m_dirty = false;
   uint64_t m_bytesWritten = 0;
   uint64_t m_bytesRead = 0;
   // A default timestamp means no file header has been transferred in this session.
@@ -30,7 +31,7 @@ struct VirtualTapeSession {
 };
 
 /// Filesystem-backed virtual drive for development and system tests.
-/// Tape blocks are held in memory and saved on unload, or on flush when configured.
+/// Tape blocks are held in memory; changes are saved on unload, or on flush when configured.
 /// The media changer moves cartridge files between slots and drive directories.
 /// Tape I/O and position queries require a session opened by waitUntilTapeLoaded(); unload closes it.
 class VirtualDrive : public DriveInterface {
@@ -44,7 +45,7 @@ public:
 
   MediaState refreshDevice() override;
 
-  /// Save any cartridge opened by this session, then remove the shared .loaded marker.
+  /// Save pending cartridge changes, then remove the shared .loaded marker.
   /// The cartridge remains in the drive directory until robotic dismount.
   void unloadTape() override;
 
@@ -105,9 +106,9 @@ public:
   /// Persist the mounted cartridge only when its media type enables persist_on_flush.
   void flush(void) override;
 
-  void writeSyncFileMarks(size_t count) override { session().m_tape.writeSyncFileMarks(count); }
+  void writeSyncFileMarks(size_t count) override;
 
-  void writeImmediateFileMarks(size_t count) override { session().m_tape.writeImmediateFileMarks(count); }
+  void writeImmediateFileMarks(size_t count) override { writeSyncFileMarks(count); }
 
   void readFileMark(const std::string& ctx) override { session().m_tape.readFileMark(ctx); }
 
@@ -210,8 +211,8 @@ private:
   static constexpr uint32_t k_magic = 0x43544150;  // 'CTAP'
   static constexpr uint32_t k_version = 1;
 
-  // Save the session cartridge via an atomic tmp+rename.
-  static void saveTape(const VirtualTapeSession& session);
+  // Save pending changes via an atomic tmp+rename; clear the dirty flag only after publication succeeds.
+  static void savePendingChanges(VirtualTapeSession& session);
 
   // Prepare cartridge contents without modifying the active session; an empty file is a blank tape.
   static InMemoryTape loadTape(const std::filesystem::path& tapePath, uint64_t capacity);

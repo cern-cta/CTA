@@ -56,11 +56,7 @@ public:
   // Persistence accessors.
   const std::vector<Block>& blocks() const { return m_blocks; }
 
-  void setCapacity(uint64_t capacity) { m_capacity = capacity; }
-
   void loadBlocks(std::vector<Block> blocks);
-
-  void resetPosition() { m_currentPosition = 0; }
 
 private:
   std::vector<Block> m_blocks;
