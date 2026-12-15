@@ -18,22 +18,6 @@ TEST(InMemoryTape, BlankTapeOnConstruction) {
   InMemoryTape tape;
   EXPECT_TRUE(tape.isTapeBlank());
   EXPECT_TRUE(tape.isAtBOT());
-  EXPECT_TRUE(tape.isLoaded());
-}
-
-TEST(InMemoryTape, UnloadTapeClearsLoaded) {
-  InMemoryTape tape;
-  EXPECT_TRUE(tape.isLoaded());
-  tape.unloadTape();
-  EXPECT_FALSE(tape.isLoaded());
-}
-
-TEST(InMemoryTape, SetLoaded) {
-  InMemoryTape tape;
-  tape.setLoaded(false);
-  EXPECT_FALSE(tape.isLoaded());
-  tape.setLoaded(true);
-  EXPECT_TRUE(tape.isLoaded());
 }
 
 TEST(InMemoryTape, WriteReadRoundTrip) {
@@ -216,11 +200,6 @@ TEST(InMemoryTape, CompressionStats) {
 
   tape.clearCompressionStats();
   EXPECT_EQ(0u, tape.getCompression().toTape);
-}
-
-TEST(InMemoryTape, Flush_DoesNotThrow) {
-  InMemoryTape tape;
-  EXPECT_NO_THROW(tape.flush());
 }
 
 }  // namespace unitTests

@@ -33,31 +33,35 @@ using namespace cta::tape::drive;
 
 namespace {
 
+struct SimulationSettings {
+  uint32_t mountDurationMinMs = 0;
+  uint32_t mountDurationMaxMs = 0;
+  uint32_t maxWriteRateHz = 0;
+  uint32_t maxReadRateHz = 0;
+  bool persistOnFlush = false;
+};
+
 void writeConfiguration(const fs::path& baseDir,
                         const std::string& lib,
                         uint64_t capacityBytes,
-                        uint32_t mountDurationMinMs = 0,
-                        uint32_t mountDurationMaxMs = 0,
-                        uint32_t maxWriteRateHz = 0,
-                        uint32_t maxReadRateHz = 0,
-                        bool persistOnFlush = false) {
+                        const SimulationSettings& settings = {}) {
   const auto confDir = baseDir / "config" / lib;
   fs::create_directories(confDir);
   std::ofstream f(confDir / "library.toml");
   f << "[library]\n"
     << "name = \"" << lib << "\"\n"
     << "changer_timeout_ms = 0\n"
-    << "mount_duration_min_ms = " << mountDurationMinMs << "\n"
-    << "mount_duration_max_ms = " << mountDurationMaxMs << "\n";
+    << "mount_duration_min_ms = " << settings.mountDurationMinMs << "\n"
+    << "mount_duration_max_ms = " << settings.mountDurationMaxMs << "\n";
   std::ofstream media(baseDir / "config" / "media-types.toml");
   media << "[[media_types]]\n"
         << "name = \"SIM_TEST\"\n"
         << "cartridge = \"GENERIC\"\n"
         << "capacity_bytes = " << capacityBytes << "\n"
         << "[media_types.simulation]\n"
-        << "max_write_rate_hz = " << maxWriteRateHz << "\n"
-        << "max_read_rate_hz = " << maxReadRateHz << "\n"
-        << "persist_on_flush = " << (persistOnFlush ? "true" : "false") << "\n";
+        << "max_write_rate_hz = " << settings.maxWriteRateHz << "\n"
+        << "max_read_rate_hz = " << settings.maxReadRateHz << "\n"
+        << "persist_on_flush = " << (settings.persistOnFlush ? "true" : "false") << "\n";
 }
 
 }  // namespace
@@ -317,7 +321,7 @@ TEST_F(VtlDriveTest, FlushDoesNotPersistByDefault) {
 }
 
 TEST_F(VtlDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, 0, 0, 0, 0, /*persistOnFlush=*/true);
+  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.persistOnFlush = true});
   const std::string vid = "ST0004";
   mountBlankTape(vid);
 
@@ -355,7 +359,7 @@ TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
 }
 
 TEST_F(VtlDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, 1000, 1000);
+  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMinMs = 1000, .mountDurationMaxMs = 1000});
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   cta::mediachanger::VirtualMediaChanger other("other", m_lib, m_baseDir);
@@ -395,12 +399,12 @@ TEST_F(VtlDriveTest, ChangerRejectsInvalidMountDuration) {
 }
 
 TEST_F(VtlDriveTest, ChangerRejectsReversedMountDurationRange) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, 20, 10);
+  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMinMs = 20, .mountDurationMaxMs = 10});
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
 TEST_F(VtlDriveTest, MountDurationRangeAllowsZeroMinimum) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, 0, 10);
+  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMaxMs = 10});
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   writeTapeMetadata("ST0001");
@@ -488,7 +492,7 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   constexpr auto minInterval = std::chrono::milliseconds(1000 / rateHz);
   const auto expected = (files - 1) * minInterval;
 
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, 0, 0, rateHz, rateHz);
+  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.maxWriteRateHz = rateHz, .maxReadRateHz = rateHz});
   const std::string vid = m_vidPrefix + "00001";
   mountBlankTape(vid);
 

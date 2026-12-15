@@ -33,10 +33,6 @@ VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::f
     : m_driveName(std::move(driveName)),
       m_layout(std::move(baseDir), std::move(logicalLibraryName)),
       m_tape(std::numeric_limits<uint64_t>::max()) {
-  // m_tape defaults to loaded=true (convenient for most drives), but a VtlDrive
-  // starts with an empty slot: no tape is present until the media changer mounts
-  // one and waitUntilTapeLoaded() is called.
-  m_tape.setLoaded(false);
   parseMediaTypes();
 }
 
@@ -97,7 +93,6 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /
   m_currentTapePath = tapeFile;
   m_tape.resetPosition();
 
-  m_tape.setLoaded(true);
   // A real drive's log-page counters cover the current mount only; reset them with the cartridge.
   m_mountBytesWritten = 0;
   m_mountBytesRead = 0;
@@ -112,12 +107,10 @@ void VtlDrive::unloadTape() {
     saveTape();
     m_currentTapePath.clear();
   }
-  m_tape.unloadTape();
   m_unloaded = true;
 }
 
 void VtlDrive::flush(void) {
-  m_tape.flush();
   if (m_persistOnFlush && !m_currentTapePath.empty()) {
     saveTape();
   }
