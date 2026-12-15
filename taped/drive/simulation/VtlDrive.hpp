@@ -186,9 +186,6 @@ public:
   };
 
 private:
-  /// Find the mounted cartridge, rejecting ambiguous drive contents.
-  std::filesystem::path mountedTapePath() const;
-
   const std::string m_driveName;
   const common::simulation::VirtualLibraryLayout m_layout;
 
