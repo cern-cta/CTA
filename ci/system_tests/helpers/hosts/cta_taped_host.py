@@ -75,16 +75,19 @@ class CtaTapedHost(RemoteHost):
         data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
         return data["media_types"]
 
-    def list_virtual_tapes_in_slots(self) -> list[str]:
-        """Discover cartridge VIDs in storage slots for clean-deployment setup."""
+    def read_virtual_tapes_in_slots(self) -> dict[str, str]:
+        """Read slot inventory and media types in one remote call for clean-deployment setup."""
         slots = self.virtual_library_root / "contents" / self.logical_library_name / "slots"
-        filenames = self.exec_with_output(
-            f"find {shlex.quote(str(slots))} -maxdepth 1 -type f -name '*.tape' -printf '%f\\n'"
-        )
-        return sorted(Path(filename).stem for filename in filenames.splitlines())
-
-    def read_virtual_tape_media_type(self, vid: str) -> str:
-        """Resolve a cartridge's type from its stationary metadata."""
-        path = self.virtual_library_root / "config" / self.logical_library_name / "tapes" / f"{vid}.toml"
-        data = tomllib.loads(self.exec_with_output(f"cat {shlex.quote(str(path))}"))
-        return data["media_type"]
+        metadata = self.virtual_library_root / "config" / self.logical_library_name / "tapes"
+        # Each cartridge's TOML becomes a table keyed by its provisioned alphanumeric VID.
+        command = f"""set -eu
+cd {shlex.quote(str(slots))}
+for tape in *.tape; do
+    [ -f "$tape" ] || continue
+    vid=${{tape%.tape}}
+    printf '\\n["%s"]\\n' "$vid"
+    cat {shlex.quote(str(metadata))}/"$vid.toml"
+done
+"""
+        data = tomllib.loads(self.exec_with_output(command))
+        return {vid: tape["media_type"] for vid, tape in data.items()}

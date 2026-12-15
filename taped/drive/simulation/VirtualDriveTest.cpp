@@ -24,6 +24,7 @@
 #include <fstream>
 #include <future>
 #include <gtest/gtest.h>
+#include <set>
 #include <thread>
 
 namespace unitTests {
@@ -783,9 +784,27 @@ TEST_F(VirtualDriveTest, CompressionStatsCountTransfersSinceReset) {
   EXPECT_EQ(7u, stats.toHost);
 }
 
-TEST_F(VirtualDriveTest, GetSerialNumber_IncludesDriveName) {
-  VirtualDrive drv(m_drive, m_lib, m_baseDir);
-  EXPECT_NE(std::string::npos, drv.getSerialNumber().find("STRESS0001"));
+TEST_F(VirtualDriveTest, SerialNumberIsStableAndMatchesDeviceInfo) {
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  const auto serial = drive.getSerialNumber();
+  EXPECT_EQ("DFE40913AF8F", serial);
+  EXPECT_EQ(serial, drive.getDeviceInfo().serialNumber);
+  VirtualDrive reopened(m_drive, m_lib, m_baseDir);
+  EXPECT_EQ(serial, reopened.getSerialNumber());
+}
+
+TEST_F(VirtualDriveTest, ScaleDriveSerialNumbersRemainDistinctWithinHeaderWidth) {
+  std::set<std::string> serials;
+  for (unsigned int library = 1; library <= 4; ++library) {
+    for (unsigned int index = 0; index < 25; ++index) {
+      const auto libraryName = "SIM_LIB_" + std::to_string(library);
+      const auto driveName = "virtual-" + libraryName + "-" + std::to_string(index);
+      VirtualDrive drive(driveName, libraryName, m_baseDir);
+      const auto serial = drive.getSerialNumber();
+      EXPECT_EQ(12u, serial.size());
+      EXPECT_TRUE(serials.insert(serial).second) << driveName;
+    }
+  }
 }
 
 TEST_F(VirtualDriveTest, GetDriveStatusTracksReadinessAndPosition) {
@@ -819,14 +838,6 @@ TEST_F(VirtualDriveTest, GetDriveStatusTracksReadinessAndPosition) {
   EXPECT_FALSE(status.hasTapeInPlace);
   EXPECT_FALSE(status.bot);
   EXPECT_FALSE(status.eod);
-}
-
-TEST_F(VirtualDriveTest, GetDeviceInfo_SerialNumberMatchesDriveName) {
-  VirtualDrive drv(m_drive, m_lib, m_baseDir);
-  // getDeviceInfo() overrides serialNumber with driveName (capped at 12 chars).
-  const auto info = drv.getDeviceInfo();
-  EXPECT_FALSE(info.serialNumber.empty());
-  EXPECT_EQ(m_drive.substr(0, 12), info.serialNumber);
 }
 
 TEST_F(VirtualDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
