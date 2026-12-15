@@ -7,6 +7,7 @@
 
 #include "common/exception/Exception.hpp"
 #include "common/simulation/VirtualLibraryConfig.hpp"
+#include "common/simulation/VirtualTapeLookup.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 
 #include <cerrno>
@@ -85,22 +86,11 @@ void VirtualMediaChanger::mountTapeReadWrite(const std::string& vid, const Libra
 
 void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot& /*slot*/) {
   const ChangerGuard guard(m_layout.changerLock(), m_changerTimeoutMs);
-  const auto driveDir = m_layout.driveDirectory(m_driveName);
 
   std::filesystem::path drivePath;
   if (vid.empty()) {
     // Cleanup without a known VID ejects the single cartridge present in the drive.
-    for (const auto& entry : std::filesystem::directory_iterator(driveDir)) {
-      if (entry.path().extension() != ".tape") {
-        continue;
-      }
-      if (!drivePath.empty()) {
-        // Ambiguous drive contents require recovery rather than choosing an arbitrary cartridge.
-        throw cta::exception::Exception("VirtualMediaChanger::dismountTape: multiple .tape files in "
-                                        + driveDir.string() + " with an empty vid — cannot tell which to eject");
-      }
-      drivePath = entry.path();
-    }
+    drivePath = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
     if (drivePath.empty()) {
       std::filesystem::remove(m_layout.driveLock(m_driveName));
       return;  // Cleanup also clears an orphaned occupancy marker.

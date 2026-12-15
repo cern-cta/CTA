@@ -222,6 +222,35 @@ TEST_F(VtlDriveTest, NoTapeInPlaceAfterConstruction) {
   EXPECT_FALSE(drv.hasTapeInPlace());
 }
 
+TEST_F(VtlDriveTest, MissingDriveDirectoryIsAnError) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  fs::remove(driveDir());
+
+  EXPECT_THROW(drive.refreshDevice(), fs::filesystem_error);
+  EXPECT_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true), fs::filesystem_error);
+  EXPECT_THROW(changer.dismountTape("", slot), fs::filesystem_error);
+  EXPECT_FALSE(fs::exists(driveDir()));
+}
+
+TEST_F(VtlDriveTest, AmbiguousDriveContentsRequireRecovery) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  mountBlankTape("ST0001");
+  mountBlankTape("ST0002");
+  std::ofstream(layout.driveLock(m_drive));
+
+  EXPECT_THROW(drive.refreshDevice(), cta::exception::Exception);
+  EXPECT_THROW(changer.dismountTape("", slot), cta::exception::Exception);
+  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
+  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
+  EXPECT_TRUE(fs::exists(layout.driveLock(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.changerLock()));
+}
+
 TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
   VtlDrive drv(m_drive, m_lib, m_baseDir);
   // drive directory is empty → no *.tape file

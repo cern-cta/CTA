@@ -8,6 +8,7 @@
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
 #include "common/simulation/VirtualLibraryConfig.hpp"
+#include "common/simulation/VirtualTapeLookup.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 
 #include <cstring>
@@ -36,27 +37,8 @@ VtlDrive::VtlDrive(std::string driveName, std::string logicalLibraryName, std::f
   parseMediaTypes();
 }
 
-std::filesystem::path VtlDrive::mountedTapePath() const {
-  const auto driveDir = m_layout.driveDirectory(m_driveName);
-
-  if (!std::filesystem::exists(driveDir)) {
-    return {};
-  }
-  std::filesystem::path tapeFile;
-  for (const auto& entry : std::filesystem::directory_iterator(driveDir)) {
-    if (entry.path().extension() == ".tape") {
-      if (!tapeFile.empty()) {
-        throw cta::exception::Exception("VtlDrive::waitUntilTapeLoaded: multiple .tape files in " + driveDir.string()
-                                        + " — only one tape can be mounted at a time");
-      }
-      tapeFile = entry.path();
-    }
-  }
-  return tapeFile;
-}
-
 bool VtlDrive::hasTapeInPlace() {
-  return !m_unloaded && !mountedTapePath().empty();
+  return !m_unloaded && !common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName)).empty();
 }
 
 MediaState VtlDrive::refreshDevice() {
@@ -73,7 +55,7 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /
     return;
   }
 
-  const auto tapeFile = mountedTapePath();
+  const auto tapeFile = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
   if (tapeFile.empty()) {
     throw MediaNotReady("No virtual tape mounted in drive " + m_driveName);
   }
