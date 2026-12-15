@@ -138,7 +138,9 @@ impl AuthorizationInterceptor {
     /// Returns [`Error::InvalidMetadata`] if the token cannot be represented as an ASCII
     /// metadata value (for example because it contains a line break).
     pub fn new(auth: crate::rpc::JwtAuth) -> Result<Self, Error> {
-        let token: MetadataValue<_> = format!("Bearer {}", auth.token).parse()?;
+        let mut token: MetadataValue<_> = format!("Bearer {}", auth.token).parse()?;
+        // Keeps the credential out of the logs: the value is redacted when formatted for debugging.
+        token.set_sensitive(true);
 
         Ok(Self { token })
     }
@@ -150,5 +152,23 @@ impl Interceptor for AuthorizationInterceptor {
         req.metadata_mut()
             .insert("authorization", self.token.clone());
         Ok(req)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interceptor_sends_the_token_but_does_not_print_it() {
+        let auth = JwtAuth::new(b"s3cret-token".to_vec()).unwrap();
+        let mut interceptor = AuthorizationInterceptor::new(auth).unwrap();
+
+        let request = interceptor.call(tonic::Request::new(())).unwrap();
+
+        let header = request.metadata().get("authorization").unwrap();
+        assert_eq!(header.to_str().unwrap(), "Bearer s3cret-token");
+        assert!(!format!("{:#?}", interceptor.token).contains("s3cret-token"));
+        assert!(!format!("{request:#?}").contains("s3cret-token"));
     }
 }
