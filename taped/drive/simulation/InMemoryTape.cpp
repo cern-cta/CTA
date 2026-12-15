@@ -43,7 +43,7 @@ void InMemoryTape::clearCompressionStats() {
 }
 
 void InMemoryTape::positionToLogicalObject(uint32_t blockId) {
-  if (blockId >= m_blocks.size()) {
+  if (blockId > m_blocks.size()) {
     throw cta::exception::Exception("InMemoryTape: trying to position beyond the end of data");
   }
   m_currentPosition = blockId;
@@ -66,7 +66,7 @@ physicalPositionInfo InMemoryTape::getPhysicalPositionInfo() {
 }
 
 void InMemoryTape::fastSpaceToEOM() {
-  m_currentPosition = m_blocks.size() - 1;
+  spaceToEOM();
 }
 
 void InMemoryTape::rewind() {
@@ -74,7 +74,7 @@ void InMemoryTape::rewind() {
 }
 
 void InMemoryTape::spaceToEOM() {
-  m_currentPosition = m_blocks.size() - 1;
+  m_currentPosition = m_blocks.size();
 }
 
 void InMemoryTape::spaceFileMarksBackwards(size_t count) {
@@ -82,21 +82,19 @@ void InMemoryTape::spaceFileMarksBackwards(size_t count) {
     return;
   }
   size_t countdown = count;
-  std::vector<std::string>::size_type i = 0;
-  for (i = m_currentPosition - 1; i != (std::vector<std::string>::size_type) - 1 && countdown != 0; i--) {
-    if (!m_blocks[i].data.compare(filemark)) {
-      countdown--;
+  auto position = m_currentPosition;
+  while (position > 0 && countdown > 0) {
+    --position;
+    if (m_blocks[position].data.empty()) {
+      --countdown;
     }
   }
   if (countdown) {
-    throw cta::exception::Exception("InMemoryTape::spaceFileMarksBackwards");
+    throw cta::exception::Exception("InMemoryTape::spaceFileMarksBackwards: not enough file marks before position "
+                                    + std::to_string(m_currentPosition));
   }
-  // After the loop: i = P - 1 where P is the position of the Nth filemark found
-  // going backward.  The caller (CtaFileReader::moveReaderByFSeqDelta) follows
-  // with readFileMark(), which reads m_blocks[m_currentPosition] and increments.
-  // We need m_currentPosition == P so readFileMark reads the FM and leaves us
-  // one block after it (= HDR1 of the target file).
-  m_currentPosition = i + 1;
+  // Leave the position on the requested file mark so the caller can read it.
+  m_currentPosition = position;
 }
 
 void InMemoryTape::spaceFileMarksForward(size_t count) {
@@ -196,7 +194,7 @@ bool InMemoryTape::isAtBOT() {
 }
 
 bool InMemoryTape::isAtEOD() {
-  return m_currentPosition == m_blocks.size() - 1;
+  return m_currentPosition == m_blocks.size();
 }
 
 bool InMemoryTape::isTapeBlank() {

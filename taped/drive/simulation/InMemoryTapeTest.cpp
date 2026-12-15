@@ -149,6 +149,52 @@ TEST(InMemoryTape, PositionToLogicalObject_ThrowsBeyondEnd) {
   EXPECT_THROW(tape.positionToLogicalObject(10), cta::exception::Exception);
 }
 
+TEST(InMemoryTape, EndOfMediaPositionsAllowAppending) {
+  InMemoryTape tape;
+  tape.spaceToEOM();
+  EXPECT_TRUE(tape.isAtBOT());
+  EXPECT_TRUE(tape.isAtEOD());
+  tape.writeBlock("first", 5);
+
+  tape.rewind();
+  tape.fastSpaceToEOM();
+  EXPECT_EQ(1u, tape.getPositionInfo().currentPosition);
+  tape.writeBlock("second", 6);
+
+  tape.rewind();
+  tape.spaceToEOM();
+  EXPECT_EQ(2u, tape.getPositionInfo().currentPosition);
+  tape.writeBlock("third", 5);
+  EXPECT_TRUE(tape.isAtEOD());
+
+  tape.rewind();
+  char buffer[6];
+  tape.readExactBlock(buffer, 5, "first block");
+  EXPECT_EQ("first", std::string(buffer, 5));
+  tape.readExactBlock(buffer, 6, "second block");
+  EXPECT_EQ("second", std::string(buffer, 6));
+  EXPECT_FALSE(tape.isAtEOD());
+  tape.readExactBlock(buffer, 5, "third block");
+  EXPECT_EQ("third", std::string(buffer, 5));
+  EXPECT_TRUE(tape.isAtEOD());
+}
+
+TEST(InMemoryTape, LocateEndOfDataAllowsAppending) {
+  InMemoryTape tape;
+  tape.positionToLogicalObject(0);
+  tape.writeBlock("A", 1);
+  tape.rewind();
+  tape.positionToLogicalObject(1);
+  EXPECT_TRUE(tape.isAtEOD());
+  tape.writeBlock("B", 1);
+  tape.rewind();
+  char buffer;
+  tape.readExactBlock(&buffer, 1, "original block");
+  EXPECT_EQ('A', buffer);
+  tape.readExactBlock(&buffer, 1, "appended block");
+  EXPECT_EQ('B', buffer);
+}
+
 TEST(InMemoryTape, SpaceFileMarksForward) {
   InMemoryTape tape;
   const std::string d = "data";
@@ -172,6 +218,21 @@ TEST(InMemoryTape, SpaceFileMarksBackwards) {
   // Position is at 3 (past last write); go back over 1 FM → land on FM at pos 1
   tape.spaceFileMarksBackwards(1);
   EXPECT_NO_THROW(tape.readFileMark("test"));  // reads pos 1 (FM), advances to 2
+}
+
+TEST(InMemoryTape, BackwardSpacingCannotCrossBOT) {
+  InMemoryTape tape;
+  EXPECT_NO_THROW(tape.spaceFileMarksBackwards(0));
+  EXPECT_THROW(tape.spaceFileMarksBackwards(1), cta::exception::Exception);
+  EXPECT_TRUE(tape.isAtBOT());
+
+  tape.writeSyncFileMarks(1);
+  tape.writeBlock("data", 4);
+  EXPECT_THROW(tape.spaceFileMarksBackwards(2), cta::exception::Exception);
+  EXPECT_EQ(2u, tape.getPositionInfo().currentPosition);
+  tape.spaceFileMarksBackwards(1);
+  EXPECT_TRUE(tape.isAtBOT());
+  EXPECT_NO_THROW(tape.readFileMark("file mark at BOT"));
 }
 
 TEST(InMemoryTape, WriteImmediateFileMarks_BehavesLikeSyncFileMarks) {
