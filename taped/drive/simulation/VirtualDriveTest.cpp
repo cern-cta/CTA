@@ -364,9 +364,55 @@ TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_ReentryGuardIsNoop) {
   mountBlankTape("ST0001");
   drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
-  // A second call (e.g. from TapeCleaning::~TapeCleaning) must not reload.
+  drv.writeBlock("payload", 7);
+
+  // Cleanup must retain unsaved data and the current position when it checks readiness again.
   EXPECT_NO_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true));
-  EXPECT_TRUE(drv.hasTapeInPlace());
+  EXPECT_EQ(1u, drv.getPositionInfo().currentPosition);
+  EXPECT_EQ(7u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+  drv.rewind();
+  char payload[7];
+  drv.readExactBlock(payload, sizeof(payload), "payload");
+  EXPECT_EQ("payload", std::string(payload, sizeof(payload)));
+}
+
+TEST_F(VirtualDriveTest, TapeOperationsRequireAnOpenSession) {
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  EXPECT_THROW(drive.writeBlock("data", 4), MediaNotReady);
+  EXPECT_THROW(drive.rewind(), MediaNotReady);
+
+  mountBlankTape("ST0001");
+  // Physical readiness does not open this object's cartridge session.
+  const auto status = drive.getDriveStatus();
+  EXPECT_TRUE(status.ready);
+  EXPECT_FALSE(status.bot);
+  EXPECT_FALSE(status.eod);
+  EXPECT_THROW(drive.writeSyncFileMarks(1), MediaNotReady);
+  EXPECT_THROW(drive.flush(), MediaNotReady);
+
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeBlock("data", 4);
+  drive.unloadTape();
+  char data[4];
+  EXPECT_THROW(drive.readBlock(data, sizeof(data)), MediaNotReady);
+  EXPECT_THROW(drive.getPositionInfo(), MediaNotReady);
+  EXPECT_EQ(0u, drive.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+}
+
+TEST_F(VirtualDriveTest, FailedOpenLeavesNoSessionAndCanBeRetried) {
+  mountBlankTape("ST0001");
+  std::ofstream(driveDir() / "ST0001.tape") << "invalid cartridge";
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  EXPECT_THROW(drive.waitUntilTapeLoaded(std::chrono::seconds(1), true), cta::exception::Exception);
+  EXPECT_THROW(drive.writeBlock("data", 4), MediaNotReady);
+  EXPECT_THROW(drive.getCompression(), MediaNotReady);
+
+  fs::resize_file(driveDir() / "ST0001.tape", 0);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  EXPECT_TRUE(drive.isTapeBlank());
+  EXPECT_EQ(0u, drive.getPositionInfo().currentPosition);
+  drive.writeBlock("data", 4);
+  EXPECT_EQ(4u, drive.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
 }
 
 TEST_F(VirtualDriveTest, UnloadTape_SkipsSaveIfNothingMounted) {
@@ -643,35 +689,32 @@ TEST_F(VirtualDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
   const std::string dat = "file body";
   const uint64_t writtenBytes = 2 * (hdr.size() + dat.size());
 
-  {
-    VirtualDrive drv(m_drive, m_lib, m_baseDir);
-    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
-    EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+  EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
 
-    for (int i = 0; i < 2; ++i) {
-      drv.writeBlock(hdr.data(), hdr.size());
-      drv.writeBlock(dat.data(), dat.size());
-      drv.writeSyncFileMarks(1);
-    }
-    // File marks take no space on the tape and are not payload, so they are not counted either.
-    EXPECT_EQ(writtenBytes, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
-    EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
-    drv.unloadTape();
+  for (int i = 0; i < 2; ++i) {
+    drv.writeBlock(hdr.data(), hdr.size());
+    drv.writeBlock(dat.data(), dat.size());
+    drv.writeSyncFileMarks(1);
   }
+  // File marks take no space on the tape and are not payload, so they are not counted either.
+  EXPECT_EQ(writtenBytes, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+  EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+  drv.unloadTape();
   remountTape(vid);
 
-  {
-    // A fresh mount starts from zero, as a real drive's log pages do.
-    VirtualDrive drv(m_drive, m_lib, m_baseDir);
-    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
-    EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
-    EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+  // Reusing the drive opens a fresh session, including byte counters and position.
+  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+  EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
+  EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
 
-    char hdrbuf[8] = {};
-    drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
-    EXPECT_EQ(sizeof(hdrbuf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
-    EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
-  }
+  EXPECT_EQ(0u, drv.getPositionInfo().currentPosition);
+
+  char hdrbuf[8] = {};
+  drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
+  EXPECT_EQ(sizeof(hdrbuf), drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
+  EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
 }
 
 TEST_F(VirtualDriveTest, GetSerialNumber_IncludesDriveName) {
