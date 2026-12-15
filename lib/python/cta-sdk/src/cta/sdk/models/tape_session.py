@@ -47,7 +47,7 @@ class TapeSession:
         byte_transferred_count: Number of bytes transferred during the current tape_session.
         virtual_organization_name: Name of the virtual organization.
         state: State of the current tape_session.
-        duration: Duration of the tape_session.
+        duration: Duration of the tape_session as of the last transfer report (zero unless the drive is transferring).
     """
 
     id: Final[int]
@@ -58,7 +58,7 @@ class TapeSession:
     byte_transferred_count: Annotated[int, Byte]
     virtual_organization_name: str
     state: TapeSessionState
-    duration: timedelta  # remove from it and put under Drive directly: state_change_age (keep DURATION in output)
+    duration: timedelta
 
     @property
     def speed(self) -> Annotated[float, BytePerSecond]:

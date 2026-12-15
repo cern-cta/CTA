@@ -27,8 +27,10 @@ def list_command(
     archive_id: int | None,
 ):
     """List CTA tape files."""
-    if disk_file_ids and not disk_instance:
-        raise click.UsageError("--disk-instance is required when using --disk-file-id")
+    if archive_id is not None and (disk_file_ids or disk_instance):
+        raise click.UsageError("--archive-id and --disk-instance/--disk-file-id are mutually exclusive")
+    if bool(disk_instance) != bool(disk_file_ids):
+        raise click.UsageError("--disk-instance and --disk-file-id must be used together")
 
     if disk_file_ids:
         data = obj.cta_client.tape_file.list(vid=vid, disk_file_ids=disk_file_ids, disk_instance_name=disk_instance)
@@ -71,6 +73,8 @@ def delete(
     reason: str,
 ):
     """Remove CTA tape files located on a tape."""
+    if archive_id is not None and (disk_file_id or disk_instance):
+        raise click.UsageError("--archive-id and --disk-instance/--disk-file-id are mutually exclusive")
     if bool(disk_instance) != (bool(disk_file_id)):
         raise click.UsageError("--disk-instance and --disk-file-id/--fxid are mutually needed")
 

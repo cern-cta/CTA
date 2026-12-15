@@ -100,7 +100,7 @@ pub struct TapeSession {
     pub virtual_organization_name: String,
     /// What the drive is doing
     pub state: TapeSessionState,
-    /// How long the drive has been in this state
+    /// Duration of the session as of the last transfer report (zero unless the drive is transferring)
     pub duration: Duration,
 }
 
@@ -178,7 +178,7 @@ impl TryFrom<DriveLsItem> for Drive {
                 byte_transferred_count: item.bytes_transferred_in_session,
                 virtual_organization_name: item.vo,
                 state,
-                duration: state_change_age,
+                duration: Duration::from_secs(item.session_elapsed_time),
             }),
             _ => None,
         };

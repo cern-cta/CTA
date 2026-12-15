@@ -34,9 +34,20 @@ def list_command(
     virtual_organization: str | None,
 ):
     """List CTA files in the recycle bin."""
-    if not any([vid, archive_id is not None, virtual_organization, disk_instance, disk_file_ids]):
+    if not any(
+        [
+            vid,
+            archive_id is not None,
+            virtual_organization,
+            disk_instance,
+            disk_file_ids,
+            min_deletion_time is not None,
+            max_deletion_time is not None,
+        ]
+    ):
         raise click.UsageError(
-            "You must specify one of: --vid, --archive-id, --disk-file-id, --disk-instance, or --virtual-organization"
+            "You must specify one of: --vid, --archive-id, --disk-file-id, --disk-instance, --virtual-organization, "
+            "--min-deletion-time, or --max-deletion-time"
         )
 
     kwargs = {}
@@ -44,8 +55,8 @@ def list_command(
     kwargs |= {"archive_id": archive_id} if archive_id is not None else {}
     kwargs |= {"copy_number": copy_number} if copy_number is not None else {}
     kwargs |= {"virtual_organization_name": virtual_organization} if virtual_organization else {}
-    kwargs |= {"min_deletion_time": min_deletion_time} if min_deletion_time else {}
-    kwargs |= {"max_deletion_time": max_deletion_time} if max_deletion_time else {}
+    kwargs |= {"min_deletion_time": min_deletion_time} if min_deletion_time is not None else {}
+    kwargs |= {"max_deletion_time": max_deletion_time} if max_deletion_time is not None else {}
     kwargs |= {"disk_file_ids": disk_file_ids} if disk_file_ids else {}
     kwargs |= {"disk_instance_name": disk_instance} if disk_instance else {}
 
@@ -60,6 +71,8 @@ def list_command(
 @click.pass_obj
 def get(obj: AppContext, archive_id: int | None, vid: str, disk_id: str | None, disk_instance: str | None):
     """Get CTA file in the recycle bin."""
+    if archive_id is not None and (disk_id or disk_instance):
+        raise click.UsageError("--archive-id and --disk-id/--disk-instance are mutually exclusive")
     if archive_id:
         print_dataclasses(
             obj.cta_client.recycle_bin_tape_file.get(archive_id, vid=vid), display_config=obj.config.display
@@ -79,6 +92,8 @@ def get(obj: AppContext, archive_id: int | None, vid: str, disk_id: str | None, 
 @click.pass_obj
 def get_all_copies(obj: AppContext, archive_id: int | None, disk_id: str | None, disk_instance: str | None):
     """Get all copies of a CTA file in the recycle bin."""
+    if archive_id is not None and (disk_id or disk_instance):
+        raise click.UsageError("--archive-id and --disk-id/--disk-instance are mutually exclusive")
     if archive_id:
         copies = obj.cta_client.recycle_bin_tape_file.get_all_copies(archive_id)
     elif disk_id and disk_instance:

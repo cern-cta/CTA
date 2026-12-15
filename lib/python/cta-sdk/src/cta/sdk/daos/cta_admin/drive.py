@@ -91,7 +91,7 @@ class DriveDaoCtaAdmin(DriveDao):
                 byte_transferred_count=int(raw_data["bytesTransferredInSession"]),
                 virtual_organization_name=raw_data["vo"],
                 state=session_state,
-                duration=timedelta(seconds=int(raw_data["driveStatusSince"])),
+                duration=timedelta(seconds=int(raw_data["sessionElapsedTime"])),
             )
 
         return drive

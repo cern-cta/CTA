@@ -65,7 +65,7 @@ mod drive {
                     byte_transferred_count: 318_701_085_660,
                     virtual_organization_name: "NA62".into(),
                     state: TapeSessionState::Transferring,
-                    duration: Duration::from_secs(832),
+                    duration: Duration::from_secs(856),
                 }),
                 state_change_age: Duration::from_secs(832),
                 config: Drive { ..drive.clone() }
@@ -91,7 +91,7 @@ mod drive {
             }
         );
         let session = drive.tape_session.as_ref().unwrap();
-        assert!((session.speed() - 318_701_085_660.0 / 832.0).abs() < 1e-6);
+        assert!((session.speed() - 318_701_085_660.0 / 856.0).abs() < 1e-6);
         // an archive session
         assert_eq!(
             drives[1].tape_session.as_ref().unwrap().mount_type,

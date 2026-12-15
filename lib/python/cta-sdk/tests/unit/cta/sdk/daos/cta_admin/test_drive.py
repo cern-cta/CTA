@@ -49,7 +49,7 @@ def ref_obj() -> Drive:
             byte_transferred_count=318701085660,
             virtual_organization_name="NA62",
             state=TapeSessionState.TRANSFERRING,
-            duration=timedelta(seconds=832),
+            duration=timedelta(seconds=856),
         ),
         state_change_age=timedelta(seconds=832),
         config=DriveConfig(
