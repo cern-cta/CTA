@@ -21,36 +21,21 @@ Inspect specific build logs, generated files and staged installation output when
 
 ## Build and validation
 
-Prefer the supported build-container workflow managed by `ci/cta-dev.sh`.
-Inspect the available environment before choosing commands; verify missing-include diagnostics in the configured build environment before changing source code to address them.
-For setup, platform options and full pipeline commands, consult [CTA development environment](docs/content/dev/guides/tools-and-environment/cta-dev.md) and `ci/cta-dev.sh <command> --help`.
+Prefer `ci/cta-dev.sh build` for compilation and package validation; it manages the build container, compiler cache and parallelism.
+Add `--enable-unit-tests` when the change requires unit tests.
+For options, consult [CTA development environment](docs/content/dev/guides/tools-and-environment/cta-dev.md) and `ci/cta-dev.sh build --help`.
+Verify missing-include diagnostics in the configured build environment before changing source code.
 
-`cta-dev.sh build` uses a packaging tree under `build/<platform>/`; RPM builds compile an extracted source copy, so editing the checkout does not update that copy.
-Do not configure or rebuild `build/<platform>/` by hand; use a separate compile tree such as `build/dev-<platform>/` against the live sources for the fast loop below.
-The repository is mounted at `/shared/CTA` in the build container.
-The EL9 image already selects its compiler through `PATH`, `CC` and `CXX`; use `cmake3` there.
+### Focused C++ builds and tests
 
-### Fast loop (preferred): C++ build and test
+Use a separate live-source compile tree only when targeted builds offer a useful shortcut over `cta-dev.sh build`.
+Never configure or rebuild its packaging tree (`build/<platform>/`) by hand: RPM builds use an extracted source copy.
+Reuse the same container, user and cache environment, with `ENABLE_SCCACHE=ON`, unless caching was explicitly disabled.
+Check the existing tree's build type, scheduler and sanitizer settings; preview unexpectedly broad rebuilds with `ninja -n -d explain <targets...>` before proceeding.
+Use `cta-dev.sh`'s parallelism (`nproc --ignore=2`) unless resource constraints require less.
 
-Reuse an existing build container and compile tree where available.
-For a new compile tree, `CTA_BUILD_MODE=compile` is the default and `CTA_VERSION` requires two nonempty parts separated by one hyphen.
-The following EL9 example builds and tests authentication; select targets and test filters appropriate to the change.
-
-```bash
-# Find the build container (or use docker); cta-dev.sh names it
-# cta-build<checkout path with / replaced by ->-<platform>, e.g. cta-build-home-user-CTA-el9.
-podman ps -a --filter name=cta-build
-
-# Configure once against the live sources.
-podman exec <container> cmake3 -G Ninja -S /shared/CTA -B /shared/CTA/build/dev-el9 \
-  -D CMAKE_BUILD_TYPE=RelWithDebInfo -D CTA_VERSION=6-dev
-
-# Build incrementally and run the relevant tests.
-podman exec <container> cmake3 --build /shared/CTA/build/dev-el9 \
-  --target cta-grpc-server-auth cta-unit-tests
-podman exec <container> /shared/CTA/build/dev-el9/tests/cta-unit-tests \
-  --gtest_filter='ValidateJwtTestFixture.*'
-```
+For a new tree, configure `/shared/CTA` into `/shared/CTA/build/dev-<platform>` inside the container (`cmake3` on EL9), with `CTA_BUILD_MODE=compile`, `ENABLE_SCCACHE=ON` and a `CTA_VERSION` containing two nonempty parts separated by one hyphen.
+Match the intended build type and scheduler; use `CTA_SANITIZERS=none` unless sanitizer validation is needed.
 
 Discover build targets with `ninja -t targets all` in the compile tree and tests with the runner's `--gtest_list_tests` option.
 Unit tests are compiled into shared libraries linked into `tests/cta-unit-tests`.

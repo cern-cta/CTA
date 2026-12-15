@@ -6,6 +6,7 @@
 #pragma once
 
 #include <string>
+#include <string_view>
 
 namespace cta::common::dataStructures {
 
@@ -20,7 +21,10 @@ public:
   DriveInfo() = default;
 
   /// Whether the configured device uses the filesystem-backed virtual drive.
-  bool isVirtual() const { return devFilename.starts_with("virtual://"); }
+  bool isVirtual() const { return devFilename.starts_with(m_virtualPrefix); }
+
+  /// Filesystem base directory for a virtual device; requires isVirtual().
+  std::string virtualBaseDirectory() const { return devFilename.substr(m_virtualPrefix.size()); }
 
   /**
    * Constructor.
@@ -62,6 +66,8 @@ public:
   std::string rawLibrarySlot;
 
 private:
+  static constexpr std::string_view m_virtualPrefix = "virtual://";
+
   /**
    * Length check for the various string fields.
    * For now this limit is rather arbitrary.

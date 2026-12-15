@@ -62,8 +62,7 @@ createDrive(const common::dataStructures::DriveInfo& driveInfo, System::virtualW
   if (driveInfo.isVirtual()) {
     // Virtual drives bypass SCSI discovery; construction failures belong to the opening stage.
     setStage("Drive opening failed");
-    const auto baseDir = driveInfo.devFilename.substr(std::string("virtual://").size());
-    drive = std::make_unique<VtlDrive>(driveInfo.driveName, driveInfo.logicalLibrary, baseDir);
+    drive = std::make_unique<VtlDrive>(driveInfo.driveName, driveInfo.logicalLibrary, driveInfo.virtualBaseDirectory());
   } else {
     setStage("Drive discovery failed");
     SCSI::DeviceVector devices(sw);
