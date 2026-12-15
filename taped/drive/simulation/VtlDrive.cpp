@@ -7,13 +7,12 @@
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
-#include "common/simulation/VirtualLibraryConfig.hpp"
 #include "common/simulation/VirtualTapeLookup.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 
 #include <cstring>
 #include <fstream>
-#include <map>
+#include <limits>
 #include <thread>
 
 namespace cta::tape::drive {
@@ -64,12 +63,10 @@ void VtlDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /
   const std::string vid = tapeFile.stem().string();
 
   // Resolve the stationary cartridge metadata against the shared media types.
-  const MediaTypeInfo info = infoForVid(vid);
+  const auto& info = infoForVid(vid);
 
-  m_tape.setCapacity(info.capacityBytes);
-  m_maxWriteRateHz = info.maxWriteRateHz;
-  m_maxReadRateHz = info.maxReadRateHz;
-  m_persistOnFlush = info.persistOnFlush;
+  m_tape.setCapacity(info.capacity_bytes);
+  m_simulationConfig = info.simulation;
 
   loadTape(tapeFile);
   m_currentTapePath = tapeFile;
@@ -93,7 +90,7 @@ void VtlDrive::unloadTape() {
 }
 
 void VtlDrive::flush(void) {
-  if (m_persistOnFlush && !m_currentTapePath.empty()) {
+  if (m_simulationConfig.persist_on_flush && !m_currentTapePath.empty()) {
     saveTape();
   }
 }
@@ -119,7 +116,7 @@ void VtlDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& 
 void VtlDrive::writeBlock(const void* data, size_t count) {
   // One throttle per file: HDR1 is the first block the writer emits for a file.
   if (isFileHeader(data, count)) {
-    throttle(m_maxWriteRateHz, m_lastWriteBlockTime);
+    throttle(m_simulationConfig.max_write_rate_hz, m_lastWriteBlockTime);
   }
   m_tape.writeBlock(data, count);
   m_mountBytesWritten += count;
@@ -139,7 +136,7 @@ void VtlDrive::readExactBlock(void* data, size_t count, const std::string& ctx) 
   // One throttle per file, as on the write side. The content is only known once read, so the
   // sleep follows the header instead of preceding it, which makes no difference to the rate.
   if (isFileHeader(data, count)) {
-    throttle(m_maxReadRateHz, m_lastReadBlockTime);
+    throttle(m_simulationConfig.max_read_rate_hz, m_lastReadBlockTime);
   }
 }
 
@@ -230,15 +227,11 @@ void VtlDrive::parseMediaTypes() {
   const auto config =
     runtime::loadFromToml<common::simulation::VirtualMediaTypesConfig>(m_layout.mediaTypesFile().string());
   for (const auto& mediaType : config.media_types) {
-    m_mediaTypes.emplace(mediaType.name,
-                         MediaTypeInfo {mediaType.capacity_bytes,
-                                        mediaType.simulation.max_write_rate_hz,
-                                        mediaType.simulation.max_read_rate_hz,
-                                        mediaType.simulation.persist_on_flush});
+    m_mediaTypes.emplace(mediaType.name, mediaType);
   }
 }
 
-VtlDrive::MediaTypeInfo VtlDrive::infoForVid(const std::string& vid) const {
+const common::simulation::VirtualMediaTypeConfig& VtlDrive::infoForVid(const std::string& vid) const {
   const auto path = m_layout.tapeConfigFile(vid);
   const auto config = runtime::loadFromToml<common::simulation::VirtualTapeConfig>(path.string());
   const auto it = m_mediaTypes.find(config.media_type);
