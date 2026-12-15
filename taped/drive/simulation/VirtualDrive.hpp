@@ -17,6 +17,18 @@
 
 namespace cta::tape::drive {
 
+/// State owned by a drive's open cartridge session; filesystem markers describe physical state.
+struct VirtualTapeSession {
+  std::filesystem::path m_path;
+  InMemoryTape m_tape;
+  common::simulation::VirtualMediaSimulationConfig m_simulation;
+  uint64_t m_bytesWritten = 0;
+  uint64_t m_bytesRead = 0;
+  // A default timestamp means no file header has been transferred in this session.
+  std::chrono::steady_clock::time_point m_lastWriteTime {};
+  std::chrono::steady_clock::time_point m_lastReadTime {};
+};
+
 /// Filesystem-backed virtual drive for development and system tests.
 /// Tape blocks are held in memory and saved on unload, or on flush when configured.
 /// The media changer moves cartridge files between slots and drive directories.
@@ -181,18 +193,6 @@ private:
 
   // Media-type properties indexed by name, loaded once at construction.
   std::map<std::string, common::simulation::VirtualMediaTypeConfig> m_mediaTypes;
-
-  // Owned only while this object has opened a cartridge; filesystem markers describe physical state.
-  struct VirtualTapeSession {
-    std::filesystem::path m_path;
-    InMemoryTape m_tape;
-    common::simulation::VirtualMediaSimulationConfig m_simulation;
-    uint64_t m_bytesWritten = 0;
-    uint64_t m_bytesRead = 0;
-    // A default timestamp means no file header has been transferred in this session.
-    std::chrono::steady_clock::time_point m_lastWriteTime {};
-    std::chrono::steady_clock::time_point m_lastReadTime {};
-  };
 
   std::optional<VirtualTapeSession> m_session;
 
