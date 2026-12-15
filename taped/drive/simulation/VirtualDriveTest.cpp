@@ -73,7 +73,7 @@ protected:
   const std::string m_lib = "test-lib";
   const std::string m_drive = "STRESS0001";
   const std::string m_vidPrefix = "ST";
-  // 1 MB — large enough that ENOSPC is not a concern unless explicitly tested.
+  // 1 MB is large enough that ENOSPC is not a concern unless explicitly tested.
   static constexpr uint64_t k_defaultCapacity = 1024 * 1024;
 
   void SetUp() override {
@@ -104,6 +104,14 @@ protected:
   void mountBlankTape(const std::string& vid) const {
     writeTapeMetadata(vid);
     std::ofstream(driveDir() / (vid + ".tape"), std::ios::binary);
+    std::ofstream(driveDir() / ".loaded");
+  }
+
+  void remountTape(const std::string& vid) const {
+    cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+    const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+    changer.dismountTape(vid, slot);
+    changer.mountTapeReadWrite(vid, slot);
   }
 };
 
@@ -143,6 +151,66 @@ TEST_F(VirtualDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   EXPECT_EQ(MediaState::Absent, reader.refreshDevice());
 }
 
+TEST_F(VirtualDriveTest, LoadedStateSurvivesDriveObjectsAndRemounts) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.unloadTape();
+
+  VirtualDrive observer(m_drive, m_lib, m_baseDir);
+  EXPECT_FALSE(observer.hasTapeInPlace());
+  EXPECT_EQ(MediaState::NotReady, observer.refreshDevice());
+  EXPECT_THROW(observer.waitUntilTapeLoaded(std::chrono::seconds(1), true), MediaNotReady);
+  EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
+  EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
+
+  changer.dismountTape("ST0001", slot);
+  writeTapeMetadata("ST0002");
+  std::ofstream(slotsDir() / "ST0002.tape");
+  changer.mountTapeReadWrite("ST0002", slot);
+  EXPECT_TRUE(drive.hasTapeInPlace());
+  EXPECT_EQ(MediaState::Ready, observer.refreshDevice());
+  EXPECT_NO_THROW(drive.waitUntilTapeLoaded(std::chrono::seconds(1), true));
+  drive.unloadTape();
+  EXPECT_FALSE(observer.hasTapeInPlace());
+}
+
+TEST_F(VirtualDriveTest, CleanupClearsOrphanedLoadedMarker) {
+  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  std::ofstream(driveDir() / ".loaded");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  EXPECT_FALSE(drive.hasTapeInPlace());
+  EXPECT_EQ(MediaState::NotReady, drive.refreshDevice());
+  EXPECT_THROW(drive.waitUntilTapeLoaded(std::chrono::seconds(1), true), MediaNotReady);
+
+  changer.dismountTape("", slot);
+  EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
+  EXPECT_EQ(MediaState::Absent, drive.refreshDevice());
+}
+
+TEST_F(VirtualDriveTest, FailedSaveKeepsTapeLoadedForRetry) {
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeBlock("payload", 7);
+  // A directory at the temporary output path makes saving fail even when running as root.
+  fs::create_directory(driveDir() / "ST0001.tape.tmp");
+  EXPECT_THROW(drive.unloadTape(), cta::exception::Exception);
+  EXPECT_TRUE(drive.hasTapeInPlace());
+
+  fs::remove(driveDir() / "ST0001.tape.tmp");
+  EXPECT_NO_THROW(drive.unloadTape());
+  EXPECT_FALSE(drive.hasTapeInPlace());
+  remountTape("ST0001");
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  char payload[7];
+  drive.readExactBlock(payload, sizeof(payload), "payload");
+  EXPECT_EQ("payload", std::string(payload, sizeof(payload)));
+}
+
 TEST_F(VirtualDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
@@ -157,6 +225,7 @@ TEST_F(VirtualDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 
   changer.dismountTape("", slot);
+  EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
   EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
   changer.mountTapeReadWrite("ST0002", slot);
   EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
@@ -277,6 +346,7 @@ TEST_F(VirtualDriveTest, ExplicitLabelPersistsAcrossSessions) {
     cta::tape::tapeFile::LabelSession::label(&drive, "ST0001", false);
     drive.unloadTape();
   }
+  remountTape("ST0001");
 
   VirtualDrive drive(m_drive, m_lib, m_baseDir);
   drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
@@ -319,6 +389,7 @@ TEST_F(VirtualDriveTest, DataPersistsAcrossMountCycle) {
     drv.writeBlock(payload.data(), payload.size());  // pos 0
     drv.unloadTape();
   }
+  remountTape(vid);
 
   // The tape file must be non-empty after save.
   ASSERT_GT(fs::file_size(driveDir() / (vid + ".tape")), 0u);
@@ -396,6 +467,7 @@ TEST_F(VirtualDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
   writeTapeMetadata("ST0001");
   std::ofstream(layout.slotTapePath("ST0001"));
   std::ofstream(layout.slotTapePath("ST0002"));
+  std::ofstream(layout.driveLoadedPath(m_drive));
   const auto start = std::chrono::steady_clock::now();
   auto mount = std::async(std::launch::async, [&] { changer.mountTapeReadWrite("ST0001", slot); });
   // Observe the intermediate state rather than relying on a fixed scheduling delay.
@@ -407,6 +479,7 @@ TEST_F(VirtualDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
   }
   EXPECT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
   EXPECT_TRUE(fs::exists(layout.changerLockPath()));
+  EXPECT_FALSE(fs::exists(layout.driveLoadedPath(m_drive)));
   EXPECT_FALSE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_THROW(other.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
   mount.get();
@@ -542,6 +615,7 @@ TEST_F(VirtualDriveTest, TransferRateCeilingsSleepOncePerFile) {
     EXPECT_GE(elapsed, expected) << "write throttle did not sleep once per file";
     drv.unloadTape();
   }
+  remountTape(vid);
 
   {
     VirtualDrive drv(m_drive, m_lib, m_baseDir);
@@ -584,6 +658,7 @@ TEST_F(VirtualDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
     EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
     drv.unloadTape();
   }
+  remountTape(vid);
 
   {
     // A fresh mount starts from zero, as a real drive's log pages do.
@@ -642,6 +717,7 @@ TEST_F(VirtualDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
     drv.writeSyncFileMarks(1);
     drv.unloadTape();
   }
+  remountTape(vid);
 
   {
     VirtualDrive drv2(m_drive, m_lib, m_baseDir);

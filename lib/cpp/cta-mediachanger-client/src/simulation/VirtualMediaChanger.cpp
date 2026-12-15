@@ -20,10 +20,10 @@
 
 namespace {
 
-// Creates an empty lock file without taking ownership of its lifetime. Returns zero or the creation errno.
+// Creates an empty marker file without taking ownership of its lifetime. Returns zero or the creation errno.
 // O_CREAT | O_EXCL atomically creates the file only if absent, returning EEXIST if it already exists.
 // O_WRONLY opens it for writing; no data is written, and the descriptor is closed immediately.
-int createLockFile(const std::filesystem::path& path) {
+int createMarkerFile(const std::filesystem::path& path) {
   const int fd = ::open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
   if (fd < 0) {
     return errno;
@@ -40,7 +40,7 @@ struct ChangerGuard {
   ChangerGuard(std::filesystem::path lockPath, uint32_t timeoutMs) : m_lockPath(std::move(lockPath)) {
     constexpr int kRetryMs = 50;
     for (uint64_t waited = 0;; waited += kRetryMs) {
-      const int error = createLockFile(m_lockPath);
+      const int error = createMarkerFile(m_lockPath);
       if (error == 0) {
         return;
       }
@@ -51,7 +51,7 @@ struct ChangerGuard {
       if (waited >= timeoutMs) {
         throw cta::exception::Exception("VirtualMediaChanger: timeout (" + std::to_string(timeoutMs / 1000)
                                         + " s) waiting for changer lock at " + m_lockPath.string()
-                                        + " — another mount/dismount is stuck or a previous run left a stale lock");
+                                        + "; another mount/dismount is stuck or a previous run left a stale lock");
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(kRetryMs));
     }
@@ -102,8 +102,9 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
     // Cleanup without a known VID ejects the single cartridge present in the drive.
     drivePath = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
     if (drivePath.empty()) {
+      std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
       std::filesystem::remove(m_layout.driveLockPath(m_driveName));
-      return;  // Cleanup also clears an orphaned occupancy marker.
+      return;  // Cleanup also clears orphaned drive markers.
     }
   } else {
     drivePath = m_layout.driveTapePath(m_driveName, vid);
@@ -120,6 +121,7 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
   const auto changerTape = m_layout.changerTapePath(actualVid);
   const auto slotPath = m_layout.slotTapePath(actualVid);
 
+  std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
   std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
   std::filesystem::remove(m_layout.driveLockPath(m_driveName));
@@ -161,11 +163,12 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
 
   // This persistent marker represents occupancy, including an interrupted mount.
   // Dismount (also used by the cleaner session) clears it after ejecting the cartridge.
-  const int error = createLockFile(driveLockPath);
+  const int error = createMarkerFile(driveLockPath);
   if (error != 0) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive occupancy marker at "
                                     + driveLockPath.string() + ": " + std::strerror(error));
   }
+  std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/
   // The robot remains occupied while transporting the cartridge.
   if (m_mountDurationMaxMs > 0) {
@@ -173,6 +176,12 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
     std::this_thread::sleep_for(std::chrono::milliseconds(delay(m_rng)));
   }
   std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/
+  const auto loadedPath = m_layout.driveLoadedPath(m_driveName);
+  const int loadError = createMarkerFile(loadedPath);
+  if (loadError != 0) {
+    throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create loaded marker at "
+                                    + loadedPath.string() + ": " + std::strerror(loadError));
+  }
 }
 
 }  // namespace cta::mediachanger

@@ -37,28 +37,32 @@ VirtualDrive::VirtualDrive(std::string driveName, std::string logicalLibraryName
 }
 
 bool VirtualDrive::hasTapeInPlace() {
-  return !m_unloaded && !common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName)).empty();
+  return !common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName)).empty()
+         && std::filesystem::exists(m_layout.driveLoadedPath(m_driveName));
 }
 
 MediaState VirtualDrive::refreshDevice() {
-  if (hasTapeInPlace()) {
-    return MediaState::Ready;
+  if (!common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName)).empty()) {
+    return std::filesystem::exists(m_layout.driveLoadedPath(m_driveName)) ? MediaState::Ready : MediaState::NotReady;
   }
-  // An interrupted move still requires robotic cleanup, even without a readable cartridge.
-  return std::filesystem::exists(m_layout.driveLockPath(m_driveName)) ? MediaState::NotReady : MediaState::Absent;
+  // Orphaned markers and interrupted moves still require robotic cleanup.
+  if (std::filesystem::exists(m_layout.driveLockPath(m_driveName))
+      || std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
+    return MediaState::NotReady;
+  }
+  return MediaState::Absent;
 }
 
 void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bool /*retryWhenAbsent*/) {
+  const auto tapeFile = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
+  if (tapeFile.empty() || !std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
+    throw MediaNotReady("No virtual tape loaded in drive " + m_driveName);
+  }
+
   // Cleanup may request readiness again; do not discard unsaved blocks.
   if (!m_currentTapePath.empty()) {
     return;
   }
-
-  const auto tapeFile = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
-  if (tapeFile.empty()) {
-    throw MediaNotReady("No virtual tape mounted in drive " + m_driveName);
-  }
-  m_unloaded = false;
 
   const std::string vid = tapeFile.stem().string();
 
@@ -84,9 +88,10 @@ void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bo
 void VirtualDrive::unloadTape() {
   if (!m_currentTapePath.empty()) {
     saveTape();
-    m_currentTapePath.clear();
   }
-  m_unloaded = true;
+  // Publish unloading only after the cartridge contents have been saved successfully.
+  std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
+  m_currentTapePath.clear();
 }
 
 void VirtualDrive::flush(void) {
