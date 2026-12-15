@@ -12,7 +12,7 @@ Keep init-host-certs last: the caller appends its certificate volume mount to th
 */}}
 {{- define "dcache.certs.init" }}
         - name: wait-for-postgres
-          image: postgres:17
+          image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
           command: [sh, -ec]
           args:
             - |
@@ -40,7 +40,7 @@ Keep init-host-certs last: the caller appends its certificate volume mount to th
             - name: dcache-config
               mountPath: /database-config
         - name: init-host-certs
-          image: docker.io/dcache/ci-init-cert:1.4
+          image: docker.io/dcache/ci-init-cert:1.4@sha256:a08774cda2ca0b156f9683203e5067cef4030ad00d61238ac6c7ecc33eb74c45
           securityContext:
             runAsUser: 0
             runAsGroup: 0
