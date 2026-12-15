@@ -237,7 +237,7 @@ RdbmsCatalogueGetTapesItor::RdbmsCatalogueGetTapesItor(log::Logger& log,
       || m_searchCriteria.full.has_value() || m_searchCriteria.diskFileIds.has_value()
       || m_searchCriteria.state.has_value() || m_searchCriteria.fromCastor.has_value()
       || m_searchCriteria.purchaseOrder.has_value() || m_searchCriteria.physicalLibraryName.has_value()
-      || m_searchCriteria.checkMissingFileCopies.has_value()) {
+      || m_searchCriteria.checkMissingFileCopies.value_or(false)) {
     sql += R"SQL( WHERE )SQL";
   }
 
