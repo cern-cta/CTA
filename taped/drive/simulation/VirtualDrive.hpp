@@ -25,16 +25,13 @@ public:
   VirtualDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir);
   ~VirtualDrive() override = default;
 
-  /// Load the cartridge selected by the changer.
+  /// Read the loaded cartridge into memory; throw MediaNotReady if no cartridge is marked loaded.
   void waitUntilTapeLoaded(std::chrono::milliseconds timeout, bool retryWhenAbsent) override;
 
   MediaState refreshDevice() override;
 
-  /**
-   * Serialises the current m_tape state back to the *.tape file via an atomic
-   * tmp-rename, then marks the tape as absent.  Saving is skipped if no tape
-   * was ever loaded in this session.
-   */
+  /// Save any cartridge opened by this session, then remove the shared .loaded marker.
+  /// The cartridge remains in the drive directory until robotic dismount.
   void unloadTape() override;
 
   // Drive-status and hardware-info overrides.
@@ -179,7 +176,6 @@ private:
   const common::simulation::VirtualLibraryLayout m_layout;
 
   InMemoryTape m_tape;
-  bool m_unloaded = false;
   lbpToUse m_lbpToUse = lbpToUse::disabled;
 
   // Media-type properties indexed by name, loaded once at construction.

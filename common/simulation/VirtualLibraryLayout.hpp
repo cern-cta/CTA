@@ -39,6 +39,11 @@ public:
     return driveDirectory(driveName) / ".lock";
   }
 
+  // Cartridge location and mechanism state are independent; only a loaded drive has this marker.
+  std::filesystem::path driveLoadedPath(const std::string& driveName) const {
+    return driveDirectory(driveName) / ".loaded";
+  }
+
   std::filesystem::path driveDirectory(const std::string& driveName) const { return drivesDirectory() / driveName; }
 
   std::filesystem::path slotTapePath(const std::string& vid) const { return slotsDirectory() / (vid + ".tape"); }

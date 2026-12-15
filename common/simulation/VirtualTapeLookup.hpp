@@ -21,7 +21,7 @@ inline std::filesystem::path findMountedTape(const std::filesystem::path& driveD
     }
     if (!tapePath.empty()) {
       throw cta::exception::Exception("Multiple .tape files in " + driveDirectory.string()
-                                      + " — only one tape can be mounted at a time");
+                                      + "; only one tape can be mounted at a time");
     }
     tapePath = entry.path();
   }

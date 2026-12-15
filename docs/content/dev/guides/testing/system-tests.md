@@ -136,6 +136,10 @@ Each cartridge has stationary metadata in `config/<library>/tapes/<VID>.toml`, c
 Taped resolves this reference against the shared definitions; VIDs do not encode media types.
 Generated TOML keys use snake_case; Helm values retain their camelCase names.
 
+Within `contents/<library>/`, cartridge files move between `slots/`, `changer/`, and `drives/<drive>/` to represent their physical location.
+A `.loaded` marker in the drive directory records that the mounted cartridge is loaded in the drive mechanism.
+Mounting creates the marker; unloading saves the cartridge and removes the marker, leaving the cartridge in the drive until robotic dismount.
+
 Libraries are keyed by logical library name, so Helm overrides can update one library without replacing the others.
 Set an unwanted library entry to `null` to remove it, including the default `SIM_LIB_1` when defining a different inventory.
 Logical library names retain their case and underscores in CTA configuration and simulator paths.
