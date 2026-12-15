@@ -449,6 +449,10 @@ TEST_F(VirtualDriveTest, DataPersistsAcrossMountCycle) {
     char buf[64] = {};
     const ssize_t n = drv2.readBlock(buf, sizeof(buf));  // payload at pos 0
     EXPECT_EQ("persistent data block", std::string(buf, static_cast<size_t>(n)));
+    // A retrieval-only session must unload even when creating a save file would fail.
+    fs::create_directory(driveDir() / (vid + ".tape.tmp"));
+    EXPECT_NO_THROW(drv2.unloadTape());
+    EXPECT_FALSE(drv2.hasTapeInPlace());
   }
 }
 
@@ -483,6 +487,31 @@ TEST_F(VirtualDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
   std::string persisted(payload.size(), '\0');
   reader.readExactBlock(persisted.data(), persisted.size(), "flushed payload");
   EXPECT_EQ(payload, persisted);
+
+  // Successful flushes leave no pending changes, including after zero-count file mark writes.
+  fs::create_directory(driveDir() / (vid + ".tape.tmp"));
+  drv.writeSyncFileMarks(0);
+  drv.writeImmediateFileMarks(0);
+  EXPECT_NO_THROW(drv.flush());
+  EXPECT_NO_THROW(drv.unloadTape());
+}
+
+TEST_F(VirtualDriveTest, FileMarkWritesPersistAfterSuccessfulFlush) {
+  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.persistOnFlush = true});
+  const std::string vid = "ST0004";
+  mountBlankTape(vid);
+
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeSyncFileMarks(1);
+  drive.flush();
+  drive.writeImmediateFileMarks(1);
+  drive.unloadTape();
+
+  remountTape(vid);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  EXPECT_NO_THROW(drive.readFileMark("synchronous file mark"));
+  EXPECT_NO_THROW(drive.readFileMark("immediate file mark"));
 }
 
 TEST_F(VirtualDriveTest, MediaTypeCapacityIsApplied) {

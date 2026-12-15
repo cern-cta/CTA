@@ -83,7 +83,7 @@ VirtualTapeSession& VirtualDrive::session() {
 
 void VirtualDrive::unloadTape() {
   if (m_session) {
-    saveTape(*m_session);
+    savePendingChanges(*m_session);
   }
   // Retain the session if saving or publishing the unloaded state fails, so cleanup can retry.
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
@@ -91,9 +91,9 @@ void VirtualDrive::unloadTape() {
 }
 
 void VirtualDrive::flush(void) {
-  const auto& current = session();
+  auto& current = session();
   if (current.m_simulation.persist_on_flush) {
-    saveTape(current);
+    savePendingChanges(current);
   }
 }
 
@@ -122,7 +122,16 @@ void VirtualDrive::writeBlock(const void* data, size_t count) {
     throttle(current.m_simulation.max_write_rate_hz, current.m_lastWriteTime);
   }
   current.m_tape.writeBlock(data, count);
+  current.m_dirty = true;
   current.m_bytesWritten += count;
+}
+
+void VirtualDrive::writeSyncFileMarks(size_t count) {
+  auto& current = session();
+  current.m_tape.writeSyncFileMarks(count);
+  if (count > 0) {
+    current.m_dirty = true;
+  }
 }
 
 ssize_t VirtualDrive::readBlock(void* data, size_t count) {
@@ -145,13 +154,18 @@ void VirtualDrive::readExactBlock(void* data, size_t count, const std::string& c
   }
 }
 
-void VirtualDrive::saveTape(const VirtualTapeSession& current) {
+void VirtualDrive::savePendingChanges(VirtualTapeSession& current) {
+  if (!current.m_dirty) {
+    return;
+  }
+
   const auto tmpPath = std::filesystem::path(current.m_path.string() + ".tmp");
 
   {
     std::ofstream f(tmpPath, std::ios::binary | std::ios::trunc);
     if (!f) {
-      throw cta::exception::Exception("VirtualDrive::saveTape: cannot open " + tmpPath.string() + " for writing");
+      throw cta::exception::Exception("VirtualDrive::savePendingChanges: cannot open " + tmpPath.string()
+                                      + " for writing");
     }
 
     const auto write32 = [&](uint32_t v) { f.write(reinterpret_cast<const char*>(&v), sizeof(v)); };
@@ -172,12 +186,13 @@ void VirtualDrive::saveTape(const VirtualTapeSession& current) {
     f.flush();
     if (!f) {
       std::filesystem::remove(tmpPath);
-      throw cta::exception::Exception("VirtualDrive::saveTape: I/O error writing " + tmpPath.string()
+      throw cta::exception::Exception("VirtualDrive::savePendingChanges: I/O error writing " + tmpPath.string()
                                       + " (disk full? check shared volume space)");
     }
   }
 
   std::filesystem::rename(tmpPath, current.m_path);
+  current.m_dirty = false;
 }
 
 InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint64_t capacity) {
