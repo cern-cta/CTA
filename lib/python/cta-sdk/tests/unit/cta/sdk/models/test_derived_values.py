@@ -27,7 +27,7 @@ def _tape(*, capacity: int, physical: int, logical: int, is_full: bool) -> Tape:
         vendor="IBM",
         purchase_order="",
         logical_library_name="ll",
-        physical_library_name=None,
+        physical_library_name="",
         tape_pool_name="tp",
         virtual_organization_name="vo",
         encryption_key_name=None,

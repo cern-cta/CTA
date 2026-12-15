@@ -6,7 +6,7 @@
 from datetime import UTC, datetime
 
 import pytest
-from cta.cli.display.formatters import DataClassFormatterProvider
+from cta.cli.display.formatters import DataClassFormatterProvider, DataClassProtocol
 from cta.cli.display.printers import print_dataclasses  # also registers the custom formatters
 from cta.sdk.models import (
     ArchiveFile,
@@ -28,7 +28,7 @@ FILE = File(
 )
 
 
-def table_row(obj: object) -> dict[str, str]:
+def table_row(obj: DataClassProtocol) -> dict[str, str]:
     """Return the cells of the table row of `obj`, by header."""
     formatter = DataClassFormatterProvider.get(type(obj))
     headers = [header.plain for header in formatter.table_headers(obj)]

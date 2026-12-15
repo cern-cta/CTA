@@ -9,7 +9,7 @@ from cta.sdk.models import ComponentVersion
 
 def test_empty_protobuf_version_is_none():
     client = CtaClientCtaAdmin.__new__(CtaClientCtaAdmin)
-    client._cta_admin_wrapper = MagicMock(
+    client._cta_admin_wrapper = MagicMock(  # pyright: ignore[reportPrivateUsage]
         cta_version={
             "clientVersion": {"ctaVersion": "5.11", "xrootdSsiProtobufInterfaceVersion": ""},
             "serverVersion": {"ctaVersion": "5.11", "xrootdSsiProtobufInterfaceVersion": "v1.15"},

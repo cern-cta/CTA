@@ -6,7 +6,7 @@
 import json
 from datetime import timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from cta.cli.display.dataclass_formatters.drive import DriveFormatter, EnrichedDriveFormatter
@@ -31,9 +31,9 @@ def _drive(tape_session: TapeSession | None) -> Drive:
         host_name="tpsrv01",
         desired_state=DriveOperatingState.UP,
         state=DriveOperatingState.UP,
-        state_reason=None,
+        state_reason="",
         device_path="/dev/nst0",
-        physical_library_name=None,
+        physical_library_name="",
         physical_library_slot="",
         tape_session=tape_session,
         state_change_age=timedelta(0),
@@ -73,5 +73,5 @@ def test_idle_drive_json():
 def test_tape_json_has_the_usage_ratio():
     formatter = TapeFormatter(Tape)
     with patch("cta.cli.display.formatters.asdict", return_value={"vid": "V00001"}):
-        tape = type("FakeTape", (), {"usage_ratio": 0.5})()
+        tape = MagicMock(spec=Tape, usage_ratio=0.5)
         assert json.loads(formatter.to_json(tape)) == {"vid": "V00001", "usage_ratio": 0.5}
