@@ -24,10 +24,6 @@ public:
 
   explicit InMemoryTape(uint64_t capacity = std::numeric_limits<uint64_t>::max()) noexcept;
 
-  // --- Compression stats (based on block data) ---
-  compressionStats getCompression();
-  void clearCompressionStats();
-
   // --- Block positioning ---
   void positionToLogicalObject(uint32_t blockId);
   positionInfo getPositionInfo();
@@ -62,7 +58,6 @@ private:
   std::vector<Block> m_blocks;
   uint32_t m_currentPosition = 0;
   uint64_t m_capacity;
-  int m_beginOfCompressStats = 0;
 
   uint64_t getRemainingSpace(uint32_t pos) const;
 };

@@ -25,6 +25,8 @@ struct VirtualTapeSession {
   bool m_dirty = false;
   uint64_t m_bytesWritten = 0;
   uint64_t m_bytesRead = 0;
+  uint64_t m_bytesWrittenAtCompressionReset = 0;
+  uint64_t m_bytesReadAtCompressionReset = 0;
   // A default timestamp means no file header has been transferred in this session.
   std::chrono::steady_clock::time_point m_lastWriteTime {};
   std::chrono::steady_clock::time_point m_lastReadTime {};
@@ -77,10 +79,13 @@ public:
   /// Read one complete block, applying the configured file-rate limit at HDR1 labels.
   void readExactBlock(void* data, size_t count, const std::string& ctx) override;
 
-  // --- Delegation to InMemoryTape (tape-block operations) ---
-  compressionStats getCompression() override { return session().m_tape.getCompression(); }
+  /// Report bytes transferred since the last reset; virtual tapes do not compress data.
+  compressionStats getCompression() override;
 
-  void clearCompressionStats() override { session().m_tape.clearCompressionStats(); }
+  /// Reset compression accounting without changing the per-mount counters.
+  void clearCompressionStats() override;
+
+  // --- Delegation to InMemoryTape (tape-block operations) ---
 
   void positionToLogicalObject(uint32_t b) override { session().m_tape.positionToLogicalObject(b); }
 
