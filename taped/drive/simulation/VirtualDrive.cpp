@@ -12,8 +12,8 @@
 
 #include <cstring>
 #include <fstream>
-#include <limits>
 #include <thread>
+#include <utility>
 
 namespace cta::tape::drive {
 
@@ -31,8 +31,7 @@ namespace cta::tape::drive {
 
 VirtualDrive::VirtualDrive(std::string driveName, std::string logicalLibraryName, std::filesystem::path baseDir)
     : m_driveName(std::move(driveName)),
-      m_layout(std::move(baseDir), std::move(logicalLibraryName)),
-      m_tape(std::numeric_limits<uint64_t>::max()) {
+      m_layout(std::move(baseDir), std::move(logicalLibraryName)) {
   parseMediaTypes();
 }
 
@@ -60,43 +59,41 @@ void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bo
   }
 
   // Cleanup may request readiness again; do not discard unsaved blocks.
-  if (!m_currentTapePath.empty()) {
+  if (m_session) {
+    if (m_session->m_path != tapeFile) {
+      throw MediaNotReady("Virtual drive " + m_driveName
+                          + " has a different cartridge open: " + m_session->m_path.string());
+    }
     return;
   }
 
-  const std::string vid = tapeFile.stem().string();
+  const auto& info = infoForVid(tapeFile.stem().string());
+  // Publish a complete session only after metadata and cartridge contents have been read successfully.
+  m_session = VirtualTapeSession {.m_path = tapeFile,
+                                  .m_tape = loadTape(tapeFile, info.capacity_bytes),
+                                  .m_simulation = info.simulation};
+}
 
-  // Resolve the stationary cartridge metadata against the shared media types.
-  const auto& info = infoForVid(vid);
-
-  m_tape.setCapacity(info.capacity_bytes);
-  m_simulationConfig = info.simulation;
-
-  loadTape(tapeFile);
-  m_currentTapePath = tapeFile;
-  m_tape.resetPosition();
-
-  // A real drive's log-page counters cover the current mount only; reset them with the cartridge.
-  m_mountBytesWritten = 0;
-  m_mountBytesRead = 0;
-  // Reset the throttle clocks too: the gap the tape change leaves is not queue wait, and mirroring
-  // it would make the first file of every cartridge pay the mount delay a second time.
-  m_lastWriteBlockTime = {};
-  m_lastReadBlockTime = {};
+VirtualDrive::VirtualTapeSession& VirtualDrive::session() {
+  if (!m_session) {
+    throw MediaNotReady("No virtual tape session open in drive " + m_driveName + "; call waitUntilTapeLoaded first");
+  }
+  return *m_session;
 }
 
 void VirtualDrive::unloadTape() {
-  if (!m_currentTapePath.empty()) {
-    saveTape();
+  if (m_session) {
+    saveTape(*m_session);
   }
-  // Publish unloading only after the cartridge contents have been saved successfully.
+  // Retain the session if saving or publishing the unloaded state fails, so cleanup can retry.
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
-  m_currentTapePath.clear();
+  m_session.reset();
 }
 
 void VirtualDrive::flush(void) {
-  if (m_simulationConfig.persist_on_flush && !m_currentTapePath.empty()) {
-    saveTape();
+  const auto& current = session();
+  if (current.m_simulation.persist_on_flush) {
+    saveTape(current);
   }
 }
 
@@ -119,34 +116,37 @@ void VirtualDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_poi
 }
 
 void VirtualDrive::writeBlock(const void* data, size_t count) {
+  auto& current = session();
   // One throttle per file: HDR1 is the first block the writer emits for a file.
   if (isFileHeader(data, count)) {
-    throttle(m_simulationConfig.max_write_rate_hz, m_lastWriteBlockTime);
+    throttle(current.m_simulation.max_write_rate_hz, current.m_lastWriteTime);
   }
-  m_tape.writeBlock(data, count);
-  m_mountBytesWritten += count;
+  current.m_tape.writeBlock(data, count);
+  current.m_bytesWritten += count;
 }
 
 ssize_t VirtualDrive::readBlock(void* data, size_t count) {
-  const ssize_t read = m_tape.readBlock(data, count);
+  auto& current = session();
+  const ssize_t read = current.m_tape.readBlock(data, count);
   if (read > 0) {
-    m_mountBytesRead += static_cast<uint64_t>(read);
+    current.m_bytesRead += static_cast<uint64_t>(read);
   }
   return read;
 }
 
 void VirtualDrive::readExactBlock(void* data, size_t count, const std::string& ctx) {
-  m_tape.readExactBlock(data, count, ctx);
-  m_mountBytesRead += count;
+  auto& current = session();
+  current.m_tape.readExactBlock(data, count, ctx);
+  current.m_bytesRead += count;
   // One throttle per file, as on the write side. The content is only known once read, so the
   // sleep follows the header instead of preceding it, which makes no difference to the rate.
   if (isFileHeader(data, count)) {
-    throttle(m_simulationConfig.max_read_rate_hz, m_lastReadBlockTime);
+    throttle(current.m_simulation.max_read_rate_hz, current.m_lastReadTime);
   }
 }
 
-void VirtualDrive::saveTape() const {
-  const auto tmpPath = std::filesystem::path(m_currentTapePath.string() + ".tmp");
+void VirtualDrive::saveTape(const VirtualTapeSession& current) {
+  const auto tmpPath = std::filesystem::path(current.m_path.string() + ".tmp");
 
   {
     std::ofstream f(tmpPath, std::ios::binary | std::ios::trunc);
@@ -160,7 +160,7 @@ void VirtualDrive::saveTape() const {
     write32(k_magic);
     write32(k_version);
 
-    for (const auto& block : m_tape.blocks()) {
+    for (const auto& block : current.m_tape.blocks()) {
       const uint64_t sz = block.data.size();
       write64(sz);
       if (sz > 0) {
@@ -177,14 +177,14 @@ void VirtualDrive::saveTape() const {
     }
   }
 
-  std::filesystem::rename(tmpPath, m_currentTapePath);
+  std::filesystem::rename(tmpPath, current.m_path);
 }
 
-void VirtualDrive::loadTape(const std::filesystem::path& tapePath) {
+InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint64_t capacity) {
+  InMemoryTape tape(capacity);
   if (std::filesystem::file_size(tapePath) == 0) {
     // Empty files represent blank tapes awaiting explicit labeling.
-    m_tape.loadBlocks({});
-    return;
+    return tape;
   }
 
   std::ifstream f(tapePath, std::ios::binary);
@@ -225,7 +225,8 @@ void VirtualDrive::loadTape(const std::filesystem::path& tapePath) {
     }
     blocks.push_back(std::move(block));
   }
-  m_tape.loadBlocks(std::move(blocks));
+  tape.loadBlocks(std::move(blocks));
+  return tape;
 }
 
 void VirtualDrive::parseMediaTypes() {
@@ -249,11 +250,11 @@ const common::simulation::VirtualMediaTypeConfig& VirtualDrive::infoForVid(const
 
 cta::tape::drive::driveStatus VirtualDrive::getDriveStatus() {
   const bool ready = refreshDevice() == MediaState::Ready;
-  // Position flags are meaningful only while the cartridge is loaded.
+  // Position is known only after this object has opened the loaded cartridge.
   return {.ready = ready,
           .writeProtection = ready && isWriteProtected(),
-          .eod = ready && isAtEOD(),
-          .bot = ready && isAtBOT(),
+          .eod = ready && m_session && isAtEOD(),
+          .bot = ready && m_session && isAtBOT(),
           .hasTapeInPlace = ready};
 }
 

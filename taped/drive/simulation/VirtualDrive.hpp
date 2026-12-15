@@ -12,6 +12,7 @@
 #include <chrono>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 
 namespace cta::tape::drive {
@@ -19,6 +20,7 @@ namespace cta::tape::drive {
 /// Filesystem-backed virtual drive for development and system tests.
 /// Tape blocks are held in memory and saved on unload, or on flush when configured.
 /// The media changer moves cartridge files between slots and drive directories.
+/// Tape I/O and position queries require a session opened by waitUntilTapeLoaded(); unload closes it.
 class VirtualDrive : public DriveInterface {
 public:
   /// Read shared media types from baseDir/config/media-types.toml.
@@ -63,47 +65,47 @@ public:
   void readExactBlock(void* data, size_t count, const std::string& ctx) override;
 
   // --- Delegation to InMemoryTape (tape-block operations) ---
-  compressionStats getCompression() override { return m_tape.getCompression(); }
+  compressionStats getCompression() override { return session().m_tape.getCompression(); }
 
-  void clearCompressionStats() override { m_tape.clearCompressionStats(); }
+  void clearCompressionStats() override { session().m_tape.clearCompressionStats(); }
 
-  void positionToLogicalObject(uint32_t b) override { m_tape.positionToLogicalObject(b); }
+  void positionToLogicalObject(uint32_t b) override { session().m_tape.positionToLogicalObject(b); }
 
-  positionInfo getPositionInfo() override { return m_tape.getPositionInfo(); }
+  positionInfo getPositionInfo() override { return session().m_tape.getPositionInfo(); }
 
-  physicalPositionInfo getPhysicalPositionInfo() override { return m_tape.getPhysicalPositionInfo(); }
+  physicalPositionInfo getPhysicalPositionInfo() override { return session().m_tape.getPhysicalPositionInfo(); }
 
   std::vector<endOfWrapPosition> getEndOfWrapPositions() override;
   void enableCRC32CLogicalBlockProtectionReadOnly() override;
   void enableCRC32CLogicalBlockProtectionReadWrite() override;
   void disableLogicalBlockProtection() override;
 
-  void fastSpaceToEOM(void) override { m_tape.fastSpaceToEOM(); }
+  void fastSpaceToEOM(void) override { session().m_tape.fastSpaceToEOM(); }
 
-  void rewind(void) override { m_tape.rewind(); }
+  void rewind(void) override { session().m_tape.rewind(); }
 
-  void spaceToEOM(void) override { m_tape.spaceToEOM(); }
+  void spaceToEOM(void) override { session().m_tape.spaceToEOM(); }
 
-  void spaceFileMarksBackwards(size_t count) override { m_tape.spaceFileMarksBackwards(count); }
+  void spaceFileMarksBackwards(size_t count) override { session().m_tape.spaceFileMarksBackwards(count); }
 
-  void spaceFileMarksForward(size_t count) override { m_tape.spaceFileMarksForward(count); }
+  void spaceFileMarksForward(size_t count) override { session().m_tape.spaceFileMarksForward(count); }
 
   /// Persist the mounted cartridge only when its media type enables persist_on_flush.
   void flush(void) override;
 
-  void writeSyncFileMarks(size_t count) override { m_tape.writeSyncFileMarks(count); }
+  void writeSyncFileMarks(size_t count) override { session().m_tape.writeSyncFileMarks(count); }
 
-  void writeImmediateFileMarks(size_t count) override { m_tape.writeImmediateFileMarks(count); }
+  void writeImmediateFileMarks(size_t count) override { session().m_tape.writeImmediateFileMarks(count); }
 
-  void readFileMark(const std::string& ctx) override { m_tape.readFileMark(ctx); }
+  void readFileMark(const std::string& ctx) override { session().m_tape.readFileMark(ctx); }
 
   bool isWriteProtected() override;
 
-  bool isAtBOT() override { return m_tape.isAtBOT(); }
+  bool isAtBOT() override { return session().m_tape.isAtBOT(); }
 
-  bool isAtEOD() override { return m_tape.isAtEOD(); }
+  bool isAtEOD() override { return session().m_tape.isAtEOD(); }
 
-  bool isTapeBlank() override { return m_tape.isTapeBlank(); }
+  bool isTapeBlank() override { return session().m_tape.isTapeBlank(); }
 
   lbpToUse getLbpToUse() override;
 
@@ -114,20 +116,20 @@ public:
 
   std::string getDriveFirmwareVersion() override { return "0.0"; }
 
-  // Match the hardware log-page keys, with measured bytes and no simulated medium errors.
+  // Match hardware log-page keys; report current-session bytes, or zero without an open session.
   std::map<std::string, uint64_t> getTapeWriteErrors() override {
     return {
-      {"mountTotalCorrectedWriteErrors",   0                  },
-      {"mountTotalWriteBytesProcessed",    m_mountBytesWritten},
-      {"mountTotalUncorrectedWriteErrors", 0                  }
+      {"mountTotalCorrectedWriteErrors",   0                                        },
+      {"mountTotalWriteBytesProcessed",    m_session ? m_session->m_bytesWritten : 0},
+      {"mountTotalUncorrectedWriteErrors", 0                                        }
     };
   }
 
   std::map<std::string, uint64_t> getTapeReadErrors() override {
     return {
-      {"mountTotalCorrectedReadErrors",   0               },
-      {"mountTotalReadBytesProcessed",    m_mountBytesRead},
-      {"mountTotalUncorrectedReadErrors", 0               }
+      {"mountTotalCorrectedReadErrors",   0                                     },
+      {"mountTotalReadBytesProcessed",    m_session ? m_session->m_bytesRead : 0},
+      {"mountTotalUncorrectedReadErrors", 0                                     }
     };
   }
 
@@ -175,29 +177,27 @@ private:
   const std::string m_driveName;
   const common::simulation::VirtualLibraryLayout m_layout;
 
-  InMemoryTape m_tape;
   lbpToUse m_lbpToUse = lbpToUse::disabled;
 
   // Media-type properties indexed by name, loaded once at construction.
   std::map<std::string, common::simulation::VirtualMediaTypeConfig> m_mediaTypes;
 
-  // Full path to the *.tape file in drives/<driveName>/ after waitUntilTapeLoaded().
-  // Empty when no tape is loaded in the current session.
-  std::filesystem::path m_currentTapePath;
+  // Owned only while this object has opened a cartridge; filesystem markers describe physical state.
+  struct VirtualTapeSession {
+    std::filesystem::path m_path;
+    InMemoryTape m_tape;
+    common::simulation::VirtualMediaSimulationConfig m_simulation;
+    uint64_t m_bytesWritten = 0;
+    uint64_t m_bytesRead = 0;
+    // A default timestamp means no file header has been transferred in this session.
+    std::chrono::steady_clock::time_point m_lastWriteTime {};
+    std::chrono::steady_clock::time_point m_lastReadTime {};
+  };
 
-  // Bytes written to and read from the cartridge since it was loaded, reported through
-  // getTapeWriteErrors()/getTapeReadErrors() as a real drive reports its SCSI log-page counters.
-  // Reset by waitUntilTapeLoaded() for each newly loaded cartridge.
-  uint64_t m_mountBytesWritten = 0;
-  uint64_t m_mountBytesRead = 0;
+  std::optional<VirtualTapeSession> m_session;
 
-  // Active cartridge's file-rate limits (zero disables throttling) and flush policy.
-  common::simulation::VirtualMediaSimulationConfig m_simulationConfig;
-
-  // Default-constructed time_point (epoch) signals "no file transferred yet on this cartridge".
-  // Both are reset when a cartridge is loaded, so the tape change is not mistaken for queue wait.
-  std::chrono::steady_clock::time_point m_lastWriteBlockTime;
-  std::chrono::steady_clock::time_point m_lastReadBlockTime;
+  /// Require an open cartridge session for tape I/O and position queries.
+  VirtualTapeSession& session();
 
   /// True when the block is the HDR1 label, i.e. the first block of a file: the per-file marker
   /// both throttles key off.
@@ -210,12 +210,11 @@ private:
   static constexpr uint32_t k_magic = 0x43544150;  // 'CTAP'
   static constexpr uint32_t k_version = 1;
 
-  // Serialise m_tape to m_currentTapePath via an atomic tmp+rename.
-  void saveTape() const;
+  // Save the session cartridge via an atomic tmp+rename.
+  static void saveTape(const VirtualTapeSession& session);
 
-  // Deserialise from tapePath into m_tape.  Clears m_tape first.
-  // An empty file leaves m_tape empty (blank tape).
-  void loadTape(const std::filesystem::path& tapePath);
+  // Prepare cartridge contents without modifying the active session; an empty file is a blank tape.
+  static InMemoryTape loadTape(const std::filesystem::path& tapePath, uint64_t capacity);
 
   // Load shared media-type definitions; throws if missing or invalid.
   void parseMediaTypes();
