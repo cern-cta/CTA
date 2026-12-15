@@ -1,7 +1,7 @@
 {
   "vid": "V00002",
   "tape_pool_name": "tp_ci",
-  "state": "pending",
+  "state": "PENDING",
   "failed_file_count": 0,
   "disk_buffer_url": "root://buffer",
   "duration": 0.0,

@@ -25,11 +25,11 @@ class UserMountRule:
 
     @override
     def __str__(self) -> str:
-        return f"UserMountRule({self.user_name})"
+        return f"UserMountRule({self.user_name}, {self.disk_instance_name})"
 
     @override
     def __hash__(self) -> int:
-        return hash(self.user_name)
+        return hash((self.user_name, self.disk_instance_name))
 
     @override
     def __eq__(self, other: object):

@@ -146,7 +146,11 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         Returns:
             JSON string representation.
         """
-        return json.dumps(asdict(obj), cls=CtaSdkJsonEncoder)
+        return json.dumps(self._json_object(obj), cls=CtaSdkJsonEncoder)
+
+    def _json_object(self, obj: D) -> dict[str, Any]:
+        """Get the content of the JSON output: the fields of the object, without its properties."""
+        return asdict(obj)
 
     def to_table(self, obj: D) -> Table:
         """Convert dataclass object to Rich table.

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from itertools import groupby
-from typing import Annotated, Final, Literal, override
+from typing import Annotated, Any, Final, Literal, override
 
 from cta.sdk.units import Byte
 
@@ -189,5 +189,9 @@ def summarize(
 
         summaries.append(summary)
 
-    # `tapes_count` is None for archive queues: sort it as 0, like the Rust client.
-    return sorted(summaries, key=lambda summary: getattr(summary, order_by) or 0)
+    def sort_key(summary: QueueSummary) -> Any:
+        value = getattr(summary, order_by)
+        # `tapes_count` is None for archive queues: sort it as 0, like the Rust client.
+        return 0 if value is None else value
+
+    return sorted(summaries, key=sort_key)

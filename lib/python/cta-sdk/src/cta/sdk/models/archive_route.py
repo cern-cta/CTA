@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from dataclasses import dataclass
-from enum import Enum
+from enum import auto
 from typing import Final, override
 
 from .metadata import Metadata
+from .named_enum import NamedEnum
 
 
-class ArchiveRouteType(Enum):
+class ArchiveRouteType(NamedEnum):
     """CTA supports two types of archive route.
 
     Attributes:
@@ -16,8 +17,8 @@ class ArchiveRouteType(Enum):
         REPACK: For repack worflow
     """
 
-    DEFAULT = "default"
-    REPACK = "repack"
+    DEFAULT = auto()
+    REPACK = auto()
 
 
 @dataclass(eq=False)

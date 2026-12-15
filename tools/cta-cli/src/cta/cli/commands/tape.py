@@ -20,7 +20,6 @@ This module provides comprehensive tape management commands including:
 Commands are aliased for convenience (e.g., "tape" -> "ta").
 """
 
-import json
 import subprocess
 from datetime import timedelta
 from logging import getLogger
@@ -124,8 +123,8 @@ def update(
     """
     if verification_status is not None:
         try:
-            verification_status_instance = VerificationStatus.from_dict(json.loads(verification_status))
-        except (json.JSONDecodeError, KeyError, ValueError) as e:
+            verification_status_instance = VerificationStatus.from_json(verification_status)
+        except (KeyError, ValueError) as e:
             raise click.BadParameter("Invalid verification status format") from e
     else:
         verification_status_instance = None

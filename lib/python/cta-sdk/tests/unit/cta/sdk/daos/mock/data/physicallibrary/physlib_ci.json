@@ -9,7 +9,7 @@
   "physical_cartridge_slots": 1000,
   "available_cartridge_slots": 200,
   "physical_drive_slots": 20,
-  "state": "enabled",
+  "state": "ENABLED",
   "state_reason": null,
   "metadata": {
     "creation": {

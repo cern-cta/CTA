@@ -66,7 +66,7 @@ class TestFailedRequestFormatter:
             tape_file=None,
             tape_pool_name="tp_ci",
             total_retries=3,
-            logs="",
+            logs=["first failure", "second failure"],
         )
         formatter = DataClassFormatterProvider.get(FailedRequest)
 
@@ -75,6 +75,7 @@ class TestFailedRequestFormatter:
 
         assert entry["ARCHIVE_ID"] == "4299888572"
         assert entry["STORAGE_CLASS"] == "sc_ci"
+        assert entry["LOGS"] == "first failure\nsecond failure"
 
 
 class TestFileFormatters:

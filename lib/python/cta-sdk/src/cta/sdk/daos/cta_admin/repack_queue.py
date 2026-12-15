@@ -9,6 +9,7 @@ from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import RepackQueueDao
 from cta.sdk.models import (
+    RepackDestination,
     RepackOperation,
     RepackQueue,
     RepackStartInfo,
@@ -45,7 +46,10 @@ class RepackQueueDaoCtaAdmin(RepackQueueDao):
                 if ((time := raw_data.get("repackFinishedTime")) and time != "0")
                 else None
             ),
-            destination_infos=raw_data["destinationInfos"],
+            destination_infos=[
+                RepackDestination(vid=info["vid"], file_count=int(info["files"]), byte_count=int(info["bytes"]))
+                for info in raw_data["destinationInfos"]
+            ],
             last_expanded_fseq=int(raw_data["lastExpandedFseq"]),
             start_info=RepackStartInfo(
                 file_count=int(raw_data["totalFilesOnTapeAtStart"]),

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import override
+from typing import Any, override
 
 from cta.cli.display.dataclass_formatters.tape_file import last_segment_labels
 from cta.cli.display.formatters import DataClassBaseFormatter
@@ -25,6 +25,13 @@ class FailedRequestFormatter(DataClassBaseFormatter[FailedRequest], dataclass_ty
             "tape_pool_name",
             "total_retries",
             "logs",
+        ]
+
+    @override
+    def _raw_table_entry(self, obj: FailedRequest) -> list[Any]:
+        return [
+            "\n".join(obj.logs) if name == "logs" else value
+            for name, value in zip(self._raw_columns_names(), super()._raw_table_entry(obj), strict=True)
         ]
 
     @override

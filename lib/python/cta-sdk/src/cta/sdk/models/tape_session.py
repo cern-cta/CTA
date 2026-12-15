@@ -1,17 +1,18 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
-from enum import Enum, auto
+from enum import auto
 from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte, BytePerSecond
 
 from .mount_type import MountType
+from .named_enum import NamedEnum
 
 
-class TapeSessionState(Enum):
+class TapeSessionState(NamedEnum):
     """Tape tape_session possible states.
 
     Attributes:
@@ -23,10 +24,6 @@ class TapeSessionState(Enum):
         UNMOUNTING: The tape is being unmounted waiting for the robot to be picked up.
         DRAINING_TO_DISK:
     """
-
-    # Enum supplies the member name, not self, to this hook.
-    def _generate_next_value_(name: str, start, count, last_values):  # type: ignore[override]  # noqa: N805
-        return name.lower().replace("_", "-")
 
     STARTING = auto()
     MOUNTING = auto()
@@ -50,7 +47,6 @@ class TapeSession:
         byte_transferred_count: Number of bytes transferred during the current tape_session.
         virtual_organization_name: Name of the virtual organization.
         state: State of the current tape_session.
-        speed: Speed of the tape_session in Mb/s.
         duration: Duration of the tape_session.
     """
 
@@ -62,11 +58,12 @@ class TapeSession:
     byte_transferred_count: Annotated[int, Byte]
     virtual_organization_name: str
     state: TapeSessionState
-    speed: Annotated[float, BytePerSecond] = field(init=False)
     duration: timedelta  # remove from it and put under Drive directly: state_change_age (keep DURATION in output)
 
-    def __post_init__(self):
-        self.speed = self.byte_transferred_count / max(self.duration.total_seconds(), 1)
+    @property
+    def speed(self) -> Annotated[float, BytePerSecond]:
+        """Average speed of the tape_session in bytes per second."""
+        return self.byte_transferred_count / max(self.duration.total_seconds(), 1)
 
     @override
     def __str__(self) -> str:

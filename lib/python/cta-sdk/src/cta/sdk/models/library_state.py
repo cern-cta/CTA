@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from enum import Enum
+from enum import auto
+
+from .named_enum import NamedEnum
 
 
-class LibraryState(Enum):
+class LibraryState(NamedEnum):
     """Whether a (logical or physical) library is available for mounts.
 
     Attributes:
@@ -12,5 +14,5 @@ class LibraryState(Enum):
         ENABLED: Tapes of the library can be mounted
     """
 
-    DISABLED = "disabled"
-    ENABLED = "enabled"
+    DISABLED = auto()
+    ENABLED = auto()

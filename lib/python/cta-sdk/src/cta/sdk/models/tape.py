@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from dataclasses import dataclass, field
-from datetime import datetime
-from enum import Enum, auto
-from typing import Annotated, Any, Final, override
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import auto
+from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte, Percentage
 
 from .metadata import Metadata
+from .named_enum import NamedEnum
 
 
 @dataclass
@@ -30,14 +32,51 @@ class VerificationStatus:
     file_failed_count: int
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> VerificationStatus:
+    def from_json(cls, raw: str) -> VerificationStatus | None:
+        """Parse the JSON the catalogue stores (`{"date": <epoch>, "status": ..., "files_submitted": ...}`).
+
+        Returns:
+            The status, or None for an empty string (no verification).
+
+        Raises:
+            ValueError: If `raw` is not that JSON object
+            KeyError: If a field is missing.
+        """
+        if not raw.strip():
+            return None
+        data = json.loads(raw)
         return cls(
-            date=data[""],
-            status=data[""],
-            file_submitted_count=data[""],
-            file_verified_count=data[""],
-            file_failed_count=data[""],
+            date=datetime.fromtimestamp(int(data["date"]), tz=UTC),
+            status=data["status"],
+            file_submitted_count=int(data["files_submitted"]),
+            file_verified_count=int(data["files_verified"]),
+            file_failed_count=int(data["files_failed"]),
         )
+
+    def to_json(self) -> str:
+        """Return the JSON the catalogue stores, as `tape ch --verificationstatus` expects it."""
+        return json.dumps(
+            {
+                "date": int(self.date.timestamp()),
+                "status": self.status,
+                "files_submitted": self.file_submitted_count,
+                "files_verified": self.file_verified_count,
+                "files_failed": self.file_failed_count,
+            }
+        )
+
+
+@dataclass(frozen=True)
+class TapeLog:
+    """Which drive did something to a tape, and when (the `TapeLog` of the catalogue).
+
+    Attributes:
+        drive_name: Drive name.
+        time: When.
+    """
+
+    drive_name: str
+    time: datetime
 
 
 @dataclass
@@ -45,31 +84,41 @@ class TapeMetadata(Metadata):
     """Tape metadata information.
 
     Attributes:
-        label_time: Time when tape was labeled
-        label_drive_name: Drive name that performed the label operation
-        last_write_time: Time of last write operation
-        last_write_drive_name: Drive name that performed last write
-        last_read_time: Time of last read operation
-        last_read_drive_name: Drive name that performed last read
+        label: Which drive labeled the tape and when, None if it was not labeled.
+        last_write: Which drive wrote the tape last and when, None if it was not written.
+        last_read: Which drive read the tape last and when, None if it was not read.
         update_state_time: Time when state was updated
         update_state_info: Information about state update
         write_mount_count: Number of write mounts.
         read_mount_count: Number of read mounts.
     """
 
-    label_time: datetime | None
-    label_drive_name: str | None
-    last_write_time: datetime | None
-    last_write_drive_name: str | None
-    last_read_time: datetime | None
-    last_read_drive_name: str | None
+    label: TapeLog | None
+    last_write: TapeLog | None
+    last_read: TapeLog | None
     update_state_time: datetime
     update_state_info: str
     write_mount_count: int
     read_mount_count: int
 
 
-class TapeState(Enum):
+class LabelFormat(NamedEnum):
+    """The format of the labels and headers written on a tape.
+
+    Attributes:
+        CTA: CTA's own format
+        OSM: Open Storage Manager
+        ENSTORE: Enstore
+        ENSTORE_LARGE: Enstore with large files
+    """
+
+    CTA = auto()
+    OSM = auto()
+    ENSTORE = auto()
+    ENSTORE_LARGE = auto()
+
+
+class TapeState(NamedEnum):
     """
     Tape tape_session possible states.
 
@@ -83,10 +132,6 @@ class TapeState(Enum):
         REPACKING_DISABLED: The state REPACKING_DISABLED is similar to DISABLED, but for repacking tapes (we can't move
             out of repacking states while a repack is ongoing).
     """
-
-    # Enum supplies the member name, not self, to this hook.
-    def _generate_next_value_(name: str, start, count, last_values):  # type: ignore[override]  # noqa: N805
-        return name.lower().replace("_", "-")
 
     ACTIVE = auto()
     DISABLED = auto()
@@ -132,11 +177,10 @@ class Tape:
         virtual_organization_name: Virtual organization name.
         encryption_key_name: None if the tape is not encrypted.
         capacity: Capacity in bytes.
-        format: Format set during a label operation.
+        format: Format of the labels and headers, set during a label operation.
         state: Current state of the tape.
         state_reason: Reason for the tape's state.
         verification_status: Optional verification status.
-        usage_ratio: Usage Ratio of the tape (0..1).
         statistics: Tape usage statistics.
         metadata: Tape metadata.
     """
@@ -151,11 +195,10 @@ class Tape:
     virtual_organization_name: str
     encryption_key_name: str | None
     capacity: Annotated[int, Byte]
-    format: str
+    format: LabelFormat
     state: TapeState
     state_reason: str
     verification_status: VerificationStatus | None
-    usage_ratio: Annotated[float, Percentage] = field(init=False)
 
     statistics: TapeStatistics
     metadata: TapeMetadata
@@ -174,12 +217,12 @@ class Tape:
             return False
         return self.vid == other.vid
 
-    def __post_init__(self):
-        self.usage_ratio = self.statistics.logical_usage / (
-            max(self.statistics.physical_usage, 1)
-            if self.statistics.is_full
-            else max(self.statistics.physical_usage, self.capacity)
-        )
+    @property
+    def usage_ratio(self) -> Annotated[float, Percentage]:
+        """Usage ratio of the tape (0..1)."""
+        physical_usage = self.statistics.physical_usage
+        total = physical_usage if self.statistics.is_full else max(physical_usage, self.capacity)
+        return self.statistics.logical_usage / max(total, 1)
 
     @property
     def is_empty(self) -> bool:

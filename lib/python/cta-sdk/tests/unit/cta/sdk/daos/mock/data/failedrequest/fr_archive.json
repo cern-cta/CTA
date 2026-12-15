@@ -1,6 +1,6 @@
 {
   "id": "fr_archive",
-  "request_type": "archive",
+  "request_type": "ARCHIVE",
   "requester_name": "alice",
   "requester_group": "atlas",
   "archive_file": {
@@ -18,5 +18,7 @@
   "tape_file": null,
   "tape_pool_name": "tp_ci",
   "total_retries": 3,
-  "logs": "archive boom"
+  "logs": [
+    "archive boom"
+  ]
 }

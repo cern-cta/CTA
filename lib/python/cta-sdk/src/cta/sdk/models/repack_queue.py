@@ -3,15 +3,16 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from enum import Enum, auto
-from typing import Annotated, Any, Final, override
+from enum import auto
+from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte, Percentage
 
 from .metadata import EntryLog
+from .named_enum import NamedEnum
 
 
-class RepackState(Enum):
+class RepackState(NamedEnum):
     """Possible repack queue states.
 
     Attributes:
@@ -23,10 +24,6 @@ class RepackState(Enum):
         TO_EXPAND: Repack waiting to be popped by the maintenance daemon.
     """
 
-    # Enum supplies the member name, not self, to this hook.
-    def _generate_next_value_(name: str, start, count, last_values):  # type: ignore[override]  # noqa: N805
-        return name.lower().replace("_", "-")
-
     COMPLETE = auto()
     STARTING = auto()
     RUNNING = auto()
@@ -35,7 +32,7 @@ class RepackState(Enum):
     TO_EXPAND = auto()
 
 
-class RepackOperation(Enum):
+class RepackOperation(NamedEnum):
     """What a repack does with the files of the tape.
 
     Attributes:
@@ -44,9 +41,9 @@ class RepackOperation(Enum):
         BOTH: Move the copies and create the missing ones
     """
 
-    MOVE = "MOVE"
-    ADDCOPIES = "ADDCOPIES"
-    BOTH = "BOTH"
+    MOVE = auto()
+    ADDCOPIES = auto()
+    BOTH = auto()
 
 
 @dataclass
@@ -72,12 +69,12 @@ class RepackStatistics:
     @property
     def remaining_file_count(self) -> int:
         """Remaining number of files to repack."""
-        return self.total_file_count - self.transferred_file_count
+        return max(self.total_file_count - self.transferred_file_count, 0)
 
     @property
     def remaining_byte_count(self) -> int:
         """Remaining number of bytes to repack."""
-        return self.total_byte_count - self.transferred_byte_count
+        return max(self.total_byte_count - self.transferred_byte_count, 0)
 
 
 @dataclass
@@ -97,6 +94,21 @@ class RepackStartInfo:
     is_all_files_selected_at_start: bool
 
 
+@dataclass
+class RepackDestination:
+    """Files and bytes written to one destination tape by a repack.
+
+    Attributes:
+        vid: Volume identifier of the destination tape.
+        file_count: Number of files written.
+        byte_count: Number of bytes written.
+    """
+
+    vid: str
+    file_count: int
+    byte_count: Annotated[int, Byte]
+
+
 @dataclass(eq=False)
 class RepackQueue:
     """The repack of a tape: a group of requests of the REPACK virtual organization.
@@ -109,7 +121,7 @@ class RepackQueue:
         disk_buffer_url: Disk buffer URL to use.
         duration: Repack duration since request creation.
         finished_time: Time when the request was marked as finished or failed.
-        destination_infos: Destination information for the repack.
+        destination_infos: What was written to each destination tape.
         last_expanded_fseq: Last expanded file sequence number on the tape.
         start_info: Starting static information.
         retrieve_statistics: Statistics for the retrieve phase.
@@ -123,7 +135,7 @@ class RepackQueue:
     disk_buffer_url: str
     duration: timedelta
     finished_time: datetime | None
-    destination_infos: list[dict[str, Any]]
+    destination_infos: list[RepackDestination]
     last_expanded_fseq: int
     start_info: RepackStartInfo
     retrieve_statistics: RepackStatistics

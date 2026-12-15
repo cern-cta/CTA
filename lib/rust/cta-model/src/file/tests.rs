@@ -48,6 +48,8 @@ fn converts_the_records() {
     );
     assert_eq!(files[0].archive_file.checksums[0].hex_value(), "058801ab");
     assert_eq!(files[0].key(), (4_303_580_667, "I72052", 1));
+    assert_eq!(files[0].archive_file.key(), 4_303_580_667);
+    assert_eq!(files[0].disk_file.key(), ("4296353178", "eosctapublicpps"));
     // the second copy of the same file is another key
     assert_ne!(files[0].key(), files[1].key());
 }

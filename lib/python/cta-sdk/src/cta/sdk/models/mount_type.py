@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from enum import Enum
+from enum import auto
+
+from .named_enum import NamedEnum
 
 
-class MountType(Enum):
+class MountType(NamedEnum):
     """What a drive has mounted a tape for.
 
     Attributes:
@@ -13,6 +15,6 @@ class MountType(Enum):
         LABEL: The tape is being labeled
     """
 
-    ARCHIVE = "archive"
-    RETRIEVE = "retrieve"
-    LABEL = "label"
+    ARCHIVE = auto()
+    RETRIEVE = auto()
+    LABEL = auto()

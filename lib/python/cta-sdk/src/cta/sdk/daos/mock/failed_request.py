@@ -42,7 +42,7 @@ class FailedRequestDaoMock(FailedRequestDao):
                 continue
 
             # The CLI only returns failure logs when asked for them.
-            yield failed_request if logs else replace(failed_request, logs="")
+            yield failed_request if logs else replace(failed_request, logs=[])
 
     @override
     def delete(self, id: str, /) -> None:

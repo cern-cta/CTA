@@ -16,6 +16,7 @@ use crate::{ConversionError, Keyed, Metadata};
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ArchiveRouteType {
     /// Files archived by users
     Default,

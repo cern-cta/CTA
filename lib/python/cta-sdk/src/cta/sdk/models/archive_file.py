@@ -3,25 +3,27 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import auto
 from typing import Annotated, Final, override
 
 from cta.sdk.units import Byte
 
+from .named_enum import NamedEnum
 
-class ChecksumAlgorithm(Enum):
+
+class ChecksumAlgorithm(NamedEnum):
     """Checksum algorithms, valued by their protobuf names (`cta.common.ChecksumBlob.Checksum.Type`)."""
 
-    ADLER32 = "ADLER32"
-    CRC32 = "CRC32"
-    CRC32C = "CRC32C"
-    MD5 = "MD5"
-    SHA1 = "SHA1"
-    CRC64 = "CRC64"
-    SHA256 = "SHA256"
-    XXHASH64 = "XXHASH64"
-    BLAKE3 = "BLAKE3"
-    HWH64 = "HWH64"
+    ADLER32 = auto()
+    CRC32 = auto()
+    CRC32C = auto()
+    MD5 = auto()
+    SHA1 = auto()
+    CRC64 = auto()
+    SHA256 = auto()
+    XXHASH64 = auto()
+    BLAKE3 = auto()
+    HWH64 = auto()
 
 
 @dataclass(frozen=True)

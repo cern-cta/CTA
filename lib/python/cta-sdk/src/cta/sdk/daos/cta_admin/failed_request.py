@@ -64,7 +64,7 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
             ),
             tape_pool_name=raw_data["tapepool"],
             total_retries=int(raw_data["totalretries"]),
-            logs="\n".join(raw_data["failurelogs"]),
+            logs=raw_data["failurelogs"],
         )
 
     @override

@@ -43,7 +43,7 @@ class FailedRequest:
         tape_file: The tape copy concerned, when the request is for a file on tape (retrieve requests).
         tape_pool_name: Name of the tape pool the file is archived to (archive requests)
         total_retries: Total number of retries attempted
-        logs: Request logs
+        logs: Failure logs, one entry per line
     """
 
     id: Final[str]
@@ -55,7 +55,7 @@ class FailedRequest:
     tape_file: TapeFile | None
     tape_pool_name: str
     total_retries: int
-    logs: str
+    logs: list[str]
 
     @override
     def __str__(self):

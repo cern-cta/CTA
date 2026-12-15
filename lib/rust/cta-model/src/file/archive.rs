@@ -7,10 +7,11 @@ use cta_protobuf::cta::{admin::tape_file_ls_item, common};
 use jiff::Timestamp;
 use serde::Serialize;
 
-use crate::{ConversionError, convert::timestamp, file::Checksum};
+use crate::{ConversionError, Keyed, convert::timestamp, file::Checksum};
 
 /// An archived (tape-resident) file entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[key(archive_id)]
 pub struct ArchiveFile {
     /// The archive file identifier
     pub archive_id: u64,

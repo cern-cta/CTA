@@ -167,11 +167,11 @@ mod repack_queue {
     #[test]
     fn state_names() {
         assert_eq!(
-            "ToExpand".parse::<RepackState>().unwrap(),
+            "TO_EXPAND".parse::<RepackState>().unwrap(),
             RepackState::ToExpand
         );
         assert_eq!(
-            "Pending".parse::<RepackState>().unwrap(),
+            "PENDING".parse::<RepackState>().unwrap(),
             RepackState::Pending
         );
         assert!("Unknown".parse::<RepackState>().is_err());

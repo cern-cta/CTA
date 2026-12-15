@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 from cta.sdk.daos.mock import QueueDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.models import Queue, RequestType
+from cta.sdk.models import OrderBy, Queue, RequestType
 
 
 @pytest.fixture
@@ -97,3 +98,12 @@ class TestSummaryOrder:
         ]
         summaries = QueueDaoMock.summary(queues, group_by="tape_pool_name")
         assert [s.group_value for s in summaries] == ["tp_small", "tp_big"]
+
+    @pytest.mark.parametrize("order_by", ["min_age", "oldest_age"])
+    def test_sorts_by_age_with_a_zero_age(self, order_by: OrderBy):
+        queues = [
+            replace(_queue(RequestType.ARCHIVE, "tp_old"), min_age=timedelta(hours=1), oldest_age=timedelta(hours=1)),
+            _queue(RequestType.ARCHIVE, "tp_new"),  # both ages zero
+        ]
+        summaries = QueueDaoMock.summary(queues, group_by="tape_pool_name", order_by=order_by)
+        assert [s.group_value for s in summaries] == ["tp_new", "tp_old"]

@@ -17,6 +17,7 @@ use crate::{ConversionError, Keyed};
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum DriveOperatingState {
     /// The drive mounts tapes
     Up,
@@ -40,6 +41,7 @@ impl DriveOperatingState {
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum TapeSessionState {
     /// The session is starting
     Starting,

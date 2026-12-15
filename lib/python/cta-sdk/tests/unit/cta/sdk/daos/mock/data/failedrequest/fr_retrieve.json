@@ -1,6 +1,6 @@
 {
   "id": "fr_retrieve",
-  "request_type": "retrieve",
+  "request_type": "RETRIEVE",
   "requester_name": "bob",
   "requester_group": "cms",
   "archive_file": {
@@ -23,5 +23,7 @@
   },
   "tape_pool_name": "tp_ci",
   "total_retries": 1,
-  "logs": "retrieve boom"
+  "logs": [
+    "retrieve boom"
+  ]
 }

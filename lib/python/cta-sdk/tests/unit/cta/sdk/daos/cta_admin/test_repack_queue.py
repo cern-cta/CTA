@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -11,6 +12,7 @@ from cta.sdk.daos.cta_admin import RepackQueueDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.models import (
     EntryLog,
+    RepackDestination,
     RepackOperation,
     RepackQueue,
     RepackStartInfo,
@@ -125,3 +127,9 @@ class TestRepackQueueDaoCtaAdmin:
         return_objs = list(self.manager.list())
         self.mock_run.assert_called_once_with(["cta-admin", "--jsonl", "repack", "ls"])
         assert len(return_objs) == 2
+
+    def test_destination_infos(self, raw_data: str):
+        raw_repack = json.loads(raw_data.splitlines()[0])
+        raw_repack["destinationInfos"] = [{"vid": "V00003", "files": "7", "bytes": "15180950480"}]
+        repack = RepackQueueDaoCtaAdmin.raw_data_to_resource(raw_repack)
+        assert repack.destination_infos == [RepackDestination(vid="V00003", file_count=7, byte_count=15180950480)]

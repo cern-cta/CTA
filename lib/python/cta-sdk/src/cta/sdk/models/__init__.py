@@ -48,6 +48,7 @@ from .queue import (
 )
 from .recycle_bin_tape_file import RecycleBinTapeFile
 from .repack_queue import (
+    RepackDestination,
     RepackOperation,
     RepackQueue,
     RepackStartInfo,
@@ -56,7 +57,7 @@ from .repack_queue import (
 )
 from .request_type import RequestType
 from .storage_class import StorageClass
-from .tape import Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
+from .tape import LabelFormat, Tape, TapeLog, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
 from .tape_file import TapeFile
 from .tape_pool import TapePool, TapePoolStatistics
 from .tape_session import TapeSession, TapeSessionState
@@ -88,6 +89,7 @@ __all__ = [
     "File",
     "GroupBy",
     "GroupMountRule",
+    "LabelFormat",
     "LibraryState",
     "LogicalLibrary",
     "MediaType",
@@ -100,6 +102,7 @@ __all__ = [
     "Queue",
     "QueueSummary",
     "RecycleBinTapeFile",
+    "RepackDestination",
     "RepackOperation",
     "RepackQueue",
     "RepackStartInfo",
@@ -109,6 +112,7 @@ __all__ = [
     "StorageClass",
     "Tape",
     "TapeFile",
+    "TapeLog",
     "TapeMetadata",
     "TapePool",
     "TapePoolStatistics",

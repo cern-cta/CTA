@@ -1,7 +1,7 @@
 {
   "name": "loglib_disabled",
   "physical_library_name": "physlib_ci",
-  "state": "disabled",
+  "state": "DISABLED",
   "state_reason": "maintenance",
   "metadata": {
     "creation": {

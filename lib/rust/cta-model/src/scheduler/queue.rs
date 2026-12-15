@@ -96,6 +96,7 @@ impl TryFrom<ShowQueuesItem> for Queue {
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 pub enum GroupBy {
     /// [`Queue::tape_pool_name`]
     TapePoolName,
@@ -121,6 +122,7 @@ impl GroupBy {
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "snake_case")]
+#[serde(rename_all = "snake_case")]
 pub enum OrderBy {
     /// [`QueueSummary::min_age`]
     MinAge,

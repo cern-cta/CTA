@@ -6,10 +6,11 @@
 use cta_protobuf::cta::admin::tape_file_ls_item;
 use serde::Serialize;
 
-use crate::{ConversionError, convert::required, file::Owner};
+use crate::{ConversionError, Keyed, convert::required, file::Owner};
 
 /// A disk file as known to the CTA catalogue.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[key(id, disk_instance_name)]
 pub struct DiskFile {
     /// The disk storage instance (e.g. EOS instance)
     pub disk_instance_name: String,

@@ -122,3 +122,40 @@ fn timestamps() {
     assert_eq!(optional_timestamp("f", 0).unwrap(), None);
     assert_eq!(optional_timestamp("f", 60).unwrap(), Some(ts(60)));
 }
+
+/// Every string enum serializes to the same text as its `Display`.
+#[test]
+fn enums_serialize_as_they_display() {
+    fn check<T: serde::Serialize + std::fmt::Display>(values: &[T]) {
+        for value in values {
+            assert_eq!(
+                serde_json::to_value(value).unwrap(),
+                value.to_string(),
+                "{value}"
+            );
+        }
+    }
+    use crate::{
+        file::ChecksumAlgorithm,
+        library::{DriveOperatingState, LibraryState, TapeSessionState},
+        routing::ArchiveRouteType,
+        scheduler::{GroupBy, OrderBy, RepackOperation, RepackState},
+        tape::{LabelFormat, TapeState},
+    };
+    check(&[TapeState::RepackingDisabled, TapeState::Active]);
+    check(&[RepackState::ToExpand, RepackState::Pending]);
+    check(&[RepackOperation::AddCopies]);
+    check(&[ChecksumAlgorithm::XxHash64, ChecksumAlgorithm::Crc32c]);
+    check(&[LabelFormat::Cta, LabelFormat::EnstoreLarge]);
+    check(&[DriveOperatingState::Up]);
+    check(&[TapeSessionState::DrainingToDisk]);
+    check(&[LibraryState::Disabled]);
+    check(&[ArchiveRouteType::Repack]);
+    check(&[MountType::Label]);
+    check(&[RequestType::Retrieve]);
+    check(&[GroupBy::TapePoolName]);
+    check(&[OrderBy::MinAge]);
+    assert_eq!(RepackState::ToExpand.to_string(), "TO_EXPAND");
+    assert_eq!(LabelFormat::EnstoreLarge.to_string(), "ENSTORE_LARGE");
+    assert_eq!(ChecksumAlgorithm::XxHash64.to_string(), "XXHASH64");
+}

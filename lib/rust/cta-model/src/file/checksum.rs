@@ -115,6 +115,8 @@ impl From<ChecksumAlgorithm> for ProtoChecksumType {
 
 /// Types of checksums
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, Serialize)]
+#[strum(serialize_all = "UPPERCASE")]
+#[serde(rename_all = "UPPERCASE")]
 #[non_exhaustive]
 pub enum ChecksumAlgorithm {
     /// `ADLER 32`

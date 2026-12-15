@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import override
+from typing import Any, override
 
 from cta.cli.display.formatters import DataClassBaseFormatter
 from cta.sdk.models import Tape
@@ -27,3 +27,7 @@ class TapeFormatter(DataClassBaseFormatter[Tape], dataclass_type=Tape):
             "state",
             "state_reason",
         ]
+
+    @override
+    def _json_object(self, obj: Tape) -> dict[str, Any]:
+        return super()._json_object(obj) | {"usage_ratio": obj.usage_ratio}

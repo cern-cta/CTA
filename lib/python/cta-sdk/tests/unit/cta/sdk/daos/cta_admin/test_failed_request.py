@@ -51,7 +51,7 @@ def ref_obj() -> FailedRequest:
         tape_file=TapeFile(vid="I72509", copy_number=1, block_id=0, fseq=1),
         tape_pool_name="",
         total_retries=0,
-        logs="",
+        logs=[],
     )
 
 

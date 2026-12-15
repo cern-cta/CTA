@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-import json
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from typing import Any, override
@@ -9,7 +8,22 @@ from typing import Any, override
 from cta.sdk.daos.cta_admin._convert import entry_log
 from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import TapeDao
-from cta.sdk.models import Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
+from cta.sdk.models import LabelFormat, Tape, TapeLog, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
+
+# The protobuf names are not all in upper case.
+_LABEL_FORMATS: dict[str, LabelFormat] = {
+    "CTA": LabelFormat.CTA,
+    "OSM": LabelFormat.OSM,
+    "Enstore": LabelFormat.ENSTORE,
+    "EnstoreLarge": LabelFormat.ENSTORE_LARGE,
+}
+
+
+def _tape_log(raw_log: dict[str, Any] | None) -> TapeLog | None:
+    """Convert a cta-admin tape log (`labelLog`, ...), absent if the operation never took place."""
+    if not raw_log:
+        return None
+    return TapeLog(raw_log["drive"], datetime.fromtimestamp(int(raw_log["time"]), tz=UTC))
 
 
 class TapeDaoCtaAdmin(TapeDao):
@@ -22,16 +36,7 @@ class TapeDaoCtaAdmin(TapeDao):
 
     @staticmethod
     def raw_data_to_resource(raw_data: dict[str, Any]) -> Tape:
-        verification_status = None
-        if r := raw_data["verificationStatus"]:
-            vs_raw_dict = json.loads(r)
-            verification_status = VerificationStatus(
-                date=datetime.fromtimestamp(vs_raw_dict["date"], tz=UTC),
-                status=vs_raw_dict["status"],
-                file_submitted_count=vs_raw_dict["files_submitted"],
-                file_verified_count=vs_raw_dict["files_verified"],
-                file_failed_count=vs_raw_dict["files_failed"],
-            )
+        verification_status = VerificationStatus.from_json(raw_data["verificationStatus"])
 
         return Tape(
             vid=raw_data["vid"],
@@ -44,7 +49,7 @@ class TapeDaoCtaAdmin(TapeDao):
             virtual_organization_name=raw_data["vo"],
             encryption_key_name=r if (r := raw_data["encryptionKeyName"]) else None,
             capacity=int(raw_data["capacity"]),
-            format=raw_data["labelFormat"],
+            format=_LABEL_FORMATS[raw_data["labelFormat"]],
             state=TapeState[raw_data["state"]],
             state_reason=raw_data["stateReason"],
             verification_status=verification_status,
@@ -60,24 +65,9 @@ class TapeDaoCtaAdmin(TapeDao):
                 entry_log(raw_data["creationLog"]),
                 entry_log(raw_data["lastModificationLog"]),
                 raw_data["comment"],
-                label_drive_name=raw_data.get("labelLog", {}).get("drive"),
-                label_time=(
-                    datetime.fromtimestamp(int(time), tz=UTC)
-                    if (time := raw_data.get("labelLog", {}).get("time"))
-                    else None
-                ),
-                last_write_drive_name=raw_data.get("lastWrittenLog", {}).get("drive"),
-                last_write_time=(
-                    datetime.fromtimestamp(int(time), tz=UTC)
-                    if (time := raw_data.get("lastWrittenLog", {}).get("time"))
-                    else None
-                ),
-                last_read_drive_name=raw_data.get("lastReadLog", {}).get("drive"),
-                last_read_time=(
-                    datetime.fromtimestamp(int(time), tz=UTC)
-                    if (time := raw_data.get("lastReadLog", {}).get("time"))
-                    else None
-                ),
+                label=_tape_log(raw_data.get("labelLog")),
+                last_write=_tape_log(raw_data.get("lastWrittenLog")),
+                last_read=_tape_log(raw_data.get("lastReadLog")),
                 update_state_time=datetime.fromtimestamp(int(raw_data["stateUpdateTime"]), tz=UTC),
                 update_state_info=raw_data["stateModifiedBy"],
                 write_mount_count=int(raw_data["writeMountCount"]),
@@ -189,21 +179,7 @@ class TapeDaoCtaAdmin(TapeDao):
         data |= {} if vendor is None else {"vendor": vendor}
         data |= {} if logical_library_name is None else {"logicallibrary": logical_library_name}
         data |= {} if tape_pool_name is None else {"tapepool": tape_pool_name}
-        data |= (
-            {}
-            if verification_status is None
-            else {
-                "verificationstatus": json.dumps(
-                    {
-                        "date": int(verification_status.date.timestamp()),
-                        "status": verification_status.status,
-                        "files_submitted": verification_status.file_submitted_count,
-                        "files_verified": verification_status.file_verified_count,
-                        "files_failed": verification_status.file_failed_count,
-                    }
-                )
-            }
-        )
+        data |= {} if verification_status is None else {"verificationstatus": verification_status.to_json()}
         data |= {} if full is None else {"full": str(full).lower()}
         data |= {} if purchase_order is None else {"purchaseorder": purchase_order}
         data |= {} if dirty is None else {"dirtybit": str(dirty).lower()}

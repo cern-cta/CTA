@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,7 +10,16 @@ from unittest.mock import MagicMock
 import pytest
 from cta.sdk.daos.cta_admin import TapeDaoCtaAdmin
 from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
-from cta.sdk.models import EntryLog, Tape, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
+from cta.sdk.models import (
+    EntryLog,
+    LabelFormat,
+    Tape,
+    TapeLog,
+    TapeMetadata,
+    TapeState,
+    TapeStatistics,
+    VerificationStatus,
+)
 
 Dao = tuple[TapeDaoCtaAdmin, MagicMock]
 
@@ -37,7 +47,7 @@ def ref_obj() -> Tape:
         virtual_organization_name="IT",
         encryption_key_name=None,
         capacity=20000000000000,
-        format="CTA",
+        format=LabelFormat.CTA,
         state=TapeState.ACTIVE,
         state_reason="",
         verification_status=VerificationStatus(
@@ -59,12 +69,9 @@ def ref_obj() -> Tape:
             creation=EntryLog("vlado", "cta-frontend01", datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC)),
             update=EntryLog("vlado", "ctapreproductionfrontend11", datetime(2025, 10, 20, 9, 48, 25, tzinfo=UTC)),
             comment="",
-            label_drive_name="IBMLIB3-TS1160-F14C1R2",
-            label_time=datetime(2025, 10, 20, 9, 48, 24, tzinfo=UTC),
-            last_write_drive_name="IBMLIB3-TS1160-F14C1R2",
-            last_write_time=datetime(2025, 2, 12, 8, 45, 49, tzinfo=UTC),
-            last_read_drive_name="IBMLIB4-TS1160-F08C2R2",
-            last_read_time=datetime(2025, 3, 19, 17, 3, 34, tzinfo=UTC),
+            label=TapeLog("IBMLIB3-TS1160-F14C1R2", datetime(2025, 10, 20, 9, 48, 24, tzinfo=UTC)),
+            last_write=TapeLog("IBMLIB3-TS1160-F14C1R2", datetime(2025, 2, 12, 8, 45, 49, tzinfo=UTC)),
+            last_read=TapeLog("IBMLIB4-TS1160-F08C2R2", datetime(2025, 3, 19, 17, 3, 34, tzinfo=UTC)),
             update_state_info="vlado@cta-frontend01",
             update_state_time=datetime(2022, 4, 14, 7, 52, 20, tzinfo=UTC),
             write_mount_count=99,
@@ -212,3 +219,23 @@ class TestTapeDaoCtaAdmin:
                 "test_vid",
             ]
         )
+
+    @pytest.mark.parametrize(
+        ("raw_format", "expected"),
+        [
+            ("CTA", LabelFormat.CTA),
+            ("OSM", LabelFormat.OSM),
+            ("Enstore", LabelFormat.ENSTORE),
+            ("EnstoreLarge", LabelFormat.ENSTORE_LARGE),
+        ],
+    )
+    def test_label_formats(self, raw_data: str, raw_format: str, expected: LabelFormat):
+        raw_tape = json.loads(raw_data.splitlines()[0]) | {"labelFormat": raw_format}
+        assert TapeDaoCtaAdmin.raw_data_to_resource(raw_tape).format is expected
+
+    def test_absent_logs_are_none(self, raw_data: str):
+        raw_tape = json.loads(raw_data.splitlines()[0])
+        for log in ("labelLog", "lastWrittenLog", "lastReadLog"):
+            del raw_tape[log]
+        metadata = TapeDaoCtaAdmin.raw_data_to_resource(raw_tape).metadata
+        assert (metadata.label, metadata.last_write, metadata.last_read) == (None, None, None)

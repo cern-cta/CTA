@@ -27,10 +27,10 @@ class TestList:
         assert {fr.id for fr in dao.list(vid="V00002")} == {"fr_retrieve"}
 
     def test_logs_withheld_by_default(self, dao: FailedRequestDaoMock):
-        assert {fr.logs for fr in dao.list()} == {""}
+        assert all(fr.logs == [] for fr in dao.list())
 
     def test_logs_included_when_requested(self, dao: FailedRequestDaoMock):
-        assert {fr.logs for fr in dao.list(logs=True)} == {"archive boom", "retrieve boom"}
+        assert sorted(fr.logs for fr in dao.list(logs=True)) == [["archive boom"], ["retrieve boom"]]
 
 
 class TestSummary:

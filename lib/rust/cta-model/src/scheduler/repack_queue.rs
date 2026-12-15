@@ -19,7 +19,8 @@ use crate::{
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
-#[strum(serialize_all = "PascalCase")]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum RepackState {
     /// Waiting to be picked up by the maintenance process
     Pending,
@@ -35,11 +36,27 @@ pub enum RepackState {
     Failed,
 }
 
+impl RepackState {
+    /// Parse the name the frontend gives to a state
+    fn from_cta_admin(status: &str) -> Option<Self> {
+        Some(match status {
+            "Pending" => Self::Pending,
+            "ToExpand" => Self::ToExpand,
+            "Starting" => Self::Starting,
+            "Running" => Self::Running,
+            "Complete" => Self::Complete,
+            "Failed" => Self::Failed,
+            _ => return None,
+        })
+    }
+}
+
 /// What a repack does with the files of the tape.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
 )]
 #[strum(serialize_all = "UPPERCASE")]
+#[serde(rename_all = "UPPERCASE")]
 pub enum RepackOperation {
     /// Only move the copies of the files to other tapes (`--justmove`)
     Move,
@@ -102,17 +119,17 @@ pub struct RepackDestination {
     /// Volume identifier of the destination tape
     pub vid: String,
     /// Files written
-    pub files: u64,
+    pub file_count: u64,
     /// Bytes written
-    pub bytes: u64,
+    pub byte_count: u64,
 }
 
 impl From<RepackDestinationInfos> for RepackDestination {
     fn from(item: RepackDestinationInfos) -> Self {
         Self {
             vid: item.vid,
-            files: item.files,
-            bytes: item.bytes,
+            file_count: item.files,
+            byte_count: item.bytes,
         }
     }
 }
@@ -169,10 +186,8 @@ impl TryFrom<RepackLsItem> for RepackQueue {
         Ok(Self {
             vid: item.vid,
             tape_pool_name: item.tapepool,
-            state: item
-                .status
-                .parse()
-                .map_err(|_| ConversionError::invalid_value("status", &item.status))?,
+            state: RepackState::from_cta_admin(&item.status)
+                .ok_or_else(|| ConversionError::invalid_value("status", &item.status))?,
             failed_file_count: item.total_failed_files,
             disk_buffer_url: item.repack_buffer_url,
             duration: Duration::from_secs(item.repack_time),
