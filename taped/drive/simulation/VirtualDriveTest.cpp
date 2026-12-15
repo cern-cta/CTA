@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "VtlDrive.hpp"
+#include "VirtualDrive.hpp"
 
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
@@ -66,7 +66,7 @@ void writeConfiguration(const fs::path& baseDir,
 
 }  // namespace
 
-class VtlDriveTest : public ::testing::Test {
+class VirtualDriveTest : public ::testing::Test {
 protected:
   TempFile m_tempFile;
   fs::path m_baseDir;
@@ -107,7 +107,7 @@ protected:
   }
 };
 
-TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
+TEST_F(VirtualDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   cta::log::DummyLogger log("dummy", "dummy");
   const cta::common::dataStructures::DriveInfo driveInfo(m_drive,
                                                          "localhost",
@@ -120,7 +120,7 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   std::ofstream(slotsDir() / "ST0001.tape");
   changer->mountTapeReadWrite("ST0001", slot);
 
-  VtlDrive writer(m_drive, m_lib, m_baseDir);
+  VirtualDrive writer(m_drive, m_lib, m_baseDir);
   EXPECT_TRUE(writer.hasTapeInPlace());
   EXPECT_EQ(MediaState::Ready, writer.refreshDevice());
   writer.waitUntilTapeLoaded(std::chrono::seconds(1), true);
@@ -132,7 +132,7 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
 
   changer->mountTapeReadOnly("ST0001", slot);
-  VtlDrive reader(m_drive, m_lib, m_baseDir);
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
   reader.waitUntilTapeLoaded(std::chrono::seconds(1), true);
   reader.positionToLogicalObject(0);
   char payload[7];
@@ -143,7 +143,7 @@ TEST_F(VtlDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   EXPECT_EQ(MediaState::Absent, reader.refreshDevice());
 }
 
-TEST_F(VtlDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
+TEST_F(VirtualDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
@@ -162,14 +162,14 @@ TEST_F(VtlDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
   EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
 }
 
-TEST_F(VtlDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge) {
+TEST_F(VirtualDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   writeTapeMetadata("ST0001");
   std::ofstream(slotsDir() / "ST0001.tape");
   std::ofstream(layout.driveLock(m_drive));
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   EXPECT_EQ(MediaState::NotReady, drive.refreshDevice());
   EXPECT_THROW(changer.dismountTape("ST0001", slot), cta::exception::Exception);
   EXPECT_THROW(changer.mountTapeReadWrite("ST0001", slot), cta::exception::Exception);
@@ -182,7 +182,7 @@ TEST_F(VtlDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge) {
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
 }
 
-TEST_F(VtlDriveTest, ChangerDistinguishesInUseAndMissingVolumes) {
+TEST_F(VirtualDriveTest, ChangerDistinguishesInUseAndMissingVolumes) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
@@ -206,25 +206,25 @@ TEST_F(VtlDriveTest, ChangerDistinguishesInUseAndMissingVolumes) {
   EXPECT_TRUE(fs::exists(layout.driveTapePath("other", "ST0001")));
 }
 
-TEST_F(VtlDriveTest, ConstructionParsesMediaTypes) {
-  EXPECT_NO_THROW(VtlDrive(m_drive, m_lib, m_baseDir));
+TEST_F(VirtualDriveTest, ConstructionParsesMediaTypes) {
+  EXPECT_NO_THROW(VirtualDrive(m_drive, m_lib, m_baseDir));
 }
 
-TEST_F(VtlDriveTest, ConstructionThrowsIfConfMissing) {
+TEST_F(VirtualDriveTest, ConstructionThrowsIfConfMissing) {
   const fs::path badBase = m_baseDir / "nonexistent";
   fs::create_directories(badBase / "contents" / m_lib / "drives" / m_drive);
-  EXPECT_THROW(VtlDrive(m_drive, m_lib, badBase), cta::exception::UserError);
+  EXPECT_THROW(VirtualDrive(m_drive, m_lib, badBase), cta::exception::UserError);
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, badBase), cta::exception::UserError);
 }
 
-TEST_F(VtlDriveTest, NoTapeInPlaceAfterConstruction) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, NoTapeInPlaceAfterConstruction) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   EXPECT_FALSE(drv.hasTapeInPlace());
 }
 
-TEST_F(VtlDriveTest, MissingDriveDirectoryIsAnError) {
+TEST_F(VirtualDriveTest, MissingDriveDirectoryIsAnError) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   fs::remove(driveDir());
 
@@ -234,9 +234,9 @@ TEST_F(VtlDriveTest, MissingDriveDirectoryIsAnError) {
   EXPECT_FALSE(fs::exists(driveDir()));
 }
 
-TEST_F(VtlDriveTest, AmbiguousDriveContentsRequireRecovery) {
+TEST_F(VirtualDriveTest, AmbiguousDriveContentsRequireRecovery) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   mountBlankTape("ST0001");
@@ -251,14 +251,14 @@ TEST_F(VtlDriveTest, AmbiguousDriveContentsRequireRecovery) {
   EXPECT_FALSE(fs::exists(layout.changerLock()));
 }
 
-TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   // drive directory is empty → no *.tape file
   EXPECT_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true), cta::exception::Exception);
 }
 
-TEST_F(VtlDriveTest, WaitUntilTapeLoaded_LeavesBlankTapeBlank) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_LeavesBlankTapeBlank) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   mountBlankTape("ST0001");
 
   EXPECT_NO_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true));
@@ -268,17 +268,17 @@ TEST_F(VtlDriveTest, WaitUntilTapeLoaded_LeavesBlankTapeBlank) {
   EXPECT_EQ(0u, drv.getPositionInfo().currentPosition);
 }
 
-TEST_F(VtlDriveTest, ExplicitLabelPersistsAcrossSessions) {
+TEST_F(VirtualDriveTest, ExplicitLabelPersistsAcrossSessions) {
   mountBlankTape("ST0001");
   {
-    VtlDrive drive(m_drive, m_lib, m_baseDir);
+    VirtualDrive drive(m_drive, m_lib, m_baseDir);
     drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
     ASSERT_TRUE(drive.isTapeBlank());
     cta::tape::tapeFile::LabelSession::label(&drive, "ST0001", false);
     drive.unloadTape();
   }
 
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
   EXPECT_FALSE(drive.isTapeBlank());
   cta::tape::tapeFile::VOL1 label;
@@ -289,8 +289,8 @@ TEST_F(VtlDriveTest, ExplicitLabelPersistsAcrossSessions) {
   EXPECT_NO_THROW(drive.readFileMark("label file mark"));
 }
 
-TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ReentryGuardIsNoop) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_ReentryGuardIsNoop) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   mountBlankTape("ST0001");
   drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
@@ -299,20 +299,20 @@ TEST_F(VtlDriveTest, WaitUntilTapeLoaded_ReentryGuardIsNoop) {
   EXPECT_TRUE(drv.hasTapeInPlace());
 }
 
-TEST_F(VtlDriveTest, UnloadTape_SkipsSaveIfNothingMounted) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, UnloadTape_SkipsSaveIfNothingMounted) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   // unloadTape() without a prior waitUntilTapeLoaded() must not throw.
   EXPECT_NO_THROW(drv.unloadTape());
   EXPECT_FALSE(drv.hasTapeInPlace());
 }
 
-TEST_F(VtlDriveTest, DataPersistsAcrossMountCycle) {
+TEST_F(VirtualDriveTest, DataPersistsAcrossMountCycle) {
   const std::string vid = "ST0002";
   mountBlankTape(vid);
 
   // Write a payload block, then save.
   {
-    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     const std::string payload = "persistent data block";
@@ -325,7 +325,7 @@ TEST_F(VtlDriveTest, DataPersistsAcrossMountCycle) {
 
   // Second session: reload and verify the payload survives.
   {
-    VtlDrive drv2(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv2(m_drive, m_lib, m_baseDir);
     drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);
     EXPECT_FALSE(drv2.isTapeBlank());
 
@@ -335,11 +335,11 @@ TEST_F(VtlDriveTest, DataPersistsAcrossMountCycle) {
   }
 }
 
-TEST_F(VtlDriveTest, FlushDoesNotPersistByDefault) {
+TEST_F(VirtualDriveTest, FlushDoesNotPersistByDefault) {
   const std::string vid = "ST0003";
   mountBlankTape(vid);  // on-disk file starts empty (blank tape)
 
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
   const std::string payload = "not yet on disk";
   drv.writeBlock(payload.data(), payload.size());
@@ -349,31 +349,31 @@ TEST_F(VtlDriveTest, FlushDoesNotPersistByDefault) {
   EXPECT_EQ(0u, fs::file_size(driveDir() / (vid + ".tape")));
 }
 
-TEST_F(VtlDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
+TEST_F(VirtualDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
   writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.persistOnFlush = true});
   const std::string vid = "ST0004";
   mountBlankTape(vid);
 
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
   const std::string payload = "on disk immediately";
   drv.writeBlock(payload.data(), payload.size());
   drv.flush();
 
   // persistOnFlush=true: the write must already be durable before unloadTape() runs.
-  VtlDrive reader(m_drive, m_lib, m_baseDir);
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
   reader.waitUntilTapeLoaded(std::chrono::seconds(30), true);
   std::string persisted(payload.size(), '\0');
   reader.readExactBlock(persisted.data(), persisted.size(), "flushed payload");
   EXPECT_EQ(payload, persisted);
 }
 
-TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
+TEST_F(VirtualDriveTest, MediaTypeCapacityIsApplied) {
   // Leave 20 bytes free, then attempt a write that exceeds the remaining capacity.
   writeConfiguration(m_baseDir, m_lib, 100);
   mountBlankTape("ST0003");
 
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
   drv.writeBlock(std::array<char, 80> {}.data(), 80);
@@ -387,7 +387,7 @@ TEST_F(VtlDriveTest, MediaTypeCapacityIsApplied) {
   }
 }
 
-TEST_F(VtlDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
+TEST_F(VirtualDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
   writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMinMs = 1000, .mountDurationMaxMs = 1000});
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
@@ -416,23 +416,23 @@ TEST_F(VtlDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0002")));
 
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   EXPECT_NO_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true));
 }
 
-TEST_F(VtlDriveTest, ChangerRejectsInvalidMountDuration) {
+TEST_F(VirtualDriveTest, ChangerRejectsInvalidMountDuration) {
   std::ofstream conf(m_baseDir / "config" / m_lib / "library.toml");
   conf << "[library]\nmount_duration_min_ms = -1\n";
   conf.close();
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
-TEST_F(VtlDriveTest, ChangerRejectsReversedMountDurationRange) {
+TEST_F(VirtualDriveTest, ChangerRejectsReversedMountDurationRange) {
   writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMinMs = 20, .mountDurationMaxMs = 10});
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
-TEST_F(VtlDriveTest, MountDurationRangeAllowsZeroMinimum) {
+TEST_F(VirtualDriveTest, MountDurationRangeAllowsZeroMinimum) {
   writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMaxMs = 10});
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
@@ -442,7 +442,7 @@ TEST_F(VtlDriveTest, MountDurationRangeAllowsZeroMinimum) {
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 }
 
-TEST_F(VtlDriveTest, ConfigurationDefaults) {
+TEST_F(VirtualDriveTest, ConfigurationDefaults) {
   const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
   std::ofstream(confPath) << "[library]\nname = \"test-lib\"\n";
   const auto config = cta::runtime::loadFromToml<cta::common::simulation::VirtualLibraryFileConfig>(confPath.string());
@@ -458,7 +458,7 @@ TEST_F(VtlDriveTest, ConfigurationDefaults) {
   EXPECT_FALSE(media.media_types[0].simulation.persist_on_flush);
 }
 
-TEST_F(VtlDriveTest, DriveRejectsDuplicateMediaTypeNames) {
+TEST_F(VirtualDriveTest, DriveRejectsDuplicateMediaTypeNames) {
   std::ofstream conf(m_baseDir / "config" / "media-types.toml", std::ios::app);
   conf << R"(
 [[media_types]]
@@ -467,14 +467,14 @@ cartridge = "GENERIC"
 capacity_bytes = 1024
 )";
   conf.close();
-  EXPECT_THROW(VtlDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+  EXPECT_THROW(VirtualDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
-TEST_F(VtlDriveTest, MediaConfigReportsNestedValidationWithSourcePath) {
+TEST_F(VirtualDriveTest, MediaConfigReportsNestedValidationWithSourcePath) {
   const auto confPath = m_baseDir / "config" / "media-types.toml";
   std::ofstream(confPath) << "[[media_types]]\n";
   try {
-    VtlDrive drive(m_drive, m_lib, m_baseDir);
+    VirtualDrive drive(m_drive, m_lib, m_baseDir);
     FAIL() << "Expected invalid media type to be rejected";
   } catch (const cta::exception::UserError& e) {
     const auto message = e.getMessageValue();
@@ -485,22 +485,22 @@ TEST_F(VtlDriveTest, MediaConfigReportsNestedValidationWithSourcePath) {
   }
 }
 
-TEST_F(VtlDriveTest, CartridgeMetadataSelectsTypeIndependentlyOfVid) {
+TEST_F(VirtualDriveTest, CartridgeMetadataSelectsTypeIndependentlyOfVid) {
   std::ofstream conf(m_baseDir / "config" / "media-types.toml", std::ios::app);
   conf << "\n[[media_types]]\nname = \"SMALL\"\ncartridge = \"GENERIC\"\ncapacity_bytes = 4\n";
   conf.close();
   mountBlankTape("ABC123");
   writeTapeMetadata("ABC123", "SMALL");
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true);
   EXPECT_THROW(drive.writeBlock("payload", 7), cta::exception::Errnum);
 }
 
-TEST_F(VtlDriveTest, MissingOrUnknownCartridgeMetadataIsRejected) {
+TEST_F(VirtualDriveTest, MissingOrUnknownCartridgeMetadataIsRejected) {
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
   mountBlankTape("ABC123");
   fs::remove(layout.tapeConfigFile("ABC123"));
-  VtlDrive drive(m_drive, m_lib, m_baseDir);
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
   EXPECT_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true), cta::exception::UserError);
   writeTapeMetadata("ABC123", "UNKNOWN");
   try {
@@ -512,7 +512,7 @@ TEST_F(VtlDriveTest, MissingOrUnknownCartridgeMetadataIsRejected) {
   }
 }
 
-TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
+TEST_F(VirtualDriveTest, TransferRateCeilingsSleepOncePerFile) {
   // 50 files/s on both directions, i.e. 20 ms per file. The throttle sleeps before every HDR1
   // except the first one on a cartridge, so n files cost at least (n-1) intervals. Asserting only
   // the lower bound keeps this independent of how slow the machine running it is.
@@ -529,7 +529,7 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   const std::string dat = "file body";
 
   {
-    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     const auto start = std::chrono::steady_clock::now();
@@ -544,7 +544,7 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   }
 
   {
-    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     // The label blocks go through readExactBlock, which is where the read throttle lives.
@@ -561,7 +561,7 @@ TEST_F(VtlDriveTest, TransferRateCeilingsSleepOncePerFile) {
   }
 }
 
-TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
+TEST_F(VirtualDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
   const std::string vid = m_vidPrefix + "00001";
   mountBlankTape(vid);
 
@@ -570,7 +570,7 @@ TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
   const uint64_t writtenBytes = 2 * (hdr.size() + dat.size());
 
   {
-    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
     EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
 
@@ -587,7 +587,7 @@ TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
 
   {
     // A fresh mount starts from zero, as a real drive's log pages do.
-    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
     EXPECT_EQ(0u, drv.getTapeWriteErrors().at("mountTotalWriteBytesProcessed"));
     EXPECT_EQ(0u, drv.getTapeReadErrors().at("mountTotalReadBytesProcessed"));
@@ -599,13 +599,13 @@ TEST_F(VtlDriveTest, PerMountByteCountersCoverTheCurrentCartridgeOnly) {
   }
 }
 
-TEST_F(VtlDriveTest, GetSerialNumber_IncludesDriveName) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, GetSerialNumber_IncludesDriveName) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   EXPECT_NE(std::string::npos, drv.getSerialNumber().find("STRESS0001"));
 }
 
-TEST_F(VtlDriveTest, GetDriveStatus_ReadyAfterMount) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, GetDriveStatus_ReadyAfterMount) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   mountBlankTape("ST0004");
   drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
@@ -615,21 +615,21 @@ TEST_F(VtlDriveTest, GetDriveStatus_ReadyAfterMount) {
   EXPECT_TRUE(st.bot);
 }
 
-TEST_F(VtlDriveTest, GetDeviceInfo_SerialNumberMatchesDriveName) {
-  VtlDrive drv(m_drive, m_lib, m_baseDir);
+TEST_F(VirtualDriveTest, GetDeviceInfo_SerialNumberMatchesDriveName) {
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
   // getDeviceInfo() overrides serialNumber with driveName (capped at 12 chars).
   const auto info = drv.getDeviceInfo();
   EXPECT_FALSE(info.serialNumber.empty());
   EXPECT_EQ(m_drive.substr(0, 12), info.serialNumber);
 }
 
-TEST_F(VtlDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
+TEST_F(VirtualDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
   const std::string vid = "ST0005";
   mountBlankTape(vid);
 
   // Write [HDR1 | data | FM | HDR1 | data | FM] and reload.
   {
-    VtlDrive drv(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     const std::string hdr = "HDR1xxxx";
@@ -644,7 +644,7 @@ TEST_F(VtlDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
   }
 
   {
-    VtlDrive drv2(m_drive, m_lib, m_baseDir);
+    VirtualDrive drv2(m_drive, m_lib, m_baseDir);
     drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);
 
     char buf[64] = {};
