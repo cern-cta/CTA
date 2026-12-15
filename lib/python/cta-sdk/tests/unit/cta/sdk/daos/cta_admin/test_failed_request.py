@@ -125,3 +125,15 @@ def test_checksum_blob_is_read_most_significant_first(raw_data: str):
     failed_request = FailedRequestDaoCtaAdmin.raw_data_to_resource(record)
 
     assert failed_request.archive_file.checksums == [Checksum(ChecksumAlgorithm.ADLER32, "1184ddbc")]
+
+
+def test_total_request_type_is_rejected(raw_data: str):
+    record = json.loads(raw_data.splitlines()[0]) | {"requestType": "TOTAL"}
+    with pytest.raises(KeyError):
+        FailedRequestDaoCtaAdmin.raw_data_to_resource(record)
+
+
+def test_missing_disk_file_has_an_empty_path(raw_data: str):
+    record = json.loads(raw_data.splitlines()[0])
+    del record["af"]["df"]
+    assert FailedRequestDaoCtaAdmin.raw_data_to_resource(record).disk_file.path == ""

@@ -7,18 +7,19 @@ Dataclass models represents CTA resource or sub information of CTA resource.
 Most of resources are mapped one to one with what is present in the catalogue
 but some of them represent object store resource like RepackQueue.
 
+The attributes typed with the `Final` keyword are the primary key (composite or not) of the object, which its `key()`
+method returns: a single value, or a tuple for a composite key. A `Final` attribute holding a dataclass contributes
+that dataclass's own `Final` attributes to the key (e.g. a [File][cta.sdk.models.file.File] is identified by the
+archive ID of its archive file and the tape and position of its tape file).
+
 Warning:
-    The attributes typed with Final keyword represents the primary (composite or not) key of
-    the object. These attributes are the one used to compute the hash of the object and to
-    the equality method. So technically, two objects can be different in terms of all their
-    attributes but still equals through `==` operator. A Final attribute holding a dataclass contributes that
-    dataclass's own Final attributes to the key (e.g. a [File][cta.sdk.models.file.File] is identified by the
-    archive id of its archive file and the tape and position of its tape file).
+    The `==` operator compares all the attributes. Two objects can represent the same resource and still differ, e.g.
+    the same tape listed before and after a change: compare their `key()` to know whether they are the same resource.
+    Most models are mutable and therefore not hashable: use `key()` in sets and as a dictionary key.
 
 Info:
-    Most of dataclasses are not supposed to be instanciate manually, but being created
-    or retrieved through its corresponding dao. So the situation describe aboved should not
-    happen.
+    Most of the dataclasses are not meant to be instantiated manually, but created or retrieved through their
+    corresponding DAO.
 """
 
 from .activity_mount_rule import ActivityMountRule
@@ -45,6 +46,7 @@ from .queue import (
     OrderBy,
     Queue,
     QueueSummary,
+    summarize,
 )
 from .recycle_bin_tape_file import RecycleBinTapeFile
 from .repack_queue import (
@@ -123,4 +125,5 @@ __all__ = [
     "UserMountRule",
     "VerificationStatus",
     "VirtualOrganization",
+    "summarize",
 ]

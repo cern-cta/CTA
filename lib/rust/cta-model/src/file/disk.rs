@@ -12,10 +12,10 @@ use crate::{ConversionError, Keyed, convert::required, file::Owner};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
 #[key(id, disk_instance_name)]
 pub struct DiskFile {
-    /// The disk storage instance (e.g. EOS instance)
-    pub disk_instance_name: String,
     /// The disk file identifier on the storage system
     pub id: String,
+    /// The disk storage instance (e.g. EOS instance)
+    pub disk_instance_name: String,
     /// The full file path in the namespace
     pub path: String,
     /// The file owner (user/group)
@@ -27,8 +27,8 @@ impl TryFrom<tape_file_ls_item::DiskFile> for DiskFile {
 
     fn try_from(val: tape_file_ls_item::DiskFile) -> Result<Self, Self::Error> {
         Ok(DiskFile {
-            disk_instance_name: val.disk_instance,
             id: val.disk_id,
+            disk_instance_name: val.disk_instance,
             // The catalogue requires the owner of every archived file.
             owner: required("TapeFileLsItem.df", "owner_id", val.owner_id)?.into(),
             path: val.path,

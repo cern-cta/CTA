@@ -10,6 +10,14 @@ from cta.sdk.daos.cta_admin._wrapper import CtaAdminWrapper
 from cta.sdk.daos.protocols import QueueDao
 from cta.sdk.models import Queue, RequestType
 
+# cta-admin mount types a queue can have; the others (`NO_MOUNT`, `LABEL`, ...) are rejected.
+_REQUEST_TYPES: dict[str, RequestType] = {
+    "ARCHIVE_FOR_USER": RequestType.ARCHIVE,
+    "ARCHIVE_FOR_REPACK": RequestType.ARCHIVE,
+    "ARCHIVE_ALL_TYPES": RequestType.ARCHIVE,
+    "RETRIEVE": RequestType.RETRIEVE,
+}
+
 
 class QueueDaoCtaAdmin(QueueDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
@@ -21,8 +29,13 @@ class QueueDaoCtaAdmin(QueueDao):
 
     @staticmethod
     def raw_data_to_resource(raw_data: dict[str, Any]) -> Queue:
+        """Convert a cta-admin queue record.
+
+        Raises:
+            KeyError: If the mount type is not one of a queue.
+        """
         return Queue(
-            RequestType.RETRIEVE if raw_data["mountType"] == "RETRIEVE" else RequestType.ARCHIVE,
+            _REQUEST_TYPES[raw_data["mountType"]],
             tape_pool_name=raw_data["tapepool"],
             vid=r if (r := raw_data["vid"]) else None,
             virtual_organization_name=raw_data["vo"],
@@ -49,8 +62,8 @@ class QueueDaoCtaAdmin(QueueDao):
 
     @override
     def list(self, *, request_type: RequestType | None = None) -> Iterator[Queue]:
-        yield from (
+        queues = (
             self.raw_data_to_resource(json.loads(line))
             for line in self._wrapper.run_streaming_command([*self._wrapper.base_command, "showqueues"])
-            if (request_type is None or json.loads(line)["mountType"].upper().startswith(request_type.name))
         )
+        yield from (queue for queue in queues if request_type is None or queue.request_type is request_type)

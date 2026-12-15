@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import json
 from dataclasses import asdict
 from datetime import timedelta
 from pathlib import Path
@@ -44,6 +45,27 @@ def ref_obj() -> Queue:
     )
 
 
+@pytest.mark.parametrize(
+    ("raw_mount_type", "request_type"),
+    [
+        ("ARCHIVE_FOR_USER", RequestType.ARCHIVE),
+        ("ARCHIVE_FOR_REPACK", RequestType.ARCHIVE),
+        ("ARCHIVE_ALL_TYPES", RequestType.ARCHIVE),
+        ("RETRIEVE", RequestType.RETRIEVE),
+    ],
+)
+def test_request_type(raw_data: str, raw_mount_type: str, request_type: RequestType):
+    raw_queue = json.loads(raw_data.splitlines()[0]) | {"mountType": raw_mount_type}
+    assert QueueDaoCtaAdmin.raw_data_to_resource(raw_queue).request_type is request_type
+
+
+@pytest.mark.parametrize("raw_mount_type", ["NO_MOUNT", "LABEL", "UNKNOWN_MOUNT_TYPE"])
+def test_mount_type_of_no_queue_is_rejected(raw_data: str, raw_mount_type: str):
+    raw_queue = json.loads(raw_data.splitlines()[0]) | {"mountType": raw_mount_type}
+    with pytest.raises(KeyError):
+        QueueDaoCtaAdmin.raw_data_to_resource(raw_queue)
+
+
 class TestRequestDaoCtaAdmin:
     @pytest.fixture(autouse=True)
     def set_cta_admin_wrapper(self, mock_wrapper: tuple[CtaAdminWrapper, tuple[MagicMock, MagicMock]]):
@@ -63,6 +85,23 @@ class TestRequestDaoCtaAdmin:
         )
         assert len(return_objs) == 3
         assert asdict(return_objs[0]) == asdict(ref_obj)
+
+    @pytest.mark.parametrize("request_type", [None, *RequestType])
+    def test_list_filters_by_request_type(self, raw_data: str, request_type: RequestType | None):
+        record = json.loads(raw_data.splitlines()[0])
+        lines = [json.dumps(record | {"mountType": mount_type}) for mount_type in ("ARCHIVE_FOR_REPACK", "RETRIEVE")]
+        self.mock_stream_run.side_effect = [iter(lines)]
+
+        expected = list(RequestType) if request_type is None else [request_type]
+        assert [queue.request_type for queue in self.manager.list(request_type=request_type)] == expected
+
+    @pytest.mark.parametrize("request_type", [None, *RequestType])
+    def test_list_rejects_an_invalid_record_whatever_the_filter(self, raw_data: str, request_type: RequestType | None):
+        record = json.loads(raw_data.splitlines()[0]) | {"mountType": "LABEL"}
+        self.mock_stream_run.side_effect = [iter([json.dumps(record)])]
+
+        with pytest.raises(KeyError):
+            list(self.manager.list(request_type=request_type))
 
     @pytest.mark.parametrize("mock_wrapper", [{"stdout": slice(None)}], indirect=True)
     def test_summary_command(self):

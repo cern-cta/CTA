@@ -29,7 +29,7 @@ class FailedRequestDiskFile:
     path: str
 
 
-@dataclass(eq=False)
+@dataclass
 class FailedRequest:
     """Represent a failed request within CTA.
 
@@ -61,15 +61,9 @@ class FailedRequest:
     def __str__(self):
         return f"FailedRequest({self.id})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.id)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, FailedRequest):
-            return False
-        return self.id == other.id
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.id
 
 
 @dataclass

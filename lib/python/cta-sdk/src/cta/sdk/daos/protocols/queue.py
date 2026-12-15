@@ -12,8 +12,7 @@ import builtins
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Sequence
 
-from cta.sdk.models import GroupBy, OrderBy, Queue, QueueSummary, RequestType
-from cta.sdk.models.queue import summarize
+from cta.sdk.models import GroupBy, OrderBy, Queue, QueueSummary, RequestType, summarize
 
 
 class QueueDao(ABC):

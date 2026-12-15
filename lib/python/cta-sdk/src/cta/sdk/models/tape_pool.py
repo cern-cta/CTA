@@ -31,7 +31,7 @@ class TapePoolStatistics:
         return self.usage / (self.capacity or 1)
 
 
-@dataclass(eq=False)
+@dataclass
 class TapePool:
     """Used to group tapes logically within the same group.
 
@@ -57,12 +57,6 @@ class TapePool:
     def __str__(self) -> str:
         return f"TapePool({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, TapePool):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

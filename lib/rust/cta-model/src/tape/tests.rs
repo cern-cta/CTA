@@ -157,6 +157,17 @@ fn verification_status_json_round_trip() {
     ));
 }
 
+/// The numbers must be non-negative integers, as in the Python `cta-sdk`
+#[test]
+fn verification_status_json_is_strict() {
+    for value in [r#""1""#, "1.5", "-1", "true", "null"] {
+        let json = format!(
+            r#"{{"date": 1, "status": "s", "files_submitted": {value}, "files_verified": 0, "files_failed": 0}}"#
+        );
+        assert!(VerificationStatus::from_json(&json).is_err(), "{json}");
+    }
+}
+
 mod pool {
     use super::*;
 

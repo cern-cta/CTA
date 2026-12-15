@@ -12,7 +12,7 @@ from cta.sdk.units import Byte
 from .request_type import RequestType
 
 
-@dataclass(eq=False)
+@dataclass
 class Queue:
     """A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves).
 
@@ -58,26 +58,16 @@ class Queue:
     tapes_byte_count: Annotated[int, Byte]
     tapes_capacity: Annotated[int, Byte]
 
-    @override
-    def __hash__(self) -> int:
-        return hash((self.request_type, self.tape_pool_name, self.vid))
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, Queue):
-            return False
-        return (
-            self.request_type == other.request_type
-            and self.tape_pool_name == other.tape_pool_name
-            and self.vid == other.vid
-        )
+    def key(self) -> tuple[RequestType, str, str | None]:
+        """Return the key identifying the resource."""
+        return (self.request_type, self.tape_pool_name, self.vid)
 
     @override
     def __str__(self):
         return f"Queue({self.request_type},{self.tape_pool_name if self.vid is None else self.vid})"
 
 
-GroupBy = Literal["logical_library_name", "tape_pool_name", "virtual_organization_name"]
+GroupBy = Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
 """The [Queue][cta.sdk.models.queue.Queue] field the queues are grouped by in a summary."""
 
 OrderBy = Literal[
@@ -118,8 +108,8 @@ class QueueSummary:
         highest_priority: Highest priority in group
     """
 
-    group_by: GroupBy
-    group_value: str
+    group_by: Final[GroupBy]
+    group_value: Final[str]
     min_age: timedelta = timedelta(seconds=1_000_000_000)
     oldest_age: timedelta = timedelta()
     queued_file_count: int = 0
@@ -132,6 +122,10 @@ class QueueSummary:
     tapes_byte_count: Annotated[int, Byte] = 0
     tapes_capacity: Annotated[int, Byte] = 0
     highest_priority: int = 0
+
+    def key(self) -> tuple[GroupBy, str]:
+        """Return the key identifying the group."""
+        return (self.group_by, self.group_value)
 
 
 def summarize(

@@ -34,7 +34,7 @@ class TapeSessionState(NamedEnum):
     DRAINING_TO_DISK = auto()
 
 
-@dataclass(eq=False)
+@dataclass
 class TapeSession:
     """Session information of a drive process.
 
@@ -69,12 +69,6 @@ class TapeSession:
     def __str__(self) -> str:
         return f"Session({self.id})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.id)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, TapeSession):
-            return False
-        return self.id == other.id
+    def key(self) -> int:
+        """Return the key identifying the resource."""
+        return self.id

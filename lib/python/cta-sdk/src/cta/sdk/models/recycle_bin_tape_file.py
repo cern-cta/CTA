@@ -8,7 +8,7 @@ from typing import Final, override
 from .file import File
 
 
-@dataclass(eq=False)
+@dataclass
 class RecycleBinTapeFile:
     """A deleted copy of an archived file, kept in the recycle bin of the catalogue.
 
@@ -33,12 +33,6 @@ class RecycleBinTapeFile:
         archive_id, vid, fseq = self.file.archive_file.archive_id, self.file.tape_file.vid, self.file.tape_file.fseq
         return f"RecycleBinTapeFile({archive_id},{vid},{fseq})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.file)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, RecycleBinTapeFile):
-            return False
-        return self.file == other.file
+    def key(self) -> tuple[int, str, int]:
+        """Return the key of the deleted file."""
+        return self.file.key()

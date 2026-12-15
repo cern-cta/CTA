@@ -8,7 +8,7 @@ from .library_state import LibraryState
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class PhysicalLibrary:
     """Physical tape library.
 
@@ -46,12 +46,6 @@ class PhysicalLibrary:
     def __str__(self) -> str:
         return f"PhysicalLibrary({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, PhysicalLibrary):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

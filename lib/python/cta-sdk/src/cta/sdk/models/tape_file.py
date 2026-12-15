@@ -20,3 +20,7 @@ class TapeFile:
     copy_number: int
     block_id: int
     fseq: Final[int]
+
+    def key(self) -> tuple[str, int]:
+        """Return the key identifying the copy: its tape and position on the tape."""
+        return (self.vid, self.fseq)

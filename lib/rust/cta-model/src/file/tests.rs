@@ -49,6 +49,7 @@ fn converts_the_records() {
     assert_eq!(files[0].archive_file.checksums[0].hex_value(), "058801ab");
     assert_eq!(files[0].key(), (4_303_580_667, "I72052", 1));
     assert_eq!(files[0].archive_file.key(), 4_303_580_667);
+    assert_eq!(files[0].tape_file.key(), ("I72052", 1));
     assert_eq!(files[0].disk_file.key(), ("4296353178", "eosctapublicpps"));
     // the second copy of the same file is another key
     assert_ne!(files[0].key(), files[1].key());
@@ -192,6 +193,17 @@ mod checksum {
         assert_eq!(checksum.value, [0x05, 0x88, 0x01, 0xab]);
         assert_eq!(checksum.hex_value(), "058801ab");
         assert_eq!(checksum.blob_value(), blob.value);
+    }
+
+    /// Serialized like the checksums of the Python `cta-sdk`
+    #[test]
+    fn serializes_as_hexadecimal() {
+        let checksum = Checksum::new(ChecksumAlgorithm::Adler32, vec![0x05, 0x88, 0x01, 0xab]);
+
+        assert_eq!(
+            serde_json::to_value(&checksum).unwrap(),
+            serde_json::json!({"type": "ADLER32", "value": "058801ab"})
+        );
     }
 
     /// The same checksum, from a blob or from the hexadecimal string of `cta-admin`, converts to the same value.

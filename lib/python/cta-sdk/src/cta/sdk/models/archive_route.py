@@ -21,7 +21,7 @@ class ArchiveRouteType(NamedEnum):
     REPACK = auto()
 
 
-@dataclass(eq=False)
+@dataclass
 class ArchiveRoute:
     """ArchiveRoute maps storageClass to a tapepool for archiving workflow.
 
@@ -43,16 +43,6 @@ class ArchiveRoute:
     def __str__(self):
         return f"ArchiveRoute({self.storage_class_name}, {self.copy_number}, {self.type})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash((self.storage_class_name, self.copy_number, self.type))
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, ArchiveRoute):
-            return False
-        return (
-            self.storage_class_name == other.storage_class_name
-            and self.copy_number == other.copy_number
-            and self.type == other.type
-        )
+    def key(self) -> tuple[str, int, ArchiveRouteType]:
+        """Return the key identifying the resource."""
+        return (self.storage_class_name, self.copy_number, self.type)

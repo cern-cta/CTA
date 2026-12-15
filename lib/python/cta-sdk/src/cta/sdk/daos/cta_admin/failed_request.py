@@ -18,6 +18,12 @@ from cta.sdk.models import (
     TapeFile,
 )
 
+# cta-admin request types
+_REQUEST_TYPES: dict[str, RequestType] = {
+    "ARCHIVE_REQUEST": RequestType.ARCHIVE,
+    "RETRIEVE_REQUEST": RequestType.RETRIEVE,
+}
+
 
 class FailedRequestDaoCtaAdmin(FailedRequestDao):
     def __init__(self, cta_admin_wrapper: CtaAdminWrapper):
@@ -29,12 +35,15 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
 
     @staticmethod
     def raw_data_to_resource(raw_data: dict[str, Any]) -> FailedRequest:
+        """Convert a cta-admin failed request record.
+
+        Raises:
+            KeyError: If the request type is neither archive nor retrieve.
+        """
         af = raw_data["af"]
         return FailedRequest(
             id=raw_data["objectId"],
-            request_type=(
-                RequestType.RETRIEVE if raw_data["requestType"].startswith("RETRIEVE") else RequestType.ARCHIVE
-            ),
+            request_type=_REQUEST_TYPES[raw_data["requestType"]],
             requester_name=raw_data["requester"]["username"],
             requester_group=raw_data["requester"]["groupname"],
             archive_file=ArchiveFile(
@@ -48,7 +57,8 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
             disk_file=FailedRequestDiskFile(
                 disk_instance_name=af["diskInstance"],
                 id=af.get("diskId", ""),
-                path=af["df"]["path"],
+                # The disk file is absent from the JSON when the scheduler records none.
+                path=af.get("df", {}).get("path", ""),
             ),
             # Archive requests have no tape copy yet.
             tape_file=(
@@ -94,9 +104,7 @@ class FailedRequestDaoCtaAdmin(FailedRequestDao):
     def summary(self) -> builtins.list[FailedRequestSummary]:
         return [
             FailedRequestSummary(
-                request_type=(
-                    RequestType.RETRIEVE if raw_item["requestType"].startswith("RETRIEVE") else RequestType.ARCHIVE
-                ),
+                request_type=_REQUEST_TYPES[raw_item["requestType"]],
                 total_file_count=int(raw_item["totalFiles"]),
                 total_byte_count=int(raw_item["totalSize"]),
                 scheduler_backend_name=raw_item["schedulerBackendName"],

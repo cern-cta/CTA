@@ -10,9 +10,9 @@ class LibraryState(NamedEnum):
     """Whether a (logical or physical) library is available for mounts.
 
     Attributes:
-        DISABLED: Tapes of the library cannot be mounted
         ENABLED: Tapes of the library can be mounted
+        DISABLED: Tapes of the library cannot be mounted
     """
 
-    DISABLED = auto()
     ENABLED = auto()
+    DISABLED = auto()

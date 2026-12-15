@@ -8,7 +8,7 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class MountPolicy:
     """Used by the scheduler to choose priority of mounts.
 
@@ -32,12 +32,6 @@ class MountPolicy:
     def __str__(self) -> str:
         return f"MountPolicy({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, MountPolicy):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

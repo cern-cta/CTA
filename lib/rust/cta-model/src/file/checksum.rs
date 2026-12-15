@@ -6,7 +6,7 @@
 use std::num::ParseIntError;
 
 use cta_protobuf::cta::common::checksum_blob::checksum::Type as ProtoChecksumType;
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use strum::Display;
 
 /// An error type for the conversion of checksum types. Useful to convert between EOS and CTA.
@@ -163,6 +163,15 @@ impl ChecksumAlgorithm {
     }
 }
 
+/// Encodes bytes as a lowercase hexadecimal string, the reverse of [`hex_to_byte_array`].
+fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn serialize_hex<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(&to_hex(bytes))
+}
+
 /// An enum-based, unambiguous, representation of a checksum
 ///
 /// The value is held most significant byte first: the order
@@ -171,7 +180,8 @@ impl ChecksumAlgorithm {
 pub struct Checksum {
     /// The type of the checksum
     pub r#type: ChecksumAlgorithm,
-    /// The content, most significant byte first
+    /// The content, most significant byte first; serialized as a hexadecimal string (see [`Checksum::hex_value`])
+    #[serde(serialize_with = "serialize_hex")]
     pub value: Vec<u8>,
 }
 
@@ -181,10 +191,10 @@ impl Checksum {
         Self { r#type, value }
     }
 
-    /// The value as a lowercase hexadecimal string, as `cta-admin` prints it.
+    /// The value as a lowercase hexadecimal string.
     #[must_use]
     pub fn hex_value(&self) -> String {
-        self.value.iter().map(|b| format!("{b:02x}")).collect()
+        to_hex(&self.value)
     }
 
     /// The value in the byte order of a CTA checksum blob, least significant byte first.

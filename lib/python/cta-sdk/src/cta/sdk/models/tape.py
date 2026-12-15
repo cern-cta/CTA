@@ -5,12 +5,21 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import auto
-from typing import Annotated, Final, override
+from typing import Annotated, Any, Final, cast, override
 
 from cta.sdk.units import Byte, Percentage
 
 from .metadata import Metadata
 from .named_enum import NamedEnum
+
+
+def _non_negative_int(fields: dict[str, Any], name: str) -> int:
+    """Filter out negative integers and bools."""
+    value = fields[name]
+    # `bool` is a subclass of `type`
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise ValueError(f"Invalid verification status, `{name}` is not a non-negative integer: {value!r}")
+    return value
 
 
 @dataclass
@@ -39,18 +48,28 @@ class VerificationStatus:
             The status, or None for an empty string (no verification).
 
         Raises:
-            ValueError: If `raw` is not that JSON object
+            ValueError: If `raw` is not that JSON object, with its date and counts as non-negative integers.
             KeyError: If a field is missing.
         """
         if not raw.strip():
             return None
         data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError(f"Invalid verification status, not a JSON object: {raw!r}")  # noqa: TRY004
+        fields = cast("dict[str, Any]", data)
+        status = fields["status"]
+        if not isinstance(status, str):
+            raise ValueError(f"Invalid verification status, `status` is not a string: {status!r}")  # noqa: TRY004
+        try:
+            date = datetime.fromtimestamp(_non_negative_int(fields, "date"), tz=UTC)
+        except (OverflowError, OSError) as e:
+            raise ValueError(f"Invalid verification status, `date` is out of range: {fields['date']!r}") from e
         return cls(
-            date=datetime.fromtimestamp(int(data["date"]), tz=UTC),
-            status=data["status"],
-            file_submitted_count=int(data["files_submitted"]),
-            file_verified_count=int(data["files_verified"]),
-            file_failed_count=int(data["files_failed"]),
+            date=date,
+            status=status,
+            file_submitted_count=_non_negative_int(fields, "files_submitted"),
+            file_verified_count=_non_negative_int(fields, "files_verified"),
+            file_failed_count=_non_negative_int(fields, "files_failed"),
         )
 
     def to_json(self) -> str:
@@ -162,7 +181,7 @@ class TapeStatistics:
     file_count: int
 
 
-@dataclass(eq=False)
+@dataclass
 class Tape:
     """Represents a physical tape within CTA.
 
@@ -207,15 +226,9 @@ class Tape:
     def __str__(self) -> str:
         return f"Tape({self.vid})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.vid)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, Tape):
-            return False
-        return self.vid == other.vid
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.vid
 
     @property
     def usage_ratio(self) -> Annotated[float, Percentage]:

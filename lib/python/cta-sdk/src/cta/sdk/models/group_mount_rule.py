@@ -7,7 +7,7 @@ from typing import Final, override
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class GroupMountRule:
     """Used to map a group on disk to a mount policy in CTA.
 
@@ -27,12 +27,6 @@ class GroupMountRule:
     def __str__(self) -> str:
         return f"GroupMountRule({self.group_name}, {self.disk_instance_name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash((self.group_name, self.disk_instance_name))
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, GroupMountRule):
-            return False
-        return self.group_name == other.group_name and self.disk_instance_name == other.disk_instance_name
+    def key(self) -> tuple[str, str]:
+        """Return the key identifying the resource."""
+        return (self.group_name, self.disk_instance_name)

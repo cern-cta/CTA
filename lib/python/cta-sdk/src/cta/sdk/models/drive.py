@@ -43,7 +43,7 @@ class DriveMetadata:
     comment: Annotated[str, FreeText]
 
 
-@dataclass(eq=False)
+@dataclass
 class Drive:
     """Represent a drive object within CTA.
 
@@ -81,12 +81,6 @@ class Drive:
     def __str__(self) -> str:
         return f"Drive({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, Drive):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

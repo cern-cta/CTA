@@ -16,20 +16,20 @@ class RepackState(NamedEnum):
     """Possible repack queue states.
 
     Attributes:
-        COMPLETE: All the Retrieve and Archive subrequest are completed have been reported as successful.
+        PENDING: Repack waiting to be popped by the maintenance daemon.
+        TO_EXPAND: Repack waiting for its files to be listed.
         STARTING: A job was taken by a tape drive
         RUNNING: The first Retrieve or Archive subrequest has been reported as successful or failed.
+        COMPLETE: All the Retrieve and Archive subrequests are completed and have been reported as successful.
         FAILED: All the Retrieve and Archive subrequests are completed but at least one has failed.
-        PENDING: Repack waiting to be popped by the maintenance daemon.
-        TO_EXPAND: Repack waiting to be popped by the maintenance daemon.
     """
 
-    COMPLETE = auto()
-    STARTING = auto()
-    RUNNING = auto()
-    FAILED = auto()
     PENDING = auto()
     TO_EXPAND = auto()
+    STARTING = auto()
+    RUNNING = auto()
+    COMPLETE = auto()
+    FAILED = auto()
 
 
 class RepackOperation(NamedEnum):
@@ -109,7 +109,7 @@ class RepackDestination:
     byte_count: Annotated[int, Byte]
 
 
-@dataclass(eq=False)
+@dataclass
 class RepackQueue:
     """The repack of a tape: a group of requests of the REPACK virtual organization.
 
@@ -145,15 +145,9 @@ class RepackQueue:
     def __str__(self) -> str:
         return f"RepackQueue({self.vid})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.vid)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, RepackQueue):
-            return False
-        return self.vid == other.vid
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.vid
 
     @property
     def progress(self) -> Annotated[float, Percentage]:

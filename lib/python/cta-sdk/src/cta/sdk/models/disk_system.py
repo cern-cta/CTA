@@ -10,7 +10,7 @@ from cta.sdk.units import Byte
 from .metadata import Metadata
 
 
-@dataclass(eq=False)
+@dataclass
 class DiskSystem:
     """Specific directory tree on disk instance.
 
@@ -38,12 +38,6 @@ class DiskSystem:
     def __str__(self) -> str:
         return f"DiskSystem({self.name})"
 
-    @override
-    def __hash__(self) -> int:
-        return hash(self.name)
-
-    @override
-    def __eq__(self, other: object):
-        if not isinstance(other, DiskSystem):
-            return False
-        return self.name == other.name
+    def key(self) -> str:
+        """Return the key identifying the resource."""
+        return self.name

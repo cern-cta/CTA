@@ -127,6 +127,48 @@ def test_unknown_mount_type_is_rejected(raw_data: str):
         DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
 
 
+@pytest.mark.parametrize(
+    ("raw_status", "state"),
+    [
+        ("DOWN", DriveOperatingState.DOWN),
+        ("UP", DriveOperatingState.UP),
+        ("PROBING", DriveOperatingState.UP),
+        ("SHUTDOWN", DriveOperatingState.UP),
+    ],
+)
+def test_status_without_tape_session(raw_data: str, raw_status: str, state: DriveOperatingState):
+    # the drive still reports a mount type
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"driveStatus": raw_status, "mountType": "RETRIEVE"}
+    drive = DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
+    assert drive.state is state
+    assert drive.tape_session is None
+
+
+@pytest.mark.parametrize(
+    ("raw_status", "state"),
+    [
+        *((state.name, state) for state in TapeSessionState),
+        ("DRAININGTODISK", TapeSessionState.DRAINING_TO_DISK),
+        ("CLEANINGUP", TapeSessionState.CLEANING_UP),
+    ],
+)
+def test_tape_session_state(raw_data: str, raw_status: str, state: TapeSessionState):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {"driveStatus": raw_status}
+    tape_session = DriveDaoCtaAdmin.raw_data_to_resource(raw_drive).tape_session
+    assert tape_session is not None
+    assert tape_session.state is state
+
+
+@pytest.mark.parametrize("raw_mount_type", ["NO_MOUNT", "RETRIEVE"])
+def test_unknown_status_is_rejected(raw_data: str, raw_mount_type: str):
+    raw_drive = json.loads(raw_data.splitlines()[0]) | {
+        "driveStatus": "UNKNOWN_DRIVE_STATUS",
+        "mountType": raw_mount_type,
+    }
+    with pytest.raises(KeyError):
+        DriveDaoCtaAdmin.raw_data_to_resource(raw_drive)
+
+
 class TestDriveDaoCtaAdmin:
     @pytest.fixture(autouse=True)
     def set_cta_admin_wrapper(self, mock_wrapper: tuple[CtaAdminWrapper, tuple[MagicMock, MagicMock]]):
