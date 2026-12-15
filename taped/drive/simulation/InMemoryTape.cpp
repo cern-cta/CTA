@@ -203,20 +203,4 @@ bool InMemoryTape::isTapeBlank() {
   return m_blocks.empty();
 }
 
-bool InMemoryTape::isLoaded() {
-  return m_loaded;
-}
-
-void InMemoryTape::setLoaded(bool loaded) {
-  m_loaded = loaded;
-}
-
-void InMemoryTape::unloadTape() {
-  m_loaded = false;
-}
-
-void InMemoryTape::flush() {
-  // No buffering; flush is a no-op.
-}
-
 }  // namespace cta::tape::drive

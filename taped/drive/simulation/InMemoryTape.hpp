@@ -52,10 +52,6 @@ public:
   bool isAtBOT();
   bool isAtEOD();
   bool isTapeBlank();
-  bool isLoaded();
-  void setLoaded(bool loaded);
-  void unloadTape();
-  void flush();
 
   // Persistence accessors.
   const std::vector<Block>& blocks() const { return m_blocks; }
@@ -70,7 +66,6 @@ private:
   std::vector<Block> m_blocks;
   uint32_t m_currentPosition = 0;
   uint64_t m_capacity;
-  bool m_loaded = true;
   int m_beginOfCompressStats = 0;
 
   uint64_t getRemainingSpace(uint32_t pos) const;

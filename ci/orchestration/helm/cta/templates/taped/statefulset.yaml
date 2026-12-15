@@ -104,7 +104,7 @@ spec:
         {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
         {{- if $drive.existingClaim }}
         - name: virtual-library
-          mountPath: /var/lib/cta/virtual-library
+          mountPath: {{ include "cta.virtualLibraryMountPath" $ }}
         {{- end }}
       volumes:
       - name: config

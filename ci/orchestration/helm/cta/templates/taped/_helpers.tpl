@@ -3,6 +3,11 @@ SPDX-FileCopyrightText: 2026 CERN
 SPDX-License-Identifier: GPL-3.0-or-later
 */ -}}
 
+{{/* Keep the device URI and PVC mount at the same library root. */}}
+{{- define "cta.virtualLibraryMountPath" -}}
+/var/lib/cta/virtual-library
+{{- end -}}
+
 {{/* Expand virtual groups into the explicit assignments used by the taped workload template. */}}
 {{- define "cta.tapedDrives" -}}
 {{- $taped := .Values.taped -}}
@@ -25,7 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $drives = append $drives (dict
     "name" (printf "virtual-%s-%d" $name $index)
     "logicalLibraryName" $name
-    "device" "virtual:///var/lib/cta/virtual-library"
+    "device" (printf "virtual://%s" (include "cta.virtualLibraryMountPath" $))
     "controlPath" "smc0"
     "existingClaim" $claim) -}}
 {{- end -}}

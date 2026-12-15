@@ -91,10 +91,7 @@ public:
 
   void spaceFileMarksForward(size_t count) override { m_tape.spaceFileMarksForward(count); }
 
-  /**
-   * In-memory flush, plus an eager saveTape() when the current cartridge's media type has
-   * persistOnFlush enabled (default off — see MediaTypeInfo::persistOnFlush).
-   */
+  /// Persist the mounted cartridge only when its media type enables persistOnFlush.
   void flush(void) override;
 
   void writeSyncFileMarks(size_t count) override { m_tape.writeSyncFileMarks(count); }
