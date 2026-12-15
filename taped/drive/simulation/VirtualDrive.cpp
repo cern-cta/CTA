@@ -248,13 +248,13 @@ const common::simulation::VirtualMediaTypeConfig& VirtualDrive::infoForVid(const
 }
 
 cta::tape::drive::driveStatus VirtualDrive::getDriveStatus() {
-  driveStatus st;
-  st.ready = true;
-  st.writeProtection = false;
-  st.eod = false;
-  st.bot = m_tape.isAtBOT();
-  st.hasTapeInPlace = hasTapeInPlace();
-  return st;
+  const bool ready = refreshDevice() == MediaState::Ready;
+  // Position flags are meaningful only while the cartridge is loaded.
+  return {.ready = ready,
+          .writeProtection = ready && isWriteProtected(),
+          .eod = ready && isAtEOD(),
+          .bot = ready && isAtBOT(),
+          .hasTapeInPlace = ready};
 }
 
 std::string VirtualDrive::getSerialNumber() {

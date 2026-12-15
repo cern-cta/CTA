@@ -679,15 +679,37 @@ TEST_F(VirtualDriveTest, GetSerialNumber_IncludesDriveName) {
   EXPECT_NE(std::string::npos, drv.getSerialNumber().find("STRESS0001"));
 }
 
-TEST_F(VirtualDriveTest, GetDriveStatus_ReadyAfterMount) {
-  VirtualDrive drv(m_drive, m_lib, m_baseDir);
-  mountBlankTape("ST0004");
-  drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
+TEST_F(VirtualDriveTest, GetDriveStatusTracksReadinessAndPosition) {
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  auto status = drive.getDriveStatus();
+  EXPECT_FALSE(status.ready);
+  EXPECT_FALSE(status.hasTapeInPlace);
+  EXPECT_FALSE(status.bot);
+  EXPECT_FALSE(status.eod);
 
-  const auto st = drv.getDriveStatus();
-  EXPECT_TRUE(st.ready);
-  EXPECT_TRUE(st.hasTapeInPlace);
-  EXPECT_TRUE(st.bot);
+  mountBlankTape("ST0004");
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeBlock("first", 5);
+  drive.writeBlock("second", 6);
+  drive.rewind();
+  status = drive.getDriveStatus();
+  EXPECT_TRUE(status.ready);
+  EXPECT_TRUE(status.hasTapeInPlace);
+  EXPECT_FALSE(status.writeProtection);
+  EXPECT_TRUE(status.bot);
+  EXPECT_FALSE(status.eod);
+
+  drive.fastSpaceToEOM();
+  status = drive.getDriveStatus();
+  EXPECT_FALSE(status.bot);
+  EXPECT_TRUE(status.eod);
+
+  drive.unloadTape();
+  status = drive.getDriveStatus();
+  EXPECT_FALSE(status.ready);
+  EXPECT_FALSE(status.hasTapeInPlace);
+  EXPECT_FALSE(status.bot);
+  EXPECT_FALSE(status.eod);
 }
 
 TEST_F(VirtualDriveTest, GetDeviceInfo_SerialNumberMatchesDriveName) {

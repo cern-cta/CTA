@@ -163,8 +163,7 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
 
   // This persistent marker represents occupancy, including an interrupted mount.
   // Dismount (also used by the cleaner session) clears it after ejecting the cartridge.
-  const int error = createMarkerFile(driveLockPath);
-  if (error != 0) {
+  if (const int error = createMarkerFile(driveLockPath); error != 0) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive occupancy marker at "
                                     + driveLockPath.string() + ": " + std::strerror(error));
   }
@@ -177,10 +176,9 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
   }
   std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/
   const auto loadedPath = m_layout.driveLoadedPath(m_driveName);
-  const int loadError = createMarkerFile(loadedPath);
-  if (loadError != 0) {
+  if (const int error = createMarkerFile(loadedPath); error != 0) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create loaded marker at "
-                                    + loadedPath.string() + ": " + std::strerror(loadError));
+                                    + loadedPath.string() + ": " + std::strerror(error));
   }
 }
 
