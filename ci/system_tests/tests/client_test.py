@@ -1607,10 +1607,20 @@ class TestRuntimeDeployment:
                         continue
                     try:
                         record = json.loads(line)
+                    except json.JSONDecodeError as error:
+                        pytest.fail(f"{path.name}:{number}:{error.colno}: invalid JSON: {error.msg}")
+                    if isinstance(record, dict) and "program" in record and record["program"] != program:
+                        pytest.fail(f"{path.name}:{number}: expected program {program}, got {record['program']!r}")
+                    try:
                         validate(record)
-                    except (json.JSONDecodeError, fastjsonschema.JsonSchemaException) as error:
+                    except fastjsonschema.JsonSchemaException as error:
+                        # The top-level oneOf hides the field that failed validation.
+                        service_schema = {"$defs": definitions, "$ref": f"#/$defs/{program}"}
+                        try:
+                            fastjsonschema.validate(service_schema, record)
+                        except fastjsonschema.JsonSchemaException as detail:
+                            pytest.fail(f"{path.name}:{number}: {detail}")
                         pytest.fail(f"{path.name}:{number}: {error}")
-                    assert record["program"] == program, f"{path.name}:{number}: unexpected program {record['program']}"
                     if "event_name" in record:
                         observed_events.add(record["event_name"])
                     count += 1
