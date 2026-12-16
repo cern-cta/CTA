@@ -31,7 +31,7 @@ TapeWriteSingleThread::TapeWriteSingleThread(drive::DriveInterface& drive,
                                              uint64_t bytesBeforeFlush,
                                              const bool useLbp,
                                              const bool useEncryption,
-                                             const std::string& externalEncryptionKeyScript,
+                                             const std::string& encryptionKeyFile,
                                              const ArchiveMount& archiveMount,
                                              const uint32_t tapeLoadTimeout,
                                              const uint32_t tapeUnloadTimeout,
@@ -42,7 +42,7 @@ TapeWriteSingleThread::TapeWriteSingleThread(drive::DriveInterface& drive,
                                                volInfo,
                                                logContext,
                                                useEncryption,
-                                               externalEncryptionKeyScript,
+                                               encryptionKeyFile,
                                                tapeLoadTimeout,
                                                tapeUnloadTimeout),
       m_filesBeforeFlush(filesBeforeFlush),
@@ -345,12 +345,11 @@ void TapeWriteSingleThread::run() {
         // status:
         log::ScopedParamContainer encryptionLogParams(m_logContext);
         {
-          auto encryptionStatus = m_encryptionControl.enable(m_drive, m_volInfo, m_catalogue, true);
+          auto encryptionStatus = m_encryptionControl.tryEnable(m_drive, m_volInfo, m_catalogue, true);
           if (encryptionStatus.on) {
             encryptionLogParams.add("encryption", "on")
               .add("encryptionKeyName", encryptionStatus.keyName)
-              .add("scriptPath", m_encryptionControl.getScriptPath())
-              .add("stdout", encryptionStatus.stdout);
+              .add("encryptionKeyFile", encryptionStatus.keyFile);
             m_logContext.log(log::INFO, "Drive encryption enabled for this mount");
           } else {
             encryptionLogParams.add("encryption", "off");

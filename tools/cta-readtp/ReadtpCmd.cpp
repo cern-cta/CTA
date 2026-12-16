@@ -127,11 +127,10 @@ void ReadtpCmd::readAndSetConfiguration(const std::string& userName, const Readt
                                                m_log);
 
   // Configure encryption
-  const std::string externalEncryptionKeyScript =
-    (tapedConfig.transfers.encryption_enabled ? tapedConfig.transfers.encryption->external_key_script : std::string {});
+  const std::string encryptionKeyFile =
+    (tapedConfig.transfers.encryption_enabled ? tapedConfig.transfers.encryption->key_file : std::string {});
   const bool useEncryption = tapedConfig.transfers.encryption_enabled;
-  m_encryptionControl =
-    std::make_unique<cta::tape::daemon::EncryptionControl>(useEncryption, externalEncryptionKeyScript);
+  m_encryptionControl = std::make_unique<cta::tape::daemon::EncryptionControl>(useEncryption, encryptionKeyFile);
 
   // Configure catalogue
   const cta::rdbms::Login catalogueLogin = cta::rdbms::Login::parseFile(CATALOGUE_CONFIG_PATH);
@@ -560,12 +559,11 @@ void ReadtpCmd::configureEncryption(cta::tape::daemon::VolumeInfo& volInfo, cta:
     // status:
     std::vector<cta::log::Param> params;
     {
-      auto encryptionStatus = m_encryptionControl->enable(drive, volInfo, *m_catalogue, false);
+      auto encryptionStatus = m_encryptionControl->tryEnable(drive, volInfo, *m_catalogue, false);
       if (encryptionStatus.on) {
         params.emplace_back("encryption", "on");
         params.emplace_back("encryptionKeyName", encryptionStatus.keyName);
-        params.emplace_back("scriptPath", m_encryptionControl->getScriptPath());
-        params.emplace_back("stdout", encryptionStatus.stdout);
+        params.emplace_back("encryptionKeyFile", encryptionStatus.keyFile);
         m_log(cta::log::INFO, "Drive encryption enabled for this mount", params);
       } else {
         params.emplace_back("encryption", "off");

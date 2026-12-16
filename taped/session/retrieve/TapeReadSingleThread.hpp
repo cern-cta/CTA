@@ -43,7 +43,7 @@ public:
                        const bool useLbp,
                        const bool useRAO,
                        const bool useEncryption,
-                       const std::string& externalEncryptionKeyScript,
+                       const std::string& encryptionKeyFile,
                        const cta::RetrieveMount& retrieveMount,
                        const uint32_t tapeLoadTimeout,
                        const uint32_t tapeUnloadTimeout,

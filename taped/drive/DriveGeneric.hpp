@@ -198,8 +198,7 @@ public:
 
   /// @brief Install AES-256 key material, or clear encryption for an empty key.
   ///
-  /// Short keys are zero-padded; unsupported encryption raises an exception.
-  /// @pre The key contains at most 32 bytes; its length is not checked.
+  /// Short keys are zero-padded. Unsupported encryption and keys longer than 32 bytes raise an exception.
   void setEncryptionKey(const std::string& encryption_key) override;
 
   bool clearEncryptionKey() override;

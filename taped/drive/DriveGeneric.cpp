@@ -598,8 +598,11 @@ void drive::DriveGeneric::setEncryptionKey(const std::string& encryption_key) {
     sps.decryptionMode = SCSI::encryption::decryptionModes::modeMixed;
     sps.algorithmIndex = 0x01;
     sps.keyFormat = SCSI::encryption::keyFormatTypes::keyFormatNormal;
+    if (encryption_key.size() > sizeof(sps.keyData)) {
+      throw cta::exception::Exception("Encryption key exceeds the drive key buffer size");
+    }
+    // Preserve zero padding for shorter keys.
     std::copy(encryption_key.begin(), encryption_key.end(), sps.keyData);
-    // The caller must limit the key to 32 bytes; the zero-initialized buffer pads shorter keys.
 
     cdb.securityProtocol = SCSI::encryption::spoutSecurityProtocolPages::tapeDataEncryption;
     SCSI::Structures::setU16(cdb.securityProtocolSpecific,

@@ -10,6 +10,7 @@ add_library(ctatapeddrive
   DriveReservation.cpp
   EmptyDriveProbe.cpp
   EncryptionControl.cpp
+  EncryptionKeyStore.cpp
   MountedTape.cpp
 )
 # Cleanup records session state without depending on the session orchestration library.
@@ -41,12 +42,14 @@ add_library(ctatapeddriveunittests SHARED
   DriveMediaTest.cpp
   DriveCleanerTest.cpp
   EmptyDriveProbeTest.cpp
+  EncryptionControlTest.cpp
   MountedTapeTest.cpp
 )
 set_property(TARGET ctatapeddriveunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctatapeddriveunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 
 target_link_libraries(ctatapeddriveunittests
+  cta-unit-test-helper
   ctatapedsession
   ctatapedsystem
   ctatapeddrive

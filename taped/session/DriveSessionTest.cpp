@@ -872,18 +872,29 @@ TEST(TapedFeatureConfig, DisabledTransferFeaturesRetainTypedSettings) {
                                                           false),
                exception::UserError);
 
-  const std::string encryption = "encryption_enabled = false\n[encryption]\nexternal_key_script = 42";
+  const std::string encryption = "encryption_enabled = false\n[encryption]\nkey_file = 42";
   EXPECT_THROW(loadFromTomlString<TransfersConfig>(encryption, "transfers.toml", false), exception::UserError);
-  const auto disabled =
-    loadFromTomlString<TransfersConfig>("encryption_enabled = false\n[encryption]\nexternal_key_script = ''",
-                                        "transfers.toml",
-                                        false);
+  const auto disabled = loadFromTomlString<TransfersConfig>("encryption_enabled = false\n[encryption]\nkey_file = ''",
+                                                            "transfers.toml",
+                                                            false);
   ASSERT_TRUE(disabled.encryption);
   EXPECT_FALSE(disabled.encryption_enabled);
-  EXPECT_THROW(loadFromTomlString<TransfersConfig>("encryption_enabled = true\n[encryption]\nexternal_key_script = 42",
+  EXPECT_THROW(loadFromTomlString<TransfersConfig>("encryption_enabled = true\n[encryption]\nkey_file = 42",
                                                    "transfers.toml",
                                                    false),
                exception::UserError);
+}
+
+TEST(TapedFeatureConfig, EncryptionRequiresAbsoluteKeyFileWhenEnabled) {
+  using cta::runtime::loadFromTomlString;
+  const std::string section = "encryption_enabled = true\n[encryption]\n";
+  for (const auto* path : {"", "relative.json"}) {
+    EXPECT_THROW(loadFromTomlString<TransfersConfig>(section + "key_file = '" + path + "'", "transfers.toml", false),
+                 exception::UserError);
+  }
+  const auto config = loadFromTomlString<TransfersConfig>(section + "key_file = '/keys.json'", "transfers.toml", false);
+  ASSERT_TRUE(config.encryption);
+  EXPECT_EQ(config.encryption->key_file, "/keys.json");
 }
 
 }  // namespace cta::tape::daemon

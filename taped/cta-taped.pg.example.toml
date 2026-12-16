@@ -286,10 +286,10 @@ enabled_experimental_features = ["telemetry"]
     # Enables use of tape-drive hardware encryption when a key is configured for the tape or tape pool.
     # This does not encrypt tapes lacking valid key configuration.
 
-    # Path to the operator-provided executable used to obtain encryption keys. It must be executable by
-    # cta-taped and return the protocol expected by EncryptionControl.
-    # Type: string; default: "/usr/local/bin/cta-get-encryption-key.sh".
-    external_key_script = "/usr/local/bin/cta-get-encryption-key.sh"
+    # Absolute path to a JSON object mapping catalogue key names to key strings (1 to 32 bytes).
+    # Restrict read access to cta-taped and authorised cta-readtp users. The file is read per encrypted mount.
+    # Type: string; default: "/etc/cta/tape-encryption-keys.json".
+    key_file = "/etc/cta/tape-encryption-keys.json"
 
 [catalogue]
   # Path to the file containing the catalogue database connection string.

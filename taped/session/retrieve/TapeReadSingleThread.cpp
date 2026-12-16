@@ -34,7 +34,7 @@ TapeReadSingleThread::TapeReadSingleThread(drive::DriveInterface& drive,
                                            const bool useLbp,
                                            const bool useRAO,
                                            const bool useEncryption,
-                                           const std::string& externalEncryptionKeyScript,
+                                           const std::string& encryptionKeyFile,
                                            const RetrieveMount& retrieveMount,
                                            const uint32_t tapeLoadTimeout,
                                            const uint32_t tapeUnloadTimeout,
@@ -45,7 +45,7 @@ TapeReadSingleThread::TapeReadSingleThread(drive::DriveInterface& drive,
                                               volInfo,
                                               logContext,
                                               useEncryption,
-                                              externalEncryptionKeyScript,
+                                              encryptionKeyFile,
                                               tapeLoadTimeout,
                                               tapeUnloadTimeout),
       m_maxFilesRequest(maxFilesRequest),
@@ -271,12 +271,11 @@ void TapeReadSingleThread::run() {
         // status:
         log::ScopedParamContainer encryptionLogParams(m_logContext);
         {
-          auto encryptionStatus = m_encryptionControl.enable(m_drive, m_volInfo, m_catalogue, false);
+          auto encryptionStatus = m_encryptionControl.tryEnable(m_drive, m_volInfo, m_catalogue, false);
           if (encryptionStatus.on) {
             encryptionLogParams.add("encryption", "on")
               .add("encryptionKeyName", encryptionStatus.keyName)
-              .add("scriptPath", m_encryptionControl.getScriptPath())
-              .add("stdout", encryptionStatus.stdout);
+              .add("encryptionKeyFile", encryptionStatus.keyFile);
             m_logContext.log(log::INFO, "Drive encryption enabled for this mount");
           } else {
             encryptionLogParams.add("encryption", "off");

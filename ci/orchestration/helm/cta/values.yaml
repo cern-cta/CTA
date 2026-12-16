@@ -501,7 +501,7 @@ taped:
           ltoAlgorithm: "sltf"
       encryption:
         enabled: false
-        externalKeyScript: "/usr/local/bin/cta-get-encryption-key.sh"
+        keyFile: "/etc/cta/tape-encryption-keys.json"
 
   telemetryConfig: |
     file_format: "1.1"
