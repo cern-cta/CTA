@@ -156,21 +156,14 @@ cta-dev up --virtual-drives
 ```
 
 The default setup provisions one library with ten 64 MiB tapes and starts two tape daemons.
-The flag also works with `debug` and `all`.
-Kubernetes and provisionable storage are still required.
-Override `virtualTapeLibrary` with `--infra-values` and `taped.virtualLibraries` with `--cta-values` to change the inventory and daemon groups.
-The base consumer preset is `ci/orchestration/presets/cta/virtual-drives.yaml`; scale workload presets remain under `presets/cta/tests/`.
 See [Virtual drives](../testing/system-tests.md#virtual-drives-for-stress-tests) for the complete configuration.
 
 ### Custom Helm values
 
-Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
-Both CTA charts use `presets/cta/ci.yaml`, which groups shared settings, service settings and administration-tool settings.
-Both releases receive the admin authentication preset and your `--cta-values` files; workflow authentication and telemetry presets apply only to the services.
+Use repeatable `--cta-values`, `--infra-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
+CTA services and administration tools share `--cta-values` overrides.
 User values are applied in command-line order; later files take precedence.
-CTA values are shared by the services and administration tools.
 See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for the available settings.
-Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
 ```bash
@@ -179,16 +172,9 @@ cta-dev deploy \
   --cta-values /path/to/cta-values.yaml
 ```
 
-`--infra-values` overrides the defaults in `ci-infra/values.yaml`; later files take precedence.
-The chart provisions a local PostgreSQL catalogue and VFS scheduler by default.
-`cta-dev` selects `presets/infra/scheduler-postgres.yaml` when using the PostgreSQL scheduler build.
-That preset removes the default VFS Secret and PVC with `null` overrides and adds the scheduler database.
-Configure databases under `postgres.instances`, connection files under `secretFiles`, and storage under `persistentVolumeClaims`.
-Set an individual map entry to `null` to omit that resource.
-These values do not change the reset policy.
+The deployment provisions a local PostgreSQL catalogue and storage for the selected scheduler backend.
 Selecting an external connection in CTA values does not disable local provisioning by itself.
 Use the [connection Secret options](#connect-to-an-external-database) to omit default local provisioning and automatic resets for external connections.
-The dCache and local telemetry options add their own infrastructure presets.
 
 ### CI chart responsibilities
 
@@ -215,10 +201,8 @@ See `ci/orchestration/helm/ci-infra/values.yaml` for infrastructure configuratio
 
 Use `--catalogue-secret <name>` or `--scheduler-secret <name>` with `deploy`, `up`, `debug`, or `all`.
 The Secrets must exist in the `default` namespace; they are copied into the deployment namespace.
-These options select the connection and omit its default local provisioning and automatic reset.
+These options select the connection and disable its local provisioning and automatic reset, including provisioning requested through values files.
 Connections without a Secret option are reset automatically; use `--reset-catalogue` or `--reset-scheduler` to explicitly reset a Secret-selected connection too.
-Connection Secret flags disable the corresponding infrastructure component even if a values file enables it.
-Other `--infra-values` settings do not change this reset policy.
 The scheduler backend follows `--scheduler-type`.
 
 ```bash

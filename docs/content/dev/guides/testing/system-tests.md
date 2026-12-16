@@ -55,56 +55,62 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 
 ## Virtual drives for stress tests
 
-The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives instead of mhvtl.
-The scale job runs the same stress workload with 100 drives across four logical libraries.
-Set `USE_VIRTUAL_DRIVES=false` on the stress job to use hardware and `NUM_HARDWARE_DRIVES` to select the hardware drive count.
-For virtual drives, `VIRTUAL_LIBRARY_TOPOLOGY` selects a library inventory override and `VIRTUAL_DRIVE_GROUPS` selects a CTA values file with replica counts and PVC assignments.
+The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives.
+These exercise scheduling and file transfer without emulating SCSI, encryption or hardware failures.
+Set `USE_VIRTUAL_DRIVES=false` and `NUM_HARDWARE_DRIVES` on the stress job to use hardware instead.
 
-For a local deployment, pass `--virtual-drives` to `ci/orchestration/create_instance.sh`, alongside the usual deployment options.
-The chart defaults to one library with ten 64 MiB tapes, a 1 GiB PVC, no simulated mount delay and no throttling.
-The script enables `virtualTapeLibrary` in `ci-infra` and selects the CTA `virtual-drives.yaml` preset, which starts two tape daemons against the default library.
-It disables rmcd and the host `/dev` mount.
-Run `pytest tests/stress_test.py --namespace <namespace> --setup` from `ci/system_tests` to register the virtual libraries and tapes before the workload.
+To run the stress suite locally:
 
-For the stress workload, additionally select `--infra-values presets/infra/virtual-tapes-stress.yaml`.
-The CI stress jobs select this preset explicitly; it sets the stress tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
+```bash
+cta-dev deploy --virtual-drives \
+  --infra-values presets/infra/virtual-tapes-stress.yaml
+cta-dev test stress
+```
 
-Configure `virtualTapeLibrary` through `--infra-values <file>` using the defaults in `ci/orchestration/helm/ci-infra/values.yaml`, including tape capacity, file-rate limits, mount delay and storage class.
-Infrastructure overrides retain the default local catalogue and VFS scheduler resources unless their map entries are removed with `null` overrides.
-Connection Secret options disable the corresponding local component automatically.
-For direct Helm use, `virtualTapeLibrary.enabled` controls provisioning and defaults to `false`.
-The cluster must provision the requested PVCs; use ReadWriteMany storage when drives span nodes, or arrange same-node placement for ReadWriteOnce storage.
-Define media types once under `virtualTapeLibrary.mediaTypes`, then reference them from each library’s `tapes` inventory:
+The stress preset configures tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
+For the scale workload, deploy with all three overrides:
+
+```bash
+cta-dev deploy --virtual-drives \
+  --infra-values presets/infra/virtual-tapes-stress.yaml \
+  --infra-values presets/infra/virtual-tapes-stress-scale.yaml \
+  --cta-values presets/cta/tests/virtual-drives-scale.yaml
+```
+
+This provisions four libraries with 100 tapes and 25 tape daemons each.
+In CI, `VIRTUAL_LIBRARY_TOPOLOGY` and `VIRTUAL_DRIVE_GROUPS` select the infrastructure and CTA topology overrides.
+
+### Custom libraries and drives
+
+Configure the tape inventory under `virtualTapeLibrary` in an `--infra-values` file.
+See `ci/orchestration/helm/ci-infra/values.yaml` for capacity, timing, throttling and storage settings.
+The cluster must provide ReadWriteMany storage when drives span nodes, or same-node placement for ReadWriteOnce storage.
+
+Define media types and reference them from each library's inventory:
 
 ```yaml
 virtualTapeLibrary:
-  enabled: true
   mediaTypes:
     SIM_TEST:
       cartridge: GENERIC
       capacityBytes: 1000000000
   libraries:
     SIM_LIB_1:
-      mountDurationMinMs: 0
-      mountDurationMaxMs: 0
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: A
           count: 100
     SIM_LIB_2:
-      mountDurationMinMs: 0
-      mountDurationMaxMs: 0
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: B
           count: 100
 ```
 
-Each inventory entry has a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999, keeping VIDs within six characters.
-A library can reference multiple media types.
-Set each library’s `mountDurationMinMs` and `mountDurationMaxMs` to bound the uniformly sampled robot transport time during mounting, excluding time waiting for the robot.
-Equal bounds give a fixed duration; both zero disable the delay, and the maximum must be at least the minimum.
-Configure virtual tape daemons through `--cta-values` using `taped.virtualLibraries`:
+Each inventory entry needs a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999.
+Overrides merge by library name; set unwanted entries to `null`, including the default `SIM_LIB_1` if replacing it.
+
+Set the daemon count and PVC for each library under `taped.virtualLibraries` in a `--cta-values` file:
 
 ```yaml
 taped:
@@ -112,49 +118,18 @@ taped:
     - name: SIM_LIB_1
       replicas: 2
       existingClaim: ci-virtual-tapes-sim-lib-1
+    - name: SIM_LIB_2
+      replicas: 2
+      existingClaim: ci-virtual-tapes-sim-lib-2
 ```
 
-Each group names a provisioned library and its PVC; each daemon mounts only that PVC.
-The CTA chart generates drive names and virtual device paths, using one StatefulSet per drive as it does for explicit `taped.drives` entries.
-Choose either `taped.drives` or `taped.virtualLibraries`; a group with zero replicas starts no daemons.
-`--taped-replicas` and `--one-logical-library` apply to hardware discovery only; virtual replica counts are explicit per library.
-Hardware deployment fails if fewer drives are discovered than requested.
+PVC names use `<infrastructure-release>-virtual-tapes-<library>`, with the library name lowercased and underscores replaced by hyphens.
+Choose library names that remain unique after this conversion.
+Use either `taped.virtualLibraries` or `taped.drives`; `--taped-replicas` and `--one-logical-library` apply only to hardware discovery.
 
-To reproduce the 100-daemon scale topology, add these overrides to `--virtual-drives`:
-
-```sh
---infra-values presets/infra/virtual-tapes-stress.yaml \
---infra-values presets/infra/virtual-tapes-stress-scale.yaml \
---cta-values presets/cta/tests/virtual-drives-scale.yaml
-```
-
-The library presets provision four libraries with 100 tapes each; the CTA preset assigns 25 daemons to each library.
-Helm generates `config/<library>/library.toml` with robot timing settings, and `config/media-types.toml` with catalogue properties and simulation settings.
-The shared media-type file uses a `[[media_types]]` list with explicit names and nested `[media_types.simulation]` settings.
-Each cartridge has stationary metadata in `config/<library>/tapes/<VID>.toml`, containing `media_type = "SIM_TEST"` (or another configured name).
-Taped resolves this reference against the shared definitions; VIDs do not encode media types.
-Generated TOML keys use snake_case; Helm values retain their camelCase names.
-
-Within `contents/<library>/`, cartridge files move between `slots/`, `changer/`, and `drives/<drive>/` to represent their physical location.
-A `.loaded` marker in the drive directory records that the mounted cartridge is loaded in the drive mechanism.
-Mounting creates the marker; unloading saves the cartridge and removes the marker, leaving the cartridge in the drive until robotic dismount.
-
-Libraries are keyed by logical library name, so Helm overrides can update one library without replacing the others.
-Set an unwanted library entry to `null` to remove it, including the default `SIM_LIB_1` when defining a different inventory.
-Logical library names retain their case and underscores in CTA configuration and simulator paths.
-PVC and initialization Job names combine the infrastructure release name, `virtual-tapes`, and the library name lowercased with underscores replaced by hyphens.
-For example, `SIM_LIB_1` uses `ci-virtual-tapes-sim-lib-1` with infrastructure release `ci`; use that PVC name in `taped.virtualLibraries[].existingClaim`.
-Helm rejects logical names that normalize to the same Kubernetes name, such as `SIM_LIB_1` and `sim-lib-1`.
-The deployment script waits for infrastructure initialization Jobs before starting CTA services.
-Set `volumeName` on a library entry to bind its PVC to a particular PersistentVolume.
-Initialization creates empty cartridge files and their TOML metadata from the configured prefixes, counts and media types, and refuses existing library directories, including partially initialized ones.
-System-test setup assumes a clean library and registers cartridges discovered in `slots/`, reading each cartridge’s metadata to select its catalogue media type.
-Completed Jobs do not rerun when configuration changes; use a fresh deployment and storage when changing the library inventory or drive configuration.
-
-Virtual tapes hold their block stream in memory and save it to the PVC on unload.
-Setting a media type's `persistOnFlush` to `true` also saves on flush, at the cost of additional I/O.
-These drives exercise scheduling and file transfer without emulating SCSI, encryption or hardware failures.
-Namespace deletion removes the PVCs; backing storage follows the StorageClass reclaim policy.
+Use a fresh deployment and storage when changing the inventory or drive configuration: initialization requires empty library directories and completed Jobs do not rerun.
+Virtual tapes hold data in memory and save to the PVC on unload; a media type's `persistOnFlush` setting also saves on flush, at the cost of additional I/O.
+Deleting the namespace removes the PVCs; backing storage follows the StorageClass reclaim policy.
 
 ## Service lifecycle tests
 
@@ -178,9 +153,8 @@ cta-dev deploy --virtual-drives \
 cta-dev test lifecycle
 ```
 
-The infrastructure preset increases each of the ten default tapes to 256 MiB and the library PVC to 4 GiB.
-This provides space for the separate 1 GiB archive and retrieve restart datasets, which remain on tape across test cases.
-The lifecycle CI job includes this capacity preset; it only takes effect when virtual drives are enabled.
+The infrastructure preset provides enough tape capacity and storage for the restart datasets.
+CI selects it automatically for lifecycle tests.
 
 Restart tests require Kubernetes and interrupt services; run them without concurrent transfer tests.
 The SIGTERM check signals the daemon inside its pod and verifies a clean container restart, rather than pod deletion.

@@ -24,10 +24,9 @@ For the roles of CTA components beyond the test environment, see [Components](..
 ## Host requirements and isolation
 
 For SCSI-backed tape services, nodes need physical tape devices or [mhVTL](virtual-tape-library.md), with tape and changer devices accessible to the pods.
-For filesystem-backed virtual drives, use `cta-dev deploy --virtual-drives`; infrastructure provisioning creates the library on Kubernetes storage without requiring host tape devices.
-See [Virtual drives](../testing/system-tests.md#virtual-drives-for-stress-tests) for configuration and storage requirements.
+Alternatively, [filesystem-backed virtual drives](../testing/system-tests.md#virtual-drives-for-stress-tests) use Kubernetes storage without host tape devices.
 
-A namespace separates Kubernetes resources, but it does not isolate shared tape hardware or external databases. Concurrent instances need separate drives and media, coordinated access to changers, and separate database schemas or accounts where the tests modify shared state. Selecting a different namespace alone does not make concurrent use safe.
+A namespace separates Kubernetes resources, but it does not isolate shared tape hardware or external databases. Concurrent instances need separate drives and media, coordinated access to changers, and separate database schemas or accounts where the tests modify shared state.
 
 For CERN development Oracle access, see the [internal database instructions](https://tapeoperations.docs.cern.ch/dev/centrally_managed_resources/#oracle-dbs-for-development-and-ci). For shared runner administration, follow [CI Maintenance](../../contributing/maintainers/ci-maintenance.md).
 
@@ -35,7 +34,8 @@ For CERN development Oracle access, see the [internal database instructions](htt
 
 Use [cta-dev deployment options](cta-dev.md#deployment-options) to select images, backends, and custom Helm values.
 
-Deployment starts the services; test setup creates the resources needed to use them. The general strategy is to clean or reset resources at the start of deployment and testing, so each run begins from a known state rather than relying only on cleanup from the previous run. Follow the [archive and retrieve walkthrough](../../getting-started/archive-retrieve-walkthrough.md) for manual exploration or [System Tests](../testing/system-tests.md) for automated testing.
+Deployment starts the services; test setup creates the resources needed to use them.
+Follow the [archive and retrieve walkthrough](../../getting-started/archive-retrieve-walkthrough.md) for manual exploration or [System Tests](../testing/system-tests.md) for automated testing.
 
 Redeployment resets the catalogue and scheduler, so save any diagnostic evidence first. Deleting a namespace does not necessarily clean up external databases or virtual tape media.
 
