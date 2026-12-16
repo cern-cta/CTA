@@ -156,7 +156,7 @@ The UPSERT runs inside the transaction that is already open, reusing its connect
 
 ## Bounded batches and their outcomes
 
-Every cleanup and recovery routine works in bounded batches of `batch_size` rows (`LIMIT :batch_size`), one batch per routine per cycle, which caps recovery throughput at `batch_size / cycle_sleep_interval_secs` per routine. (Working a backlog off faster is coming with branch 1816, where the runner skips the inter-cycle sleep while any routine reports backlog; the batch outcomes below are what it consumes.) Each batch reports a `cta::RunOutcome` (`scheduler/rdbms/RunOutcome.hpp`), and the rules that matter for correctness are:
+Every cleanup and recovery routine works in bounded batches of `batch_size` rows (`LIMIT :batch_size`), one batch per routine per cycle. Each batch reports a `cta::RunOutcome` (`scheduler/rdbms/RunOutcome.hpp`), which the routine turns into the `IRoutine::Outcome` its `execute()` returns: a batch reporting backlog (`hasBacklog()`) becomes `kMoreWork`, which lets the runner skip the inter-cycle sleep and work the backlog off at back-to-back cycles. Without backlog, throughput stays capped at `batch_size / cycle_sleep_interval_secs` per routine. The rules that matter for correctness are:
 
 | Rule | Why |
 | --- | --- |

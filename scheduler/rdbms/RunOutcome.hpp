@@ -19,8 +19,11 @@ namespace cta {
  * empty check and a failed read both report zero, but only the first may retire a mount's
  * heartbeat, which is what isCleanAndEmpty() guards.
  *
- * The routines currently consume only isCleanAndEmpty(); `moreToDo` and shouldDrainAgain() are
- * for a runner that repeats a routine while backlog remains.
+ * At most one of isCleanAndEmpty() and hasBacklog() holds, so the two map directly onto the
+ * cta::maintd::IRoutine::Outcome a routine's execute() returns: isCleanAndEmpty() is kIdle,
+ * hasBacklog() is kMoreWork, everything else (a deferred run included) is kDone. The runner
+ * runs every routine once per cycle either way; kMoreWork only lets it skip the inter-cycle
+ * sleep, so a backlog is worked off at back-to-back cycles.
  */
 struct RunOutcome {
   /// Rows this run's bounded SELECT returned.
@@ -36,8 +39,9 @@ struct RunOutcome {
   /// This run committed durable work.
   bool madeProgress() const { return committed > 0; }
 
-  /// Worth running again immediately: committed progress, more to do, nothing deferred.
-  bool shouldDrainAgain() const { return !deferred && committed > 0 && moreToDo; }
+  /// Committed progress with more of the same work waiting, and nothing deferred: the runner may
+  /// start the next cycle without its inter-cycle sleep.
+  bool hasBacklog() const { return !deferred && committed > 0 && moreToDo; }
 
   /// A clean check that genuinely found nothing: the only state in which a mount heartbeat
   /// discovery record may be retired.
