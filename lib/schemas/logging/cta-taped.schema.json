@@ -1,139 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CTA Logging Schema",
-  "description": "Schema for log entries produced by CTA services",
-  "type": "object",
-  "required": [
-    "epoch_time",
-    "local_time",
-    "hostname",
-    "program",
-    "log_level",
-    "pid",
-    "tid",
-    "message",
-    "log_schema_version"
-  ],
-  "properties": {
-    "epoch_time": {
-      "type": "number",
-      "description": "Unix epoch timestamp in seconds, including fractional seconds."
-    },
-    "local_time": {
-      "type": "string",
-      "description": "Local timestamp of the log entry formatted as YYYY-MM-DDTHH:MM:SS±HHMM.",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{4}$"
-    },
-    "log_schema_version": {
-      "const": "0.5.0",
-      "description": "Version identifier of the log schema."
-    },
-    "cta_version": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Version of the CTA software emitting the log entry (release or development build identifier)."
-    },
-    "hostname": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Hostname of the machine or container where the log entry was generated."
-    },
-    "program": {
-      "type": "string",
-      "enum": [
-        "cta-admin-api",
-        "cta-maintd",
-        "cta-rmcd",
-        "cta-taped",
-        "cta-workflow-api"
-      ],
-      "description": "Name of the CTA service or component emitting the log entry."
-    },
-    "source_location": {
-      "type": "string",
-      "pattern": "^[^:]+:\\d+$",
-      "description": "Source code location where the log entry was generated, formatted as <filename>:<line>."
-    },
-    "log_level": {
-      "type": "string",
-      "enum": [
-        "DEBUG",
-        "INFO",
-        "NOTICE",
-        "WARN",
-        "ERROR",
-        "CRIT",
-        "ALERT",
-        "EMERG"
-      ],
-      "description": "Severity level of the log entry following syslog-style severity levels."
-    },
-    "pid": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Process identifier of the program instance that generated the log entry."
-    },
-    "tid": {
-      "type": "integer",
-      "minimum": 0,
-      "description": "Thread identifier within the process that generated the log entry."
-    },
-    "message": {
-      "type": "string",
-      "description": "Human-readable log message describing the event."
-    },
-    "tapeDrive": {
-      "type": "string",
-      "minLength": 1,
-      "description": "CTA name of the tape drive associated with the service instance."
-    },
-    "event_name": {
-      "type": "string",
-      "enum": [
-        "program_starting",
-        "program_started",
-        "program_stopping",
-        "program_stopped",
-        "liveness_probe_failed",
-        "tape_session_finished",
-        "putting_tape_drive_down",
-        "putting_tape_drive_up"
-      ],
-      "description": "The name of the specific event triggering this log."
-    }
-  },
-  "additionalProperties": true,
+  "title": "cta-taped log entries",
   "allOf": [
     {
-      "if": {
-        "properties": {
-          "program": {
-            "const": "cta-taped"
-          }
-        },
-        "required": [
-          "program"
-        ]
-      },
-      "then": {
-        "required": [
-          "tapeDrive"
-        ]
-      }
+      "$ref": "common.schema.json"
     },
     {
       "if": {
         "properties": {
           "event_name": {
             "const": "tape_session_finished"
-          },
-          "program": {
-            "const": "cta-taped"
           }
         },
         "required": [
-          "event_name",
-          "program"
+          "event_name"
         ]
       },
       "then": {
@@ -364,58 +244,14 @@
           }
         }
       }
-    },
-    {
-      "if": {
-        "properties": {
-          "event_name": {
-            "const": "putting_tape_drive_down"
-          },
-          "program": {
-            "const": "cta-taped"
-          }
-        },
-        "required": [
-          "event_name",
-          "program"
-        ]
-      },
-      "then": {
-        "required": [
-          "tapeDrive"
-        ],
-        "properties": {
-          "tapeDrive": {
-            "type": "string"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "event_name": {
-            "const": "putting_tape_drive_up"
-          },
-          "program": {
-            "const": "cta-admin-api"
-          }
-        },
-        "required": [
-          "event_name",
-          "program"
-        ]
-      },
-      "then": {
-        "required": [
-          "tapeDrive"
-        ],
-        "properties": {
-          "tapeDrive": {
-            "type": "string"
-          }
-        }
-      }
     }
+  ],
+  "properties": {
+    "program": {
+      "const": "cta-taped"
+    }
+  },
+  "required": [
+    "tapeDrive"
   ]
 }

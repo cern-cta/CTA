@@ -1604,12 +1604,7 @@ class TestRuntimeDeployment:
                         yield line
 
         def extract_expected_events(schema: dict[str, Any]) -> set[str]:
-            expected_events = set()
-            try:
-                enum_events = schema["properties"]["event_name"]["enum"]
-                expected_events.update(enum_events)
-            except KeyError:
-                pass
+            expected_events = set(schema["$defs"]["common"]["properties"]["event_name"]["enum"])
 
             # Not all events may occur in the output logs of test
             ignore_events = ["program_stopping", "program_stopped", "liveness_probe_failed"]

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cta-admin-api log entries",
+  "allOf": [
+    {
+      "$ref": "common.schema.json"
+    },
+    {
+      "if": {
+        "properties": {
+          "event_name": {
+            "const": "putting_tape_drive_up"
+          }
+        },
+        "required": [
+          "event_name"
+        ]
+      },
+      "then": {
+        "required": [
+          "tapeDrive"
+        ]
+      }
+    }
+  ],
+  "properties": {
+    "program": {
+      "const": "cta-admin-api"
+    }
+  }
+}
