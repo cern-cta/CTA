@@ -222,6 +222,16 @@ void RdbmsTapePoolCatalogue::deleteTapePool(const std::string& name) {
   const uint64_t nbTapesInPool = getNbTapesInPool(conn, name);
 
   if (0 == nbTapesInPool) {
+    const auto& destinations = getTapePoolSupplySourcesAndDestinations(conn, name).second;
+    if (!destinations.empty()) {
+      exception::UserError ex;
+      ex.getMessage() << "Cannot delete tape-pool '" << name << "' because it supplies";
+      for (const auto& destination : destinations) {
+        ex.getMessage() << " '" << destination << "'";
+      }
+      throw ex;
+    }
+
     const char* const sql = R"SQL(
       DELETE FROM TAPE_POOL WHERE TAPE_POOL_NAME = :TAPE_POOL_NAME
     )SQL";
