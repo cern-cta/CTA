@@ -53,6 +53,7 @@ data:
     [requests.archive]
       zero_length_files_forbidden = {{ $config.archive.zeroLengthFilesForbidden }}
       zero_length_vo_exceptions = {{ $config.archive.zeroLengthVoExceptions | toJson }}
+      archive_file_id_batch_size = {{ $config.archive.archiveFileIdBatchSize | int }}
 
     [requests.prepare]
       verification_mount_policy = {{ $config.prepare.verificationMountPolicy | quote }}

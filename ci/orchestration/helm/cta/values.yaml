@@ -306,6 +306,7 @@ workflowApi:
     archive:
       zeroLengthFilesForbidden: true
       zeroLengthVoExceptions: []
+      archiveFileIdBatchSize: 1
 
     scheduler:
       numberOfConnections: 3
