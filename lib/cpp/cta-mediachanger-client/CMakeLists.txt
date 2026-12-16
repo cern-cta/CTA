@@ -27,6 +27,7 @@ target_link_libraries(cta-mediachanger-client PUBLIC ctacommon cta-runtime)
 # Unit tests
 add_library(cta-mediachanger-client-unit-tests SHARED
   test/MediaChangerFactoryTest.cpp
+  test/VirtualMediaChangerTest.cpp
   test/IoTest.cpp
   test/LibrarySlotParserTest.cpp
   test/LibrarySlotTest.cpp)

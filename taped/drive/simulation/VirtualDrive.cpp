@@ -77,7 +77,7 @@ void VirtualDrive::waitUntilTapeLoaded(std::chrono::milliseconds /*timeout*/, bo
                                   .m_simulation = info.simulation};
 }
 
-VirtualTapeSession& VirtualDrive::session() {
+VirtualDrive::VirtualTapeSession& VirtualDrive::session() {
   if (!m_session) {
     throw MediaNotReady("No virtual tape session open in drive " + m_driveName + "; call waitUntilTapeLoaded first");
   }
@@ -112,6 +112,48 @@ void VirtualDrive::clearCompressionStats() {
   auto& current = session();
   current.m_bytesWrittenAtCompressionReset = current.m_bytesWritten;
   current.m_bytesReadAtCompressionReset = current.m_bytesRead;
+}
+
+std::map<std::string, uint64_t> VirtualDrive::getTapeWriteErrors() {
+  return {
+    {"mountTotalCorrectedWriteErrors",   0                                        },
+    {"mountTotalWriteBytesProcessed",    m_session ? m_session->m_bytesWritten : 0},
+    {"mountTotalUncorrectedWriteErrors", 0                                        }
+  };
+}
+
+std::map<std::string, uint64_t> VirtualDrive::getTapeReadErrors() {
+  return {
+    {"mountTotalCorrectedReadErrors",   0                                     },
+    {"mountTotalReadBytesProcessed",    m_session ? m_session->m_bytesRead : 0},
+    {"mountTotalUncorrectedReadErrors", 0                                     }
+  };
+}
+
+std::map<std::string, uint32_t> VirtualDrive::getTapeNonMediumErrors() {
+  return {
+    {"mountTotalNonMediumErrorCounts", 0}
+  };
+}
+
+std::map<std::string, float> VirtualDrive::getQualityStats() {
+  return {
+    {"lifetimeMediumEfficiencyPrct", 100.0f},
+    {"mountReadEfficiencyPrct",      100.0f},
+    {"mountWriteEfficiencyPrct",     100.0f}
+  };
+}
+
+std::map<std::string, uint32_t> VirtualDrive::getDriveStats() {
+  return {
+    {"mountTemps",             0},
+    {"mountReadTransients",    0},
+    {"mountWriteTransients",   0},
+    {"mountTotalReadRetries",  0},
+    {"mountTotalWriteRetries", 0},
+    {"mountServoTemps",        0},
+    {"mountServoTransients",   0}
+  };
 }
 
 bool VirtualDrive::isFileHeader(const void* data, size_t count) {
@@ -214,7 +256,8 @@ void VirtualDrive::savePendingChanges(VirtualTapeSession& current) {
 
 InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint64_t capacity) {
   InMemoryTape tape(capacity);
-  if (std::filesystem::file_size(tapePath) == 0) {
+  const auto fileSize = std::filesystem::file_size(tapePath);
+  if (fileSize == 0) {
     // Empty files represent blank tapes awaiting explicit labeling.
     return tape;
   }
@@ -237,12 +280,22 @@ InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint6
   }
 
   std::vector<InMemoryTape::Block> blocks;
-  while (f.peek() != std::char_traits<char>::eof()) {
+  auto remainingBytes = fileSize - sizeof(magic) - sizeof(version);
+  while (remainingBytes > 0) {
+    if (remainingBytes < 2 * sizeof(uint64_t)) {
+      throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
+    }
     InMemoryTape::Block block;
     uint64_t sz = 0;
     f.read(reinterpret_cast<char*>(&sz), sizeof(sz));
     if (!f) {
       throw cta::exception::Exception("VirtualDrive::loadTape: truncated block size in " + tapePath.string());
+    }
+    remainingBytes -= sizeof(sz);
+    // Check the payload and trailing capacity field before allocating from an on-disk size.
+    if (sz > remainingBytes - sizeof(block.remainingSpaceAfter)) {
+      throw cta::exception::Exception("VirtualDrive::loadTape: block size exceeds remaining data in "
+                                      + tapePath.string());
     }
     if (sz > 0) {
       block.data.resize(sz);
@@ -255,6 +308,7 @@ InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint6
     if (!f) {
       throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
     }
+    remainingBytes -= sz + sizeof(block.remainingSpaceAfter);
     blocks.push_back(std::move(block));
   }
   tape.loadBlocks(std::move(blocks));
