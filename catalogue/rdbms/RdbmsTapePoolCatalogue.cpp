@@ -225,7 +225,7 @@ void RdbmsTapePoolCatalogue::deleteTapePool(const std::string& name) {
     const auto& destinations = getTapePoolSupplySourcesAndDestinations(conn, name).second;
     if (!destinations.empty()) {
       exception::UserError ex;
-      ex.getMessage() << "Cannot delete tape-pool '" << name << "' because it supplies";
+      ex.getMessage() << "Cannot delete tape-pool '" << name << "' because it is configured as a supply source for";
       for (const auto& destination : destinations) {
         ex.getMessage() << " '" << destination << "'";
       }
