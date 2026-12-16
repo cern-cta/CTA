@@ -35,10 +35,10 @@ public:
 
   /// Clear encryption for unencrypted mounts. For new encrypted writes, validate the key before recording its name.
   /// If the catalogue rejects assignment to a nonempty tape, attempt to disable the tape and propagate the error.
-  EncryptionStatus enable(drive::DriveInterface& drive,
-                          const VolumeInfo& volInfo,
-                          catalogue::Catalogue& catalogue,
-                          bool isWriteSession = false) const;
+  EncryptionStatus tryEnable(drive::DriveInterface& drive,
+                             const VolumeInfo& volInfo,
+                             catalogue::Catalogue& catalogue,
+                             bool isWriteSession = false) const;
 
   /// Return whether the drive cleared encryption parameters.
   bool disable(drive::DriveInterface& drive) const;

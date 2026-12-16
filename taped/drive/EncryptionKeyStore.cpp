@@ -16,13 +16,13 @@
 namespace cta::tape::daemon {
 
 EncryptionKeyStore::EncryptionKeyStore(const std::string& path) : m_path(path) {
-  if (!m_path.starts_with('/')) {
-    throw exception::UserError("Tape encryption key file path must be absolute: " + m_path);
+  if (!m_path.is_absolute()) {
+    throw exception::UserError("Tape encryption key file path must be absolute: " + m_path.string());
   }
 }
 
 std::string EncryptionKeyStore::getKey(const std::string& name) const {
-  const std::string context = "Tape encryption key file " + m_path + ": ";
+  const std::string context = "Tape encryption key file " + m_path.string() + ": ";
   std::ifstream file(m_path);
   if (!file) {
     throw exception::UserError(context + "cannot open file for reading");

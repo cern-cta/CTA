@@ -70,7 +70,7 @@ Algorithm creation or execution failures can trigger linear fallback.
 
 ## Set up encryption
 
-Enabling [drive encryption](../../../concepts/tape/drives.md#encryption) in `cta-taped` does not encrypt every tape automatically.
+Enabling [native drive encryption](../../../concepts/tape/drives.md#encryption) in `cta-taped` does not encrypt every tape automatically.
 Set `transfers.encryption_enabled = true` and set `transfers.encryption.key_file` to an absolute path.
 The default is `/etc/cta/tape-encryption-keys.json`.
 Both `cta-taped` and `cta-readtp` read the file when they need a key for a mount.

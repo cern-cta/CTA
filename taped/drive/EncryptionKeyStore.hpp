@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <filesystem>
 #include <string>
 
 namespace cta::tape::daemon {
@@ -14,13 +15,13 @@ class EncryptionKeyStore {
 public:
   explicit EncryptionKeyStore(const std::string& path);
 
-  const std::string& path() const { return m_path; }
+  const std::filesystem::path& path() const { return m_path; }
 
   /// Return the exact catalogue key or throw UserError without exposing key material.
   std::string getKey(const std::string& name) const;
 
 private:
-  std::string m_path;
+  std::filesystem::path m_path;
 };
 
 }  // namespace cta::tape::daemon

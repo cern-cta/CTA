@@ -271,7 +271,7 @@ void TapeReadSingleThread::run() {
         // status:
         log::ScopedParamContainer encryptionLogParams(m_logContext);
         {
-          auto encryptionStatus = m_encryptionControl.enable(m_drive, m_volInfo, m_catalogue, false);
+          auto encryptionStatus = m_encryptionControl.tryEnable(m_drive, m_volInfo, m_catalogue, false);
           if (encryptionStatus.on) {
             encryptionLogParams.add("encryption", "on")
               .add("encryptionKeyName", encryptionStatus.keyName)

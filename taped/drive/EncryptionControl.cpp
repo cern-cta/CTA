@@ -20,10 +20,10 @@ EncryptionControl::EncryptionControl(bool useEncryption, const std::string& keyF
   }
 }
 
-EncryptionControl::EncryptionStatus EncryptionControl::enable(drive::DriveInterface& drive,
-                                                              const VolumeInfo& volInfo,
-                                                              catalogue::Catalogue& catalogue,
-                                                              bool isWriteSession) const {
+EncryptionControl::EncryptionStatus EncryptionControl::tryEnable(drive::DriveInterface& drive,
+                                                                 const VolumeInfo& volInfo,
+                                                                 catalogue::Catalogue& catalogue,
+                                                                 bool isWriteSession) const {
   auto keyName = volInfo.encryptionKeyName;
   if (m_keyStore && isWriteSession && !keyName) {
     const auto pool = catalogue.TapePool()->getTapePool(volInfo.tapePool);
@@ -63,7 +63,7 @@ EncryptionControl::EncryptionStatus EncryptionControl::enable(drive::DriveInterf
   }
 
   drive.setEncryptionKey(key);
-  return {true, *keyName, m_keyStore->path()};
+  return {true, *keyName, m_keyStore->path().string()};
 }
 
 bool EncryptionControl::disable(drive::DriveInterface& drive) const {

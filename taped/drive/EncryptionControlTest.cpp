@@ -85,7 +85,7 @@ TEST_F(EncryptionControlTest, NewTapeUsesExplicitPoolKeyAndRecordsName) {
   EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).WillOnce(Return(m_pool));
   EXPECT_CALL(m_catalogue.tapes(), modifyTapeEncryptionKeyName(_, "ABC123", "other"));
   EXPECT_CALL(m_drive, setEncryptionKey("current"));
-  const auto status = m_control.enable(m_drive, m_volume, m_catalogue, true);
+  const auto status = m_control.tryEnable(m_drive, m_volume, m_catalogue, true);
   EXPECT_TRUE(status.on);
   EXPECT_EQ(status.keyName, "other");
   EXPECT_EQ(status.keyFile, m_file.path());
@@ -97,24 +97,24 @@ TEST_F(EncryptionControlTest, RefusedKeyAssignmentDisablesNonemptyTapeBeforeDriv
   EXPECT_CALL(m_catalogue.tapes(), modifyTapeEncryptionKeyName(_, "ABC123", "other"))
     .WillOnce(testing::Throw(catalogue::UserSpecifiedANonEmptyTapeForEncryptionKey("nonempty tape")));
   EXPECT_CALL(m_catalogue.tapes(), modifyTapeState(_, "ABC123", Tape::DISABLED, testing::Optional(Tape::ACTIVE), _));
-  EXPECT_THROW(m_control.enable(m_drive, m_volume, m_catalogue, true),
+  EXPECT_THROW(m_control.tryEnable(m_drive, m_volume, m_catalogue, true),
                catalogue::UserSpecifiedANonEmptyTapeForEncryptionKey);
 }
 
 TEST_F(EncryptionControlTest, ReadsAndAppendsUseRecordedTapeKeyWithoutConsultingPool) {
   m_volume.encryptionKeyName = "atlas_v1";
   EXPECT_CALL(m_drive, setEncryptionKey("old")).Times(2);
-  EXPECT_TRUE(m_control.enable(m_drive, m_volume, m_catalogue).on);
-  EXPECT_TRUE(m_control.enable(m_drive, m_volume, m_catalogue, true).on);
+  EXPECT_TRUE(m_control.tryEnable(m_drive, m_volume, m_catalogue).on);
+  EXPECT_TRUE(m_control.tryEnable(m_drive, m_volume, m_catalogue, true).on);
 }
 
 TEST_F(EncryptionControlTest, ReloadsKeysForEachMount) {
   m_volume.encryptionKeyName = "other";
   EXPECT_CALL(m_drive, setEncryptionKey("current"));
-  m_control.enable(m_drive, m_volume, m_catalogue);
+  m_control.tryEnable(m_drive, m_volume, m_catalogue);
   m_file.stringFill(R"({"other":"01234567890123456789012345678901"})");
   EXPECT_CALL(m_drive, setEncryptionKey("01234567890123456789012345678901"));
-  m_control.enable(m_drive, m_volume, m_catalogue);
+  m_control.tryEnable(m_drive, m_volume, m_catalogue);
 }
 
 TEST_F(EncryptionControlTest, UnencryptedMountsClearDriveWithoutReadingFile) {
@@ -123,20 +123,20 @@ TEST_F(EncryptionControlTest, UnencryptedMountsClearDriveWithoutReadingFile) {
   m_pool.encryptionKeyName.reset();
   EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).WillOnce(Return(m_pool));
   EXPECT_CALL(m_drive, clearEncryptionKey()).Times(3);
-  EXPECT_FALSE(m_control.enable(m_drive, m_volume, m_catalogue).on);
-  EXPECT_FALSE(m_control.enable(m_drive, m_volume, m_catalogue, true).on);
-  EXPECT_FALSE(EncryptionControl(false, "").enable(m_drive, m_volume, m_catalogue, true).on);
+  EXPECT_FALSE(m_control.tryEnable(m_drive, m_volume, m_catalogue).on);
+  EXPECT_FALSE(m_control.tryEnable(m_drive, m_volume, m_catalogue, true).on);
+  EXPECT_FALSE(EncryptionControl(false, "").tryEnable(m_drive, m_volume, m_catalogue, true).on);
 }
 
 TEST_F(EncryptionControlTest, MissingPoolOrKeyFailsBeforeRecordingOrInstallingKey) {
   EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).WillOnce(Return(std::nullopt));
-  EXPECT_THROW(m_control.enable(m_drive, m_volume, m_catalogue, true), exception::UserError);
+  EXPECT_THROW(m_control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
   m_pool.encryptionKeyName.reset();
   EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).WillOnce(Return(m_pool));
-  EXPECT_THROW(m_control.enable(m_drive, m_volume, m_catalogue, true), exception::UserError);
+  EXPECT_THROW(m_control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
   m_pool.encryptionKeyName = "atlas";
   EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).WillOnce(Return(m_pool));
-  EXPECT_THROW(m_control.enable(m_drive, m_volume, m_catalogue, true), exception::UserError);
+  EXPECT_THROW(m_control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
 }
 
 TEST_F(EncryptionControlTest, InvalidKeyFileFailsWithoutExposingContents) {
@@ -155,7 +155,7 @@ TEST_F(EncryptionControlTest, InvalidKeyFileFailsWithoutExposingContents) {
                             R"({"other":"secret012345678901234567890123456"})"}) {
     m_file.stringFill(input);
     try {
-      m_control.enable(m_drive, m_volume, m_catalogue);
+      m_control.tryEnable(m_drive, m_volume, m_catalogue);
       FAIL() << "Invalid key file accepted";
     } catch (const exception::UserError& error) {
       EXPECT_THAT(error.what(), testing::HasSubstr(m_file.path()));

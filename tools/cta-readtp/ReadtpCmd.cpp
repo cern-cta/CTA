@@ -559,7 +559,7 @@ void ReadtpCmd::configureEncryption(cta::tape::daemon::VolumeInfo& volInfo, cta:
     // status:
     std::vector<cta::log::Param> params;
     {
-      auto encryptionStatus = m_encryptionControl->enable(drive, volInfo, *m_catalogue, false);
+      auto encryptionStatus = m_encryptionControl->tryEnable(drive, volInfo, *m_catalogue, false);
       if (encryptionStatus.on) {
         params.emplace_back("encryption", "on");
         params.emplace_back("encryptionKeyName", encryptionStatus.keyName);
