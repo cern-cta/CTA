@@ -49,7 +49,7 @@ _ctadev() {
     "
 
     local deploy_opts="
-        --with-dcache
+        --disk-system
         --local-telemetry
         --eos-image-repository
         --eos-image-tag
@@ -73,6 +73,10 @@ _ctadev() {
     case "$prev" in
         --sanitizers)
             COMPREPLY=( $(compgen -W "none address undefined address,undefined thread" -- "$cur") )
+            return
+            ;;
+        --disk-system)
+            COMPREPLY=( $(compgen -W "eos dcache none" -- "$cur") )
             return
             ;;
         --scheduler-type)
