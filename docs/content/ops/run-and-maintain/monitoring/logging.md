@@ -34,14 +34,15 @@ It is highly recommended when deploying CTA to configure it to use JSON as this 
 
     The logging schema is a work in progress. Consult the schema shipped with this release for the covered attributes and events. While the log schema version is < 1.0, changes may be frequent.
 
-CTA services come bundled with a `cta-logging.schema.json` file. This file follows the [jsonschema](https://json-schema.org/) specifications to define a schema for the log messages. The goal of this schema is to guide operators in what events to monitor and to give them guarantees on the output of CTA to ensure upgrades don't break existing monitoring.
+CTA installs a self-contained [JSON Schema](https://json-schema.org/) at `/usr/share/cta/cta-logging.schema.json`.
+Use this file to validate JSON log records and to identify which fields you can rely on in dashboards and alerts.
 
-The schema does not fully describe every log message in detail, it only describes the following:
+The `program` field identifies the service that emitted the record.
+The schema defines the fields required for all records from that service, the named events it can emit and any additional fields required for each event.
+For example, every `cta-taped` record includes `tapeDrive`, while a `tape_session_finished` record also includes `mountTime` and `filesCount`.
 
-- **Resource Attributes**: attributes present in every single log messages.
-- **Events and their attributes**: certain events in CTA and what attributes are present when this event is logged.
-
-Due to the way log context propagation is handled internally in CTA, it is difficult to specify the exact format of each and every log messages. As such, the properties defined in the log schema describe the **minimal** set of attributes you would find for a log message. Additional properties may exist, but if they are not in the schema, they should not be relied upon.
+Log records may contain additional fields from the surrounding log context.
+Avoid relying on these fields for monitoring unless the schema guarantees their presence.
 
 ## JSON Logging
 

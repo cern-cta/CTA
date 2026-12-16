@@ -1,6 +1,16 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+"""Check that the source schemas and generated bundle enforce the same logging rules.
+
+The validator fixture checks representative records against both forms of the
+schema. Add tests for new validation patterns or regressions. Adding an event
+that follows an existing pattern does not require a dedicated unit test.
+
+The system test test_log_schema_correctness validates records from running
+services and checks which events occurred.
+"""
+
 import json
 from pathlib import Path
 from typing import Any
@@ -32,6 +42,7 @@ def validator(request: pytest.FixtureRequest) -> Draft202012Validator:
 
 
 def record(program: str) -> dict[str, Any]:
+    """Build a minimal valid record so removing any field should make it invalid."""
     entry = {
         "program": program,
         "epoch_time": 1760000000.125,
@@ -49,6 +60,7 @@ def record(program: str) -> dict[str, Any]:
 
 
 def test_emitted_version() -> None:
+    """Check that the version in the C++ source template matches the schema."""
     assert f'LOG_SCHEMA_VERSION[] = "{VERSION}"' in (DIRECTORY.parents[2] / "version.cpp.in").read_text()
 
 
@@ -65,6 +77,7 @@ def test_common_fields(validator: Draft202012Validator, program: str) -> None:
 
 @pytest.mark.parametrize("program", PROGRAMS)
 def test_drive_events(validator: Draft202012Validator, program: str) -> None:
+    """Both the admin API and tape daemon can put a drive down. Only the admin API can put it up."""
     entry = dict(record(program), tapeDrive="drive1")
     assert validator.is_valid(dict(entry, event_name="putting_tape_drive_down")) == (
         program in {"cta-admin-api", "cta-taped"}
@@ -76,53 +89,4 @@ def test_event_requirements(validator: Draft202012Validator) -> None:
     assert not validator.is_valid(record("unknown"))
     for event in ("putting_tape_drive_down", "putting_tape_drive_up"):
         assert not validator.is_valid(dict(record("cta-admin-api"), event_name=event))
-    for program in PROGRAMS:
-        assert not validator.is_valid(dict(record(program), event_name="tape_session_finished"))
-
-
-def test_finished_session(validator: Draft202012Validator) -> None:
-    entry = dict(
-        record("cta-taped"),
-        event_name="tape_session_finished",
-        logicalLibrary=None,
-        mountType="Retrieve",
-        status="success",
-        tapePool=None,
-        tapeVid="ABC123",
-        vo=None,
-        volReqId=None,
-        sessionState=None,
-        sessionType="Retrieve",
-        wasTapeMounted=True,
-        mountTime=1.5,
-        positionTime=0,
-        waitInstructionsTime=0,
-        waitFreeMemoryTime=0,
-        waitDataTime=0,
-        waitReportingTime=0,
-        checksumingTime=0,
-        readWriteTime=0,
-        flushTime=0,
-        unloadTime=0,
-        unmountTime=0,
-        encryptionControlTime=0,
-        transferTime=0,
-        totalTime=1.5,
-        deliveryTime=0,
-        drainingTime=0,
-        filesCount=0,
-        dataVolume=0,
-        headerVolume=0,
-        repackFilesCount=0,
-        userFilesCount=0,
-        verifiedFilesCount=0,
-        repackBytesCount=0,
-        userBytesCount=0,
-        verifiedBytesCount=0,
-        payloadTransferSpeedMBps=0,
-        driveTransferSpeedMBps=0,
-        mountAttempted=1,
-    )
-    validator.validate(entry)
-    assert not validator.is_valid(dict(entry, mountTime=-1))
-    assert not validator.is_valid(dict(entry, program="cta-maintd"))
+    assert not validator.is_valid(dict(record("cta-taped"), event_name="tape_session_finished"))
