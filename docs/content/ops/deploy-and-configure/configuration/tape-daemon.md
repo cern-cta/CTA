@@ -70,17 +70,19 @@ Algorithm creation or execution failures can trigger linear fallback.
 
 ## Set up encryption
 
-Enabling [native drive encryption](../../../concepts/tape/drives.md#encryption) in `cta-taped` does not encrypt every tape automatically.
-Set `transfers.encryption_enabled = true` and set `transfers.encryption.key_file` to an absolute path.
-The default is `/etc/cta/tape-encryption-keys.json`.
+To use [native drive encryption](../../../concepts/tape/drives.md#encryption), configure the tape servers to read the keys, then [assign a key name to the tape pool in the catalogue](../../run-and-maintain/administration/tapes-and-drives.md#encryption).
+The pool selects the key for new tapes; each tape's recorded key name determines which key is used for later reads and appends.
+
+On each tape server, set `transfers.encryption_enabled = true` in the daemon configuration.
+Set `transfers.encryption.key_file` to the absolute path of the JSON key file, or use the default `/etc/cta/tape-encryption-keys.json`.
 Both `cta-taped` and `cta-readtp` read the file when they need a key for a mount.
 Restrict read access to these processes and authorised administrators.
 For the packaged service, we recommend setting the file owner and group to `root:cta` and the permissions to `0640`.
 
-The file is a JSON object mapping exact catalogue key names to key strings.
-Each key name must be unique.
-Never replace the key material associated with an existing key name, as this can make previously encrypted tapes unreadable.
-For example, the following file uses placeholders for two versions of a key.
+The JSON file maps key names to their values.
+Names must be unique and match those in the catalogue exactly.
+Do not change the value stored under an existing name: tapes written with that name still need the original key.
+The example below uses placeholders for two keys:
 
 ```json
 {
@@ -96,11 +98,9 @@ The packaged schema at `/usr/share/doc/cta-taped/examples/tape-encryption-keys.s
 CTA checks the selected key in bytes at mount time.
 If the file cannot be read or parsed, or the required key is missing or invalid, the mount fails.
 
-For the first encrypted write, set an explicit key name on the tape pool.
-CTA records that name on the tape and uses it for subsequent reads and appends.
-Add the new key alongside the old keys.
-Replace the file atomically on each server so encrypted sessions read a complete file at mount time.
-Then update the pool's key name. No restart is needed.
+When adding a key, keep the existing keys alongside it.
+Write the updated file to a temporary file in the same directory, then rename it over the original so a mount cannot read a partially written file.
+Key-file updates do not require a restart.
 
 ## Validate and apply changes
 
