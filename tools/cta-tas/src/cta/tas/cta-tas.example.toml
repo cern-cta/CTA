@@ -1,0 +1,156 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Example cta-tas configuration, usually installed as /etc/cta/cta-tas.toml.
+
+# PostgreSQL regular expression selecting the CTA instances whose sessions are scanned. It must match the whole
+# `instance` value of tape_session_finished, so "production" selects only that instance and "ctapps.*" selects
+# every instance whose name starts with ctapps. Omit it to scan every instance.
+instance_filter = "production"
+# Sessions and previously raised alerts are examined over this many hours.
+rolling_window_hours = 24
+
+[logging]
+  level = "INFO"
+  # file_path = "/var/log/cta/cta-tas.log"
+
+# Unset connection parameters fall back to the PG* environment variables and ~/.pgpass;
+# prefer ~/.pgpass or PGPASSWORD to storing the password here.
+[database]
+  host     = "monitoring-db.example.org"
+  port     = 5432
+  dbname   = "monitoring"
+  user     = "cta_tas"
+  password = "**********"
+  sslmode  = "verify-full"               # default: "prefer"
+  schema   = "retention_3m"
+
+# Used only by alerts with `perform_cta_action = true`. The APIs must reach frontends serving every instance
+# selected by instance_filter.
+# Every key but sss_keytab_file of [cta_admin_apis.user], and of [cta_admin_apis.repack] when present, is required.
+# Without [cta_admin_apis.repack], the user API handles every action.
+# With it, repacking tapes are disabled through the repack API, and a drive is put down through the API
+# whose scheduler_namespace matches the sched_backend of its newest alerted session.
+[cta_admin_apis]
+  exec_path = "/usr/bin/cta-admin"
+  timeout   = 60
+
+  [cta_admin_apis.user]
+    scheduler_namespace = "ceph"
+    cta_conf_file       = "/etc/cta/cta-cli.conf"
+    sss_keytab_file     = "/etc/cta/tape-local.sss.keytab" # optional
+
+  # Optional: only for setups with a separate repack API.
+  [cta_admin_apis.repack]
+    scheduler_namespace = "cephRepack"
+    cta_conf_file       = "/etc/cta/cta-cli-repack.conf"
+    sss_keytab_file     = "/etc/cta/tape-local.sss.keytab" # optional
+
+
+# name: unique alert name, stored with every alert raised. Renaming an alert forgets its already raised alerts.
+# type: consecutive_failures | session_count | session_errors
+# resource_type: tape | drive
+# min_matching_sessions: minimum number of sessions matching the alert type.
+# min_distinct_counterparts: minimum distinct drives (for a tape) or tapes (for a drive) among them.
+# perform_cta_action: disable the tape or put the drive down through cta-admin when the alert is raised.
+[[alerts]]
+  name                      = "consecutive_session_failed_tape"
+  type                      = "consecutive_failures"
+  resource_type             = "tape"
+  min_matching_sessions     = 3
+  min_distinct_counterparts = 2
+  perform_cta_action        = true
+
+[[alerts]]
+  name                      = "consecutive_session_failed_drive"
+  type                      = "consecutive_failures"
+  resource_type             = "drive"
+  min_matching_sessions     = 5
+  min_distinct_counterparts = 2
+  perform_cta_action        = true
+
+[[alerts]]
+  name                      = "too_many_mounts_tape"
+  type                      = "session_count"
+  resource_type             = "tape"
+  min_matching_sessions     = 30
+  min_distinct_counterparts = 1
+  perform_cta_action        = true
+
+[[alerts]]
+  name = "too_many_tape_alerts_tape"
+  type = "session_errors"
+  resource_type = "tape"
+  min_matching_sessions = 2
+  min_distinct_counterparts = 1
+  error_names = [
+    "Error_tapeAlertReadWarning",
+    "Error_tapeAlertWriteWarning",
+    "Error_tapeAlertHardError",
+    "Error_tapeAlertMedium",
+    "Error_tapeAlertReadFailure",
+    "Error_tapeAlertWriteFailure",
+    "Error_tapeAlertMediumLife",
+    "Error_tapeAlertNotDataGrade",
+    "Error_tapeAlertWriteProtect",
+    "Error_tapeAlertVolumeRemovalPrevented",
+    "Error_tapeAlertCleaningVolume",
+    "Error_tapeAlertUnsupportedFormat",
+    "Error_tapeAlertRecoverableMechanicalCartridgeFailure",
+    "Error_tapeAlertUnrecoverableMechanicalCartridgeFailure",
+    "Error_tapeAlertMemoryChipInCartridgeFailure",
+    "Error_tapeAlertForcedEject",
+    "Error_tapeAlertReadOnlyFormat",
+    "Error_tapeAlertTapeDirectoryCorruptedOnLoad",
+    "Error_tapeAlertNearingMediumLife",
+    "Error_tapeAlertCleaningRequired",
+    "Error_tapeAlertCleaningRequested",
+    "Error_tapeAlertExpiredCleaningVolume",
+    "Error_tapeAlertInvalidCleaningVolume",
+    "Error_tapeAlertRetensionRequested",
+    "Error_tapeAlertMultiPortInterfaceErrorOnAPrimaryPort",
+    "Error_tapeAlertCoolingFanFailure",
+    "Error_tapeAlertPowerSupplyFailure",
+    "Error_tapeAlertPowerConsumption",
+    "Error_tapeAlertDrivePreventiveMaintenanceRequired",
+    "Error_tapeAlertHardwareA",
+    "Error_tapeAlertHardwareB",
+    "Error_tapeAlertPrimaryInterface",
+    "Error_tapeAlertEjectVolume",
+    "Error_tapeAlertMicrocodeUpdateFail",
+    "Error_tapeAlertDriveHumidity",
+    "Error_tapeAlertDriveTemperature",
+    "Error_tapeAlertDriveVoltage",
+    "Error_tapeAlertPredictiveFailure",
+    "Error_tapeAlertDiagnosticsRequired",
+    "Error_tapeAlertDiminishedNativeCapacity",
+    "Error_tapeAlertLostStatistics",
+    "Error_tapeAlertTapeDirectoryInvalidAtUnload",
+    "Error_tapeAlertTapeSystemAreaWriteFailure",
+    "Error_tapeAlertTapeSystemAreaReadFailure",
+    "Error_tapeAlertNoStartOfData",
+    "Error_tapeAlertLoadingOrThreadingFailure",
+    "Error_tapeAlertUnrecoverableUnloadFailure",
+    "Error_tapeAlertAutomationInterfaceFailure",
+    "Error_tapeAlertMicrocodeFailure",
+  ]
+  perform_cta_action = true
+
+[[alerts]]
+  name                      = "too_many_tape_position_errors_tape"
+  type                      = "session_errors"
+  resource_type             = "tape"
+  min_matching_sessions     = 2
+  min_distinct_counterparts = 2
+  error_names               = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
+  perform_cta_action        = true
+
+
+[[alerts]]
+  name                      = "too_many_tape_position_errors_drive"
+  type                      = "session_errors"
+  resource_type             = "drive"
+  min_matching_sessions     = 3
+  min_distinct_counterparts = 2
+  error_names               = ["Error_tapePositionForRead", "Error_tapePositionForWrite"]
+  perform_cta_action        = true
