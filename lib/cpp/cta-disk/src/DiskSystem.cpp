@@ -10,27 +10,54 @@
 #include "common/utils/utils.hpp"
 
 #include <XrdCl/XrdClFileSystem.hh>
+#include <XrdCl/XrdClURL.hh>
 #include <XrdOuc/XrdOucEnv.hh>
 #include <algorithm>
 #include <format>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace cta::disk {
 
+namespace {
+constexpr std::string_view eosPrefix = "eos:";
+constexpr std::string_view eosSpacePrefix = "eosSpace:";
+constexpr std::string_view constantPrefix = "constantFreeSpace:";
+}  // namespace
+
 FreeSpaceQueryProtocol DiskSystem::getFreeSpaceQueryProtocol() const {
   const auto& queryURL = diskInstanceSpace.freeSpaceQueryURL;
-  if (queryURL.starts_with("eos:")) {
+  if (queryURL.starts_with(eosPrefix)) {
     return FreeSpaceQueryProtocol::Eos;
   }
-  if (queryURL.starts_with("eosSpace:")) {
+  if (queryURL.starts_with(eosSpacePrefix)) {
     return FreeSpaceQueryProtocol::EosSpace;
   }
-  if (queryURL.starts_with("constantFreeSpace:")) {
+  if (queryURL.starts_with(constantPrefix)) {
     return FreeSpaceQueryProtocol::ConstantFreeSpace;
   }
   return FreeSpaceQueryProtocol::Unsupported;
+}
+
+EosSpaceQuery DiskSystem::parseEosSpaceQuery() const {
+  const auto& queryURL = diskInstanceSpace.freeSpaceQueryURL;
+  EosSpaceQuery eosQuery;
+  if (queryURL.starts_with(eosSpacePrefix)) {
+    eosQuery = {diskInstanceSpace.diskInstance, queryURL.substr(eosSpacePrefix.size())};
+  } else if (queryURL.starts_with(eosPrefix)) {
+    const auto arguments = queryURL.substr(eosPrefix.size());
+    // Split at the last colon to preserve an optional port.
+    const auto separator = arguments.rfind(':');
+    if (separator != std::string::npos) {
+      eosQuery = {arguments.substr(0, separator), arguments.substr(separator + 1)};
+    }
+  }
+  if (eosQuery.endpoint.empty() || eosQuery.endpoint.ends_with(':') || eosQuery.space.empty()) {
+    throw FreeDiskSpaceException(std::format("Invalid EOS free-space query URL: {}", queryURL));
+  }
+  return eosQuery;
 }
 
 //------------------------------------------------------------------------------
@@ -94,63 +121,28 @@ void DiskSystemFreeSpaceList::updateFreeSpaceEntry(const std::string& diskSystem
 }
 
 //------------------------------------------------------------------------------
-// DiskSystemFreeSpaceList::fetchFileSystemFreeSpace()
+// DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace()
 //------------------------------------------------------------------------------
 void DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(const std::set<std::string>& diskSystems,
                                                        cta::catalogue::Catalogue& catalogue) {
-  // Note that this preserves the `:` in the first group if a port is included there
-  cta::utils::Regex eosQueryArgumentsRegex("^(.*):(.*)$");
   // Key = diskSystemName, Value = failureReason
   std::map<std::string, cta::exception::Exception> failedToFetchDiskSystems;
   for (const auto& ds : diskSystems) {
-    uint64_t freeSpace = 0;
-    bool updateCatalogue = false;
-    auto& diskSystem = m_systemList.at(ds);
-    auto& diskInstanceSpace = diskSystem.diskInstanceSpace;
+    const auto& diskSystem = m_systemList.at(ds);
+    const auto& diskInstanceSpace = diskSystem.diskInstanceSpace;
     try {
-      {
-        const auto currentTime =
-          static_cast<uint64_t>(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+      const auto now = static_cast<uint64_t>(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+      if (diskInstanceSpace.lastRefreshTime + diskInstanceSpace.refreshInterval >= now) {
+        updateFreeSpaceEntry(ds, diskInstanceSpace.freeSpace, catalogue, false);
+        continue;
+      }
 
-        if (diskInstanceSpace.lastRefreshTime + diskInstanceSpace.refreshInterval >= currentTime) {
-          // use the value in the catalogue, it is still fresh
-          freeSpace = diskSystem.diskInstanceSpace.freeSpace;
-          updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
-          continue;
-        }
-      }
-      updateCatalogue = true;
-      // Despite "freeSpaceQueryURL" suggesting it is a URL, it is in fact not a URL
-      // See app/cta-admin-api/src/commands/CtaAdminCmdParser.hpp:628 for the format
-      const auto& freeSpaceQueryUrl = diskInstanceSpace.freeSpaceQueryURL;
-      const auto queryProtocol = diskSystem.getFreeSpaceQueryProtocol();
-      const auto queryArguments = freeSpaceQueryUrl.substr(freeSpaceQueryUrl.find(':') + 1);
-      if (queryProtocol == FreeSpaceQueryProtocol::Eos || queryProtocol == FreeSpaceQueryProtocol::EosSpace) {
-        try {
-          const auto eosQueryArguments = queryProtocol == FreeSpaceQueryProtocol::EosSpace ?
-                                           std::format("{}:{}", diskInstanceSpace.diskInstance, queryArguments) :
-                                           queryArguments;
-          const auto arguments = eosQueryArgumentsRegex.exec(eosQueryArguments);
-          if (arguments.empty()) {
-            throw FreeDiskSpaceException(std::format("Invalid EOS free-space query URL: {}", freeSpaceQueryUrl));
-          }
-          freeSpace = fetchEosFreeDiskSpace(arguments.at(1), arguments.at(2));
-          updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
-        } catch (const cta::disk::FreeDiskSpaceException&) {
-          // A failed query must not advance the catalogue's last successful refresh time
-          updateCatalogue = false;
-          throw;
-        }
-      } else if (queryProtocol == FreeSpaceQueryProtocol::ConstantFreeSpace) {
-        freeSpace = fetchConstantFreeSpace(queryArguments);
-        updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
-      } else {
-        throw cta::disk::FreeDiskSpaceException(
-          "In DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(): could not interpret free space query URL.");
-      }
+      const auto freeSpace = fetchFreeSpace(diskSystem);
+      updateFreeSpaceEntry(ds, freeSpace, catalogue, true);
     } catch (const cta::disk::FreeDiskSpaceException& ex) {
+      // A failed query must not advance the catalogue's last successful refresh time.
       failedToFetchDiskSystems[ds] = ex;
-      updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
+      updateFreeSpaceEntry(ds, 0, catalogue, false);
     }
   }
   if (failedToFetchDiskSystems.size()) {
@@ -160,20 +152,28 @@ void DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(const std::set<std::strin
   }
 }
 
-//------------------------------------------------------------------------------
-// DiskSystemFreeSpaceList::fetchFileSystemFreeSpace()
-//------------------------------------------------------------------------------
-uint64_t DiskSystemFreeSpaceList::fetchConstantFreeSpace(const std::string& instanceAddress) const {
-  return utils::toUint64(instanceAddress);
+uint64_t DiskSystemFreeSpaceList::fetchFreeSpace(const DiskSystem& diskSystem) const {
+  const std::string_view queryURL = diskSystem.diskInstanceSpace.freeSpaceQueryURL;
+  if (queryURL.starts_with(constantPrefix)) {
+    const auto bytes = utils::tryToUint64(queryURL.substr(constantPrefix.size()));
+    if (!bytes) {
+      throw FreeDiskSpaceException(std::format("Invalid constant free space: {}", queryURL));
+    }
+    return *bytes;
+  }
+  return fetchEosFreeDiskSpace(diskSystem.parseEosSpaceQuery());
 }
 
-uint64_t DiskSystemFreeSpaceList::fetchEosFreeDiskSpace(const std::string& diskInstanceName,
-                                                        const std::string& spaceName) const {
-  const std::string endpoint = std::format("root://{}", diskInstanceName);
-  const std::string context = std::format("EOS free-space query for {} space {}", endpoint, spaceName);
-  XrdCl::FileSystem fs {XrdCl::URL(endpoint)};
+uint64_t DiskSystemFreeSpaceList::fetchEosFreeDiskSpace(const EosSpaceQuery& eosQuery) const {
+  const std::string endpoint = std::format("root://{}", eosQuery.endpoint);
+  const std::string context = std::format("EOS free-space query for {} space {}", endpoint, eosQuery.space);
+  const XrdCl::URL url(endpoint);
+  if (!url.IsValid()) {
+    throw FreeDiskSpaceException(std::format("Invalid EOS endpoint: {}", endpoint));
+  }
+  XrdCl::FileSystem fs {url};
   XrdCl::Buffer argument;
-  argument.FromString(std::format("/?eos.space={}", spaceName));
+  argument.FromString(std::format("/?eos.space={}", eosQuery.space));
   XrdCl::Buffer* response = nullptr;
   constexpr uint16_t queryTimeoutSeconds = 15;
 

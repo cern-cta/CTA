@@ -42,6 +42,11 @@ CTA_GENERATE_EXCEPTION_CLASS(FreeDiskSpaceException);
 
 enum class FreeSpaceQueryProtocol { Eos, EosSpace, ConstantFreeSpace, Unsupported };
 
+struct EosSpaceQuery {
+  std::string endpoint;
+  std::string space;
+};
+
 struct DiskSystem {
   std::string name;
   common::dataStructures::DiskInstanceSpace diskInstanceSpace;
@@ -54,6 +59,9 @@ struct DiskSystem {
 
   /// Identify the configured free-space query protocol; this does not identify the storage backend.
   FreeSpaceQueryProtocol getFreeSpaceQueryProtocol() const;
+
+  /// Return the EOS endpoint and space, throwing FreeDiskSpaceException for invalid or non-EOS queries.
+  EosSpaceQuery parseEosSpaceQuery() const;
 };
 
 class DiskSystemList : public std::vector<DiskSystem> {
@@ -100,9 +108,9 @@ public:
 
 private:
   DiskSystemList& m_systemList;
-  uint64_t fetchConstantFreeSpace(const std::string& instanceAddress) const;
+  uint64_t fetchFreeSpace(const DiskSystem& diskSystem) const;
   /// Query the named EOS space, throwing FreeDiskSpaceException on query or response errors.
-  uint64_t fetchEosFreeDiskSpace(const std::string& diskInstanceName, const std::string& spaceName) const;
+  uint64_t fetchEosFreeDiskSpace(const EosSpaceQuery& eosQuery) const;
   void updateFreeSpaceEntry(const std::string& diskSystemName,
                             uint64_t freeSpace,
                             cta::catalogue::Catalogue& catalogue,
