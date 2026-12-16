@@ -17,21 +17,6 @@
 
 namespace cta::tape::drive {
 
-/// State owned by a drive's open cartridge session; filesystem markers describe physical state.
-struct VirtualTapeSession {
-  std::filesystem::path m_path;
-  InMemoryTape m_tape;
-  common::simulation::VirtualMediaSimulationConfig m_simulation;
-  bool m_dirty = false;
-  uint64_t m_bytesWritten = 0;
-  uint64_t m_bytesRead = 0;
-  uint64_t m_bytesWrittenAtCompressionReset = 0;
-  uint64_t m_bytesReadAtCompressionReset = 0;
-  // A default timestamp means no file header has been transferred in this session.
-  std::chrono::steady_clock::time_point m_lastWriteTime {};
-  std::chrono::steady_clock::time_point m_lastReadTime {};
-};
-
 /// Filesystem-backed virtual drive for development and system tests.
 /// Tape blocks are held in memory; changes are saved on unload, or on flush when configured.
 /// The media changer moves cartridge files between slots and drive directories.
@@ -51,25 +36,7 @@ public:
   /// The cartridge remains in the drive directory until robotic dismount.
   void unloadTape() override;
 
-  // Drive-status and hardware-info overrides.
-  driveStatus getDriveStatus() override;
-  deviceInfo getDeviceInfo() override;
-  std::string getSerialNumber() override;
-
-  // These SCSI concepts have no meaning for a virtual tape; silently ignored.
-  void setDensityAndCompression(bool = true, unsigned char = 0) override {}
-
-  void setSTBufferWrite(bool) override {}
-
-  drive::LBPInfo getLBPInfo() override;
-
-  void setLogicalBlockProtection(unsigned char, unsigned char, bool, bool) override {}
-
-  void setEncryptionKey(const std::string&) override {}
-
-  bool clearEncryptionKey() override { return false; }
-
-  bool isEncryptionCapEnabled() override { return false; }
+  // Tape I/O and positioning.
 
   /// Write a block, limiting the file rate at HDR1 labels when configured.
   void writeBlock(const void* data, size_t count) override;
@@ -79,24 +46,11 @@ public:
   /// Read one complete block, applying the configured file-rate limit at HDR1 labels.
   void readExactBlock(void* data, size_t count, const std::string& ctx) override;
 
-  /// Report bytes transferred since the last reset; virtual tapes do not compress data.
-  compressionStats getCompression() override;
-
-  /// Reset compression accounting without changing the per-mount counters.
-  void clearCompressionStats() override;
-
-  // --- Delegation to InMemoryTape (tape-block operations) ---
-
   void positionToLogicalObject(uint32_t b) override { session().m_tape.positionToLogicalObject(b); }
 
   positionInfo getPositionInfo() override { return session().m_tape.getPositionInfo(); }
 
   physicalPositionInfo getPhysicalPositionInfo() override { return session().m_tape.getPhysicalPositionInfo(); }
-
-  std::vector<endOfWrapPosition> getEndOfWrapPositions() override;
-  void enableCRC32CLogicalBlockProtectionReadOnly() override;
-  void enableCRC32CLogicalBlockProtectionReadWrite() override;
-  void disableLogicalBlockProtection() override;
 
   void fastSpaceToEOM(void) override { session().m_tape.fastSpaceToEOM(); }
 
@@ -117,6 +71,12 @@ public:
 
   void readFileMark(const std::string& ctx) override { session().m_tape.readFileMark(ctx); }
 
+  // Status and transfer statistics.
+
+  driveStatus getDriveStatus() override;
+
+  bool hasTapeInPlace() override;
+
   bool isWriteProtected() override;
 
   bool isAtBOT() override { return session().m_tape.isAtBOT(); }
@@ -125,59 +85,56 @@ public:
 
   bool isTapeBlank() override { return session().m_tape.isTapeBlank(); }
 
-  lbpToUse getLbpToUse() override;
+  /// Report bytes transferred since the last reset; virtual tapes do not compress data.
+  compressionStats getCompression() override;
 
-  bool hasTapeInPlace() override;
+  /// Reset compression accounting without changing the per-mount counters.
+  void clearCompressionStats() override;
 
-  // --- Drive-metadata and SCSI stubs ---
+  // Match hardware log-page keys; report current-session bytes, or zero without an open session.
+  std::map<std::string, uint64_t> getTapeWriteErrors() override;
+
+  std::map<std::string, uint64_t> getTapeReadErrors() override;
+
+  std::map<std::string, uint32_t> getTapeNonMediumErrors() override;
+
+  std::map<std::string, float> getQualityStats() override;
+
+  std::map<std::string, uint32_t> getDriveStats() override;
+
+  std::map<std::string, uint32_t> getVolumeStats() override { return {}; }
+
+  // Hardware identity and unsupported SCSI features.
+
+  deviceInfo getDeviceInfo() override;
+
+  std::string getSerialNumber() override;
+
   std::string getGenericSCSIPath() override { return ""; }
 
   std::string getDriveFirmwareVersion() override { return "0.0"; }
 
-  // Match hardware log-page keys; report current-session bytes, or zero without an open session.
-  std::map<std::string, uint64_t> getTapeWriteErrors() override {
-    return {
-      {"mountTotalCorrectedWriteErrors",   0                                        },
-      {"mountTotalWriteBytesProcessed",    m_session ? m_session->m_bytesWritten : 0},
-      {"mountTotalUncorrectedWriteErrors", 0                                        }
-    };
-  }
+  // These SCSI concepts have no meaning for a virtual tape; silently ignored.
+  void setDensityAndCompression(bool = true, unsigned char = 0) override {}
 
-  std::map<std::string, uint64_t> getTapeReadErrors() override {
-    return {
-      {"mountTotalCorrectedReadErrors",   0                                     },
-      {"mountTotalReadBytesProcessed",    m_session ? m_session->m_bytesRead : 0},
-      {"mountTotalUncorrectedReadErrors", 0                                     }
-    };
-  }
+  void setSTBufferWrite(bool) override {}
 
-  std::map<std::string, uint32_t> getTapeNonMediumErrors() override {
-    return {
-      {"mountTotalNonMediumErrorCounts", 0}
-    };
-  }
+  drive::LBPInfo getLBPInfo() override;
 
-  std::map<std::string, float> getQualityStats() override {
-    return {
-      {"lifetimeMediumEfficiencyPrct", 100.0f},
-      {"mountReadEfficiencyPrct",      100.0f},
-      {"mountWriteEfficiencyPrct",     100.0f}
-    };
-  }
+  void setLogicalBlockProtection(unsigned char, unsigned char, bool, bool) override {}
 
-  std::map<std::string, uint32_t> getDriveStats() override {
-    return {
-      {"mountTemps",             0},
-      {"mountReadTransients",    0},
-      {"mountWriteTransients",   0},
-      {"mountTotalReadRetries",  0},
-      {"mountTotalWriteRetries", 0},
-      {"mountServoTemps",        0},
-      {"mountServoTransients",   0}
-    };
-  }
+  void setEncryptionKey(const std::string&) override {}
 
-  std::map<std::string, uint32_t> getVolumeStats() override { return {}; }
+  bool clearEncryptionKey() override { return false; }
+
+  bool isEncryptionCapEnabled() override { return false; }
+
+  std::vector<endOfWrapPosition> getEndOfWrapPositions() override;
+  void enableCRC32CLogicalBlockProtectionReadOnly() override;
+  void enableCRC32CLogicalBlockProtectionReadWrite() override;
+  void disableLogicalBlockProtection() override;
+
+  lbpToUse getLbpToUse() override;
 
   std::vector<uint16_t> getTapeAlertCodes() override { return {}; }
 
@@ -192,6 +149,21 @@ public:
   void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int) override { files.reverse(); }
 
 private:
+  /// State owned by a drive's open cartridge session; filesystem markers describe physical state.
+  struct VirtualTapeSession {
+    std::filesystem::path m_path;
+    InMemoryTape m_tape;
+    common::simulation::VirtualMediaSimulationConfig m_simulation;
+    bool m_dirty = false;
+    uint64_t m_bytesWritten = 0;
+    uint64_t m_bytesRead = 0;
+    uint64_t m_bytesWrittenAtCompressionReset = 0;
+    uint64_t m_bytesReadAtCompressionReset = 0;
+    // A default timestamp means no file header has been transferred in this session.
+    std::chrono::steady_clock::time_point m_lastWriteTime {};
+    std::chrono::steady_clock::time_point m_lastReadTime {};
+  };
+
   const std::string m_driveName;
   const common::simulation::VirtualLibraryLayout m_layout;
 
@@ -205,8 +177,7 @@ private:
   /// Require an open cartridge session for tape I/O and position queries.
   VirtualTapeSession& session();
 
-  /// True when the block is the HDR1 label, i.e. the first block of a file: the per-file marker
-  /// both throttles key off.
+  /// Identify the HDR1 label used to throttle each file transfer.
   static bool isFileHeader(const void* data, size_t count);
 
   /// Sleep for the remaining file interval; idle time does not accumulate throttle debt.

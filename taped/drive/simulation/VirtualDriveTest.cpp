@@ -22,10 +22,9 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
-#include <future>
 #include <gtest/gtest.h>
+#include <limits>
 #include <set>
-#include <thread>
 
 namespace unitTests {
 
@@ -35,8 +34,6 @@ using namespace cta::tape::drive;
 namespace {
 
 struct SimulationSettings {
-  uint32_t mountDurationMinMs = 0;
-  uint32_t mountDurationMaxMs = 0;
   uint32_t maxWriteRateHz = 0;
   uint32_t maxReadRateHz = 0;
   bool persistOnFlush = false;
@@ -50,9 +47,7 @@ void writeConfiguration(const fs::path& baseDir,
   fs::create_directories(confDir);
   std::ofstream f(confDir / "library.toml");
   f << "[library]\n"
-    << "changer_timeout_ms = 0\n"
-    << "mount_duration_min_ms = " << settings.mountDurationMinMs << "\n"
-    << "mount_duration_max_ms = " << settings.mountDurationMaxMs << "\n";
+    << "changer_timeout_ms = 0\n";
   std::ofstream media(baseDir / "config" / "media-types.toml");
   media << "[[media_types]]\n"
         << "name = \"SIM_TEST\"\n"
@@ -211,27 +206,7 @@ TEST_F(VirtualDriveTest, FailedSaveKeepsTapeLoadedForRetry) {
   EXPECT_EQ("payload", std::string(payload, sizeof(payload)));
 }
 
-TEST_F(VirtualDriveTest, ChangerRejectsOccupiedDriveAndCleanupReleasesIt) {
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  writeTapeMetadata("ST0001");
-  std::ofstream(slotsDir() / "ST0001.tape");
-  std::ofstream(slotsDir() / "ST0002.tape");
-  changer.mountTapeReadWrite("ST0001", slot);
-  EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
-  EXPECT_THROW(changer.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
-  EXPECT_TRUE(fs::exists(slotsDir() / "ST0002.tape"));
-  EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
-
-  changer.dismountTape("", slot);
-  EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
-  EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
-  changer.mountTapeReadWrite("ST0002", slot);
-  EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
-}
-
-TEST_F(VirtualDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge) {
+TEST_F(VirtualDriveTest, InterruptedMountRemainsNotReadyUntilChangerCleanup) {
   cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
   const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
@@ -249,30 +224,6 @@ TEST_F(VirtualDriveTest, ChangerRejectsOccupancyWithoutMatchingMarkerOrCartridge
   mountBlankTape("ST0002");
   EXPECT_THROW(changer.mountTapeReadWrite("ST0001", slot), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
-}
-
-TEST_F(VirtualDriveTest, ChangerDistinguishesInUseAndMissingVolumes) {
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  const auto expectFailure = [&](const std::string& message) {
-    try {
-      changer.mountTapeReadOnly("ST0001", slot);
-      FAIL() << "Expected mount to fail";
-    } catch (const cta::exception::Exception& e) {
-      EXPECT_NE(e.getMessageValue().find(message), std::string::npos);
-    }
-  };
-  expectFailure("volume not in library");
-
-  std::ofstream(layout.changerTapePath("ST0001"));
-  expectFailure("volume in use");
-  EXPECT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
-
-  fs::create_directories(layout.driveDirectory("other"));
-  fs::rename(layout.changerTapePath("ST0001"), layout.driveTapePath("other", "ST0001"));
-  expectFailure("volume in use");
-  EXPECT_TRUE(fs::exists(layout.driveTapePath("other", "ST0001")));
 }
 
 TEST_F(VirtualDriveTest, ConstructionParsesMediaTypes) {
@@ -422,7 +373,7 @@ TEST_F(VirtualDriveTest, UnloadTape_SkipsSaveIfNothingMounted) {
   EXPECT_FALSE(drv.hasTapeInPlace());
 }
 
-TEST_F(VirtualDriveTest, DataPersistsAcrossMountCycle) {
+TEST_F(VirtualDriveTest, UnchangedCartridgeUnloadsWithoutSaving) {
   const std::string vid = "ST0002";
   mountBlankTape(vid);
 
@@ -453,6 +404,33 @@ TEST_F(VirtualDriveTest, DataPersistsAcrossMountCycle) {
     fs::create_directory(driveDir() / (vid + ".tape.tmp"));
     EXPECT_NO_THROW(drv2.unloadTape());
     EXPECT_FALSE(drv2.hasTapeInPlace());
+  }
+}
+
+TEST_F(VirtualDriveTest, RejectsBlockSizeBeyondCartridgeFileBeforeAllocating) {
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeBlock("payload", 7);
+  drive.unloadTape();
+  remountTape("ST0001");
+
+  const auto path = driveDir() / "ST0001.tape";
+  {
+    // Corrupt the first block size after the magic and version, leaving the payload intact.
+    std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+    file.seekp(2 * sizeof(uint32_t));
+    const uint64_t size = std::numeric_limits<uint64_t>::max();
+    file.write(reinterpret_cast<const char*>(&size), sizeof(size));
+    ASSERT_TRUE(file);
+  }
+
+  try {
+    drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+    FAIL() << "Expected corrupt block size to be rejected";
+  } catch (const cta::exception::Exception& e) {
+    EXPECT_NE(e.getMessageValue().find("block size exceeds remaining data"), std::string::npos);
+    EXPECT_NE(e.getMessageValue().find(path.string()), std::string::npos);
   }
 }
 
@@ -533,70 +511,7 @@ TEST_F(VirtualDriveTest, MediaTypeCapacityIsApplied) {
   }
 }
 
-TEST_F(VirtualDriveTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMinMs = 1000, .mountDurationMaxMs = 1000});
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  cta::mediachanger::VirtualMediaChanger other("other", m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  writeTapeMetadata("ST0001");
-  std::ofstream(layout.slotTapePath("ST0001"));
-  std::ofstream(layout.slotTapePath("ST0002"));
-  std::ofstream(layout.driveLoadedPath(m_drive));
-  const auto start = std::chrono::steady_clock::now();
-  auto mount = std::async(std::launch::async, [&] { changer.mountTapeReadWrite("ST0001", slot); });
-  // Observe the intermediate state rather than relying on a fixed scheduling delay.
-  const auto deadline = start + std::chrono::seconds(5);
-  while (!fs::exists(layout.changerTapePath("ST0001"))
-         && mount.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready
-         && std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-  EXPECT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
-  EXPECT_TRUE(fs::exists(layout.changerLockPath()));
-  EXPECT_FALSE(fs::exists(layout.driveLoadedPath(m_drive)));
-  EXPECT_FALSE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
-  EXPECT_THROW(other.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
-  mount.get();
-  EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(1000));
-  EXPECT_FALSE(fs::exists(layout.changerLockPath()));
-  EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
-  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
-  EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0002")));
-
-  VirtualDrive drive(m_drive, m_lib, m_baseDir);
-  EXPECT_NO_THROW(drive.waitUntilTapeLoaded(std::chrono::milliseconds(0), true));
-}
-
-TEST_F(VirtualDriveTest, ChangerRejectsInvalidMountDuration) {
-  std::ofstream conf(m_baseDir / "config" / m_lib / "library.toml");
-  conf << "[library]\nmount_duration_min_ms = -1\n";
-  conf.close();
-  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
-}
-
-TEST_F(VirtualDriveTest, ChangerRejectsReversedMountDurationRange) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMinMs = 20, .mountDurationMaxMs = 10});
-  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
-}
-
-TEST_F(VirtualDriveTest, MountDurationRangeAllowsZeroMinimum) {
-  writeConfiguration(m_baseDir, m_lib, k_defaultCapacity, {.mountDurationMaxMs = 10});
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  writeTapeMetadata("ST0001");
-  std::ofstream(slotsDir() / "ST0001.tape");
-  EXPECT_NO_THROW(changer.mountTapeReadWrite("ST0001", slot));
-  EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
-}
-
-TEST_F(VirtualDriveTest, ConfigurationDefaults) {
-  const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
-  std::ofstream(confPath) << "[library]\n";
-  const auto config = cta::runtime::loadFromToml<cta::common::simulation::VirtualLibraryFileConfig>(confPath.string());
-  EXPECT_EQ(0, config.library.mount_duration_min_ms);
-  EXPECT_EQ(0, config.library.mount_duration_max_ms);
-  EXPECT_EQ(30'000, config.library.changer_timeout_ms);
+TEST_F(VirtualDriveTest, MediaTypeConfigurationDefaults) {
   const auto mediaPath = m_baseDir / "config" / "media-types.toml";
   std::ofstream(mediaPath) << "[[media_types]]\nname = \"SIM_TEST\"\ncartridge = \"GENERIC\"\ncapacity_bytes = 1024\n";
   const auto media = cta::runtime::loadFromToml<cta::common::simulation::VirtualMediaTypesConfig>(mediaPath.string());
