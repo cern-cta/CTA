@@ -46,7 +46,7 @@ Avoid relying on these fields for monitoring unless the schema guarantees their 
 
 ## JSON Logging
 
-Every CTA service except for `cta-rmcd` supports JSON logs. It is **highly recommended to configure CTA to produce JSON logs** as these should be natively processed by modern monitoring tools.
+All CTA services support JSON logging. Use JSON so monitoring tools can process structured fields directly.
 
 ## Tape session logging
 

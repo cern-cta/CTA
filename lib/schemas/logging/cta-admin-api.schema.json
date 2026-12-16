@@ -4,23 +4,6 @@
   "allOf": [
     {
       "$ref": "common.schema.json"
-    },
-    {
-      "if": {
-        "required": [
-          "event_name"
-        ],
-        "properties": {
-          "event_name": {
-            "$ref": "#/$defs/serviceEvent"
-          }
-        }
-      },
-      "then": {
-        "required": [
-          "tapeDrive"
-        ]
-      }
     }
   ],
   "properties": {
@@ -37,6 +20,24 @@
         }
       ]
     }
+  },
+  "if": {
+    "required": [
+      "event_name"
+    ],
+    "properties": {
+      "event_name": {
+        "enum": [
+          "putting_tape_drive_down",
+          "putting_tape_drive_up"
+        ]
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "tapeDrive"
+    ]
   },
   "$defs": {
     "serviceEvent": {

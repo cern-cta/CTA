@@ -5,10 +5,9 @@
 import json
 import re
 import shlex
-import sys
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -1571,9 +1570,9 @@ class TestRetrieveQueueCleanup:
 class TestRuntimeDeployment:
     def test_log_schema_correctness(self, env: TestEnv, tmp_path: Path, cta_maintd: CtaMaintdHost) -> None:
         # Collect the schema and logs from every CTA service that participates in this deployment
-        hosts = [*env.cta_admin_api, *env.cta_workflow_api, *env.cta_taped]
+        hosts = [*env.cta_admin_api, *env.cta_workflow_api, *env.cta_taped, *env.cta_maintd, *env.cta_rmcd]
         logging_schema_path = tmp_path / "cta-logging.schema.json"
-        logging_paths = [(host, tmp_path / f"{host.name}.log") for host in hosts]
+        logging_paths = [(host, tmp_path / f"{host.name}-{host.log_file_path.name}") for host in hosts]
 
         # Copying from Kubernetes has significant fixed overhead, so fetch all inputs concurrently
         with ThreadPoolExecutor(max_workers=len(logging_paths) + 1) as pool:
@@ -1588,94 +1587,41 @@ class TestRuntimeDeployment:
             for copy in copies:
                 copy.result()
 
-        fail_fast = True
-
-        def load_schema(path: Path) -> dict[str, Any]:
-            with path.open(encoding="utf-8") as f:
-                return json.load(f)
-
-        def iter_lines(path: Path | str) -> Iterator[str]:
-            if path == "-":
-                for line in sys.stdin:
-                    yield line
-            else:
-                with open(path, encoding="utf-8") as f:
-                    for line in f:
-                        yield line
-
-        def extract_expected_events(schema: dict[str, Any]) -> set[str]:
-            definitions = schema["$defs"]
-            expected_events = set(definitions["common"]["$defs"]["sharedEvent"]["enum"])
-            for definition in definitions.values():
-                events = definition.get("$defs", {}).get("serviceEvent")
-                if events:
-                    expected_events.update(events["enum"])
-
-            # Not all events may occur in the output logs of test
-            ignore_events = ["program_stopping", "program_stopped", "liveness_probe_failed"]
-            return expected_events - set(ignore_events)
-
-        print("Verifying log schema")
-
-        schema = load_schema(logging_schema_path)
+        schema = json.loads(logging_schema_path.read_text(encoding="utf-8"))
         validate = cast(Callable[[dict[str, Any]], Any], fastjsonschema.compile(schema))
+        definitions = schema["$defs"]
+        expected_events = set(definitions["common"]["$defs"]["sharedEvent"]["enum"])
+        observed_events: set[str] = set()
+        total_records = 0
 
-        expected_events = extract_expected_events(schema)
-        observed_events = set()
+        for host, path in logging_paths:
+            program = host.log_file_path.stem
+            events = definitions[program].get("$defs", {}).get("serviceEvent")
+            if events:
+                expected_events.update(events["enum"])
 
-        errors = 0
-        i = 0
+            count = 0
+            with path.open(encoding="utf-8") as log:
+                for number, line in enumerate(log, start=1):
+                    if not line.strip():
+                        continue
+                    try:
+                        record = json.loads(line)
+                        validate(record)
+                    except (json.JSONDecodeError, fastjsonschema.JsonSchemaException) as error:
+                        pytest.fail(f"{path.name}:{number}: {error}")
+                    assert record["program"] == program, f"{path.name}:{number}: unexpected program {record['program']}"
+                    if "event_name" in record:
+                        observed_events.add(record["event_name"])
+                    count += 1
+            assert count, f"No JSON records found in {path.name}"
+            total_records += count
 
-        # Validate each JSON log record while collecting the event names observed across all hosts
-        for host, current_logging_path in logging_paths:
-            print(f"Checking logs for {host.name}")
-            for i, line in enumerate(iter_lines(current_logging_path), start=1):
-                stripped_line = line.strip()
-                if not stripped_line:
-                    continue
-
-                try:
-                    obj = json.loads(stripped_line)
-                except json.JSONDecodeError:
-                    print(f"ERROR: Invalid JSON found on line {i}")
-                    print(f"  * Contents: {stripped_line}")
-                    errors += 1
-                    if fail_fast:
-                        sys.exit(1)
-                    continue
-
-                if "event_name" in obj:
-                    observed_events.add(obj["event_name"])
-
-                try:
-                    validate(obj)
-                except fastjsonschema.JsonSchemaException as violation:
-                    errors += 1
-                    print(f"ERROR: Schema violation found on line {i}")
-                    print(f"  * Contents: {line}")
-                    print(f"  * Violation: {violation}")
-                    if fail_fast:
-                        sys.exit(1)
-
-        # Require coverage of every schema event that is expected during the system suite
+        # The client suite does not deliberately stop services or trigger failed probes.
+        expected_events -= {"program_stopping", "program_stopped", "liveness_probe_failed"}
         missing_events = expected_events - observed_events
-        if missing_events:
-            print("\nERROR: Test coverage incomplete!")
-            print("The schema expects coverage for these events, but they were missing from the input logs:")
-            for missing in sorted(missing_events):
-                print(f"  - {missing}")
-            errors += 1
-
-        if errors:
-            print(f"Total errors found: {errors}")
-            sys.exit(1)
-
-        if i == 0:
-            print("ERROR: No JSON objects found")
-            sys.exit(1)
-
-        print(f"SUCCESS: Verification passed. {i} lines checked.")
-        print(f"Coverage complete: All {len(expected_events)} defined event types were tested.")
+        assert not missing_events, f"Missing log events: {sorted(missing_events)}"
+        print(f"Validated {total_records} records across {len(logging_paths)} logs.")
 
 
 def test_retrieve_fails_when_disk_checksum_mismatches_tape(
