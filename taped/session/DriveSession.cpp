@@ -271,11 +271,7 @@ TapeSessionResult DriveSession::runTapeSession(TapeMount& tapeMount, std::stop_t
                         m_driveInfo,
                         *m_mediaChanger,
                         tapeMount,
-                        m_config.transfers,
-                        m_config.featureEnabled(TapedConfig::Feature::HardwareRao),
-                        m_config.featureEnabled(TapedConfig::Feature::SoftwareRao),
-                        m_config.mounts.tape_load_timeout_secs,
-                        m_config.mounts.tape_unload_timeout_secs,
+                        m_config,
                         m_schedulerContext.catalogue());
     // Store a shared ptr to the session tracker for the liveness probe.
     m_activeTracker.store(session.sharedTracker());

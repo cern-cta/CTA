@@ -35,17 +35,13 @@ public:
   /// @brief Create a session for a scheduler assignment; execute() starts the work.
   ///
   /// Logger, system wrapper, media changer, mount and catalogue must outlive the session.
-  /// Drive identity and transfer settings are copied; readiness polling timeouts are in seconds.
+  /// Drive identity, transfer settings, RAO selection and mount timeouts are copied for the session.
   TapeSession(cta::log::Logger& log,
               System::virtualWrapper& sysWrapper,
               const cta::common::dataStructures::DriveInfo& driveInfo,
               cta::mediachanger::MediaChangerProxy& mc,
               cta::TapeMount& tapeMount,
-              const TransfersConfig& transfersConfig,
-              bool hardwareRao,
-              bool softwareRao,
-              const uint32_t tapeLoadTimeoutSecs,
-              const uint32_t tapeUnloadTimeoutSecs,
+              const TapedConfig& config,
               cta::catalogue::Catalogue& catalogue);
 
   /// @brief Run one assignment through transfer, cleanup and final reporting.

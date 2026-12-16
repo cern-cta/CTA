@@ -56,9 +56,9 @@ void RecallTaskInjector::startThreads() {
 //initRAO
 //------------------------------------------------------------------------------
 void RecallTaskInjector::initRAO(bool hardwareRao,
-                                 const std::optional<cta::tape::rao::RAOParams>& software,
+                                 const std::optional<cta::tape::rao::RAOParams>& softwareRaoParams,
                                  cta::catalogue::Catalogue* catalogue) {
-  m_raoManager = cta::tape::rao::RAOManager(hardwareRao, software, &m_drive, catalogue);
+  m_raoManager = cta::tape::rao::RAOManager(hardwareRao, softwareRaoParams, &m_drive, catalogue);
   m_driveReadyForRAOFuture = m_driveReadyForRAOPromise.get_future();
 }
 

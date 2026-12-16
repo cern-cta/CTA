@@ -126,7 +126,7 @@ public:
    * Initialize Recommended Access Order parameters
    */
   void initRAO(bool hardwareRao,
-               const std::optional<cta::tape::rao::RAOParams>& software,
+               const std::optional<cta::tape::rao::RAOParams>& softwareRaoParams,
                cta::catalogue::Catalogue* catalogue);
 
   /// Wait until tape loading and encryption setup permit RAO queries; return false if startup fails.

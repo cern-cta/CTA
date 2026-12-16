@@ -24,15 +24,15 @@ public:
 
   /// The drive and catalogue must outlive the manager. Absent software settings disable software RAO.
   RAOManager(bool hardware,
-             const std::optional<RAOParams>& software,
+             const std::optional<RAOParams>& softwareRaoParams,
              drive::DriveInterface* drive,
              cta::catalogue::Catalogue* catalogue)
       : m_hardwareEnabled(hardware),
-        m_software(software),
+        m_softwareRaoParams(softwareRaoParams),
         m_drive(drive),
         m_catalogue(catalogue) {}
 
-  bool useRAO() const { return m_hardwareEnabled || m_software.has_value(); }
+  bool useRAO() const { return m_hardwareEnabled || m_softwareRaoParams.has_value(); }
 
   /// Probe hardware only when selected, after the tape thread permits drive access.
   /// Unsupported or failed probes leave software selection unchanged.
@@ -46,7 +46,7 @@ public:
 
 private:
   bool m_hardwareEnabled = false;
-  std::optional<RAOParams> m_software;
+  std::optional<RAOParams> m_softwareRaoParams;
   drive::DriveInterface* m_drive = nullptr;
   cta::catalogue::Catalogue* m_catalogue = nullptr;
   std::optional<uint64_t> m_maxFilesSupported;

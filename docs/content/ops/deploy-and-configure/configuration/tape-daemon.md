@@ -75,11 +75,6 @@ The software algorithm can be `linear`, `random` or `sltf`.
 For `sltf`, populate `nbwraps`, `minlpos` and `maxlpos` on the catalogue media type using `cta-admin mediatype`.
 The setting is ignored unless `software_rao` is enabled.
 
-After a retrieval, check `executedRAOAlgorithm` in the session logs to see which algorithm ran.
-Hardware failures disable hardware RAO for the rest of that session and are logged with the cause.
-If no enabled algorithm succeeds, retrieval continues in the scheduler's order.
-RAO is not used for Enstore-labelled tapes.
-
 ## Set up encryption
 
 To use [native drive encryption](../../../concepts/tape/drives.md#encryption), configure the tape servers to read the keys, then [assign a key name to the tape pool in the catalogue](../../run-and-maintain/administration/tapes-and-drives.md#encryption).
