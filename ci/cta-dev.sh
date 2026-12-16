@@ -75,11 +75,10 @@ catalogue_secret=""
 scheduler_secret=""
 reset_catalogue=false
 reset_scheduler=false
-dcache_enabled=false
+disk_system=eos
 dcache_image_repository=""
 dcache_image_tag=""
 dcache_values=()
-eos_enabled=true
 local_telemetry=false
 eos_image_repository=""
 eos_image_tag=""
@@ -364,7 +363,7 @@ Options:
       --dcache-image-repository <r>      dCache image repository.
       --dcache-image-tag <tag>           dCache image tag.
       --dcache-values <path>             Helm values for dCache (repeatable).
-      --with-dcache                      Deploy dCache instead of EOS.
+      --disk-system <eos|dcache|none>    Disk system to deploy (default: eos).
       --local-telemetry                  Deploy a local collector and Prometheus.
 
 $(global_options_help)
@@ -585,10 +584,13 @@ parse_options() {
         cta_image_registry="$2"
         shift
         ;;
-      --with-dcache)
+      --disk-system)
         require_command "$1" "$command" deploy up debug all
-        dcache_enabled=true
-        eos_enabled=false
+        case "${2:-}" in
+          eos|dcache|none) disk_system=$2 ;;
+          *) unsupported_argument "--disk-system requires one of [eos, dcache, none]." ;;
+        esac
+        shift
         ;;
       --local-telemetry)
         require_command "$1" "$command" deploy up debug all
@@ -1323,6 +1325,12 @@ deploy_cta() {
   if [[ -z $scheduler_secret || $reset_scheduler == true ]]; then
     extra_deployment_options+=(--reset-scheduler)
   fi
+  # Translate the exclusive selection into the orchestration script's independent switches.
+  local eos_enabled=false dcache_enabled=false
+  case "$disk_system" in
+    eos) eos_enabled=true ;;
+    dcache) dcache_enabled=true ;;
+  esac
   local deployment_args=( --namespace "${namespace}" \
     --cta-image-registry "${cta_image_registry}" \
     --cta-image-tag "${cta_image_tag}" \

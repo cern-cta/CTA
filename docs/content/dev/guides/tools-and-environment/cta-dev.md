@@ -243,7 +243,8 @@ Rendered manifests go to `build/helm-checks/`; an optional argument changes that
 
 ### EOS
 
-Override the EOS configuration or image for an EOS-backed test deployment:
+EOS is the default disk system; select it explicitly with `--disk-system eos`.
+Override its configuration or image:
 
 ```bash
 cta-dev deploy --eos-values /path/to/eos-values.yaml
@@ -255,10 +256,21 @@ cta-dev deploy --eos-image-repository example/eos --eos-image-tag my-tag
 Select the dCache test deployment:
 
 ```bash
-cta-dev deploy --with-dcache
-cta-dev deploy --with-dcache --dcache-values /path/to/dcache-values.yaml
-cta-dev deploy --with-dcache --dcache-image-repository example/dcache --dcache-image-tag my-tag
+cta-dev deploy --disk-system dcache
+cta-dev deploy --disk-system dcache --dcache-values /path/to/dcache-values.yaml
+cta-dev deploy --disk-system dcache --dcache-image-repository example/dcache --dcache-image-tag my-tag
 ```
+
+### Without a disk system
+
+Skip both EOS and dCache with:
+
+```bash
+cta-dev deploy --disk-system none
+```
+
+This only disables disk-system deployment.
+Tape hardware discovery and the default CTA services remain enabled.
 
 ### Other deployment options
 
