@@ -604,6 +604,26 @@ TEST_P(cta_catalogue_TapePoolTest, deleteTapePool_non_existent) {
   ASSERT_THROW(m_catalogue->TapePool()->deleteTapePool("non_existent_tape_pool"), cta::exception::UserError);
 }
 
+TEST_P(cta_catalogue_TapePoolTest, deleteTapePool_used_as_supply) {
+  m_catalogue->DiskInstance()->createDiskInstance(m_admin, m_diskInstance.name, m_diskInstance.comment);
+  m_catalogue->VO()->createVirtualOrganization(m_admin, m_vo);
+  const auto& pools = m_catalogue->TapePool();
+  pools->createTapePool(m_admin, "poolA", m_vo.name, 0, std::nullopt, {}, "Source");
+  pools->createTapePool(m_admin, "poolB", m_vo.name, 0, std::nullopt, {}, "Destination");
+  pools->modifyTapePoolSupply(m_admin, "poolB", {"poolA"});
+
+  try {
+    pools->deleteTapePool("poolA");
+    FAIL() << "Deleted a tape pool still used as a supply source";
+  } catch (const cta::exception::UserError& ex) {
+    EXPECT_EQ("Cannot delete tape-pool 'poolA' because it is configured as a supply source for 'poolB'",
+              ex.getMessageValue());
+  }
+
+  pools->deleteTapePool("poolB");
+  pools->deleteTapePool("poolA");
+}
+
 TEST_P(cta_catalogue_TapePoolTest, deleteTapePool_used_in_an_archive_route) {
   m_catalogue->DiskInstance()->createDiskInstance(m_admin, m_diskInstance.name, m_diskInstance.comment);
   m_catalogue->VO()->createVirtualOrganization(m_admin, m_vo);
