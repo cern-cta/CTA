@@ -7,6 +7,9 @@
 #include "RAOHelpers.hpp"
 #include "RAOManager.hpp"
 #include "SLTFRAOAlgorithm.hpp"
+#include "common/log/StringLogger.hpp"
+#include "taped/drive/DriveGeneric.hpp"
+#include "taped/drive/FakeDrive.hpp"
 
 #include <gtest/gtest.h>
 #include <map>
@@ -15,17 +18,6 @@
 namespace unitTests {
 
 using namespace cta::tape;
-
-TEST(RAOManager, ConfigurationEnablesManagerUntilDisabled) {
-  rao::RAOManager disabled;
-  EXPECT_FALSE(disabled.useRAO());
-
-  const rao::RAOParams params("linear", "", "V12345");
-  rao::RAOManager configured(params, nullptr, nullptr);
-  EXPECT_TRUE(configured.useRAO());
-  configured.disableRAO();
-  EXPECT_FALSE(configured.useRAO());
-}
 
 class RAOTestEnvironment : public ::testing::Environment {
 public:
@@ -83,6 +75,94 @@ public:
     return ret;
   }
 };
+
+class RaoFeatureTest : public testing::Test {
+protected:
+  class ProbeDrive : public drive::FakeDrive {
+  public:
+    unsigned m_probes = 0;
+    bool m_unsupported = false;
+    bool m_probeFailure = false;
+
+    SCSI::Structures::RAO::udsLimits getLimitUDS() override {
+      ++m_probes;
+      if (m_unsupported) {
+        throw drive::DriveDoesNotSupportRAOException("No hardware RAO");
+      }
+      if (m_probeFailure) {
+        throw cta::exception::Exception("Capability query failed");
+      }
+      return FakeDrive::getLimitUDS();
+    }
+  };
+
+  ProbeDrive m_drive;
+  cta::log::StringLogger m_logger {"host", "rao", cta::log::DEBUG};
+  cta::log::LogContext m_lc {m_logger};
+  const rao::RAOParams m_software {"linear", "", "V12345"};
+  std::vector<std::unique_ptr<cta::RetrieveJob>> m_jobs;
+
+  void SetUp() override {
+    // Input, software and fake hardware order are deliberately different.
+    for (const auto fseq : {2, 3, 1}) {
+      m_jobs.push_back(RAOTestEnvironment::createRetrieveJobForRAOTests(0, 1, fseq, 10));
+    }
+  }
+};
+
+TEST_F(RaoFeatureTest, FeatureSelectionControlsOrderingAndHardwareAccess) {
+  for (const bool hardware : {false, true}) {
+    for (const bool software : {false, true}) {
+      SCOPED_TRACE(testing::Message() << "hardware=" << hardware << " software=" << software);
+      m_drive.m_probes = 0;
+      rao::RAOManager manager(hardware, software ? std::make_optional(m_software) : std::nullopt, &m_drive, nullptr);
+      manager.initializeHardware(m_lc);
+      EXPECT_EQ(hardware ? 1 : 0, m_drive.m_probes);
+      EXPECT_EQ(hardware || software, manager.useRAO());
+      const std::vector<uint64_t> expected = hardware ? std::vector<uint64_t> {2, 1, 0} :
+                                             software ? std::vector<uint64_t> {2, 0, 1} :
+                                                        std::vector<uint64_t> {0, 1, 2};
+      EXPECT_EQ(expected, manager.queryRAO(m_jobs, m_lc));
+    }
+  }
+}
+
+TEST_F(RaoFeatureTest, UnavailableHardwareFallsBackOnlyWhenSoftwareIsSelected) {
+  for (const bool probeFailure : {false, true}) {
+    for (const bool software : {false, true}) {
+      SCOPED_TRACE(testing::Message() << "probeFailure=" << probeFailure << " software=" << software);
+      m_drive.m_unsupported = !probeFailure;
+      m_drive.m_probeFailure = probeFailure;
+      rao::RAOManager manager(true, software ? std::make_optional(m_software) : std::nullopt, &m_drive, nullptr);
+      manager.initializeHardware(m_lc);
+      EXPECT_FALSE(manager.getMaxFilesSupported());
+      EXPECT_EQ(software, manager.useRAO());
+      EXPECT_EQ((software ? std::vector<uint64_t> {2, 0, 1} : std::vector<uint64_t> {0, 1, 2}),
+                manager.queryRAO(m_jobs, m_lc));
+    }
+  }
+}
+
+TEST_F(RaoFeatureTest, FailedHardwareCommandClearsBatchLimitAndHonoursSoftwareSelection) {
+  m_drive.setFailurePoint(drive::FakeDrive::FailurePoint::QueryRAO);
+  for (const bool software : {false, true}) {
+    rao::RAOManager manager(true, software ? std::make_optional(m_software) : std::nullopt, &m_drive, nullptr);
+    manager.initializeHardware(m_lc);
+    ASSERT_TRUE(manager.getMaxFilesSupported());
+    EXPECT_EQ((software ? std::vector<uint64_t> {2, 0, 1} : std::vector<uint64_t> {0, 1, 2}),
+              manager.queryRAO(m_jobs, m_lc));
+    EXPECT_FALSE(manager.getMaxFilesSupported());
+    EXPECT_EQ(software, manager.useRAO());
+  }
+}
+
+TEST_F(RaoFeatureTest, SoftwareFailurePreservesInputOrder) {
+  rao::RAOManager manager(false, rao::RAOParams("invalid", "", "V12345"), &m_drive, nullptr);
+  manager.initializeHardware(m_lc);
+  EXPECT_EQ((std::vector<uint64_t> {0, 1, 2}), manager.queryRAO(m_jobs, m_lc));
+  EXPECT_EQ(0, m_drive.m_probes);
+  EXPECT_NE(std::string::npos, m_logger.getLog().find("Software RAO failed"));
+}
 
 class RAOTest : public ::testing::Test {
 protected:

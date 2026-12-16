@@ -21,4 +21,5 @@ taped:
         fetchMaxFiles: 2
         rao:
           # RAO can raise the fetch limit to the drive's supported batch size.
-          enabled: false
+          hardwareEnabled: false
+          softwareEnabled: false

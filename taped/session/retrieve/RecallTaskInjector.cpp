@@ -9,9 +9,7 @@
 #include "TapeReadTask.hpp"
 #include "common/log/LogContext.hpp"
 #include "scheduler/RetrieveJob.hpp"
-#include "taped/drive/DriveGeneric.hpp"
 #include "taped/drive/DriveInterface.hpp"
-#include "taped/scsi/Structures.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <optional>
@@ -57,8 +55,10 @@ void RecallTaskInjector::startThreads() {
 //------------------------------------------------------------------------------
 //initRAO
 //------------------------------------------------------------------------------
-void RecallTaskInjector::initRAO(const cta::tape::rao::RAOParams& dataConfig, cta::catalogue::Catalogue* catalogue) {
-  m_raoManager = cta::tape::rao::RAOManager(dataConfig, &m_drive, catalogue);
+void RecallTaskInjector::initRAO(bool hardwareRao,
+                                 const std::optional<cta::tape::rao::RAOParams>& software,
+                                 cta::catalogue::Catalogue* catalogue) {
+  m_raoManager = cta::tape::rao::RAOManager(hardwareRao, software, &m_drive, catalogue);
   m_driveReadyForRAOFuture = m_driveReadyForRAOPromise.get_future();
 }
 
@@ -431,19 +431,7 @@ void RecallTaskInjector::WorkerThread::run() {
         m_parent.setFirstTasksInjectedPromise();
         return;
       }
-      try {
-        m_parent.m_raoManager.setEnterpriseRAOUdsLimits(m_parent.m_drive.getLimitUDS());
-        LogContext::ScopedParam sp(m_parent.m_lc,
-                                   Param("maxSupportedUDS", m_parent.m_raoManager.getMaxFilesSupported().value()));
-        m_parent.m_lc.log(cta::log::INFO, "Query getLimitUDS for RAO Enterprise completed");
-      } catch (cta::tape::SCSI::Exception& e) {
-        cta::log::ScopedParamContainer spc(m_parent.m_lc);
-        spc.add(cta::semconv::log::exceptionMessage, e.getMessageValue());
-        m_parent.m_lc.log(cta::log::INFO,
-                          "Error while fetching the limitUDS for RAO enterprise drive. Will run a CTA RAO.");
-      } catch (const cta::tape::drive::DriveDoesNotSupportRAOException&) {
-        m_parent.m_lc.log(cta::log::INFO, "The drive does not support RAO Enterprise, will run a CTA RAO.");
-      }
+      m_parent.m_raoManager.initializeHardware(m_parent.m_lc);
       std::optional<uint64_t> maxFilesSupportedByRAO = m_parent.m_raoManager.getMaxFilesSupported();
       if (maxFilesSupportedByRAO && m_parent.m_files < maxFilesSupportedByRAO.value()) {
         /* Fetching until we reach maxSupported for the tape drive RAO */

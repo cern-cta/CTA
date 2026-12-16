@@ -12,7 +12,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- end }}
 {{- $schedulerConfig := .Values.scheduler }}
 {{- $encryptionEnabled := $config.transfers.encryption.enabled }}
-{{- $raoEnabled := $config.transfers.retrieve.rao.enabled }}
+{{- $hardwareRaoEnabled := $config.transfers.retrieve.rao.hardwareEnabled }}
+{{- $softwareRaoEnabled := $config.transfers.retrieve.rao.softwareEnabled }}
 
 apiVersion: v1
 kind: ConfigMap
@@ -23,7 +24,7 @@ metadata:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
   cta-taped.toml: |-
-    enabled_features = ["health_server"]
+    enabled_features = ["health_server"{{ if $hardwareRaoEnabled }}, "hardware_rao"{{ end }}{{ if $softwareRaoEnabled }}, "software_rao"{{ end }}]
     enabled_experimental_features = ["telemetry"]
 
     [catalogue]
@@ -119,15 +120,10 @@ data:
       recovery_threshold_percent = {{ $config.transfers.archive.underfill.recoveryThresholdPercent }}
 
     [transfers.retrieve]
-      rao_enabled = {{ $raoEnabled }}
+      rao_software_algorithm = {{ $config.transfers.retrieve.rao.softwareAlgorithm | quote }}
       fetch_max_bytes = {{ int64 $config.transfers.retrieve.fetchMaxBytes }}
       fetch_max_files = {{ $config.transfers.retrieve.fetchMaxFiles }}
       drain_to_disk_timeout_secs = {{ $config.transfers.retrieve.drainToDiskTimeoutSecs }}
-
-    {{- if $raoEnabled }}
-    [transfers.retrieve.rao]
-      lto_algorithm = {{ $config.transfers.retrieve.rao.ltoAlgorithm | quote }}
-    {{- end }}
 
     {{- if $encryptionEnabled }}
     [transfers.encryption]

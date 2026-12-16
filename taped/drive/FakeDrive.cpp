@@ -396,6 +396,7 @@ cta::tape::SCSI::Structures::RAO::udsLimits cta::tape::drive::FakeDrive::getLimi
 }
 
 void cta::tape::drive::FakeDrive::queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) {
+  throwIfFailurePoint(FailurePoint::QueryRAO);
   files.reverse();
 }
 

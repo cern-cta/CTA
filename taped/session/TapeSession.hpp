@@ -42,6 +42,8 @@ public:
               cta::mediachanger::MediaChangerProxy& mc,
               cta::TapeMount& tapeMount,
               const TransfersConfig& transfersConfig,
+              bool hardwareRao,
+              bool softwareRao,
               const uint32_t tapeLoadTimeoutSecs,
               const uint32_t tapeUnloadTimeoutSecs,
               cta::catalogue::Catalogue& catalogue);
@@ -76,6 +78,8 @@ private:
   VolumeInfo m_volInfo {};
   System::virtualWrapper& m_sysWrapper;
   const TransfersConfig m_transfersConfig;
+  const bool m_hardwareRao;
+  const bool m_softwareRao;
   const uint32_t m_tapeLoadTimeoutSecs;
   const uint32_t m_tapeUnloadTimeoutSecs;
   const cta::common::dataStructures::DriveInfo m_driveInfo;
@@ -95,7 +99,7 @@ private:
                    std::stop_token stopToken);
 
   /// Configure requested RAO unless the tape label format is incompatible.
-  void configureRAO(cta::log::LogContext& logContext, RecallTaskInjector& taskInjector, const RaoConfig& config);
+  void configureRAO(cta::log::LogContext& logContext, RecallTaskInjector& taskInjector);
 
   /// @brief Run the disk-to-tape pipeline if archive jobs are available.
   ///

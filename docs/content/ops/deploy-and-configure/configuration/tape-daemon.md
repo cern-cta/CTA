@@ -62,18 +62,23 @@ If a query fails, CTA logs a warning and continues retrieval without backpressur
 RAO reduces positioning during retrieval.
 See [RAO concepts](../../../concepts/tape/rao.md) for hardware and software ordering.
 
-### Check prerequisites
+Enable RAO through `enabled_features`:
 
-- Hardware RAO takes precedence when available; the configured software algorithm is then ignored.
-- For software `sltf`, populate `nbwraps`, `minlpos`, and `maxlpos` on the catalogue media type using `cta-admin mediatype`.
+| Features | Retrieval order |
+| --- | --- |
+| `hardware_rao` (default) | Use the drive's ordering when supported; otherwise keep the scheduler's order. |
+| `software_rao` | Use `transfers.retrieve.rao_software_algorithm`, without querying hardware RAO. |
+| Both | Prefer hardware RAO; use software if hardware is unavailable or fails. |
+| Neither | Keep the scheduler's order. |
 
-### Verify ordering and diagnose fallback
+The software algorithm can be `linear`, `random` or `sltf`.
+For `sltf`, populate `nbwraps`, `minlpos` and `maxlpos` on the catalogue media type using `cta-admin mediatype`.
+The setting is ignored unless `software_rao` is enabled.
 
-1. Run a retrieval and inspect `executedRAOAlgorithm` in the session logs.
-2. If ordering falls back to linear, check the accompanying warning.
-3. Check the selected algorithm, catalogue media geometry, and drive capabilities before retrying.
-
-Algorithm creation or execution failures can trigger linear fallback.
+After a retrieval, check `executedRAOAlgorithm` in the session logs to see which algorithm ran.
+Hardware failures disable hardware RAO for the rest of that session and are logged with the cause.
+If no enabled algorithm succeeds, retrieval continues in the scheduler's order.
+RAO is not used for Enstore-labelled tapes.
 
 ## Set up encryption
 
