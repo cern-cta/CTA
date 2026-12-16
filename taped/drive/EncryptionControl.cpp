@@ -26,14 +26,14 @@ EncryptionControl::EncryptionStatus EncryptionControl::tryEnable(drive::DriveInt
                                                                  const VolumeInfo& volInfo,
                                                                  catalogue::Catalogue& catalogue,
                                                                  bool isWriteSession) const {
-  // If the operator did not provide an encryption key file, keep encryption disabled
-  if (!m_keyStore) {
-    disable(drive);
-    return {false, "", ""};
-  }
-
   // If the tape already has a key associated with it, set it
   if (volInfo.encryptionKeyName) {
+    if (!m_keyStore) {
+      throw exception::UserError(std::format(
+        "Tape {} requires encryption key '{}', but daemon encryption is disabled; enable encryption on this daemon",
+        volInfo.vid,
+        *volInfo.encryptionKeyName));
+    }
     const auto& keyName = *volInfo.encryptionKeyName;
     drive.setEncryptionKey(m_keyStore->getKey(keyName));
     return {true, keyName, m_keyStore->path().string()};
@@ -51,6 +51,14 @@ EncryptionControl::EncryptionStatus EncryptionControl::tryEnable(drive::DriveInt
   const auto pool = catalogue.TapePool()->getTapePool(volInfo.tapePool);
   if (!pool) {
     throw exception::UserError(std::format("Tape pool not found: {}", volInfo.tapePool));
+  }
+  // Pool requirements also apply when this daemon has encryption disabled.
+  if (!m_keyStore && (pool->encryption || pool->encryptionKeyName)) {
+    throw exception::UserError(
+      std::format("Tape {} belongs to tape pool '{}' requiring encryption, but daemon encryption is disabled; "
+                  "enable encryption on this daemon",
+                  volInfo.vid,
+                  volInfo.tapePool));
   }
   if (!pool->encryptionKeyName) {
     if (pool->encryption) {

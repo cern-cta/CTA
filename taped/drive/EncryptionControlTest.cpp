@@ -121,11 +121,32 @@ TEST_F(EncryptionControlTest, UnencryptedMountsClearDriveWithoutReadingFile) {
   m_file.stringFill("invalid");
   m_pool.encryption = false;
   m_pool.encryptionKeyName.reset();
-  EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).WillOnce(Return(m_pool));
-  EXPECT_CALL(m_drive, clearEncryptionKey()).Times(3);
+  EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).Times(2).WillRepeatedly(Return(m_pool));
+  EXPECT_CALL(m_drive, clearEncryptionKey()).Times(4);
   EXPECT_FALSE(m_control.tryEnable(m_drive, m_volume, m_catalogue).on);
   EXPECT_FALSE(m_control.tryEnable(m_drive, m_volume, m_catalogue, true).on);
+  EXPECT_FALSE(EncryptionControl(false, "").tryEnable(m_drive, m_volume, m_catalogue).on);
   EXPECT_FALSE(EncryptionControl(false, "").tryEnable(m_drive, m_volume, m_catalogue, true).on);
+}
+
+TEST_F(EncryptionControlTest, DisabledEncryptionRejectsEncryptedReadsAndAppends) {
+  EncryptionControl control(false, "");
+  m_volume.encryptionKeyName = "atlas_v1";
+  EXPECT_THROW(control.tryEnable(m_drive, m_volume, m_catalogue), exception::UserError);
+  EXPECT_THROW(control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
+}
+
+TEST_F(EncryptionControlTest, DisabledEncryptionRejectsWritesRequiringPoolEncryption) {
+  EncryptionControl control(false, "");
+  EXPECT_CALL(m_catalogue.pools(), getTapePool("atlas")).Times(3).WillRepeatedly([this](const std::string&) {
+    return m_pool;
+  });
+  EXPECT_THROW(control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
+  m_pool.encryption = false;
+  EXPECT_THROW(control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
+  m_pool.encryption = true;
+  m_pool.encryptionKeyName.reset();
+  EXPECT_THROW(control.tryEnable(m_drive, m_volume, m_catalogue, true), exception::UserError);
 }
 
 TEST_F(EncryptionControlTest, MissingPoolOrKeyFailsBeforeRecordingOrInstallingKey) {

@@ -34,6 +34,7 @@ public:
   EncryptionControl(bool useEncryption, const std::string& keyFile);
 
   /// Clear encryption for unencrypted mounts. For new encrypted writes, validate the key before recording its name.
+  /// Reject mounts requiring encryption when daemon encryption is disabled.
   /// If the catalogue rejects assignment to a nonempty tape, attempt to disable the tape and propagate the error.
   EncryptionStatus tryEnable(drive::DriveInterface& drive,
                              const VolumeInfo& volInfo,
