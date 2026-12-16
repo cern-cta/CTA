@@ -12,6 +12,7 @@
 #include <XrdCl/XrdClFileSystem.hh>
 #include <XrdOuc/XrdOucEnv.hh>
 #include <algorithm>
+#include <format>
 #include <map>
 #include <memory>
 #include <string>
@@ -126,22 +127,21 @@ void DiskSystemFreeSpaceList::fetchDiskSystemFreeSpace(const std::set<std::strin
       const auto queryArguments = freeSpaceQueryUrl.substr(freeSpaceQueryUrl.find(':') + 1);
       if (queryProtocol == FreeSpaceQueryProtocol::Eos || queryProtocol == FreeSpaceQueryProtocol::EosSpace) {
         try {
-          const auto arguments = eosQueryArgumentsRegex.exec(queryProtocol == FreeSpaceQueryProtocol::EosSpace ?
-                                                               diskInstanceSpace.diskInstance + ":" + queryArguments :
-                                                               queryArguments);
+          const auto eosQueryArguments = queryProtocol == FreeSpaceQueryProtocol::EosSpace ?
+                                           std::format("{}:{}", diskInstanceSpace.diskInstance, queryArguments) :
+                                           queryArguments;
+          const auto arguments = eosQueryArgumentsRegex.exec(eosQueryArguments);
           if (arguments.empty()) {
-            throw FreeDiskSpaceException("Invalid EOS free-space query URL: " + freeSpaceQueryUrl);
+            throw FreeDiskSpaceException(std::format("Invalid EOS free-space query URL: {}", freeSpaceQueryUrl));
           }
           freeSpace = fetchEosFreeDiskSpace(arguments.at(1), arguments.at(2));
           updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
-          continue;
         } catch (const cta::disk::FreeDiskSpaceException&) {
           // A failed query must not advance the catalogue's last successful refresh time
           updateCatalogue = false;
           throw;
         }
-      }
-      if (queryProtocol == FreeSpaceQueryProtocol::ConstantFreeSpace) {
+      } else if (queryProtocol == FreeSpaceQueryProtocol::ConstantFreeSpace) {
         freeSpace = fetchConstantFreeSpace(queryArguments);
         updateFreeSpaceEntry(ds, freeSpace, catalogue, updateCatalogue);
       } else {
@@ -169,21 +169,21 @@ uint64_t DiskSystemFreeSpaceList::fetchConstantFreeSpace(const std::string& inst
 
 uint64_t DiskSystemFreeSpaceList::fetchEosFreeDiskSpace(const std::string& diskInstanceName,
                                                         const std::string& spaceName) const {
-  const std::string endpoint = "root://" + diskInstanceName;
-  const std::string context = "EOS free-space query for " + endpoint + " space " + spaceName;
+  const std::string endpoint = std::format("root://{}", diskInstanceName);
+  const std::string context = std::format("EOS free-space query for {} space {}", endpoint, spaceName);
   XrdCl::FileSystem fs {XrdCl::URL(endpoint)};
   XrdCl::Buffer argument;
-  argument.FromString("/?eos.space=" + spaceName);
+  argument.FromString(std::format("/?eos.space={}", spaceName));
   XrdCl::Buffer* response = nullptr;
   constexpr uint16_t queryTimeoutSeconds = 15;
 
   const auto status = fs.Query(XrdCl::QueryCode::Space, argument, response, queryTimeoutSeconds);
   const std::unique_ptr<XrdCl::Buffer> ownedResponse(response);
   if (!status.IsOK()) {
-    throw FreeDiskSpaceException(context + " failed: " + status.ToStr());
+    throw FreeDiskSpaceException(std::format("{} failed: {}", context, status.ToStr()));
   }
   if (!ownedResponse) {
-    throw FreeDiskSpaceException(context + " returned no response");
+    throw FreeDiskSpaceException(std::format("{} returned no response", context));
   }
 
   const auto reply = ownedResponse->ToString();
@@ -192,11 +192,11 @@ uint64_t DiskSystemFreeSpaceList::fetchEosFreeDiskSpace(const std::string& diskI
   XrdOucEnv fields(reply.c_str());
   const char* space = fields.Get("oss.free");
   if (!space) {
-    throw FreeDiskSpaceException(context + " returned no oss.free field");
+    throw FreeDiskSpaceException(std::format("{} returned no oss.free field", context));
   }
   const auto freeSpace = utils::tryToUint64(space);
   if (!freeSpace) {
-    throw FreeDiskSpaceException(context + " returned invalid oss.free: " + space);
+    throw FreeDiskSpaceException(std::format("{} returned invalid oss.free: {}", context, space));
   }
   return *freeSpace;
 }
