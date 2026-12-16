@@ -66,9 +66,12 @@ def test_nested_key():
 
 
 def test_equality_compares_all_fields():
-    assert _storage_class("sc", 1) == _storage_class("sc", 1)
-    assert _storage_class("sc", 1) != _storage_class("sc", 2)
-    assert _storage_class("sc", 1).key() == _storage_class("sc", 2).key()
+    storage_class = _storage_class("sc", 1)
+    same = _storage_class("sc", 1)
+    other = _storage_class("sc", 2)
+    assert storage_class == same
+    assert storage_class != other
+    assert storage_class.key() == other.key()
 
 
 def test_tape_file_key():
