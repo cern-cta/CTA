@@ -628,8 +628,8 @@ diskinstancespace (dis)
     **\-\-freespacequeryurl** specifies the URL to query the free disk space on this disk instance
     space. It should be specified in one of the following formats:
 
-        <query protocol>:<name of disk space>
-        <query protocol>:<host>[:<port>]:<name of disk space>
+        eosSpace:<name of disk space>
+        eos:<host>[:<port>]:<name of disk space>
 
     Examples:
 
