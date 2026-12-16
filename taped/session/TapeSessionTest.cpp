@@ -955,7 +955,6 @@ public:
     config.transfers.archive.fetch_max_bytes = 1024;
     config.transfers.retrieve.fetch_max_files = 1;
     config.transfers.retrieve.fetch_max_bytes = 1024;
-    config.transfers.encryption.reset();
     config.transfers.no_block_move_timeout_secs = 600;
     cta::mediachanger::DmcProxy changer(logger);
     std::optional<TapeSessionResult> result;
@@ -1224,7 +1223,6 @@ void checkStopBeforeStartupIsEmptyMount(cta::catalogue::Catalogue& catalogue, st
   config.transfers.buffer_count = 2;
   config.transfers.buffer_size_bytes = 1024;
   config.transfers.disk_io_threads = 1;
-  config.transfers.encryption.reset();
   config.transfers.no_block_move_timeout_secs = 600;
   TapeSession session(logger, system, info, changer, mount, config, catalogue);
   std::stop_source stop;
@@ -1317,7 +1315,6 @@ TEST_P(TapeSessionTest, ArchiveAsyncFetchFailureDrainsAndMarksSessionUnsuccessfu
         config.transfers.archive.fetch_max_bytes = 1024;
         config.transfers.archive.flush_max_files = 1;
         config.transfers.archive.flush_max_bytes = 1024;
-        config.transfers.encryption.reset();
         config.transfers.no_block_move_timeout_secs = 600;
         TapeSession session(logger, system, info, changer, mount, config, getCatalogue());
 
@@ -1382,7 +1379,6 @@ TEST_P(TapeSessionTest, ArchiveDrainDuringFetchCompletesAcquiredJob) {
         config.transfers.archive.fetch_max_bytes = 1024;
         config.transfers.archive.flush_max_files = 1;
         config.transfers.archive.flush_max_bytes = 1024;
-        config.transfers.encryption.reset();
         config.transfers.no_block_move_timeout_secs = 600;
         TapeSession session(logger, system, info, changer, mount, config, getCatalogue());
 
@@ -2169,7 +2165,6 @@ TEST_P(TapeSessionTest, TapeSessionGooddayRecall) {
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -2454,7 +2449,6 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumRecall) {
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -2751,7 +2745,6 @@ TEST_P(TapeSessionTest, TapeSessionWrongRecall) {
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -2992,7 +2985,6 @@ TEST_P(TapeSessionTest, TapeSessionRAORecall) {
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -3238,7 +3230,6 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallLinearAlgorithm) {
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
   dataTransferConf.retrieve.rao_software_algorithm = "linear";
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -3480,7 +3471,6 @@ TEST_P(TapeSessionTest, HardwareOnlyRecallWithoutHardwareSupport) {
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
 
   cta::log::DummyLogger dummyLog("dummy", "dummy");
@@ -3730,7 +3720,6 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallSLTFRAOAlgorithm) {
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
   dataTransferConf.retrieve.rao_software_algorithm = "sltf";
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -3968,7 +3957,6 @@ TEST_P(TapeSessionTest, TapeSessionNoSuchDrive) {
   dataTransferConf.no_block_move_timeout_secs = 600;
   dataTransferConf.buffer_size_bytes = 1024;
   dataTransferConf.buffer_count = 10;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -4158,7 +4146,6 @@ TEST_P(TapeSessionTest, TapeSessionFailtoMount) {
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 3;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -4361,7 +4348,6 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -4589,7 +4575,6 @@ TEST_P(TapeSessionTest, TapeSessionWrongFileSizeMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -4813,7 +4798,6 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -5039,7 +5023,6 @@ TEST_P(TapeSessionTest, TapeSessionWrongFilesizeInMiddleOfBatchMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -5260,7 +5243,6 @@ TEST_P(TapeSessionTest, TapeSessionMissingFilesMigration) {
   dataTransferConf.disk_io_threads = 1;
   dataTransferConf.archive.flush_max_bytes = 9999999;
   dataTransferConf.archive.flush_max_files = 9999999;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -5484,7 +5466,6 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
@@ -5730,7 +5711,6 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullOnFlushMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);

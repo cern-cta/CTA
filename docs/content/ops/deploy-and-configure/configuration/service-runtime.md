@@ -51,7 +51,7 @@ The parser checks all supplied sections before feature selection is validated, s
 Only enabled features undergo feature-specific semantic validation.
 See [Metrics](../../run-and-maintain/monitoring/metrics.md) and [Health and Alerts](../../run-and-maintain/monitoring/health-and-alerts.md) for complete activation examples.
 
-Nested selectors work independently: authentication uses `auth.enabled_methods`, maintenance uses `routines.enabled_routines`, and tape transfers use `transfers.encryption_enabled`.
+Nested selectors work independently: authentication uses `auth.enabled_methods` and maintenance uses `routines.enabled_routines`.
 In strict mode, supply each selector and its selected sections explicitly.
 
 ## Environment Variables

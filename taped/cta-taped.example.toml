@@ -10,8 +10,8 @@
 # Add "software_rao" to allow software ordering when hardware RAO is unavailable.
 # Remove a feature to disable it; omit its section if it has one.
 # Type: array of strings; default: ["hardware_rao"].
-# Allowed: "health_server", "hardware_rao", "software_rao" (no duplicates).
-enabled_features = ["health_server", "hardware_rao"]
+# Allowed: "health_server", "hardware_rao", "software_rao", "encryption" (no duplicates).
+enabled_features = ["health_server", "hardware_rao", "encryption"]
 
 # Experimental features to enable. These may change or be removed in future releases.
 # Type: array of strings; default: [].
@@ -160,9 +160,12 @@ enabled_experimental_features = ["telemetry"]
 
 # Controls resources and inactivity limits shared by archive and retrieve data-transfer sessions.
 [transfers]
-  # Enable encryption; include [transfers.encryption] only when true.
-  # Type: boolean; default: false.
-  encryption_enabled = true
+  # Absolute path to a JSON object mapping catalogue key names to key strings (1 to 32 bytes).
+  # Used when "encryption" is selected in enabled_features; the tape or tape pool selects the key.
+  # Restrict read access to cta-taped and authorised cta-readtp users.
+  # The file is read each time CTA needs an encryption key.
+  # Type: string; default: "/etc/cta/tape-encryption-keys.json".
+  encryption_key_file = "/etc/cta/tape-encryption-keys.json"
 
   # Number of in-memory buffers allocated to the drive's data-transfer pipeline. Total buffer memory is
   # approximately buffer_count multiplied by buffer_size_bytes. Increasing it can smooth I/O but consumes
@@ -261,16 +264,6 @@ enabled_experimental_features = ["telemetry"]
     # Maximum time, in seconds, in DrainingToDisk before liveness becomes unhealthy.
     # Type: integer; default: 1800.
     drain_to_disk_timeout_secs = 1800
-
-  # Tape encryption: optional and enabled in this example; requires tape or tape-pool key configuration.
-  [transfers.encryption]
-    # Enables use of tape-drive hardware encryption when a key is configured for the tape or tape pool.
-    # This does not encrypt tapes lacking valid key configuration.
-
-    # Absolute path to a JSON object mapping catalogue key names to key strings (1 to 32 bytes).
-    # Restrict read access to cta-taped and authorised cta-readtp users. The file is read per encrypted mount.
-    # Type: string; default: "/etc/cta/tape-encryption-keys.json".
-    key_file = "/etc/cta/tape-encryption-keys.json"
 
 [catalogue]
   # Path to the file containing the catalogue database connection string.

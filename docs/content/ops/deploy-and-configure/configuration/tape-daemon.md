@@ -80,8 +80,8 @@ The setting is ignored unless `software_rao` is enabled.
 To use [native drive encryption](../../../concepts/tape/drives.md#encryption), configure the tape servers to read the keys, then [assign a key name to the tape pool in the catalogue](../../run-and-maintain/administration/tapes-and-drives.md#encryption).
 The pool selects the key for new tapes; each tape's recorded key name determines which key is used for later reads and appends.
 
-On each tape server, set `transfers.encryption_enabled = true` in the daemon configuration.
-Set `transfers.encryption.key_file` to the absolute path of the JSON key file, or use the default `/etc/cta/tape-encryption-keys.json`.
+On each tape server, add `"encryption"` to `enabled_features` in the daemon configuration.
+Set `transfers.encryption_key_file` to the absolute path of the JSON key file, or use the default `/etc/cta/tape-encryption-keys.json`.
 Both `cta-taped` and `cta-readtp` read the file when they need a key for a mount.
 Restrict read access to these processes and authorised administrators.
 For the packaged service, we recommend setting the file owner and group to `root:cta` and the permissions to `0640`.

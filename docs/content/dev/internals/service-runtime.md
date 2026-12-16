@@ -100,7 +100,7 @@ Preserve other documented meanings of zero, such as “unlimited”.
 #### How features are enabled
 
 Use root `enabled_features` and `enabled_experimental_features` lists for stable and experimental service-wide capabilities.
-For nested behaviour, put a domain-specific selector in the parent, such as `auth.enabled_methods` or `transfers.encryption_enabled`.
+For nested behaviour, put a domain-specific selector in the parent, such as `auth.enabled_methods` or `routines.enabled_routines`.
 Use a mode selector for mutually exclusive alternatives, such as `transport = "tcp"` or `"unix"`.
 
 The [application configuration example](#application-configuration) shows how to declare feature descriptors, query selection and validate enabled settings.

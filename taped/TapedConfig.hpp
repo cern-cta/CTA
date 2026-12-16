@@ -270,23 +270,6 @@ struct ArchiveTransferConfig final {
   }
 };
 
-/// Tape encryption settings.
-struct EncryptionConfig final {
-  /// Absolute path to the JSON object mapping catalogue key names to key material.
-  std::string key_file = "/etc/cta/tape-encryption-keys.json";
-
-  static constexpr std::size_t memberCount() { return 1; }
-
-  /// Require an absolute key file path for the selected encryption feature.
-  cta::runtime::ValidationResult validate() const {
-    cta::runtime::ValidationResult result;
-    if (!key_file.starts_with('/')) {
-      result.addError("key_file", "must be an absolute path when encryption is enabled");
-    }
-    return result;
-  }
-};
-
 /// Retrieval batching, disk delivery and access-order settings.
 struct RetrieveTransferConfig final {
   /// Maximum bytes requested per scheduler retrieve batch; either this or fetch_max_files limits the batch.
@@ -317,7 +300,8 @@ struct RetrieveTransferConfig final {
 
 /// Shared pipeline resources and direction-specific transfer settings.
 struct TransfersConfig final {
-  bool encryption_enabled = false;
+  /// Absolute path to the JSON key file, used when the encryption feature is enabled.
+  std::string encryption_key_file = "/etc/cta/tape-encryption-keys.json";
   /// Number of pipeline buffers; approximate buffer memory is buffer_count multiplied by buffer_size_bytes.
   uint32_t buffer_count = 5000;
   /// Size in bytes of each in-memory transfer buffer.
@@ -333,10 +317,8 @@ struct TransfersConfig final {
   ArchiveTransferConfig archive;
   /// Batching, disk delivery and access order policy for tape-to-disk transfers.
   RetrieveTransferConfig retrieve;
-  /// Hardware encryption and key retrieval settings shared by archive and retrieve sessions.
-  std::optional<EncryptionConfig> encryption = std::nullopt;
 
-  static constexpr std::size_t memberCount() { return 9; }
+  static constexpr std::size_t memberCount() { return 8; }
 
   /// Collect invalid pipeline resource limits, reporting intervals and transfer settings.
   cta::runtime::ValidationResult validate() const {
@@ -358,7 +340,6 @@ struct TransfersConfig final {
     }
     result.merge("archive", archive.validate());
     result.merge("retrieve", retrieve.validate());
-    cta::runtime::validateFeature(result, encryption_enabled, "encryption", encryption);
     return result;
   }
 };
@@ -370,6 +351,7 @@ struct TapedConfig final {
     HealthServer,
     HardwareRao,
     SoftwareRao,
+    Encryption,
   };
 
   /// Catalogue database connection configuration.
@@ -400,6 +382,7 @@ struct TapedConfig final {
   static constexpr std::size_t memberCount() { return 12; }
 
   static constexpr auto features = std::tuple {
+    cta::runtime::stableFeature(Feature::Encryption, "encryption"),
     cta::runtime::stableFeature(Feature::HardwareRao, "hardware_rao"),
     cta::runtime::stableFeature(Feature::SoftwareRao, "software_rao"),
     cta::runtime::experimentalFeature(Feature::Telemetry, "telemetry", &TapedConfig::telemetry),
@@ -420,6 +403,9 @@ struct TapedConfig final {
     result.merge("mounts", mounts.validate());
     result.merge("rmcd", rmcd.validate());
     result.merge("transfers", transfers.validate());
+    if (featureEnabled(Feature::Encryption) && !transfers.encryption_key_file.starts_with('/')) {
+      result.addError("transfers.encryption_key_file", "must be an absolute path when encryption is enabled");
+    }
     if (featureEnabled(Feature::SoftwareRao)) {
       const auto& algorithm = transfers.retrieve.rao_software_algorithm;
       if (algorithm != "linear" && algorithm != "random" && algorithm != "sltf") {

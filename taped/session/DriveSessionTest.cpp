@@ -276,7 +276,6 @@ protected:
     config.transfers.buffer_count = 10;
     config.transfers.buffer_size_bytes = 1024 * 1024;
     config.transfers.disk_io_threads = 1;
-    config.transfers.encryption.reset();
     config.transfers.archive.fetch_max_files = 10;
     config.transfers.archive.fetch_max_bytes = 1000000;
   }
@@ -855,31 +854,25 @@ TEST_F(DriveSessionTest, BlockMovementRefreshesTransferLivenessAndNewSessionRese
   EXPECT_TRUE(session->isLive());
 }
 
-TEST(TapedFeatureConfig, DisabledTransferFeaturesRetainTypedSettings) {
-  using cta::runtime::loadFromTomlString;
-  const std::string encryption = "encryption_enabled = false\n[encryption]\nkey_file = 42";
-  EXPECT_THROW(loadFromTomlString<TransfersConfig>(encryption, "transfers.toml", false), exception::UserError);
-  const auto disabled = loadFromTomlString<TransfersConfig>("encryption_enabled = false\n[encryption]\nkey_file = ''",
-                                                            "transfers.toml",
-                                                            false);
-  ASSERT_TRUE(disabled.encryption);
-  EXPECT_FALSE(disabled.encryption_enabled);
-  EXPECT_THROW(loadFromTomlString<TransfersConfig>("encryption_enabled = true\n[encryption]\nkey_file = 42",
-                                                   "transfers.toml",
-                                                   false),
+TEST(TapedFeatureConfig, EncryptionKeyFileRemainsTypedWhenDisabled) {
+  EXPECT_THROW(cta::runtime::loadFromTomlString<TransfersConfig>("encryption_key_file = 42", "transfers.toml", false),
                exception::UserError);
 }
 
-TEST(TapedFeatureConfig, EncryptionRequiresAbsoluteKeyFileWhenEnabled) {
-  using cta::runtime::loadFromTomlString;
-  const std::string section = "encryption_enabled = true\n[encryption]\n";
+TEST(TapedFeatureConfig, EncryptionIsOptInAndRequiresAbsoluteKeyFile) {
+  TapedConfig config;
+  EXPECT_FALSE(config.featureEnabled(TapedConfig::Feature::Encryption));
+  config.transfers.encryption_key_file = "relative.json";
+  EXPECT_THAT(config.validate().what(), testing::Not(testing::HasSubstr("encryption_key_file")));
+
+  config.enabled_features.push_back("encryption");
+  EXPECT_TRUE(config.featureEnabled(TapedConfig::Feature::Encryption));
   for (const auto* path : {"", "relative.json"}) {
-    EXPECT_THROW(loadFromTomlString<TransfersConfig>(section + "key_file = '" + path + "'", "transfers.toml", false),
-                 exception::UserError);
+    config.transfers.encryption_key_file = path;
+    EXPECT_THAT(config.validate().what(), testing::HasSubstr("transfers.encryption_key_file"));
   }
-  const auto config = loadFromTomlString<TransfersConfig>(section + "key_file = '/keys.json'", "transfers.toml", false);
-  ASSERT_TRUE(config.encryption);
-  EXPECT_EQ(config.encryption->key_file, "/keys.json");
+  config.transfers.encryption_key_file = "/keys.json";
+  EXPECT_THAT(config.validate().what(), testing::Not(testing::HasSubstr("encryption_key_file")));
 }
 
 TEST(TapedFeatureConfig, HardwareRaoIsDefaultAndSoftwareValidationIsOptIn) {

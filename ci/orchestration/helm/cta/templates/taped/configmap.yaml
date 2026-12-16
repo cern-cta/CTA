@@ -24,7 +24,7 @@ metadata:
     {{- include "cta.labels" $context | nindent 4 }}
 data:
   cta-taped.toml: |-
-    enabled_features = ["health_server"{{ if $hardwareRaoEnabled }}, "hardware_rao"{{ end }}{{ if $softwareRaoEnabled }}, "software_rao"{{ end }}]
+    enabled_features = ["health_server"{{ if $hardwareRaoEnabled }}, "hardware_rao"{{ end }}{{ if $softwareRaoEnabled }}, "software_rao"{{ end }}{{ if $encryptionEnabled }}, "encryption"{{ end }}]
     enabled_experimental_features = ["telemetry"]
 
     [catalogue]
@@ -100,7 +100,7 @@ data:
       request_attempts = {{ $config.rmcd.requestAttempts }}
 
     [transfers]
-      encryption_enabled = {{ $encryptionEnabled }}
+      encryption_key_file = {{ $config.transfers.encryption.keyFile | quote }}
       buffer_count = {{ $config.transfers.bufferCount }}
       buffer_size_bytes = {{ int64 $config.transfers.bufferSizeBytes }}
       disk_io_threads = {{ $config.transfers.diskIoThreads }}
@@ -125,8 +125,4 @@ data:
       fetch_max_files = {{ $config.transfers.retrieve.fetchMaxFiles }}
       drain_to_disk_timeout_secs = {{ $config.transfers.retrieve.drainToDiskTimeoutSecs }}
 
-    {{- if $encryptionEnabled }}
-    [transfers.encryption]
-      key_file = {{ $config.transfers.encryption.keyFile | quote }}
-    {{- end }}
 {{- end }}
