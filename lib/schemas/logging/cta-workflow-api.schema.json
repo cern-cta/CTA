@@ -9,6 +9,9 @@
   "properties": {
     "program": {
       "const": "cta-workflow-api"
+    },
+    "event_name": {
+      "$ref": "common.schema.json#/$defs/sharedEvent"
     }
   }
 }

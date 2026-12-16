@@ -7,14 +7,14 @@
     },
     {
       "if": {
-        "properties": {
-          "event_name": {
-            "const": "putting_tape_drive_up"
-          }
-        },
         "required": [
           "event_name"
-        ]
+        ],
+        "properties": {
+          "event_name": {
+            "$ref": "#/$defs/serviceEvent"
+          }
+        }
       },
       "then": {
         "required": [
@@ -26,6 +26,24 @@
   "properties": {
     "program": {
       "const": "cta-admin-api"
+    },
+    "event_name": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/sharedEvent"
+        },
+        {
+          "$ref": "#/$defs/serviceEvent"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "serviceEvent": {
+      "enum": [
+        "putting_tape_drive_down",
+        "putting_tape_drive_up"
+      ]
     }
   }
 }

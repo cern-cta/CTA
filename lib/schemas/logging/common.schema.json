@@ -20,11 +20,11 @@
     },
     "local_time": {
       "type": "string",
-      "description": "Local timestamp of the log entry formatted as YYYY-MM-DDTHH:MM:SS\u00b1HHMM.",
+      "description": "Local timestamp of the log entry formatted as YYYY-MM-DDTHH:MM:SS±HHMM.",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{4}$"
     },
     "log_schema_version": {
-      "const": "0.5.0",
+      "const": "0.6.0",
       "description": "Version identifier of the log schema."
     },
     "cta_version": {
@@ -81,18 +81,19 @@
     },
     "event_name": {
       "type": "string",
+      "description": "The name of the specific event triggering this log."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "sharedEvent": {
       "enum": [
         "program_starting",
         "program_started",
         "program_stopping",
         "program_stopped",
-        "liveness_probe_failed",
-        "tape_session_finished",
-        "putting_tape_drive_down",
-        "putting_tape_drive_up"
-      ],
-      "description": "The name of the specific event triggering this log."
+        "liveness_probe_failed"
+      ]
     }
-  },
-  "additionalProperties": true
+  }
 }

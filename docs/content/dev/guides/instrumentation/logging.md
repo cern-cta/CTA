@@ -43,8 +43,10 @@ These examples illustrate message wording, not new attribute names. Reuse the es
 ## Logging schema and compatibility
 
 The logging schemas live in `lib/schemas/logging/`.
-`common.schema.json` defines shared fields and the list of recognised events.
-Each `<program>.schema.json` references the common schema and defines the requirements for that service and its events.
+`common.schema.json` defines shared fields and events available to all services.
+Each `<program>.schema.json` references the common schema and lists any additional events under `$defs.serviceEvent`.
+Keep the event list in sync with the services that emit each event, including callers of shared code.
+For example, both the admin API and the tape daemon can put a drive down.
 `cta-logging.schema.json` lists the service schemas under `oneOf`.
 CMake bundles these definitions into a single file shipped with CTA so operators can build monitoring against an explicit contract. It is not an exhaustive inventory of every contextual attribute: additional fields are allowed, and the required fields for each covered event define its minimum contract. See [Operations: Log Schema](../../../ops/run-and-maintain/monitoring/logging.md#log-schema).
 

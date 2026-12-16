@@ -249,9 +249,27 @@
   "properties": {
     "program": {
       "const": "cta-taped"
+    },
+    "event_name": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/sharedEvent"
+        },
+        {
+          "$ref": "#/$defs/serviceEvent"
+        }
+      ]
     }
   },
   "required": [
     "tapeDrive"
-  ]
+  ],
+  "$defs": {
+    "serviceEvent": {
+      "enum": [
+        "putting_tape_drive_down",
+        "tape_session_finished"
+      ]
+    }
+  }
 }

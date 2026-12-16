@@ -77,6 +77,7 @@
   testpaths = [
     "ci",
     "lib/python",
+    "lib/schemas",
     "tools/cta-cli/tests",
     "tools/cta-udev/tests",
   ]
