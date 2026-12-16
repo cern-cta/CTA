@@ -40,6 +40,13 @@ namespace disk {
  */
 CTA_GENERATE_EXCEPTION_CLASS(FreeDiskSpaceException);
 
+enum class FreeSpaceQueryProtocol { Eos, EosSpace, ConstantFreeSpace, Unsupported };
+
+struct EosSpaceQuery {
+  std::string endpoint;
+  std::string space;
+};
+
 struct DiskSystem {
   std::string name;
   common::dataStructures::DiskInstanceSpace diskInstanceSpace;
@@ -49,6 +56,12 @@ struct DiskSystem {
   cta::common::dataStructures::EntryLog creationLog;
   cta::common::dataStructures::EntryLog lastModificationLog;
   std::string comment;
+
+  /// Identify the configured free-space query protocol; this does not identify the storage backend.
+  FreeSpaceQueryProtocol getFreeSpaceQueryProtocol() const;
+
+  /// Return the EOS endpoint and space, throwing FreeDiskSpaceException for invalid or non-EOS queries.
+  EosSpaceQuery parseEosSpaceQuery() const;
 };
 
 class DiskSystemList : public std::vector<DiskSystem> {
@@ -61,12 +74,6 @@ public:
   /** Get the file system parameters from a file system name */
   const DiskSystem& at(const std::string& name) const;
 
-  /** Get the fetch EOS free space script path. This script will be used by the backpressure */
-  std::string getExternalFreeDiskSpaceScript() const;
-
-  /** Sets the fetch EOS free space script path. This script will be used by the backpressure */
-  void setExternalFreeDiskSpaceScript(const std::string& path);
-
 private:
   struct PointerAndRegex {
     PointerAndRegex(const DiskSystem& dsys, const std::string& re) : ds(dsys), regex(re) {}
@@ -76,7 +83,6 @@ private:
   };
 
   mutable std::list<PointerAndRegex> m_pointersAndRegexes;
-  std::string m_externalFreeDiskSpaceScript;
 };
 
 struct DiskSystemFreeSpace {
@@ -96,20 +102,15 @@ class DiskSystemFreeSpaceList : public std::map<std::string, DiskSystemFreeSpace
 public:
   explicit DiskSystemFreeSpaceList(DiskSystemList& diskSystemList) : m_systemList(diskSystemList) {}
 
-  void fetchDiskSystemFreeSpace(const std::set<std::string>& diskSystems,
-                                cta::catalogue::Catalogue& catalogue,
-                                log::LogContext& lc);
+  void fetchDiskSystemFreeSpace(const std::set<std::string>& diskSystems, cta::catalogue::Catalogue& catalogue);
 
   const DiskSystemList& getDiskSystemList() const { return m_systemList; }
 
 private:
   DiskSystemList& m_systemList;
-  uint64_t fetchConstantFreeSpace(const std::string& instanceAddress) const;
-  uint64_t fetchFreeDiskSpaceWithScript(const std::string& scriptPath,
-                                        const std::string& diskInstanceName,
-                                        const std::string& spaceName,
-                                        const std::string& jsonInput,
-                                        log::LogContext& lc) const;
+  uint64_t fetchFreeSpace(const DiskSystem& diskSystem) const;
+  /// Query the named EOS space, throwing FreeDiskSpaceException on query or response errors.
+  uint64_t fetchEosFreeDiskSpace(const EosSpaceQuery& eosQuery) const;
   void updateFreeSpaceEntry(const std::string& diskSystemName,
                             uint64_t freeSpace,
                             cta::catalogue::Catalogue& catalogue,

@@ -75,7 +75,7 @@ FROM base AS cta-taped
 RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-debian13-taped \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-taped \
-    /usr/local/bin/build-service.sh cta-taped cta-eosdf libcap2-bin && \
+    /usr/local/bin/build-service.sh cta-taped libcap2-bin && \
     setcap cap_sys_rawio=ep /usr/bin/cta-taped && \
     apt-get purge -y libcap2-bin && \
     rm -f /var/log/apt/* /var/log/dpkg.log

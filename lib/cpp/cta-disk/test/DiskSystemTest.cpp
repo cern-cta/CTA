@@ -14,6 +14,57 @@
 
 namespace unitTests {
 
+TEST(FreeSpaceQueryTest, parsesExplicitEndpointWithAndWithoutPort) {
+  cta::disk::DiskSystem system;
+  for (const std::string endpoint : {"host", "host:1094", "[::1]:1094"}) {
+    system.diskInstanceSpace.freeSpaceQueryURL = "eos:" + endpoint + ":default";
+    EXPECT_EQ(cta::disk::FreeSpaceQueryProtocol::Eos, system.getFreeSpaceQueryProtocol());
+    const auto eosQuery = system.parseEosSpaceQuery();
+    EXPECT_EQ(endpoint, eosQuery.endpoint);
+    EXPECT_EQ("default", eosQuery.space);
+  }
+}
+
+TEST(FreeSpaceQueryTest, usesConfiguredDiskInstance) {
+  cta::disk::DiskSystem system;
+  system.diskInstanceSpace.diskInstance = "host:1094";
+  system.diskInstanceSpace.freeSpaceQueryURL = "eosSpace:retrieve";
+  EXPECT_EQ(cta::disk::FreeSpaceQueryProtocol::EosSpace, system.getFreeSpaceQueryProtocol());
+  const auto eosQuery = system.parseEosSpaceQuery();
+  EXPECT_EQ("host:1094", eosQuery.endpoint);
+  EXPECT_EQ("retrieve", eosQuery.space);
+}
+
+TEST(FreeSpaceQueryTest, rejectsMissingEosArgumentsWithoutSkippingTheProtocol) {
+  cta::disk::DiskSystem system;
+  system.diskInstanceSpace.diskInstance = "host";
+  for (const auto* url : {"eos:", "eos:host", "eos::default", "eos:host:", "eos:host::default", "eosSpace:"}) {
+    SCOPED_TRACE(url);
+    system.diskInstanceSpace.freeSpaceQueryURL = url;
+    EXPECT_NE(cta::disk::FreeSpaceQueryProtocol::Unsupported, system.getFreeSpaceQueryProtocol());
+    EXPECT_THROW(system.parseEosSpaceQuery(), cta::disk::FreeDiskSpaceException);
+  }
+  system.diskInstanceSpace.diskInstance.clear();
+  system.diskInstanceSpace.freeSpaceQueryURL = "eosSpace:default";
+  EXPECT_THROW(system.parseEosSpaceQuery(), cta::disk::FreeDiskSpaceException);
+}
+
+TEST(FreeSpaceQueryTest, rejectsConstantAsEosQuery) {
+  cta::disk::DiskSystem system;
+  system.diskInstanceSpace.freeSpaceQueryURL = "constantFreeSpace:0";
+  EXPECT_EQ(cta::disk::FreeSpaceQueryProtocol::ConstantFreeSpace, system.getFreeSpaceQueryProtocol());
+  EXPECT_THROW(system.parseEosSpaceQuery(), cta::disk::FreeDiskSpaceException);
+}
+
+TEST(FreeSpaceQueryTest, identifiesUnsupportedProtocols) {
+  cta::disk::DiskSystem system;
+  for (const auto* url : {"eos", "unknown:default"}) {
+    system.diskInstanceSpace.freeSpaceQueryURL = url;
+    EXPECT_EQ(cta::disk::FreeSpaceQueryProtocol::Unsupported, system.getFreeSpaceQueryProtocol());
+    EXPECT_THROW(system.parseEosSpaceQuery(), cta::disk::FreeDiskSpaceException);
+  }
+}
+
 class DiskSystemTest : public ::testing::Test {
 public:
   DiskSystemTest() : m_dummyLog("dummy", "dummy") {}
@@ -150,9 +201,23 @@ TEST_F(DiskSystemTest, getDSNameWithFileDstURLFromEOS) {
   ASSERT_THROW(allDiskSystem.getDSName(dstURL), std::out_of_range);
 }
 
-TEST_F(DiskSystemTest, fetchDiskSystemFreeSpace) {
-  cta::log::LogContext lc(m_dummyLog);
+TEST_F(DiskSystemTest, validatesConstantByteCount) {
+  auto& catalogue = getCatalogue();
+  auto systems = catalogue.DiskSystem()->getAllDiskSystems();
+  auto& system = systems.front();
+  cta::disk::DiskSystemFreeSpaceList freeSpace(systems);
+  for (const auto* value : {"", "-1", "12x", "18446744073709551616"}) {
+    SCOPED_TRACE(value);
+    system.diskInstanceSpace.freeSpaceQueryURL = std::string("constantFreeSpace:") + value;
+    EXPECT_THROW(freeSpace.fetchDiskSystemFreeSpace({system.name}, catalogue),
+                 cta::disk::DiskSystemFreeSpaceListException);
+  }
+  system.diskInstanceSpace.freeSpaceQueryURL = "constantFreeSpace:0";
+  freeSpace.fetchDiskSystemFreeSpace({system.name}, catalogue);
+  EXPECT_EQ(0u, freeSpace.at(system.name).freeSpace);
+}
 
+TEST_F(DiskSystemTest, fetchDiskSystemFreeSpace) {
   auto& catalogue = getCatalogue();
   // create disk instance
   std::string diskInstanceName = "DiskInstanceNameConstantFreeSpace";
@@ -189,16 +254,25 @@ TEST_F(DiskSystemTest, fetchDiskSystemFreeSpace) {
 
   auto allDiskSystem = catalogue.DiskSystem()->getAllDiskSystems();
 
+  // Fail during query parsing so these error cases do not depend on a reachable EOS instance.
+  for (auto& diskSystem : allDiskSystem) {
+    if (diskSystem.name == m_diskSystemDefault.name) {
+      diskSystem.diskInstanceSpace.freeSpaceQueryURL = "constantFreeSpace:invalid";
+    } else if (diskSystem.name == m_diskSystemSpinner.name) {
+      diskSystem.diskInstanceSpace.freeSpaceQueryURL = "eos:missing-space";
+    }
+  }
+
   cta::disk::DiskSystemFreeSpaceList diskSystemFreeSpaceList(allDiskSystem);
   std::set<std::string> diskSystemsToFetch {"DiskSystemNotExists"};
-  ASSERT_THROW(diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue, lc), std::exception);
+  ASSERT_THROW(diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue), std::exception);
 
   diskSystemsToFetch.clear();
   diskSystemsToFetch.insert(m_diskSystemSpinner.name);
   diskSystemsToFetch.insert(m_diskSystemDefault.name);
 
   try {
-    diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue, lc);
+    diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue);
     ASSERT_TRUE(false);
   } catch (const cta::disk::DiskSystemFreeSpaceListException& ex) {
     ASSERT_EQ(2, ex.m_failedDiskSystems.size());
@@ -206,11 +280,15 @@ TEST_F(DiskSystemTest, fetchDiskSystemFreeSpace) {
 
   diskSystemsToFetch.insert(constantFreeSpaceDiskSystem.name);
   try {
-    diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue, lc);
+    diskSystemFreeSpaceList.fetchDiskSystemFreeSpace(diskSystemsToFetch, catalogue);
     ASSERT_TRUE(false);
   } catch (const cta::disk::DiskSystemFreeSpaceListException& ex) {
     ASSERT_EQ(2, ex.m_failedDiskSystems.size());
   }
   ASSERT_EQ(200, diskSystemFreeSpaceList.at(constantFreeSpaceDiskSystem.name).freeSpace);
+  const auto refreshed = catalogue.DiskSystem()->getAllDiskSystems();
+  EXPECT_EQ(0u, refreshed.at(m_diskSystemDefault.name).diskInstanceSpace.lastRefreshTime);
+  EXPECT_EQ(0u, refreshed.at(m_diskSystemSpinner.name).diskInstanceSpace.lastRefreshTime);
+  EXPECT_GT(refreshed.at(constantFreeSpaceDiskSystem.name).diskInstanceSpace.lastRefreshTime, 0u);
 }
 }  // namespace unitTests

@@ -8,8 +8,6 @@ add_library(ctadisk SHARED
   src/EOSReporter.cpp
   src/DiskFile.cpp
   src/DiskSystem.cpp
-  src/JSONDiskSystem.cpp
-  src/JSONFreeSpace.cpp
   src/XrdClException.cpp
 )
 
@@ -17,7 +15,7 @@ add_public_headers(ctadisk)
 
 target_include_directories(ctadisk PRIVATE ${XROOTD_INCLUDE_DIR})
 
-target_link_libraries (ctadisk XrdCl ctacommon)
+target_link_libraries (ctadisk XrdCl XrdUtils ctacommon)
 
 set_property(TARGET ctadisk PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctadisk PROPERTY   VERSION "${CTA_LIBVERSION}")
@@ -36,7 +34,3 @@ install(TARGETS ctadisk DESTINATION ${CMAKE_INSTALL_LIBDIR})
 if(CTA_BUILD_TEST_PACKAGES)
   install(TARGETS ctadiskunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()
-
-add_manpage(cta-eosdf.sh)
-install(PROGRAMS scripts/cta-eosdf.sh DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cta-eosdf.sh.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)

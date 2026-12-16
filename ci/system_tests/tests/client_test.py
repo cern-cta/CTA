@@ -29,7 +29,9 @@ from system_tests.helpers.hosts import (
 )
 from system_tests.helpers.test_config import TestConfig as SystemTestConfig
 from system_tests.helpers.test_env import TestEnv
+from system_tests.helpers.utils.temp_resources import TempDiskInstanceSpace, TempDiskSystem
 from system_tests.helpers.utils.timeout import Timeout
+from system_tests.helpers.utils.utils import find_line, wait_for_condition
 
 # =========================================================================
 #  Helpers
@@ -61,41 +63,6 @@ class RetrieveQueueCleanupPaths:
 def _response_for_path(response: dict[str, Any], path: Path) -> dict[str, Any]:
     """Find the per-path result in a multi-file PREPARE response."""
     return next(item for item in response["responses"] if item["path"] == str(path))
-
-
-def _run_eosdf_test(eos_client: EosClientHost, cta_cli: CtaCliHost, disk_instance_name: str, test_dir: Path) -> None:
-    disk_system = "eosdfBuffer"
-    disk_instance_space = "eosdfDiskInstanceSpace"
-    file_path = test_dir / "testfile1_eosdf"
-
-    # Remove resources just in case. They normally do not exist, so both commands may fail as expected
-    print("The following cleanup commands may fail because the EOSDF resources are normally absent")
-    cta_cli.exec(f"cta-admin ds rm -n '{disk_system}'", throw_on_failure=False)
-    cta_cli.exec(f"cta-admin dis rm -n '{disk_instance_space}' --di '{disk_instance_name}'", throw_on_failure=False)
-
-    try:
-        cta_cli.exec(
-            f"cta-admin dis add -n '{disk_instance_space}' --di '{disk_instance_name}' "
-            "-u 'eosSpace:default' -i 1 -m 'EOSDF test'"
-        )
-        cta_cli.exec(
-            f"cta-admin ds add -n '{disk_system}' --di '{disk_instance_name}' --dis '{disk_instance_space}' "
-            "-r '.*/eos/.*' -f 1 -s 20 -m 'EOSDF test'"
-        )
-
-        print("The following file lookup may fail as expected if the EOSDF test file has not been created yet")
-        file_info = eos_client.exec(f"eos root://{disk_instance_name} fileinfo '{file_path}'", throw_on_failure=False)
-        if not file_info.success:
-            source_path = Path("/tmp/testfile1_eosdf")
-            eos_client.exec(f"printf foo > '{source_path}'")
-            eos_client.archive_file(disk_instance_name, file_path, source_path, wait=True)
-
-        eos_client.retrieve_file(disk_instance_name, file_path)
-        result = eos_client.evict_prepare(disk_instance_name, [file_path])
-        assert result.success, result.stderr
-    finally:
-        cta_cli.exec(f"cta-admin ds rm -n '{disk_system}'", throw_on_failure=False)
-        cta_cli.exec(f"cta-admin dis rm -n '{disk_instance_space}' --di '{disk_instance_name}'", throw_on_failure=False)
 
 
 @pytest.fixture(scope="module")
@@ -1064,84 +1031,52 @@ def test_eos_timestamps_correctness(eos_client: EosClientHost, disk_instance_nam
     assert persistent_timestamps(eos_client.file_info(disk_instance_name, file_path)) == timestamps_before_archive
 
 
-# Tests for eosdf
+def test_retrieve_with_unreachable_free_space_endpoint(
+    eos_client: EosClientHost,
+    cta_cli: CtaCliHost,
+    cta_taped: CtaTapedHost,
+    disk_instance_name: str,
+    test_dir: Path,
+) -> None:
+    resource_name = f"unreachable_space_{uuid.uuid4().hex}"
+    # Target the pod itself at port 1, which will produce a guaranteed connection refusal
+    query = "eos:127.0.0.1:1:default"
+    log_file = shlex.quote(str(cta_taped.log_file_path))
 
-
-class TestEosdf:
-    """Verify EOS free-space probing and its deliberately non-fatal error handling during retrieval.
-
-    Retrieval must continue when cta-eosdf.sh is absent, non-executable, or cannot contact its EOS instance. Those
-    failures are reported in the taped log instead of failing the tape session.
-    """
-
-    def test_eosdf(
-        self,
-        eos_client: EosClientHost,
-        cta_cli: CtaCliHost,
-        disk_instance_name: str,
-        test_dir: Path,
-        cta_taped: CtaTapedHost,
-    ) -> None:
-        # Restrict work to a single known drive to ensure we can reliably inspect its logs
+    try:
         cta_cli.set_all_drives_down()
         cta_cli.set_drive_up(cta_taped.drive_name)
-        _run_eosdf_test(eos_client, cta_cli, disk_instance_name, test_dir)
+        file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
+        # Match the unique filename, allowing URL query parameters, within the catalogue's 100-character limit.
+        file_regexp = rf"/{re.escape(resource_name)}([?]|$)"
 
-    ## The idea is that we run it once without script, and once without executable permission on the script
-    ## Both times we should get a success, because when the script is the problem, we allow staging to continue
+        # Create a temp new disk instance to retrieve to with our unreachable endpoint
+        with (
+            TempDiskInstanceSpace(
+                cta_cli,
+                resource_name,
+                disk_instance_name,
+                free_space_query_url=query,
+                refresh_interval=1,
+            ),
+            TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, file_regexp),
+        ):
+            previous_lines = int(cta_taped.exec_with_output(f"wc -l < {log_file}"))
+            eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
 
-    def test_eosdf_with_nonexistent_script(
-        self,
-        cta_taped: CtaTapedHost,
-        eos_client: EosClientHost,
-        cta_cli: CtaCliHost,
-        disk_instance_name: str,
-        test_dir: Path,
-    ) -> None:
-        # Temporarily hide the probe script, then verify retrieval continues and the failure is logged
-        cta_taped.exec("sudo mv /usr/bin/cta-eosdf.sh /usr/bin/eosdf_newname.sh")
-        try:
-            _run_eosdf_test(eos_client, cta_cli, disk_instance_name, test_dir)
-            cta_taped.exec(f"grep -q 'No such file or directory' {cta_taped.log_file_path}")
-        finally:
-            cta_taped.exec("sudo mv /usr/bin/eosdf_newname.sh /usr/bin/cta-eosdf.sh")
-
-    def test_eosdf_without_executable_permissions(
-        self,
-        cta_taped: CtaTapedHost,
-        eos_client: EosClientHost,
-        cta_cli: CtaCliHost,
-        disk_instance_name: str,
-        test_dir: Path,
-    ) -> None:
-        # Make the probe non-executable, then verify retrieval still succeeds with a diagnostic
-        cta_taped.exec("sudo chmod -x /usr/bin/cta-eosdf.sh")
-        try:
-            _run_eosdf_test(eos_client, cta_cli, disk_instance_name, test_dir)
-            cta_taped.exec(f"grep -q 'Permission denied' {cta_taped.log_file_path}")
-        finally:
-            cta_taped.exec("sudo chmod +x /usr/bin/cta-eosdf.sh")
-
-    # Test what happens when the EOS client returns an error.
-    # The script uses a nonexistent instance name to make it unreachable.
-    # grep for 'could not be used to get the FreeSpace'
-
-    def test_eosdf_with_script_that_throws_exception(
-        self,
-        cta_taped: CtaTapedHost,
-        eos_client: EosClientHost,
-        cta_cli: CtaCliHost,
-        disk_instance_name: str,
-        test_dir: Path,
-    ) -> None:
-        # Point the probe at an unreachable EOS instance to exercise its runtime-error fallback
-        cta_taped.exec("sudo sed -i 's|root://$diskInstance|root://nonexistentinstance|g' /usr/bin/cta-eosdf.sh")
-        try:
-            _run_eosdf_test(eos_client, cta_cli, disk_instance_name, test_dir)
-            cta_taped.exec(f"grep -q 'could not be used to get the FreeSpace' {cta_taped.log_file_path}")
-        finally:
-            cta_taped.exec("sudo sed -i 's|root://nonexistentinstance|root://$diskInstance|g' /usr/bin/cta-eosdf.sh")
-        # Done with the eosdf tests; set all drives up again
+            # Find the warning in the logs
+            wait_for_condition(
+                lambda: bool(
+                    find_line(
+                        cta_taped.exec_with_output(f"tail -n +{previous_lines + 1} {log_file}"),
+                        resource_name,
+                        query,
+                        "Failed to query disk-system free space; backpressure will not be applied.",
+                    )
+                )
+            )
+            eos_client.evict_file(disk_instance_name, file_path)
+    finally:
         cta_cli.set_all_drives_up()
 
 

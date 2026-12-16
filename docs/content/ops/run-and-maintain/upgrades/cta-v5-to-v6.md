@@ -23,6 +23,11 @@ Identify which services must be stopped and how to handle outstanding archive an
 TODO: Map CTA v5 packages, service names, and configuration files to their CTA v6 replacements.
 Document configuration conversion, authentication changes, local systemd overrides, and validation commands.
 
+### EOS free-space checks
+
+Remove `cta-eosdf` from deployment package lists and `externalFreeDiskSpaceScript` from legacy tape-daemon configuration.
+CTA no longer runs custom free-space scripts and uses a direct internal call to the disk instance instead.
+
 ## Service account groups
 
 Clean installations use `cta` as the account's primary group, without account-wide membership in `tape`.
