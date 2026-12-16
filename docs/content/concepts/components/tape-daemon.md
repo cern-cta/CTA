@@ -479,19 +479,21 @@ The detailed scenario-by-scenario behavior and recovery actions are in [Tape dae
 
 ### Recovery after a crash
 
-After an abrupt crash, the last successfully recorded desired state and Down reason remain unless another actor changes them.
-If shutdown was requested before the crash, the daemon may already have recorded desired `Down` and the daemon-shutdown reason.
-That reason does not establish that shutdown completed.
-Reported state can be stale and a cartridge may remain loaded.
-Once the old process has ended, a new daemon run follows the normal [startup behavior](#daemon-lifetime).
-Recovery of an existing desired `Up` takes precedence over automatic startup of a previously desired-Down drive.
+A daemon that crashes abruptly has no chance to clean up or update the catalogue.
+The drive may still hold a cartridge, and the catalogue keeps the last recorded states, so the drive can appear to be working when nothing is running.
 
-Every new drive session prepares the drive again.
-If initial cleanup is disabled, a remaining cartridge prevents the emptiness probe from succeeding.
-A handled fatal failure or requested shutdown can instead record desired `Down` before exiting.
-A specific failure reason is preserved; the daemon-shutdown reason can permit automatic Up when configured.
-Recovering the drive does not establish that interrupted file transfers completed successfully.
-The crashed session's unfinished jobs are released separately, by [garbage collection](../data-management/garbage-collection.md) in the maintenance daemon.
+**The drive** recovers when the daemon starts again.
+The new run follows the normal [startup behavior](#daemon-lifetime), so what happens next depends on the desired state left in the catalogue:
+
+- **Desired `Up`**, the usual case after a crash during work: the daemon resumes using the drive if startup recovery is enabled. Otherwise, it waits for an operator to request `Up`.
+- **Desired `Down`**: the drive stays down, unless the recorded reason is only that the daemon was stopping and automatic `Up` is enabled. This reason is recorded when shutdown begins, so it can be present even if the daemon crashed before shutdown finished.
+
+Before accepting work, the daemon prepares the drive again.
+If a cartridge is still loaded, preparation succeeds only when initial cleanup is enabled; otherwise, the drive goes `Down` until an operator removes the cartridge and requests `Up` again.
+
+**The interrupted transfers** recover separately from the drive.
+Jobs that the crashed session still holds are returned to their queues by [garbage collection](../data-management/garbage-collection.md) in the maintenance daemon, and any suitable drive can then take them.
+With the PostgreSQL scheduler, an archive session that fails with an exception the daemon can handle returns most of its unfinished jobs right away, without waiting for garbage collection.
 
 The settings and defaults are described in [Drive startup and preparation](../../ops/deploy-and-configure/configuration/tape-daemon.md#drive-startup-and-preparation).
 
