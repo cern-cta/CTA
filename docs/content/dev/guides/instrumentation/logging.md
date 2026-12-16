@@ -49,6 +49,9 @@ During configuration, CMake combines them into a self-contained copy of `cta-log
 - `common.schema.json` defines shared fields and events available to all services.
 - Each service schema, such as `cta-taped.schema.json`, references the common schema and defines any additional required fields. It lists service-specific events under `$defs.serviceEvent`.
 
+For fields required only by a specific event, define the event under `$defs` in the service schema and reference it from the matching `then` clause.
+For example, `cta-taped.schema.json` requires `tapeDrive` on every record, while `$defs.tape_session_finished` requires `mountId` and the other final session fields only when `event_name` is `tape_session_finished`.
+
 When shared code logs an event, check which services can run that code.
 For example, the admin API and the tape daemon both call the catalogue code that logs `putting_tape_drive_down`, so both service schemas must allow that event.
 
