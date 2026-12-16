@@ -1590,7 +1590,7 @@ class TestRuntimeDeployment:
         schema = json.loads(logging_schema_path.read_text(encoding="utf-8"))
         validate = cast(Callable[[dict[str, Any]], Any], fastjsonschema.compile(schema))
         definitions = schema["$defs"]
-        expected_events = set(definitions["common"]["$defs"]["sharedEvent"]["enum"])
+        defined_events = set(definitions["common"]["$defs"]["sharedEvent"]["enum"])
         observed_events: set[str] = set()
         total_records = 0
 
@@ -1598,7 +1598,7 @@ class TestRuntimeDeployment:
             program = host.log_file_path.stem
             events = definitions[program].get("$defs", {}).get("serviceEvent")
             if events:
-                expected_events.update(events["enum"])
+                defined_events.update(events["enum"])
 
             count = 0
             with path.open(encoding="utf-8") as log:
@@ -1628,8 +1628,9 @@ class TestRuntimeDeployment:
             total_records += count
 
         # The client suite does not deliberately stop services or trigger failed probes.
-        expected_events -= {"program_stopping", "program_stopped", "liveness_probe_failed"}
-        missing_events = expected_events - observed_events
+        optional_events = {"program_stopping", "program_stopped", "liveness_probe_failed"}
+        required_events = defined_events - optional_events
+        missing_events = required_events - observed_events
         assert not missing_events, f"Missing log events: {sorted(missing_events)}"
         print(f"Validated {total_records} records across {len(logging_paths)} logs.")
 
