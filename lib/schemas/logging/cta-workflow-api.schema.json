@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cta-workflow-api log entries",
+  "allOf": [
+    {
+      "$ref": "common.schema.json"
+    }
+  ],
+  "properties": {
+    "program": {
+      "const": "cta-workflow-api"
+    },
+    "event_name": {
+      "$ref": "common.schema.json#/$defs/sharedEvent"
+    }
+  }
+}

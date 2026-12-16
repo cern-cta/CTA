@@ -214,6 +214,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   # ---------------------------------------------------------------------------
   include(cmake/Manpages.cmake)
   include(cmake/PublicHeaders.cmake)
+  add_subdirectory(lib/schemas/logging)
   add_subdirectory(packaging)
   add_subdirectory(lib/cpp/plugin-manager)
   add_subdirectory(lib/protobuf)

@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cta-admin-api log entries",
+  "allOf": [
+    {
+      "$ref": "common.schema.json"
+    }
+  ],
+  "properties": {
+    "program": {
+      "const": "cta-admin-api"
+    },
+    "event_name": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/sharedEvent"
+        },
+        {
+          "$ref": "#/$defs/serviceEvent"
+        }
+      ]
+    }
+  },
+  "if": {
+    "required": [
+      "event_name"
+    ],
+    "properties": {
+      "event_name": {
+        "enum": [
+          "putting_tape_drive_down",
+          "putting_tape_drive_up"
+        ]
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "tapeDrive"
+    ]
+  },
+  "$defs": {
+    "serviceEvent": {
+      "enum": [
+        "putting_tape_drive_down",
+        "putting_tape_drive_up"
+      ]
+    }
+  }
+}

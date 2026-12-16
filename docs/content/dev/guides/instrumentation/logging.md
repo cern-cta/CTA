@@ -42,7 +42,18 @@ These examples illustrate message wording, not new attribute names. Reuse the es
 
 ## Logging schema and compatibility
 
-`lib/cpp/cta-runtime/cta-logging.schema.json` defines the shared log fields and selected named events with their attributes. It is shipped with CTA so operators can build monitoring against an explicit contract. It is not an exhaustive inventory of every contextual attribute: additional fields are allowed, and the required fields for each covered event define its minimum contract. See [Operations: Log Schema](../../../ops/run-and-maintain/monitoring/logging.md#log-schema).
+Edit the source schemas in `lib/schemas/logging/`.
+During configuration, CMake combines them into a self-contained copy of `cta-logging.schema.json` for [operators](../../../ops/run-and-maintain/monitoring/logging.md#log-schema).
+
+- `cta-logging.schema.json` is the entry point for validating a log record from any CTA service. Its `oneOf` list references the service schemas. Each record must match exactly one of them, identified by the `program` field.
+- `common.schema.json` defines shared fields and events available to all services.
+- Each service schema, such as `cta-taped.schema.json`, references the common schema and defines any additional required fields. It lists service-specific events under `$defs.serviceEvent`.
+
+For fields required only by a specific event, define the event under `$defs` in the service schema and reference it from the matching `then` clause.
+For example, `cta-taped.schema.json` requires `tapeDrive` on every record, while `$defs.tape_session_finished` requires `mountId` and the other final session fields only when `event_name` is `tape_session_finished`.
+
+When shared code logs an event, check which services can run that code.
+For example, the admin API and the tape daemon both call the catalogue code that logs `putting_tape_drive_down`, so both service schemas must allow that event.
 
 The target naming convention is `snake_case`, but existing attributes may use other styles. Production parsers, dashboards, and alerts can depend on those names. A spelling cleanup is therefore a compatibility change, not merely a refactor. The schema records the contract; changing its version does not automatically migrate monitoring consumers.
 
@@ -51,7 +62,7 @@ When adding or changing attributes:
 1. Check the schema, shared constants, and existing consumers before choosing a name. Reuse an existing attribute with the same meaning; use `snake_case` for a genuinely new one.
 2. Define the field's type, meaning, and when it is present. For a field or event intended for monitoring, update the schema alongside the emitting code and constants. Do not make an event-specific attribute required on every log entry.
 3. Preserve existing names, types, and meanings unless a migration has been agreed with operations. Renaming or removing an attribute, changing its type or unit, or changing an event identifier can break monitoring. Where needed, agree on a transition that supports both old and new consumers before removing the old representation. Check consumers before changing messages they may parse as well.
-4. When changing the schema contract, update its `log_schema_version` constant and the emitted `LOG_SCHEMA_VERSION` in `version.cpp.in` together. Describe the compatibility impact and any operator action in the MR and changelog. The schema is currently pre-1.0; this does not remove the need to coordinate production changes.
+4. When changing the schema contract, update `log_schema_version` in `common.schema.json` and the emitted `LOG_SCHEMA_VERSION` in `version.cpp.in` together. Describe the compatibility impact and any operator action in the MR and changelog. The schema is currently pre-1.0; this does not remove the need to coordinate production changes.
 5. Test representative emitted JSON against the updated schema and verify the affected monitoring with operations when its contract changes. Include checks for required attributes and their types, not just the message text.
 
 ## Test logging

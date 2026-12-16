@@ -53,6 +53,8 @@
         - "ci/project-json/schema.json"
         - "lib/protobuf/external/xrootd-ssi-protobuf-interface"
         - "lib/python/**/*"
+        - "lib/schemas/logging/**/*"
+        - "version.cpp.in"
         - "project.json"
         - "tools/{cta-cli,cta-udev}/**/*"
         - "uv.lock"

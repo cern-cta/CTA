@@ -1,0 +1,571 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "cta-taped log entries",
+  "allOf": [
+    {
+      "$ref": "common.schema.json"
+    },
+    {
+      "if": {
+        "properties": {
+          "event_name": {
+            "const": "tape_session_finished"
+          }
+        },
+        "required": [
+          "event_name"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/tape_session_finished"
+      }
+    }
+  ],
+  "properties": {
+    "program": {
+      "const": "cta-taped"
+    },
+    "event_name": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/sharedEvent"
+        },
+        {
+          "$ref": "#/$defs/serviceEvent"
+        }
+      ]
+    }
+  },
+  "required": [
+    "tapeDrive"
+  ],
+  "$defs": {
+    "serviceEvent": {
+      "enum": [
+        "putting_tape_drive_down",
+        "tape_session_finished"
+      ]
+    },
+    "tape_session_finished": {
+      "description": "Final session summary after cleanup and reporting.",
+      "required": [
+        "logicalLibrary",
+        "mountType",
+        "status",
+        "tapePool",
+        "tapeVid",
+        "vo",
+        "mountId",
+        "volReqId",
+        "sessionState",
+        "sessionType",
+        "wasTapeMounted",
+        "mountTime",
+        "positionTime",
+        "waitInstructionsTime",
+        "waitFreeMemoryTime",
+        "waitDataTime",
+        "waitReportingTime",
+        "checksumingTime",
+        "readWriteTime",
+        "flushTime",
+        "unloadTime",
+        "unmountTime",
+        "encryptionControlTime",
+        "transferTime",
+        "totalTime",
+        "deliveryTime",
+        "drainingTime",
+        "filesCount",
+        "dataVolume",
+        "headerVolume",
+        "repackFilesCount",
+        "userFilesCount",
+        "verifiedFilesCount",
+        "repackBytesCount",
+        "userBytesCount",
+        "verifiedBytesCount",
+        "payloadTransferSpeedMBps",
+        "driveTransferSpeedMBps",
+        "mountAttempted"
+      ],
+      "properties": {
+        "logicalLibrary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mountType": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "success",
+            "failure",
+            "error"
+          ],
+          "description": "Final session outcome, including cleanup and reporting failures."
+        },
+        "tapePool": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tapeVid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "vo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mountId": {
+          "type": "string",
+          "description": "Mount transaction identifier used to correlate records from the same mount."
+        },
+        "volReqId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Legacy name for mountId."
+        },
+        "sessionState": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionType": {
+          "type": "string"
+        },
+        "wasTapeMounted": {
+          "type": "boolean"
+        },
+        "mountTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "positionTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "waitInstructionsTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "waitFreeMemoryTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "waitDataTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "waitReportingTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "checksumingTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "readWriteTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "flushTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unloadTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unmountTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "encryptionControlTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "transferTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "totalTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "deliveryTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "drainingTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "filesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "dataVolume": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "headerVolume": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repackFilesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "userFilesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verifiedFilesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "repackBytesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "userBytesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verifiedBytesCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "payloadTransferSpeedMBps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "driveTransferSpeedMBps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mountAttempted": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "1 if the daemon attempted a physical mount, 0 otherwise."
+        },
+        "vendor": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "capacityInBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "Error_diskOpenForWrite": {
+          "description": "Opening a retrieval destination for writing failed."
+        },
+        "Error_diskWrite": {
+          "description": "Writing to a retrieval destination failed."
+        },
+        "Error_diskCloseAfterWrite": {
+          "description": "Closing a retrieval destination after writing failed."
+        },
+        "Error_diskOpenForRead": {
+          "description": "Opening an archive source for reading failed."
+        },
+        "Error_diskFileToReadSizeMismatch": {
+          "description": "The archive source size differed from the expected size before reading."
+        },
+        "Error_diskRead": {
+          "description": "Reading an archive source failed."
+        },
+        "Error_diskUnexpectedSizeWhenReading": {
+          "description": "The number of bytes read from the archive source differed from the expected size."
+        },
+        "Error_tapeFSeqOutOfSequenceForWrite": {
+          "description": "The tape file sequence number did not match the expected number for writing."
+        },
+        "Error_tapeWriteHeader": {
+          "description": "Writing a tape file header failed."
+        },
+        "Error_tapeWriteData": {
+          "description": "Writing file data to tape failed."
+        },
+        "Error_tapeWriteTrailer": {
+          "description": "Writing a tape file trailer failed."
+        },
+        "Error_tapePositionForRead": {
+          "description": "Positioning the tape for reading failed."
+        },
+        "Error_tapeReadData": {
+          "description": "Reading file data from tape failed."
+        },
+        "Error_tapeUnload": {
+          "description": "Unloading the cartridge from the drive failed."
+        },
+        "Error_tapeDismount": {
+          "description": "Returning the cartridge to the library failed."
+        },
+        "Error_tapeMountForWrite": {
+          "description": "Mounting the tape for writing failed."
+        },
+        "Error_tapeMountForRead": {
+          "description": "Mounting the tape for reading failed."
+        },
+        "Error_tapeLoad": {
+          "description": "Loading the tape into the drive failed."
+        },
+        "Error_checkingTapeAlert": {
+          "description": "A tape alert check prevented tape access."
+        },
+        "Error_tapeNotWriteable": {
+          "description": "The tape was not writable."
+        },
+        "Error_tapeEncryptionEnable": {
+          "description": "Enabling drive encryption failed."
+        },
+        "Error_tapeEncryptionDisable": {
+          "description": "Disabling drive encryption failed."
+        },
+        "Error_tapeLbpDisable": {
+          "description": "Disabling logical block protection failed."
+        },
+        "Error_tapePositionForWrite": {
+          "description": "Positioning the tape for writing failed."
+        },
+        "Error_tapeFlush": {
+          "description": "Flushing buffered data to tape failed."
+        },
+        "Error_tapesCheckLabelBeforeReading": {
+          "description": "Checking the tape label before reading failed."
+        },
+        "Error_reporting": {
+          "description": "Reporting session activity, transfer outcomes or statistics failed."
+        },
+        "Info_fileSkipped": {
+          "description": "An archive file was skipped. This counts as a session failure."
+        },
+        "Error_unexpectedSession": {
+          "description": "An unexpected session failure occurred."
+        },
+        "Error_taskInjection": {
+          "description": "Supplying transfer tasks to workers failed."
+        },
+        "Error_workerSignalling": {
+          "description": "Signalling a worker failed."
+        },
+        "Error_unexpectedCleanup": {
+          "description": "An unexpected failure occurred during session cleanup."
+        },
+        "Error_unclassifiedFile": {
+          "description": "A file operation failed without a more specific classification."
+        },
+        "Error_unknown": {
+          "description": "The daemon could not identify the session failure category."
+        },
+        "Info_diskSpaceReservationTestFailure": {
+          "description": "The disk space reservation test failed."
+        },
+        "Info_diskSpaceReservationFailure": {
+          "description": "Reserving disk space for retrieval failed."
+        },
+        "Info_noFilesToRecall": {
+          "description": "No files were available for retrieval."
+        },
+        "Info_noFilesToMigrate": {
+          "description": "No files were available for archival."
+        },
+        "Info_emptyMount": {
+          "description": "The mount had no work to process."
+        },
+        "Info_tapeFilledUp": {
+          "description": "The tape reached capacity."
+        },
+        "Info_unknown": {
+          "description": "The daemon could not identify the informational event."
+        },
+        "Error_tapeAlertReadWarning": {
+          "description": "TapeAlert 0x01 (Read warning)."
+        },
+        "Error_tapeAlertWriteWarning": {
+          "description": "TapeAlert 0x02 (Write warning)."
+        },
+        "Error_tapeAlertHardError": {
+          "description": "TapeAlert 0x03 (Hard error)."
+        },
+        "Error_tapeAlertMedium": {
+          "description": "TapeAlert 0x04 (Medium)."
+        },
+        "Error_tapeAlertReadFailure": {
+          "description": "TapeAlert 0x05 (Read failure)."
+        },
+        "Error_tapeAlertWriteFailure": {
+          "description": "TapeAlert 0x06 (Write failure)."
+        },
+        "Error_tapeAlertMediumLife": {
+          "description": "TapeAlert 0x07 (Medium life)."
+        },
+        "Error_tapeAlertNotDataGrade": {
+          "description": "TapeAlert 0x08 (Not data grade)."
+        },
+        "Error_tapeAlertWriteProtect": {
+          "description": "TapeAlert 0x09 (Write protect)."
+        },
+        "Error_tapeAlertVolumeRemovalPrevented": {
+          "description": "TapeAlert 0x0A (Volume removal prevented)."
+        },
+        "Error_tapeAlertCleaningVolume": {
+          "description": "TapeAlert 0x0B (Cleaning volume)."
+        },
+        "Error_tapeAlertUnsupportedFormat": {
+          "description": "TapeAlert 0x0C (Unsupported format)."
+        },
+        "Error_tapeAlertRecoverableMechanicalCartridgeFailure": {
+          "description": "TapeAlert 0x0D (Recoverable mechanical cartridge failure)."
+        },
+        "Error_tapeAlertUnrecoverableMechanicalCartridgeFailure": {
+          "description": "TapeAlert 0x0E (Unrecoverable mechanical cartridge failure)."
+        },
+        "Error_tapeAlertMemoryChipInCartridgeFailure": {
+          "description": "TapeAlert 0x0F (Memory chip in cartridge failure)."
+        },
+        "Error_tapeAlertForcedEject": {
+          "description": "TapeAlert 0x10 (Forced eject)."
+        },
+        "Error_tapeAlertReadOnlyFormat": {
+          "description": "TapeAlert 0x11 (Read only format)."
+        },
+        "Error_tapeAlertTapeDirectoryCorruptedOnLoad": {
+          "description": "TapeAlert 0x12 (Tape directory corrupted on load)."
+        },
+        "Error_tapeAlertNearingMediumLife": {
+          "description": "TapeAlert 0x13 (Nearing medium life)."
+        },
+        "Error_tapeAlertCleaningRequired": {
+          "description": "TapeAlert 0x14 (Cleaning required)."
+        },
+        "Error_tapeAlertCleaningRequested": {
+          "description": "TapeAlert 0x15 (Cleaning requested)."
+        },
+        "Error_tapeAlertExpiredCleaningVolume": {
+          "description": "TapeAlert 0x16 (Expired cleaning volume)."
+        },
+        "Error_tapeAlertInvalidCleaningVolume": {
+          "description": "TapeAlert 0x17 (Invalid cleaning volume)."
+        },
+        "Error_tapeAlertRetensionRequested": {
+          "description": "TapeAlert 0x18 (Retension requested)."
+        },
+        "Error_tapeAlertMultiPortInterfaceErrorOnAPrimaryPort": {
+          "description": "TapeAlert 0x19 (Multi-port interface error on a primary port)."
+        },
+        "Error_tapeAlertCoolingFanFailure": {
+          "description": "TapeAlert 0x1A (Cooling fan failure)."
+        },
+        "Error_tapeAlertPowerSupplyFailure": {
+          "description": "TapeAlert 0x1B (Power supply failure)."
+        },
+        "Error_tapeAlertPowerConsumption": {
+          "description": "TapeAlert 0x1C (Power consumption)."
+        },
+        "Error_tapeAlertDrivePreventiveMaintenanceRequired": {
+          "description": "TapeAlert 0x1D (Drive preventive maintenance required)."
+        },
+        "Error_tapeAlertHardwareA": {
+          "description": "TapeAlert 0x1E (Hardware A)."
+        },
+        "Error_tapeAlertHardwareB": {
+          "description": "TapeAlert 0x1F (Hardware B)."
+        },
+        "Error_tapeAlertPrimaryInterface": {
+          "description": "TapeAlert 0x20 (Primary interface)."
+        },
+        "Error_tapeAlertEjectVolume": {
+          "description": "TapeAlert 0x21 (Eject volume)."
+        },
+        "Error_tapeAlertMicrocodeUpdateFail": {
+          "description": "TapeAlert 0x22 (Microcode update fail)."
+        },
+        "Error_tapeAlertDriveHumidity": {
+          "description": "TapeAlert 0x23 (Drive humidity)."
+        },
+        "Error_tapeAlertDriveTemperature": {
+          "description": "TapeAlert 0x24 (Drive temperature)."
+        },
+        "Error_tapeAlertDriveVoltage": {
+          "description": "TapeAlert 0x25 (Drive voltage)."
+        },
+        "Error_tapeAlertPredictiveFailure": {
+          "description": "TapeAlert 0x26 (Predictive failure)."
+        },
+        "Error_tapeAlertDiagnosticsRequired": {
+          "description": "TapeAlert 0x27 (Diagnostics required)."
+        },
+        "Error_tapeAlertExternalDataEncryptionControlCommunicationFailure": {
+          "description": "TapeAlert 0x2F (External data encryption control - communication failure)."
+        },
+        "Error_tapeAlertExternalDataEncryptionControlKeyManagerReturnedAnError": {
+          "description": "TapeAlert 0x30 (External data encryption control - key manager returned an error)."
+        },
+        "Error_tapeAlertDiminishedNativeCapacity": {
+          "description": "TapeAlert 0x31 (Diminished native capacity)."
+        },
+        "Error_tapeAlertLostStatistics": {
+          "description": "TapeAlert 0x32 (Lost statistics)."
+        },
+        "Error_tapeAlertTapeDirectoryInvalidAtUnload": {
+          "description": "TapeAlert 0x33 (Tape directory invalid at unload)."
+        },
+        "Error_tapeAlertTapeSystemAreaWriteFailure": {
+          "description": "TapeAlert 0x34 (Tape system area write failure)."
+        },
+        "Error_tapeAlertTapeSystemAreaReadFailure": {
+          "description": "TapeAlert 0x35 (Tape system area read failure)."
+        },
+        "Error_tapeAlertNoStartOfData": {
+          "description": "TapeAlert 0x36 (No start of data)."
+        },
+        "Error_tapeAlertLoadingOrThreadingFailure": {
+          "description": "TapeAlert 0x37 (Loading or threading failure)."
+        },
+        "Error_tapeAlertUnrecoverableUnloadFailure": {
+          "description": "TapeAlert 0x38 (Unrecoverable unload failure)."
+        },
+        "Error_tapeAlertAutomationInterfaceFailure": {
+          "description": "TapeAlert 0x39 (Automation interface failure)."
+        },
+        "Error_tapeAlertMicrocodeFailure": {
+          "description": "TapeAlert 0x3A (Microcode failure)."
+        },
+        "Error_tapeAlertWORMVolumeIntegrityCheckFailed": {
+          "description": "TapeAlert 0x3B (WORM volume - integrity check failed)."
+        },
+        "Error_tapeAlertWORMVolumeOverwriteAttempted": {
+          "description": "TapeAlert 0x3C (WORM volume - overwrite attempted)."
+        }
+      },
+      "patternProperties": {
+        "^(Error|Info)_[A-Za-z0-9_]+$": {
+          "type": "integer",
+          "minimum": 0,
+          "description":
+            "Session counters, including tape alerts. The daemon omits zero counts. Use status to determine whether the session failed."
+        },
+        "^stillOpenFileForThread[0-9]+$": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

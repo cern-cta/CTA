@@ -7,4 +7,3 @@ See [Service Runtime](../../../docs/content/dev/internals/service-runtime.md) fo
 - `include/runtime/`: public application and configuration interfaces.
 - `src/`: shared implementations.
 - `test/`: lifecycle, configuration, argument-parsing, signal, and health tests.
-- `cta-logging.schema.json`: the versioned log schema; follow the [logging compatibility rules](../../../docs/content/dev/guides/instrumentation/logging.md) when changing it.

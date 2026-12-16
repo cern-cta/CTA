@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CTA Logging Schema",
+  "description": "Schema for log entries produced by CTA services",
+  "oneOf": [
+    {
+      "$ref": "cta-admin-api.schema.json"
+    },
+    {
+      "$ref": "cta-maintd.schema.json"
+    },
+    {
+      "$ref": "cta-rmcd.schema.json"
+    },
+    {
+      "$ref": "cta-taped.schema.json"
+    },
+    {
+      "$ref": "cta-workflow-api.schema.json"
+    }
+  ]
+}
