@@ -26,46 +26,64 @@ EncryptionControl::EncryptionStatus EncryptionControl::tryEnable(drive::DriveInt
                                                                  const VolumeInfo& volInfo,
                                                                  catalogue::Catalogue& catalogue,
                                                                  bool isWriteSession) const {
-  auto keyName = volInfo.encryptionKeyName;
-  if (m_keyStore && isWriteSession && !keyName) {
-    const auto pool = catalogue.TapePool()->getTapePool(volInfo.tapePool);
-    if (!pool) {
-      throw exception::UserError(std::format("Tape pool not found: {}", volInfo.tapePool));
-    }
-    keyName = pool->encryptionKeyName;
-    if (pool->encryption && !keyName) {
-      throw exception::UserError(std::format("Encrypted tape pool {} has no encryption key name", volInfo.tapePool));
-    }
-  }
-
-  if (!m_keyStore || !keyName) {
+  // If the operator did not provide an encryption key file, keep encryption disabled
+  if (!m_keyStore) {
     disable(drive);
     return {false, "", ""};
   }
 
-  const auto key = m_keyStore->getKey(*keyName);
-  if (!volInfo.encryptionKeyName) {
-    common::dataStructures::SecurityIdentity admin;
-    admin.username = "cta-taped " + drive.info.driveName;
-    admin.host = utils::getShortHostname();
+  // If the tape already has a key associated with it, set it
+  if (volInfo.encryptionKeyName) {
+    const auto& keyName = *volInfo.encryptionKeyName;
+    drive.setEncryptionKey(m_keyStore->getKey(keyName));
+    return {true, keyName, m_keyStore->path().string()};
+  }
 
-    try {
-      catalogue.Tape()->modifyTapeEncryptionKeyName(admin, volInfo.vid, *keyName);
-    } catch (const cta::catalogue::UserSpecifiedANonEmptyTapeForEncryptionKey&) {
-      const std::string disabledReason = "[cta-taped] forbidden to set an encryption key on a non empty tape.";
+  // If we are not in a write session and the tape does not have a key associated with it
+  // it means it's not encrypted so we disable it
+  if (!isWriteSession) {
+    disable(drive);
+    return {false, "", ""};
+  }
 
-      catalogue.Tape()->modifyTapeState(admin,
-                                        volInfo.vid,
-                                        cta::common::dataStructures::Tape::DISABLED,
-                                        cta::common::dataStructures::Tape::ACTIVE,
-                                        disabledReason);
-
-      throw;
+  // No key for the tape itself, so grab it from the tape pool
+  // Should only work for tapes that are empty (check is further down)
+  const auto pool = catalogue.TapePool()->getTapePool(volInfo.tapePool);
+  if (!pool) {
+    throw exception::UserError(std::format("Tape pool not found: {}", volInfo.tapePool));
+  }
+  if (!pool->encryptionKeyName) {
+    if (pool->encryption) {
+      throw exception::UserError(std::format("Encrypted tape pool {} has no encryption key name", volInfo.tapePool));
     }
+    disable(drive);
+    return {false, "", ""};
+  }
+
+  // Record the key we will be using for the tape in the catalogue
+  const auto& keyName = *pool->encryptionKeyName;
+  const auto key = m_keyStore->getKey(keyName);
+  common::dataStructures::SecurityIdentity admin;
+  admin.username = "cta-taped " + drive.info.driveName;
+  admin.host = utils::getShortHostname();
+  try {
+    catalogue.Tape()->modifyTapeEncryptionKeyName(admin, volInfo.vid, keyName);
+  } catch (const cta::catalogue::UserSpecifiedANonEmptyTapeForEncryptionKey&) {
+    // Not allowed to set encryption on tapes that already have data written
+    // Otherwise you end up with a mix of encrypted and unencrypted data with no way of knowing which is which
+    const std::string disabledReason = "[cta-taped] forbidden to set an encryption key on a non empty tape.";
+
+    catalogue.Tape()->modifyTapeState(admin,
+                                      volInfo.vid,
+                                      cta::common::dataStructures::Tape::DISABLED,
+                                      cta::common::dataStructures::Tape::ACTIVE,
+                                      disabledReason);
+
+    throw;
   }
 
   drive.setEncryptionKey(key);
-  return {true, *keyName, m_keyStore->path().string()};
+  return {true, keyName, m_keyStore->path().string()};
 }
 
 bool EncryptionControl::disable(drive::DriveInterface& drive) const {
