@@ -55,7 +55,6 @@ std::vector<uint64_t> RAOManager::queryRAO(const std::vector<std::unique_ptr<cta
     }
   }
 
-  // Software fallback is independent of hardware support and is never enabled implicitly.
   if (m_softwareRaoParams) {
     try {
       auto algorithm = createSoftwareRAOAlgorithm(*m_softwareRaoParams, m_drive, m_catalogue);

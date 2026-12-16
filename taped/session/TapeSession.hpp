@@ -35,7 +35,6 @@ public:
   /// @brief Create a session for a scheduler assignment; execute() starts the work.
   ///
   /// Logger, system wrapper, media changer, mount and catalogue must outlive the session.
-  /// Drive identity, transfer settings, RAO selection and mount timeouts are copied for the session.
   TapeSession(cta::log::Logger& log,
               System::virtualWrapper& sysWrapper,
               const cta::common::dataStructures::DriveInfo& driveInfo,

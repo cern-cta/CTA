@@ -300,7 +300,6 @@ struct RetrieveTransferConfig final {
 
   static constexpr std::size_t memberCount() { return 4; }
 
-  /// Collect invalid retrieval batch limits and disk-drain timeout.
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
     if (fetch_max_bytes == 0) {

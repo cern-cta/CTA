@@ -51,7 +51,6 @@ private:
   cta::catalogue::Catalogue* m_catalogue = nullptr;
   std::optional<uint64_t> m_maxFilesSupported;
 
-  /// Execute and report a selected algorithm; failures are handled by the caller's fallback policy.
   std::vector<uint64_t> performRAO(RAOAlgorithm& algorithm,
                                    const std::vector<std::unique_ptr<cta::RetrieveJob>>& jobs,
                                    cta::log::LogContext& lc);

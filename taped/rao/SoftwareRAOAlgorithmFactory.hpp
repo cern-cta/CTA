@@ -15,7 +15,7 @@ class Catalogue;
 
 namespace cta::tape::rao {
 
-/// Construct the selected software algorithm; SLTF obtains tape geometry from the drive and catalogue.
+/// SLTF obtains tape geometry from the drive and catalogue.
 std::unique_ptr<RAOAlgorithm>
 createSoftwareRAOAlgorithm(const RAOParams& params, drive::DriveInterface* drive, cta::catalogue::Catalogue* catalogue);
 
