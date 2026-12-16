@@ -8,6 +8,7 @@
 #include "common/exception/UserError.hpp"
 #include "taped/scsi/Constants.hpp"
 
+#include <format>
 #include <fstream>
 #include <json-c/json.h>
 #include <limits>
@@ -17,12 +18,12 @@ namespace cta::tape::daemon {
 
 EncryptionKeyStore::EncryptionKeyStore(const std::string& path) : m_path(path) {
   if (!m_path.is_absolute()) {
-    throw exception::UserError("Tape encryption key file path must be absolute: " + m_path.string());
+    throw exception::UserError(std::format("Tape encryption key file path must be absolute: {}", m_path.string()));
   }
 }
 
 std::string EncryptionKeyStore::getKey(const std::string& name) const {
-  const std::string context = "Tape encryption key file " + m_path.string() + ": ";
+  const std::string context = std::format("Tape encryption key file {}: ", m_path.string());
   std::ifstream file(m_path);
   if (!file) {
     throw exception::UserError(context + "cannot open file for reading");
@@ -57,15 +58,15 @@ std::string EncryptionKeyStore::getKey(const std::string& name) const {
   json_object* value = nullptr;
   if (name.empty() || name.find('\0') != std::string::npos
       || !json_object_object_get_ex(keys.get(), name.c_str(), &value)) {
-    throw exception::UserError(context + "missing encryption key '" + name + "'");
+    throw exception::UserError(std::format("{}missing encryption key '{}'", context, name));
   }
   if (!json_object_is_type(value, json_type_string)) {
-    throw exception::UserError(context + "expected a string for encryption key '" + name + "'");
+    throw exception::UserError(std::format("{}expected a string for encryption key '{}'", context, name));
   }
   const std::string key(json_object_get_string(value), json_object_get_string_len(value));
   if (key.empty() || key.size() > SCSI::encryption::ENC_KEY_LENGTH) {
-    throw exception::UserError(context + "key '" + name + "' must contain 1 to "
-                               + std::to_string(SCSI::encryption::ENC_KEY_LENGTH) + " bytes");
+    throw exception::UserError(
+      std::format("{}key '{}' must contain 1 to {} bytes", context, name, SCSI::encryption::ENC_KEY_LENGTH));
   }
   return key;
 }

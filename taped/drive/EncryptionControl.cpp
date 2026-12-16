@@ -12,6 +12,8 @@
 #include "common/exception/UserError.hpp"
 #include "common/utils/utils.hpp"
 
+#include <format>
+
 namespace cta::tape::daemon {
 
 EncryptionControl::EncryptionControl(bool useEncryption, const std::string& keyFile) {
@@ -28,11 +30,11 @@ EncryptionControl::EncryptionStatus EncryptionControl::tryEnable(drive::DriveInt
   if (m_keyStore && isWriteSession && !keyName) {
     const auto pool = catalogue.TapePool()->getTapePool(volInfo.tapePool);
     if (!pool) {
-      throw exception::UserError("Tape pool not found: " + volInfo.tapePool);
+      throw exception::UserError(std::format("Tape pool not found: {}", volInfo.tapePool));
     }
     keyName = pool->encryptionKeyName;
     if (pool->encryption && !keyName) {
-      throw exception::UserError("Encrypted tape pool " + volInfo.tapePool + " has no encryption key name");
+      throw exception::UserError(std::format("Encrypted tape pool {} has no encryption key name", volInfo.tapePool));
     }
   }
 
