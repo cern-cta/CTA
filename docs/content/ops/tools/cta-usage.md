@@ -22,8 +22,8 @@ Global options go between `cta` and the command name:
 
 ```bash
 # Switch the output format
-cta --format json tape list --all
-cta -f json tape list --all
+cta --output json tape list --all
+cta -o json tape list --all
 
 # Crank the log level for one invocation
 cta --log-level DEBUG tape list --all
@@ -35,7 +35,7 @@ cta -C /path/to/custom.toml tape list --all
 
 | Flag | Effect |
 | --- | --- |
-| `--format` / `-f` | Override `[display].format`. One of `table`, `json`, `raw`. |
+| `--output` / `-o` | Override `[display].format`. One of `table`, `json`, `raw`. |
 | `--log-level` | Override `[logging].level` for this invocation. |
 | `--config-file` / `-C` | Use a different TOML config file. |
 | `--version` | Print the `cta-cli` version and exit. |
@@ -59,7 +59,7 @@ The display format is selected globally and respected by every command that retu
 
 === "JSON"
     ```bash
-    cta --format json tape list --all
+    cta --output json tape list --all
     # {"vid":"L001","state":"ACTIVE","capacity_in_bytes":2748779069440,...}
     # {"vid":"L002","state":"DISABLED","capacity_in_bytes":2748779069440,...}
     ```
@@ -67,7 +67,7 @@ The display format is selected globally and respected by every command that retu
 
 === "Raw"
     ```bash
-    cta --format raw tape get L001
+    cta --output raw tape get L001
     # Tape(vid='L001', state=<State.ACTIVE: 1>, capacity_in_bytes=2748779069440, ...)
     ```
     The `repr()` of the underlying dataclass — handy for debugging or filing bug reports.
@@ -122,7 +122,7 @@ cta tape create VID123 \
 
 # Inspect a tape
 cta tape get VID123
-cta --format json tape get VID123
+cta --output json tape get VID123
 
 # State transitions
 cta tape change-state VID123 ACTIVE "Tape back in service"

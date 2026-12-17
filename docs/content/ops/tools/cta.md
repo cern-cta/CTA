@@ -33,7 +33,7 @@ See the [system requirements](../../dev/guides/python/cta-tapeserver-sdk/index.m
 
 `cta-cli` reads configuration from the following sources, in order of decreasing precedence:
 
-1. Command-line flags (e.g. `--format`, `--log-level`).
+1. Command-line flags (e.g. `--output`, `--log-level`).
 2. Environment variables (e.g. `CTAXrdSecSSSKT` to override the keytab path).
 3. The TOML file pointed at by `--config-file` / `-C`, defaulting to `/etc/cta/cta-cli.toml`.
 4. Built-in defaults (see [AppConfig](../../api/python/cta-cli/reference/config.md#cta.cli.config.AppConfig)).

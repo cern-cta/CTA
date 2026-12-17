@@ -64,7 +64,7 @@ def list_command(obj: AppContext, request_type: RequestType | None):
 )
 @click.option(
     "--order-by",
-    "-o",
+    "-s",
     type=click.Choice(get_args(OrderBy)),
     default="queued_byte_count",
 )

@@ -32,8 +32,9 @@ from .context import AppContext, __version__
 @click.group("cta", context_settings={"help_option_names": ["-h", "--help"]}, cls=ClickAliasedGroup)
 @click.version_option(__version__, prog_name="cta")
 @click.option(
-    "--format",
-    "-f",
+    "--output",
+    "-o",
+    "format",
     type=click.Choice(["json", "raw", "table"]),
     help="Override output format from the config file.",
 )

@@ -479,7 +479,7 @@ if EXTRA_TPSRV:
     @click.option("--srcpool", "--sp")
     @click.option("--limit", "-l", type=click.IntRange(min=1))
     @click.option("--drive", "-d", required=True)
-    @click.option("--old-label", "-o")
+    @click.option("--old-label", "-L")
     @click.option("--force", "-f", is_flag=True)
     @click.option("--dstpool", "--dp")
     @click.pass_obj

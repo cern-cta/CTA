@@ -408,7 +408,7 @@ if EXTRA_TPSRV:
         help="Choose the content of the output",
     )
     @click.option(
-        "-o", "--prom-output-file", type=click.Path(dir_okay=False), help="Write metrics to this file atomically"
+        "-m", "--prom-output-file", type=click.Path(dir_okay=False), help="Write metrics to this file atomically"
     )
     @click.pass_obj
     def sensors_command(
