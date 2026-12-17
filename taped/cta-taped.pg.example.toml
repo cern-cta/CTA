@@ -6,10 +6,12 @@
 # Recommended starting configuration. Replace deployment-specific values before use.
 # With --config-strict, set values explicitly rather than relying on defaults.
 
-# Optional features to enable. Remove a feature and its section to disable it.
-# Type: array of strings; default: [].
-# Allowed: "health_server" (no duplicates).
-enabled_features = ["health_server"]
+# Optional features to enable. Hardware RAO uses the drive when supported.
+# Add "software_rao" to allow software ordering when hardware RAO is unavailable.
+# Remove a feature to disable it; omit its section if it has one.
+# Type: array of strings; default: ["hardware_rao"].
+# Allowed: "health_server", "hardware_rao", "software_rao" (no duplicates).
+enabled_features = ["health_server", "hardware_rao"]
 
 # Experimental features to enable. These may change or be removed in future releases.
 # Type: array of strings; default: [].
@@ -241,9 +243,11 @@ enabled_experimental_features = ["telemetry"]
 
   # Batch fetching, disk-space checks, and disk draining for tape-to-disk retrieve sessions.
   [transfers.retrieve]
-    # Enable recommended access order (RAO); include [transfers.retrieve.rao] only when true.
-    # Type: boolean; default: false.
-    rao_enabled = true
+    # Software algorithm used only with the software_rao feature; hardware RAO takes precedence.
+    # SLTF requires the catalogue media-type fields NB_WRAPS, MIN_LPOS and MAX_LPOS.
+    # Type: string; default: "sltf".
+    # Allowed: "linear" (file-sequence order), "random", "sltf" (shortest locate time first).
+    rao_software_algorithm = "sltf"
 
     # Maximum total bytes requested from the scheduler in one retrieve batch. The batch is limited when
     # either this value or fetch_max_files is reached.
@@ -258,22 +262,6 @@ enabled_experimental_features = ["telemetry"]
     # Maximum time, in seconds, in DrainingToDisk before liveness becomes unhealthy.
     # Type: integer; default: 1800.
     drain_to_disk_timeout_secs = 1800
-
-    # Recommended access order (RAO): optional and enabled in this example to reduce tape positioning.
-    [transfers.retrieve.rao]
-      # Enables hardware or software RAO on supported drives. Unsupported drives continue without RAO.
-      # When hardware RAO is available, it is preferred over software RAO.
-
-      # Software RAO algorithm for LTO-8 drives. Valid values are
-      # - "random": Retrieve files in randomised order
-      # - "linear": Order files by fseq
-      # - "sltf": Shortest Locate Time First. Order by always picking the nearest (lowest cost) neighbour
-      # For production, "sltf" is recommended. For "sltf" to work, the columns NB_WRAPS, MIN_LPOS, and MAX_LPOS
-      # columns of the corresponding media type must be populated in the catalogue.
-      # This option is ignored when hardware RAO is available on the drive.
-      # Type: string; default: "sltf".
-      # Allowed: "linear", "random", "sltf".
-      lto_algorithm = "sltf"
 
   # Tape encryption: optional and enabled in this example; requires tape or tape-pool key configuration.
   [transfers.encryption]

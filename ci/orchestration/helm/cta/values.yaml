@@ -496,8 +496,9 @@ taped:
         fetchMaxFiles: 5000
         drainToDiskTimeoutSecs: 1800
         rao:
-          enabled: true
-          ltoAlgorithm: "sltf"
+          hardwareEnabled: true
+          softwareEnabled: false
+          softwareAlgorithm: "sltf"
       encryption:
         enabled: false
         keyFile: "/etc/cta/tape-encryption-keys.json"

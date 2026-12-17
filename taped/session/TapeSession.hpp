@@ -35,15 +35,12 @@ public:
   /// @brief Create a session for a scheduler assignment; execute() starts the work.
   ///
   /// Logger, system wrapper, media changer, mount and catalogue must outlive the session.
-  /// Drive identity and transfer settings are copied; readiness polling timeouts are in seconds.
   TapeSession(cta::log::Logger& log,
               System::virtualWrapper& sysWrapper,
               const cta::common::dataStructures::DriveInfo& driveInfo,
               cta::mediachanger::MediaChangerProxy& mc,
               cta::TapeMount& tapeMount,
-              const TransfersConfig& transfersConfig,
-              const uint32_t tapeLoadTimeoutSecs,
-              const uint32_t tapeUnloadTimeoutSecs,
+              const TapedConfig& config,
               cta::catalogue::Catalogue& catalogue);
 
   /// @brief Run one assignment through transfer, cleanup and final reporting.
@@ -76,6 +73,8 @@ private:
   VolumeInfo m_volInfo {};
   System::virtualWrapper& m_sysWrapper;
   const TransfersConfig m_transfersConfig;
+  const bool m_hardwareRao;
+  const bool m_softwareRao;
   const uint32_t m_tapeLoadTimeoutSecs;
   const uint32_t m_tapeUnloadTimeoutSecs;
   const cta::common::dataStructures::DriveInfo m_driveInfo;
@@ -95,7 +94,7 @@ private:
                    std::stop_token stopToken);
 
   /// Configure requested RAO unless the tape label format is incompatible.
-  void configureRAO(cta::log::LogContext& logContext, RecallTaskInjector& taskInjector, const RaoConfig& config);
+  void configureRAO(cta::log::LogContext& logContext, RecallTaskInjector& taskInjector);
 
   /// @brief Run the disk-to-tape pipeline if archive jobs are available.
   ///

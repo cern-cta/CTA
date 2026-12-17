@@ -944,23 +944,22 @@ public:
       }
       system.fake.m_pathToDrive["/dev/nst0"] = drive;
     }
-    TransfersConfig config;
-    config.buffer_count = 2;
-    config.buffer_size_bytes = 1024;
-    config.disk_io_threads = 1;
-    config.archive.fetch_max_files = 1;
-    config.archive.fetch_max_bytes = 1024;
-    config.retrieve.fetch_max_files = 1;
-    config.retrieve.fetch_max_bytes = 1024;
-    config.retrieve.rao_enabled = useRAO;
-    if (useRAO) {
-      config.retrieve.rao.emplace();
-    }
-    config.encryption.reset();
-    config.no_block_move_timeout_secs = 600;
+    TapedConfig config;
+    config.enabled_features = useRAO ? std::vector<std::string> {"hardware_rao"} : std::vector<std::string> {};
+    config.mounts.tape_load_timeout_secs = 1;
+    config.mounts.tape_unload_timeout_secs = 1;
+    config.transfers.buffer_count = 2;
+    config.transfers.buffer_size_bytes = 1024;
+    config.transfers.disk_io_threads = 1;
+    config.transfers.archive.fetch_max_files = 1;
+    config.transfers.archive.fetch_max_bytes = 1024;
+    config.transfers.retrieve.fetch_max_files = 1;
+    config.transfers.retrieve.fetch_max_bytes = 1024;
+    config.transfers.encryption.reset();
+    config.transfers.no_block_move_timeout_secs = 600;
     cta::mediachanger::DmcProxy changer(logger);
     std::optional<TapeSessionResult> result;
-    TapeSession session(logger, system, info, changer, mount, config, 1, 1, getCatalogue());
+    TapeSession session(logger, system, info, changer, mount, config, getCatalogue());
     const auto& tracker = session.tracker();
     mount.observedTracker = &tracker;
     EXPECT_FALSE(tracker.state().has_value());
@@ -1218,13 +1217,16 @@ void checkStopBeforeStartupIsEmptyMount(cta::catalogue::Catalogue& catalogue, st
   system.fake.m_pathToDrive["/dev/nst0"] = new cta::tape::drive::FakeDrive();
   cta::common::dataStructures::DriveInfo info("T10D6116", "host", "TestLogicalLibrary", "/dev/tape_T10D6116", "dummy");
   cta::mediachanger::DmcProxy changer(logger);
-  TransfersConfig config;
-  config.buffer_count = 2;
-  config.buffer_size_bytes = 1024;
-  config.disk_io_threads = 1;
-  config.encryption.reset();
-  config.no_block_move_timeout_secs = 600;
-  TapeSession session(logger, system, info, changer, mount, config, 1, 1, catalogue);
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 1;
+  config.mounts.tape_unload_timeout_secs = 1;
+  config.transfers.buffer_count = 2;
+  config.transfers.buffer_size_bytes = 1024;
+  config.transfers.disk_io_threads = 1;
+  config.transfers.encryption.reset();
+  config.transfers.no_block_move_timeout_secs = 600;
+  TapeSession session(logger, system, info, changer, mount, config, catalogue);
   std::stop_source stop;
   stop.request_stop();
 
@@ -1304,17 +1306,20 @@ TEST_P(TapeSessionTest, ArchiveAsyncFetchFailureDrainsAndMarksSessionUnsuccessfu
                                                     "dummy");
         cta::mediachanger::DmcProxy changer(logger);
 
-        TransfersConfig config;
-        config.buffer_count = 2;
-        config.buffer_size_bytes = 1024;
-        config.disk_io_threads = 1;
-        config.archive.fetch_max_files = 1;
-        config.archive.fetch_max_bytes = 1024;
-        config.archive.flush_max_files = 1;
-        config.archive.flush_max_bytes = 1024;
-        config.encryption.reset();
-        config.no_block_move_timeout_secs = 600;
-        TapeSession session(logger, system, info, changer, mount, config, 1, 1, getCatalogue());
+        TapedConfig config;
+        config.enabled_features = {};
+        config.mounts.tape_load_timeout_secs = 1;
+        config.mounts.tape_unload_timeout_secs = 1;
+        config.transfers.buffer_count = 2;
+        config.transfers.buffer_size_bytes = 1024;
+        config.transfers.disk_io_threads = 1;
+        config.transfers.archive.fetch_max_files = 1;
+        config.transfers.archive.fetch_max_bytes = 1024;
+        config.transfers.archive.flush_max_files = 1;
+        config.transfers.archive.flush_max_bytes = 1024;
+        config.transfers.encryption.reset();
+        config.transfers.no_block_move_timeout_secs = 600;
+        TapeSession session(logger, system, info, changer, mount, config, getCatalogue());
 
         const auto result = session.execute();
         EXPECT_FALSE(result.successful);
@@ -1366,17 +1371,20 @@ TEST_P(TapeSessionTest, ArchiveDrainDuringFetchCompletesAcquiredJob) {
                                                     "dummy");
         cta::mediachanger::DmcProxy changer(logger);
 
-        TransfersConfig config;
-        config.buffer_count = 2;
-        config.buffer_size_bytes = 1024;
-        config.disk_io_threads = 1;
-        config.archive.fetch_max_files = 1;
-        config.archive.fetch_max_bytes = 1024;
-        config.archive.flush_max_files = 1;
-        config.archive.flush_max_bytes = 1024;
-        config.encryption.reset();
-        config.no_block_move_timeout_secs = 600;
-        TapeSession session(logger, system, info, changer, mount, config, 1, 1, getCatalogue());
+        TapedConfig config;
+        config.enabled_features = {};
+        config.mounts.tape_load_timeout_secs = 1;
+        config.mounts.tape_unload_timeout_secs = 1;
+        config.transfers.buffer_count = 2;
+        config.transfers.buffer_size_bytes = 1024;
+        config.transfers.disk_io_threads = 1;
+        config.transfers.archive.fetch_max_files = 1;
+        config.transfers.archive.fetch_max_bytes = 1024;
+        config.transfers.archive.flush_max_files = 1;
+        config.transfers.archive.flush_max_bytes = 1024;
+        config.transfers.encryption.reset();
+        config.transfers.no_block_move_timeout_secs = 600;
+        TapeSession session(logger, system, info, changer, mount, config, getCatalogue());
 
         const auto result = session.execute(drain.get_token());
         EXPECT_TRUE(result.successful);
@@ -2137,7 +2145,11 @@ TEST_P(TapeSessionTest, TapeSessionGooddayRecall) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -2151,23 +2163,19 @@ TEST_P(TapeSessionTest, TapeSessionGooddayRecall) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  cta::tape::daemon::TapeSession
-    sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  cta::tape::daemon::TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   // 8) Run the data transfer session
   sess.execute();
 
@@ -2422,7 +2430,11 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumRecall) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -2436,23 +2448,19 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumRecall) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  cta::tape::daemon::TapeSession
-    sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  cta::tape::daemon::TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
 
   // 8) Run the data transfer session
   const auto result = sess.execute();
@@ -2719,7 +2727,11 @@ TEST_P(TapeSessionTest, TapeSessionWrongRecall) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -2733,22 +2745,19 @@ TEST_P(TapeSessionTest, TapeSessionWrongRecall) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
 
   // 8) Run the data transfer session
   sess.execute();
@@ -2959,7 +2968,11 @@ TEST_P(TapeSessionTest, TapeSessionRAORecall) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {"hardware_rao"};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -2973,25 +2986,19 @@ TEST_P(TapeSessionTest, TapeSessionRAORecall) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.retrieve.rao_enabled = true;
-  dataTransferConf.retrieve.rao.emplace();
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  cta::tape::daemon::TapeSession
-    sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  cta::tape::daemon::TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
 
   // 8) Run the data transfer session
   sess.execute();
@@ -3206,7 +3213,11 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallLinearAlgorithm) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {"software_rao"};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -3220,26 +3231,20 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallLinearAlgorithm) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.retrieve.rao_enabled = true;
-  dataTransferConf.retrieve.rao.emplace();
-  dataTransferConf.retrieve.rao->lto_algorithm = "linear";
-  tapeLoadTimeoutSecs = 300;
+  dataTransferConf.retrieve.rao_software_algorithm = "linear";
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  cta::tape::daemon::TapeSession
-    sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  cta::tape::daemon::TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
 
   // 8) Run the data transfer session
   sess.execute();
@@ -3295,10 +3300,9 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallLinearAlgorithm) {
 }
 
 /*
- * If the configured RAO algorithm does not exist, retrieval falls back to linear order.
- * The session must still complete the recall with a valid ordering.
+ * Hardware-only retrieval must complete without software ordering on an unsupported drive.
  */
-TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear) {
+TEST_P(TapeSessionTest, HardwareOnlyRecallWithoutHardwareSupport) {
   // 0) Prepare the logger for everyone
   cta::log::StringLogger logger("dummy", "tapedUnitTest", cta::log::DEBUG);
   cta::log::LogContext logContext(logger);
@@ -3352,7 +3356,6 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
 
   int MAX_RECALLS = 50;
   int MAX_BULK_RECALLS = 31;
-  std::map<size_t, std::vector<std::string>> expectedRAOOrder;
   // 6) Prepare files for reading by writing them to the mock system
   {
     // Label the tape
@@ -3376,7 +3379,6 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
     // For the RAO orders we will have two rao calls : first with 30 files,
     // the second with 20 files
     for (int fseq = 1; fseq <= MAX_RECALLS; fseq++) {
-      expectedRAOOrder[fseq / MAX_BULK_RECALLS].push_back(std::to_string(fseq));
       // Create a path to a remote destination file
       std::ostringstream remoteFilePath;
       remoteFilePath << "file://" << m_tmpDir << "/test" << fseq;
@@ -3454,7 +3456,11 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {"hardware_rao"};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -3468,18 +3474,12 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.retrieve.rao_enabled = true;
-  dataTransferConf.retrieve.rao.emplace();
-  tapeLoadTimeoutSecs = 300;
-  dataTransferConf.retrieve.rao->lto_algorithm = "DOES_NOT_EXIST";
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
 
@@ -3487,8 +3487,7 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  cta::tape::daemon::TapeSession
-    sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  cta::tape::daemon::TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
 
   // 8) Run the data transfer session
   sess.execute();
@@ -3540,11 +3539,10 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallRAOAlgoDoesNotExistShouldApplyLinear
                                              });
   }));
 
-  ASSERT_NE(std::string::npos,
-            logToCheck.find(
-              "In RAOAlgorithmFactoryFactory::createAlgorithmFactory(), unable to determine the RAO algorithm to use"));
+  ASSERT_NE(std::string::npos, logToCheck.find("The drive does not support hardware RAO"));
 
-  ASSERT_EQ(expectedRAOOrder, getRAOFseqs(logToCheck));
+  ASSERT_EQ(std::string::npos, logToCheck.find("useRAO=\"true\""));
+  ASSERT_EQ(std::string::npos, logToCheck.find("executedRAOAlgorithm"));
 }
 
 /*
@@ -3707,7 +3705,11 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallSLTFRAOAlgorithm) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 7) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {"hardware_rao", "software_rao"};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -3721,26 +3723,20 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallSLTFRAOAlgorithm) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = MAX_BULK_RECALLS - 1;
   dataTransferConf.disk_io_threads = 1;
-  dataTransferConf.retrieve.rao_enabled = true;
-  dataTransferConf.retrieve.rao.emplace();
-  tapeLoadTimeoutSecs = 300;
-  dataTransferConf.retrieve.rao->lto_algorithm = "sltf";
+  dataTransferConf.retrieve.rao_software_algorithm = "sltf";
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  cta::tape::daemon::TapeSession
-    sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  cta::tape::daemon::TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
 
   // 8) Run the data transfer session
   sess.execute();
@@ -3792,7 +3788,7 @@ TEST_P(TapeSessionTest, TapeSessionRAORecallSLTFRAOAlgorithm) {
                                              });
   }));
 
-  ASSERT_NE(std::string::npos, logToCheck.find("In RAOManager::queryRAO(), successfully performed RAO."));
+  ASSERT_NE(std::string::npos, logToCheck.find("RAO completed"));
   ASSERT_NE(std::string::npos, logToCheck.find("executedRAOAlgorithm=\"sltf\""));
 
   ASSERT_EQ(expectedRAOOrder, getRAOFseqs(logToCheck));
@@ -3951,7 +3947,11 @@ TEST_P(TapeSessionTest, TapeSessionNoSuchDrive) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 8) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -3965,11 +3965,8 @@ TEST_P(TapeSessionTest, TapeSessionNoSuchDrive) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_count = 10;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
@@ -3977,7 +3974,7 @@ TEST_P(TapeSessionTest, TapeSessionNoSuchDrive) {
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   ASSERT_NO_THROW(sess.execute());
   std::string temp = logger.getLog();
   ASSERT_NE(std::string::npos, logger.getLog().find("Drive access failed: Configured drive lookup failed"));
@@ -4137,7 +4134,11 @@ TEST_P(TapeSessionTest, TapeSessionFailtoMount) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // 8) Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -4151,22 +4152,19 @@ TEST_P(TapeSessionTest, TapeSessionFailtoMount) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.retrieve.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 3;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   ASSERT_NO_THROW(sess.execute());
 
   // 10) Check logs for drive statistics
@@ -4337,7 +4335,11 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -4351,9 +4353,7 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -4361,14 +4361,13 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   sess.execute();
   const auto& tracker = sess.tracker();
   EXPECT_EQ(session::SessionType::Archive, tracker.type());
@@ -4564,7 +4563,11 @@ TEST_P(TapeSessionTest, TapeSessionWrongFileSizeMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -4578,9 +4581,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongFileSizeMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -4588,14 +4589,13 @@ TEST_P(TapeSessionTest, TapeSessionWrongFileSizeMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   const auto result = sess.execute();
   EXPECT_TRUE(sess.tracker().outcomeSnapshot().hasFailures);
   EXPECT_FALSE(result.successful);
@@ -4787,7 +4787,11 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -4801,9 +4805,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -4811,14 +4813,13 @@ TEST_P(TapeSessionTest, TapeSessionWrongChecksumMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   const auto result = sess.execute();
   EXPECT_TRUE(sess.tracker().outcomeSnapshot().hasFailures);
   EXPECT_FALSE(result.successful);
@@ -5012,7 +5013,11 @@ TEST_P(TapeSessionTest, TapeSessionWrongFilesizeInMiddleOfBatchMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -5026,9 +5031,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongFilesizeInMiddleOfBatchMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -5036,14 +5039,13 @@ TEST_P(TapeSessionTest, TapeSessionWrongFilesizeInMiddleOfBatchMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   const auto result = sess.execute();
   EXPECT_TRUE(sess.tracker().outcomeSnapshot().hasFailures);
   EXPECT_FALSE(result.successful);
@@ -5230,7 +5232,11 @@ TEST_P(TapeSessionTest, TapeSessionMissingFilesMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -5244,9 +5250,7 @@ TEST_P(TapeSessionTest, TapeSessionMissingFilesMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -5256,14 +5260,13 @@ TEST_P(TapeSessionTest, TapeSessionMissingFilesMigration) {
   dataTransferConf.disk_io_threads = 1;
   dataTransferConf.archive.flush_max_bytes = 9999999;
   dataTransferConf.archive.flush_max_files = 9999999;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   sess.execute();
   std::string temp = logger.getLog();
   temp += "";
@@ -5455,7 +5458,11 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -5469,9 +5476,7 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -5479,14 +5484,13 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   ScopedTransferErrorCounter transferErrors;
   const auto result = sess.execute();
   EXPECT_EQ(0, transferErrors.errors());
@@ -5700,7 +5704,11 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullOnFlushMigration) {
   cta::TapeDrivesCatalogueState(catalogue).requestDriveUp(driveInfo.driveName, "", logContext);
 
   // Create the data transfer session
-  TransfersConfig dataTransferConf;
+  TapedConfig config;
+  config.enabled_features = {};
+  config.mounts.tape_load_timeout_secs = 300;
+  config.mounts.tape_unload_timeout_secs = 900;
+  auto& dataTransferConf = config.transfers;
   dataTransferConf.buffer_count = 0;
   dataTransferConf.buffer_size_bytes = 0;
   dataTransferConf.disk_io_threads = 0;
@@ -5714,9 +5722,7 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullOnFlushMigration) {
   dataTransferConf.archive.underfill.recovery_threshold_percent = 0;
   dataTransferConf.retrieve.fetch_max_bytes = 0;
   dataTransferConf.retrieve.fetch_max_files = 0;
-  dataTransferConf.retrieve.rao.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
-  uint32_t tapeLoadTimeoutSecs = 300;
   dataTransferConf.buffer_size_bytes = 1024 * 1024;  // 1 MB memory buffers
   dataTransferConf.buffer_count = 10;
   dataTransferConf.retrieve.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
@@ -5724,14 +5730,13 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullOnFlushMigration) {
   dataTransferConf.archive.fetch_max_bytes = UINT64_C(100) * 1000 * 1000 * 1000;
   dataTransferConf.archive.fetch_max_files = 1000;
   dataTransferConf.disk_io_threads = 1;
-  tapeLoadTimeoutSecs = 300;
   dataTransferConf.encryption.reset();
   dataTransferConf.no_block_move_timeout_secs = 600;
   cta::log::DummyLogger dummyLog("dummy", "dummy");
   cta::mediachanger::DmcProxy mc(dummyLog);
   auto tapeMount = scheduler.getNextMount(driveInfo.logicalLibrary, driveInfo.driveName, logContext);
   ASSERT_NE(nullptr, tapeMount) << logger.getLog();
-  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, dataTransferConf, tapeLoadTimeoutSecs, 900, catalogue);
+  TapeSession sess(logger, mockSys, driveInfo, mc, *tapeMount, config, catalogue);
   ScopedTransferErrorCounter transferErrors;
   const auto result = sess.execute();
   EXPECT_EQ(0, transferErrors.errors());

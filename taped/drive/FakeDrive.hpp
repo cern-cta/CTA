@@ -42,6 +42,7 @@ public:
   /// Operations that support independently configured failures.
   enum class FailurePoint {
     ClearEncryptionKey,
+    QueryRAO,
     Rewind,
     DisableLogicalBlockProtection,
     UnloadTape,

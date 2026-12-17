@@ -5,83 +5,84 @@
 
 #include "RAOManager.hpp"
 
-#include "EnterpriseRAOAlgorithm.hpp"
 #include "EnterpriseRAOAlgorithmFactory.hpp"
-#include "LinearRAOAlgorithm.hpp"
-#include "NonConfigurableRAOAlgorithmFactory.hpp"
-#include "RAOAlgorithmFactoryFactory.hpp"
-#include "catalogue/Catalogue.hpp"
+#include "SoftwareRAOAlgorithmFactory.hpp"
+#include "common/exception/Exception.hpp"
 #include "common/utils/Timer.hpp"
+#include "taped/drive/DriveGeneric.hpp"
+
+#include <numeric>
 
 namespace cta::tape::rao {
 
-bool RAOManager::useRAO() const {
-  return m_useRAO;
-}
-
-void RAOManager::disableRAO() {
-  m_useRAO = false;
-}
-
-void RAOManager::setEnterpriseRAOUdsLimits(const SCSI::Structures::RAO::udsLimits& raoLimits) {
-  m_enterpriseRaoLimits = raoLimits;
-  m_maxFilesSupported = raoLimits.maxSupported;
-  m_hasUDS = true;
-  m_isDriveEnterpriseEnabled = true;
+void RAOManager::initializeHardware(cta::log::LogContext& lc) {
+  if (!m_hardwareEnabled) {
+    return;
+  }
+  try {
+    const auto limits = m_drive->getLimitUDS();
+    if (limits.maxSupported == 0) {
+      throw cta::exception::Exception("Drive reported a zero hardware RAO batch limit");
+    }
+    m_maxFilesSupported = limits.maxSupported;
+    cta::log::ScopedParamContainer params(lc);
+    params.add("maxSupportedUDS", *m_maxFilesSupported);
+    lc.log(cta::log::INFO, "Hardware RAO is available");
+    return;
+  } catch (const drive::DriveDoesNotSupportRAOException&) {
+    lc.log(cta::log::INFO, "The drive does not support hardware RAO");
+  } catch (const std::exception& ex) {
+    cta::log::ScopedParamContainer params(lc);
+    params.add(cta::semconv::log::exceptionMessage, ex.what());
+    lc.log(cta::log::WARNING, "Hardware RAO capability query failed");
+  }
+  m_hardwareEnabled = false;
+  m_maxFilesSupported.reset();
 }
 
 std::vector<uint64_t> RAOManager::queryRAO(const std::vector<std::unique_ptr<cta::RetrieveJob>>& jobs,
                                            cta::log::LogContext& lc) {
-  cta::utils::Timer totalTimer;
-  RAOAlgorithmFactoryFactory raoAlgoFactoryFactory(*this, lc);
-  std::unique_ptr<RAOAlgorithmFactory> raoAlgoFactory = raoAlgoFactoryFactory.createAlgorithmFactory();
-  std::unique_ptr<RAOAlgorithm> raoAlgo;
-  std::vector<uint64_t> ret;
-  try {
-    raoAlgo = raoAlgoFactory->createRAOAlgorithm();
-  } catch (const cta::exception::Exception& ex) {
-    this->logWarningAfterRAOOperationFailed(
-      "In RAOManager::queryRAO(), failed to instanciate the RAO algorithm, will perform a linear RAO.",
-      ex.getMessageValue(),
-      lc);
-    raoAlgo = raoAlgoFactory->createDefaultLinearAlgorithm();
+  if (m_maxFilesSupported) {
+    try {
+      auto algorithm = EnterpriseRAOAlgorithmFactory(m_drive, *m_maxFilesSupported).createRAOAlgorithm();
+      return performRAO(*algorithm, jobs, lc);
+    } catch (const std::exception& ex) {
+      cta::log::ScopedParamContainer params(lc);
+      params.add(cta::semconv::log::exceptionMessage, ex.what());
+      lc.log(cta::log::WARNING, "Hardware RAO failed; disabling it for this session");
+      m_hardwareEnabled = false;
+      m_maxFilesSupported.reset();
+    }
   }
-  try {
-    ret = raoAlgo->performRAO(jobs);
-  } catch (const cta::exception::Exception& ex) {
-    this->logWarningAfterRAOOperationFailed(
-      "In RAOManager::queryRAO(), failed to perform the RAO algorithm, will perform a linear RAO.",
-      ex.getMessageValue(),
-      lc);
-    raoAlgo = raoAlgoFactory->createDefaultLinearAlgorithm();
-    ret = raoAlgo->performRAO(jobs);
-  } catch (const std::exception& ex2) {
-    this->logWarningAfterRAOOperationFailed("In RAOManager::queryRAO(), failed to perform the RAO algorithm after a "
-                                            "standard exception, will perform a linear RAO.",
-                                            std::string(ex2.what()),
-                                            lc);
-    raoAlgo = raoAlgoFactory->createDefaultLinearAlgorithm();
-    ret = raoAlgo->performRAO(jobs);
+
+  if (m_softwareRaoParams) {
+    try {
+      auto algorithm = createSoftwareRAOAlgorithm(*m_softwareRaoParams, m_drive, m_catalogue);
+      return performRAO(*algorithm, jobs, lc);
+    } catch (const std::exception& ex) {
+      cta::log::ScopedParamContainer params(lc);
+      params.add(cta::semconv::log::exceptionMessage, ex.what());
+      lc.log(cta::log::WARNING, "Software RAO failed; preserving scheduler order");
+    }
   }
-  cta::log::ScopedParamContainer spc(lc);
-  spc.add("executedRAOAlgorithm", raoAlgo->getName());
-  cta::log::TimingList raoTimingList = raoAlgo->getRAOTimings();
-  raoTimingList.insertAndReset("totalTime", totalTimer);
-  raoTimingList.addToLog(spc);
-  lc.log(cta::log::INFO, "In RAOManager::queryRAO(), successfully performed RAO.");
-  return ret;
+
+  std::vector<uint64_t> order(jobs.size());
+  std::iota(order.begin(), order.end(), 0);
+  return order;
 }
 
-void RAOManager::logWarningAfterRAOOperationFailed(const std::string& warningMsg,
-                                                   const std::string& exceptionMsg,
-                                                   cta::log::LogContext& lc) const {
-  cta::log::ScopedParamContainer spc(lc);
-  spc.add(cta::semconv::log::exceptionMessage, exceptionMsg)
-    .add("raoAlgorithmName", m_raoParams.getRAOAlgorithmName())
-    .add("raoAlgorithmOptions", m_raoParams.getRAOAlgorithmOptions().getOptionsString())
-    .add("useRAO", m_useRAO)
-    .add("vid", m_raoParams.getMountedVid());
-  lc.log(cta::log::WARNING, warningMsg);
+std::vector<uint64_t> RAOManager::performRAO(RAOAlgorithm& algorithm,
+                                             const std::vector<std::unique_ptr<cta::RetrieveJob>>& jobs,
+                                             cta::log::LogContext& lc) {
+  cta::utils::Timer timer;
+  auto order = algorithm.performRAO(jobs);
+  cta::log::ScopedParamContainer params(lc);
+  params.add("executedRAOAlgorithm", algorithm.getName());
+  auto timings = algorithm.getRAOTimings();
+  timings.insertAndReset("totalTime", timer);
+  timings.addToLog(params);
+  lc.log(cta::log::INFO, "RAO completed");
+  return order;
 }
 
 }  // namespace cta::tape::rao

@@ -40,7 +40,7 @@ Field comments distinguish three cases:
 
 Select service-wide capabilities through root `enabled_features` and `enabled_experimental_features` lists.
 Experimental features may change or be removed; supported names are listed in each service's example.
-Strict mode requires both lists, including `[]` when empty; non-strict mode defaults both to empty.
+Strict mode requires both lists, including `[]` when empty; non-strict mode uses the service defaults documented in its example configuration.
 Unknown names, duplicates and selections in the wrong list are rejected.
 
 Section presence alone never enables a feature.
@@ -51,7 +51,7 @@ The parser checks all supplied sections before feature selection is validated, s
 Only enabled features undergo feature-specific semantic validation.
 See [Metrics](../../run-and-maintain/monitoring/metrics.md) and [Health and Alerts](../../run-and-maintain/monitoring/health-and-alerts.md) for complete activation examples.
 
-Nested selectors work independently: authentication uses `auth.enabled_methods`, maintenance uses `routines.enabled_routines`, and tape transfers use `transfers.encryption_enabled` and `transfers.retrieve.rao_enabled`.
+Nested selectors work independently: authentication uses `auth.enabled_methods`, maintenance uses `routines.enabled_routines`, and tape transfers use `transfers.encryption_enabled`.
 In strict mode, supply each selector and its selected sections explicitly.
 
 ## Environment Variables

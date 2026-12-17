@@ -857,21 +857,6 @@ TEST_F(DriveSessionTest, BlockMovementRefreshesTransferLivenessAndNewSessionRese
 
 TEST(TapedFeatureConfig, DisabledTransferFeaturesRetainTypedSettings) {
   using cta::runtime::loadFromTomlString;
-  const std::string rao = "rao_enabled = false\nfetch_max_bytes = 1\nfetch_max_files = 1\n"
-                          "drain_to_disk_timeout_secs = 1\n"
-                          "[rao]\nlto_algorithm = 'invalid'";
-  const auto config = loadFromTomlString<RetrieveTransferConfig>(rao, "transfers.toml", false);
-  ASSERT_TRUE(config.rao);
-  EXPECT_EQ(config.rao->lto_algorithm, "invalid");
-  EXPECT_FALSE(config.rao_enabled);
-  const auto strictConfig = loadFromTomlString<RetrieveTransferConfig>(rao, "transfers.toml", true);
-  ASSERT_TRUE(strictConfig.rao);
-  EXPECT_EQ(strictConfig.rao->lto_algorithm, "invalid");
-  EXPECT_THROW(loadFromTomlString<RetrieveTransferConfig>("rao_enabled = true\n[rao]\nlto_algorithm = 'invalid'",
-                                                          "transfers.toml",
-                                                          false),
-               exception::UserError);
-
   const std::string encryption = "encryption_enabled = false\n[encryption]\nkey_file = 42";
   EXPECT_THROW(loadFromTomlString<TransfersConfig>(encryption, "transfers.toml", false), exception::UserError);
   const auto disabled = loadFromTomlString<TransfersConfig>("encryption_enabled = false\n[encryption]\nkey_file = ''",
@@ -895,6 +880,27 @@ TEST(TapedFeatureConfig, EncryptionRequiresAbsoluteKeyFileWhenEnabled) {
   const auto config = loadFromTomlString<TransfersConfig>(section + "key_file = '/keys.json'", "transfers.toml", false);
   ASSERT_TRUE(config.encryption);
   EXPECT_EQ(config.encryption->key_file, "/keys.json");
+}
+
+TEST(TapedFeatureConfig, HardwareRaoIsDefaultAndSoftwareValidationIsOptIn) {
+  TapedConfig config;
+  EXPECT_TRUE(config.featureEnabled(TapedConfig::Feature::HardwareRao));
+  EXPECT_FALSE(config.featureEnabled(TapedConfig::Feature::SoftwareRao));
+  config.transfers.retrieve.rao_software_algorithm = "invalid";
+  EXPECT_THAT(config.validate().what(), testing::Not(testing::HasSubstr("rao_software_algorithm")));
+
+  config.enabled_features = {"software_rao"};
+  EXPECT_FALSE(config.featureEnabled(TapedConfig::Feature::HardwareRao));
+  EXPECT_TRUE(config.featureEnabled(TapedConfig::Feature::SoftwareRao));
+  EXPECT_THAT(config.validate().what(), testing::HasSubstr("transfers.retrieve.rao_software_algorithm"));
+  config.transfers.retrieve.rao_software_algorithm = "linear";
+  EXPECT_THAT(config.validate().what(), testing::Not(testing::HasSubstr("rao_software_algorithm")));
+}
+
+TEST(TapedFeatureConfig, SoftwareAlgorithmRemainsTypedWhenDisabled) {
+  EXPECT_THROW(
+    cta::runtime::loadFromTomlString<RetrieveTransferConfig>("rao_software_algorithm = 42", "transfers.toml", false),
+    exception::UserError);
 }
 
 }  // namespace cta::tape::daemon

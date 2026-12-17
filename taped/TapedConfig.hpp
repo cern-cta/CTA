@@ -287,40 +287,19 @@ struct EncryptionConfig final {
   }
 };
 
-/// Recommended access order settings for retrieval.
-struct RaoConfig final {
-  /// Software RAO algorithm for LTO-8: linear, random or sltf; ignored when hardware RAO is available.
-  /// SLTF requires catalogue media-type fields NB_WRAPS, MIN_LPOS and MAX_LPOS.
-  std::string lto_algorithm = "sltf";
-
-  static constexpr std::size_t memberCount() { return 1; }
-
-  /// Reject unknown LTO access-order algorithms.
-  cta::runtime::ValidationResult validate() const {
-    cta::runtime::ValidationResult result;
-    if (lto_algorithm != "linear" && lto_algorithm != "random" && lto_algorithm != "sltf") {
-      result.addError("lto_algorithm",
-                      "has unsupported value '" + lto_algorithm + "'; must be one of [linear, random, sltf]");
-    }
-    return result;
-  }
-};
-
 /// Retrieval batching, disk delivery and access-order settings.
 struct RetrieveTransferConfig final {
-  bool rao_enabled = false;
   /// Maximum bytes requested per scheduler retrieve batch; either this or fetch_max_files limits the batch.
   uint64_t fetch_max_bytes = 100000000000;
   /// Maximum files requested per scheduler retrieve batch; either this or fetch_max_bytes limits the batch.
   uint64_t fetch_max_files = 5000;
   /// Maximum seconds in DrainingToDisk before liveness becomes unhealthy.
   uint32_t drain_to_disk_timeout_secs = 1800;
-  /// Recommended access order policy for reducing tape positioning during retrieval.
-  std::optional<RaoConfig> rao = std::nullopt;
+  /// Software ordering used only when software_rao is selected; hardware RAO takes precedence.
+  std::string rao_software_algorithm = "sltf";
 
-  static constexpr std::size_t memberCount() { return 5; }
+  static constexpr std::size_t memberCount() { return 4; }
 
-  /// Collect invalid retrieval batch limits, disk-drain timeout and RAO settings.
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
     if (fetch_max_bytes == 0) {
@@ -332,7 +311,6 @@ struct RetrieveTransferConfig final {
     if (drain_to_disk_timeout_secs == 0) {
       result.addError("drain_to_disk_timeout_secs", "must be greater than zero");
     }
-    cta::runtime::validateFeature(result, rao_enabled, "rao", rao);
     return result;
   }
 };
@@ -390,6 +368,8 @@ struct TapedConfig final {
   enum class Feature {
     Telemetry,
     HealthServer,
+    HardwareRao,
+    SoftwareRao,
   };
 
   /// Catalogue database connection configuration.
@@ -403,7 +383,7 @@ struct TapedConfig final {
   /// Readiness and liveness endpoint settings.
   std::optional<cta::runtime::HealthServerConfig> health_server = std::nullopt;
   /// Names of enabled optional capabilities.
-  std::vector<std::string> enabled_features;
+  std::vector<std::string> enabled_features {"hardware_rao"};
   std::vector<std::string> enabled_experimental_features;
   /// XRootD authentication settings for connections to disk storage.
   cta::runtime::XRootDConfig xrootd;
@@ -420,6 +400,8 @@ struct TapedConfig final {
   static constexpr std::size_t memberCount() { return 12; }
 
   static constexpr auto features = std::tuple {
+    cta::runtime::stableFeature(Feature::HardwareRao, "hardware_rao"),
+    cta::runtime::stableFeature(Feature::SoftwareRao, "software_rao"),
     cta::runtime::experimentalFeature(Feature::Telemetry, "telemetry", &TapedConfig::telemetry),
     cta::runtime::stableFeature(Feature::HealthServer, "health_server", &TapedConfig::health_server),
   };
@@ -438,6 +420,13 @@ struct TapedConfig final {
     result.merge("mounts", mounts.validate());
     result.merge("rmcd", rmcd.validate());
     result.merge("transfers", transfers.validate());
+    if (featureEnabled(Feature::SoftwareRao)) {
+      const auto& algorithm = transfers.retrieve.rao_software_algorithm;
+      if (algorithm != "linear" && algorithm != "random" && algorithm != "sltf") {
+        result.addError("transfers.retrieve.rao_software_algorithm",
+                        "has unsupported value '" + algorithm + "'; must be one of [linear, random, sltf]");
+      }
+    }
     return result;
   }
 };

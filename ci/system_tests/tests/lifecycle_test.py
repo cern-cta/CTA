@@ -171,7 +171,7 @@ def isolated_taped(cta_taped: CtaTapedHost, cta_cli: CtaCliHost) -> Iterator[Cta
     required_settings = {
         "transfers": {"buffer_count": 8, "buffer_size_bytes": 1048576, "disk_io_threads": 2},
         "transfers.archive": {"fetch_max_files": 2, "flush_max_files": 1},
-        "transfers.retrieve": {"fetch_max_files": 2, "rao_enabled": False},
+        "transfers.retrieve": {"fetch_max_files": 2},
         "drive.lifecycle.startup": {"auto_up": False},
     }
     for section, settings in required_settings.items():

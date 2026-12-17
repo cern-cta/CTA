@@ -116,9 +116,7 @@ TapeSession::TapeSession(log::Logger& log,
                          const common::dataStructures::DriveInfo& driveInfo,
                          mediachanger::MediaChangerProxy& mc,
                          TapeMount& tapeMount,
-                         const TransfersConfig& transfersConfig,
-                         const uint32_t tapeLoadTimeoutSecs,
-                         const uint32_t tapeUnloadTimeoutSecs,
+                         const TapedConfig& config,
                          catalogue::Catalogue& catalogue)
     : m_tapeSessionTracker(std::make_shared<TapeSessionTracker>(
         [&tapeMount](session::TapeSessionState state) { tapeMount.reportTapeSessionState(state); },
@@ -126,9 +124,11 @@ TapeSession::TapeSession(log::Logger& log,
       m_log(log),
       m_tapeMount(tapeMount),
       m_sysWrapper(sysWrapper),
-      m_transfersConfig(transfersConfig),
-      m_tapeLoadTimeoutSecs(tapeLoadTimeoutSecs),
-      m_tapeUnloadTimeoutSecs(tapeUnloadTimeoutSecs),
+      m_transfersConfig(config.transfers),
+      m_hardwareRao(config.featureEnabled(TapedConfig::Feature::HardwareRao)),
+      m_softwareRao(config.featureEnabled(TapedConfig::Feature::SoftwareRao)),
+      m_tapeLoadTimeoutSecs(config.mounts.tape_load_timeout_secs),
+      m_tapeUnloadTimeoutSecs(config.mounts.tape_unload_timeout_secs),
       m_driveInfo(driveInfo),
       m_mediaChanger(mc),
       m_catalogue(catalogue) {}
@@ -246,7 +246,7 @@ void TapeSession::executeRead(log::LogContext& logContext,
     logContext,
     reportPacker,
     c_useLbp,
-    m_transfersConfig.retrieve.rao_enabled,
+    (m_hardwareRao || m_softwareRao),
     m_transfersConfig.encryption_enabled,
     (m_transfersConfig.encryption_enabled ? m_transfersConfig.encryption->key_file : std::string {}),
     retrieveMount,
@@ -275,8 +275,8 @@ void TapeSession::executeRead(log::LogContext& logContext,
   utils::Timer startupTimer;
 
   // The RecallTaskInjector and the TapeReadSingleThread share the promise
-  if (m_transfersConfig.retrieve.rao_enabled) {
-    configureRAO(logContext, recallTaskInjector, *m_transfersConfig.retrieve.rao);
+  if (m_hardwareRao || m_softwareRao) {
+    configureRAO(logContext, recallTaskInjector);
   }
   WorkFetchResult fetchResult;
   // Fetch initial retrieve work before attempting to mount the tape.
@@ -476,7 +476,7 @@ std::unique_ptr<drive::DriveInterface> TapeSession::findDrive(log::LogContext& l
   }
 }
 
-void TapeSession::configureRAO(log::LogContext& logContext, RecallTaskInjector& taskInjector, const RaoConfig& config) {
+void TapeSession::configureRAO(log::LogContext& logContext, RecallTaskInjector& taskInjector) {
   using LabelFormat = common::dataStructures::Label::Format;
   if (m_volInfo.labelFormat == LabelFormat::Enstore || m_volInfo.labelFormat == LabelFormat::EnstoreLarge) {
     // No RAO for Enstore
@@ -488,8 +488,13 @@ void TapeSession::configureRAO(log::LogContext& logContext, RecallTaskInjector& 
     params.add("tapeVid", m_volInfo.vid).add("mountId", m_volInfo.mountId).add("labelFormat", format_str.str());
     logContext.log(log::INFO, "TapeSession::executeRead Tape LabelFormat incompatible with RAO. Setting RAO false.");
   } else {
-    rao::RAOParams raoDataConfig(config.lto_algorithm, c_raoLtoAlgorithmOptions, m_volInfo.vid);
-    taskInjector.initRAO(raoDataConfig, &m_catalogue);
+    std::optional<rao::RAOParams> softwareRaoParams;
+    if (m_softwareRao) {
+      softwareRaoParams.emplace(m_transfersConfig.retrieve.rao_software_algorithm,
+                                c_raoLtoAlgorithmOptions,
+                                m_volInfo.vid);
+    }
+    taskInjector.initRAO(m_hardwareRao, softwareRaoParams, &m_catalogue);
   }
 }
 
