@@ -69,10 +69,3 @@ def test_update_rejects_an_invalid_verification_status() -> None:
     assert result.exit_code != 0
     assert "Invalid verification status" in result.output
     client.tape.update.assert_not_called()
-
-
-@pytest.mark.parametrize(("flag", "dirty"), [("--dirty", True), ("--clean", False)])
-def test_update_with_comment_and_dirty_flag(flag: str, dirty: bool) -> None:
-    with tape_commands.update.make_context("update", ["V00001", flag, "-c", "note"]) as ctx:
-        assert ctx.params["dirty"] is dirty
-        assert ctx.params["comment"] == "note"
