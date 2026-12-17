@@ -9,6 +9,7 @@
 #include "catalogue/TapeItemWrittenPointer.hpp"
 #include "common/exception/NoSuchObject.hpp"
 #include "common/semconv/Attributes.hpp"
+#include "common/utils/RetryWithBackoff.hpp"
 #include "telemetry/metrics/SchedulerMetrics.hpp"
 
 #include <opentelemetry/context/runtime_context.h>
@@ -299,7 +300,24 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // We can now pass the validatedSuccessfulArchiveJobs list for the dbMount to process. We are done at that point.
     // Reporting to client will be queued if needed and done in another process.
     uint64_t njobs = validatedSuccessfulDBArchiveJobs.size();
+#ifdef CTA_PGSCHED
+    // The catalogue write above succeeded; only this scheduler-DB bookkeeping write can still
+    // fail. Retry it in place to ride out a transient DB blip; the delays stay short because the
+    // report worker waits while the session still publishes Unmounting under
+    // mounts.unmount_timeout_secs, and giving up costs bookkeeping, never the file.
+    //
+    // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
+    cta::utils::retryWithBackoff(
+      [&] { m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext); },
+      {.maxRetries = 2,
+       .initialDelay = std::chrono::seconds(10),
+       .delayMultiplier = 3.0,
+       .maxDelay = std::chrono::seconds(30)},
+      logContext,
+      "ArchiveMount::reportJobsBatchTransferred(): setJobBatchTransferred retry");
+#else
     m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext);
+#endif
     auto tteltime = t.msecs();
     cta::telemetry::metrics::ctaSchedulerOperationDuration->Record(
       tteltime,
