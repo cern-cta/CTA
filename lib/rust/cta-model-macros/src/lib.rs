@@ -84,9 +84,13 @@ pub fn derive_keyed(input: TokenStream) -> TokenStream {
 /// The `#[model(...)]` attributes of a struct describe what the Rust definition does not tell:
 ///
 /// * `#[model(frozen)]`: the instances are immutable;
+/// * `#[model(module = "cta.sdk.models.workflow")]`: the Python module the class is imported from, `cta.sdk.models` by
+///   default;
+/// * `#[model(default)]`, on a field: the argument of the constructor is optional, and defaults to the one of the Rust
+///   type. The fields after it must be optional too;
 /// * `#[model(unit = Byte)]`, on a field: annotation with the unit of the value, used on the Python side to render it
 ///   in the correct way. One of the classes of `cta.sdk.units`;
-/// * `#[model(property(usage_ratio: f64, unit = Percentage))]`: a method without arguments computing a value;
+/// * `#[model(property(usage_ratio: f64, unit = Percentage))]`: a method without arguments computing a value.
 #[proc_macro_derive(PyModel, attributes(key, model))]
 pub fn derive_py_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

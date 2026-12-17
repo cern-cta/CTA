@@ -10,8 +10,9 @@ use pyo3::{
     sync::PyOnceLock,
     types::{PyDict, PyType},
 };
+use tonic::Status;
 
-use crate::admin::AdminError;
+use crate::{admin::AdminError, workflow::WorkflowError};
 
 /// An exception class of `cta.sdk.exceptions`
 struct Exception {
@@ -36,8 +37,10 @@ static USER_ERROR: Exception = Exception::new("UserError");
 static NOT_FOUND: Exception = Exception::new("ResourceNotFoundError");
 static CONFLICT: Exception = Exception::new("ResourceConflictError");
 static BACKEND_ERROR: Exception = Exception::new("BackendError");
+static WORKFLOW_CONFIG_ERROR: Exception = Exception::new("WorkflowConfigError");
+static WORKFLOW_RPC_ERROR: Exception = Exception::new("WorkflowRpcError");
 
-/// The Python exception of an error of `cta-client`.
+/// The Python exception of an error of the admin API.
 pub(crate) fn admin_error(error: &AdminError) -> PyErr {
     Python::attach(|py| exception(py, error).map_or_else(|error| error, PyErr::from_value))
 }
@@ -52,17 +55,41 @@ fn exception<'py>(py: Python<'py>, error: &AdminError) -> PyResult<Bound<'py, Py
         } => CONFLICT.get(py)?.call1((*resource, id, *count)),
         AdminError::User(status) => USER_ERROR
             .get(py)?
-            .call((status.message(),), Some(&grpc_status(py, error)?)),
+            .call((status.message(),), Some(&grpc_status(py, Some(status))?)),
         _ => BACKEND_ERROR
             .get(py)?
-            .call((describe(error),), Some(&grpc_status(py, error)?)),
+            .call((describe(error),), Some(&grpc_status(py, error.status())?)),
     }
+}
+
+/// The Python exception of an error of the workflow API.
+pub(crate) fn workflow_error(error: &WorkflowError) -> PyErr {
+    Python::attach(|py| {
+        let exception = || match error {
+            WorkflowError::InvalidEvent(_) => {
+                WORKFLOW_CONFIG_ERROR.get(py)?.call1((describe(error),))
+            }
+            _ => WORKFLOW_RPC_ERROR
+                .get(py)?
+                .call((describe(error),), Some(&grpc_status(py, error.status())?)),
+        };
+        exception().map_or_else(|error| error, PyErr::from_value)
+    })
 }
 
 /// A [`BackendError`](BACKEND_ERROR) which does not come from a command.
 pub(crate) fn backend_error(message: &str) -> PyErr {
+    with_message(&BACKEND_ERROR, message)
+}
+
+/// A [`WorkflowRpcError`](WORKFLOW_RPC_ERROR) which does not come from a call.
+pub(crate) fn workflow_rpc_error(message: &str) -> PyErr {
+    with_message(&WORKFLOW_RPC_ERROR, message)
+}
+
+fn with_message(exception: &Exception, message: &str) -> PyErr {
     Python::attach(|py| {
-        BACKEND_ERROR
+        exception
             .get(py)
             .and_then(|class| class.call1((message,)))
             .map_or_else(|error| error, PyErr::from_value)
@@ -70,11 +97,9 @@ pub(crate) fn backend_error(message: &str) -> PyErr {
 }
 
 /// The `grpc_status` argument of the exceptions: the name of the status in the gRPC specification (`UNAVAILABLE`).
-fn grpc_status<'py>(py: Python<'py>, error: &AdminError) -> PyResult<Bound<'py, PyDict>> {
+fn grpc_status<'py>(py: Python<'py>, status: Option<&Status>) -> PyResult<Bound<'py, PyDict>> {
     let kwargs = PyDict::new(py);
-    let name = error
-        .status()
-        .map(|status| screaming_snake_case(&format!("{:?}", status.code())));
+    let name = status.map(|status| screaming_snake_case(&format!("{:?}", status.code())));
     kwargs.set_item("grpc_status", name)?;
     Ok(kwargs)
 }

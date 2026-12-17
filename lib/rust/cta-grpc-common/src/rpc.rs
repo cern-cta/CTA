@@ -4,7 +4,7 @@
 //! Transport-level plumbing shared by the CTA and EOS clients.
 //!
 //! The central type is [`EndpointConfig`]: it describes *where* to connect
-//! (a `http://` or `https://` [`Url`]), *how* to authenticate ([`JwtAuth`]) and
+//! (a `http://` or `https://` [`Url`]), *how* to authenticate ([`JwtAuth`], if at all) and
 //! which TLS trust material to use. [`EndpointConfig::build_channel`] turns that
 //! description into a connected [`Channel`], and
 //! [`AuthorizationInterceptor`] attaches the bearer token to every outgoing
@@ -54,8 +54,8 @@ impl JwtAuth {
 pub struct EndpointConfig {
     /// Service endpoint (`http://` or `https://`)
     pub endpoint: Url,
-    /// Credentials presented to the service (only JWT supported for now)
-    pub authentication: JwtAuth,
+    /// Credentials presented to the service (only JWT supported for now), or `None` to send no credentials
+    pub authentication: Option<JwtAuth>,
     /// Optional PEM bundle with the CA certificates to trust. When unset, the
     /// platform trust store is used.
     pub ca_cert_bundle: Option<PathBuf>,
@@ -72,13 +72,13 @@ impl EndpointConfig {
     /// optional arguments.
     pub fn new(
         endpoint: Url,
-        authentication: JwtAuth,
+        authentication: impl Into<Option<JwtAuth>>,
         ca_cert_bundle: Option<PathBuf>,
         alternative_cta_hostname: Option<String>,
     ) -> Self {
         Self {
             endpoint,
-            authentication,
+            authentication: authentication.into(),
             ca_cert_bundle,
             alternative_cta_hostname,
         }
@@ -127,33 +127,38 @@ impl EndpointConfig {
 }
 
 /// A [`tonic`] interceptor that adds `authorization: Bearer <token>` to every
-/// request sent through the intercepted service.
+/// request sent through the intercepted service, if it has a token.
 #[derive(Clone)]
 pub struct AuthorizationInterceptor {
-    token: MetadataValue<tonic::metadata::Ascii>,
+    token: Option<MetadataValue<tonic::metadata::Ascii>>,
 }
 
 impl AuthorizationInterceptor {
-    /// Pre-renders the authorization header from the given credentials.
+    /// Pre-renders the authorization header from the given credentials. Without credentials, the requests are sent as
+    /// they are.
     ///
     /// # Errors
     ///
     /// Returns [`Error::InvalidMetadata`] if the token cannot be represented as an ASCII
     /// metadata value (for example because it contains a line break).
-    pub fn new(auth: crate::rpc::JwtAuth) -> Result<Self, Error> {
+    pub fn new(auth: impl Into<Option<JwtAuth>>) -> Result<Self, Error> {
+        let Some(auth) = auth.into() else {
+            return Ok(Self { token: None });
+        };
         let mut token: MetadataValue<_> = format!("Bearer {}", auth.token).parse()?;
         // Keeps the credential out of the logs: the value is redacted when formatted for debugging.
         token.set_sensitive(true);
 
-        Ok(Self { token })
+        Ok(Self { token: Some(token) })
     }
 }
 
 impl Interceptor for AuthorizationInterceptor {
     fn call(&mut self, mut req: tonic::Request<()>) -> Result<tonic::Request<()>, tonic::Status> {
-        log::trace!("Adding authorization: {:#?}", self.token);
-        req.metadata_mut()
-            .insert("authorization", self.token.clone());
+        if let Some(token) = &self.token {
+            log::trace!("Adding authorization: {token:#?}");
+            req.metadata_mut().insert("authorization", token.clone());
+        }
         Ok(req)
     }
 }

@@ -21,8 +21,9 @@
 [features]
   # The records and the workflow messages as proto3 JSON (`AdminClient::stream_json`, ...), as printed by `cta-admin --jsonl`
   json = ["cta-protobuf/json", "dep:serde", "dep:serde_json"]
-  # The Python client, for `cta-sdk-native`: what is linked with it only works as a Python extension module
+  # The Python clients, for `cta-sdk-native`: what is linked with it only works as a Python extension module
   python = [
+    "json",
     "cta-model/python",
     "dep:pyo3",
     "dep:url",

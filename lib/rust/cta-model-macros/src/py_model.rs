@@ -6,8 +6,8 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{
-    Attribute, Data, DataEnum, DeriveInput, Error, Expr, ExprLit, Field, Fields, Ident, Lit, Meta,
-    Token, Type, ext::IdentExt, parenthesized, spanned::Spanned,
+    Attribute, Data, DataEnum, DeriveInput, Error, Expr, ExprLit, Field, Fields, Ident, Lit,
+    LitStr, Meta, Token, Type, ext::IdentExt, parenthesized, spanned::Spanned,
 };
 
 use crate::keyed::parse_key;
@@ -16,6 +16,8 @@ use crate::keyed::parse_key;
 #[derive(Default)]
 struct ModelArgs {
     frozen: bool,
+    /// The Python module, unless it is `cta.sdk.models`
+    module: Option<LitStr>,
     properties: Vec<Property>,
 }
 
@@ -34,6 +36,8 @@ impl ModelArgs {
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("frozen") {
                     args.frozen = true;
+                } else if meta.path.is_ident("module") {
+                    args.module = Some(meta.value()?.parse()?);
                 } else if meta.path.is_ident("property") {
                     let content;
                     parenthesized!(content in meta.input);
@@ -58,7 +62,7 @@ impl ModelArgs {
                         unit,
                     });
                 } else {
-                    return Err(meta.error("expected `frozen` or `property`"));
+                    return Err(meta.error("expected `frozen`, `module` or `property`"));
                 }
                 Ok(())
             })?;
@@ -67,19 +71,28 @@ impl ModelArgs {
     }
 }
 
-/// The `#[model(unit = ...)]` of a field
-fn field_unit(field: &Field) -> syn::Result<Option<Ident>> {
-    let mut unit = None;
+/// The `#[model(...)]` attributes of a field
+#[derive(Default)]
+struct FieldArgs {
+    unit: Option<Ident>,
+    has_default: bool,
+}
+
+fn field_args(field: &Field) -> syn::Result<FieldArgs> {
+    let mut args = FieldArgs::default();
     for attr in field.attrs.iter().filter(|a| a.path().is_ident("model")) {
         attr.parse_nested_meta(|meta| {
-            if !meta.path.is_ident("unit") {
-                return Err(meta.error("expected `unit = ...`"));
+            if meta.path.is_ident("unit") {
+                args.unit = Some(meta.value()?.parse()?);
+            } else if meta.path.is_ident("default") {
+                args.has_default = true;
+            } else {
+                return Err(meta.error("expected `unit = ...` or `default`"));
             }
-            unit = Some(meta.value()?.parse()?);
             Ok(())
         })?;
     }
-    Ok(unit)
+    Ok(args)
 }
 
 /// The name in Python: `type` for `r#type`
@@ -196,10 +209,10 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .filter_map(|f| f.ident.as_ref())
         .collect();
-    let units = fields
+    let field_args = fields
         .named
         .iter()
-        .map(field_unit)
+        .map(field_args)
         .collect::<syn::Result<Vec<_>>>()?;
     let types: Vec<&Type> = fields.named.iter().map(|f| &f.ty).collect();
 
@@ -208,17 +221,25 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
     let descriptions: Vec<_> = types
         .iter()
         .zip(&names)
-        .zip(&units)
-        .map(|((ty, name), unit)| {
+        .zip(&field_args)
+        .map(|((ty, name), args)| {
             let field_name = python_name(name);
-            let unit = unit_tokens(unit.as_ref());
+            let unit = unit_tokens(args.unit.as_ref());
             let is_key = key.contains(name);
+            let default = if args.has_default {
+                quote!(::core::option::Option::Some(
+                    crate::python::into_py(py, <#ty as ::core::default::Default>::default())?
+                ))
+            } else {
+                quote!(::core::option::Option::None)
+            };
             quote! {
                 crate::python::FieldInfo {
                     name: #field_name,
                     hint: <#ty as crate::python::PyField>::hint(py)?,
                     unit: #unit,
                     is_key: #is_key,
+                    default: #default,
                 }
             }
         })
@@ -283,6 +304,7 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
                         hint: <#ty as crate::python::PyField>::hint(py)?,
                         unit: #unit,
                         is_key: false,
+                        default: ::core::option::Option::None,
                     }
                 }
             });
@@ -312,12 +334,48 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
     });
 
     let python_names: Vec<_> = names.iter().map(|name| python_name(name)).collect();
-    let text_signature = format!("({})", python_names.join(", "));
+    let text_signature = python_names
+        .iter()
+        .zip(&field_args)
+        .map(|(name, args)| {
+            let default = if args.has_default { "=..." } else { "" };
+            format!("{name}{default}")
+        })
+        .collect::<Vec<_>>();
+    let text_signature = format!("({})", text_signature.join(", "));
+    // the arguments of the constructor: their signature, their type, and the value of the field
+    let signatures = names.iter().zip(&field_args).map(|(name, args)| {
+        let default = args.has_default.then(|| quote!(= None));
+        quote!(#name #default)
+    });
+    let argument_types = field_args.iter().map(|args| {
+        let ty = quote!(&::pyo3::Bound<'_, ::pyo3::PyAny>);
+        if args.has_default {
+            quote!(::core::option::Option<#ty>)
+        } else {
+            ty
+        }
+    });
+    let initial_values = names
+        .iter()
+        .zip(&types)
+        .zip(&field_args)
+        .map(|((name, ty), args)| {
+            let python_name = python_name(name);
+            if args.has_default {
+                quote!(crate::python::field_or_default::<#ty>(class.py(), #python_name, #name)?)
+            } else {
+                quote!(crate::python::field::<#ty>(#python_name, #name)?)
+            }
+        });
+    let module = args
+        .module
+        .map_or_else(|| "cta.sdk.models".to_owned(), |module| module.value());
     let frozen = args.frozen;
     Ok(quote! {
         #[cfg(feature = "python")]
         #[doc = #doc]
-        #[::pyo3::pyclass(name = #class_name, module = "cta.sdk.models", subclass, weakref)]
+        #[::pyo3::pyclass(name = #class_name, module = #module, subclass, weakref)]
         pub struct #class {
             #(#names: <#types as crate::python::PyField>::Stored,)*
         }
@@ -329,16 +387,16 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
             // The other arguments are the fields which a Python dataclass inheriting from this class adds.
             #[new]
             #[classmethod]
-            #[pyo3(signature = (#(#names,)* *others, **named_others), text_signature = #text_signature)]
+            #[pyo3(signature = (#(#signatures,)* *others, **named_others), text_signature = #text_signature)]
             fn new(
                 class: &::pyo3::Bound<'_, ::pyo3::types::PyType>,
-                #(#names: &::pyo3::Bound<'_, ::pyo3::PyAny>,)*
+                #(#names: #argument_types,)*
                 others: &::pyo3::Bound<'_, ::pyo3::types::PyTuple>,
                 named_others: ::core::option::Option<&::pyo3::Bound<'_, ::pyo3::types::PyDict>>,
             ) -> ::pyo3::PyResult<Self> {
                 crate::python::check_others::<Self>(class, #class_name, others, named_others)?;
                 Ok(Self {
-                    #(#names: crate::python::field::<#types>(#python_names, #names)?,)*
+                    #(#names: #initial_values,)*
                 })
             }
 

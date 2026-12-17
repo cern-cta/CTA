@@ -35,6 +35,8 @@ pub(crate) struct FieldInfo<'py> {
     pub(crate) unit: Option<&'static str>,
     /// Whether the field is part of the key of the resource
     pub(crate) is_key: bool,
+    /// The default value of the argument of the constructor, if it is optional
+    pub(crate) default: Option<Py<PyAny>>,
 }
 
 impl<'py> FieldInfo<'py> {
@@ -67,12 +69,35 @@ pub(crate) fn dataclass_fields<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let fields = fields
         .into_iter()
-        .map(|field| Ok((field.name, field.annotation()?)))
+        .map(|field| {
+            let default = dataclass_default(py, field.default.as_ref())?;
+            Ok((field.name, field.annotation()?, default))
+        })
         .collect::<PyResult<Vec<_>>>()?;
     py.import("dataclasses")?
         .getattr("make_dataclass")?
         .call1((class_name, fields))?
         .getattr("__dataclass_fields__")
+}
+
+/// The `dataclasses.field` with the default value of a field. The lists and dictionaries, which are empty, are created by
+/// their class, as a dataclass does not accept them as default values.
+fn dataclass_default<'py>(
+    py: Python<'py>,
+    default: Option<&Py<PyAny>>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let kwargs = PyDict::new(py);
+    if let Some(default) = default {
+        let default = default.bind(py);
+        if default.is_instance_of::<PyList>() || default.is_instance_of::<PyDict>() {
+            kwargs.set_item("default_factory", default.get_type())?;
+        } else {
+            kwargs.set_item("default", default)?;
+        }
+    }
+    py.import("dataclasses")?
+        .getattr("field")?
+        .call((), Some(&kwargs))
 }
 
 /// The `__dataclass_params__` of a model, which `dataclass` reads from the parents of a class.
@@ -137,6 +162,15 @@ pub(crate) fn field<T: PyField>(name: &str, value: &Bound<'_, PyAny>) -> PyResul
         error_with_field.set_cause(py, Some(error));
         error_with_field
     })
+}
+
+/// The value of the optional field `name`: the default one of the type `T` if it is not given.
+pub(crate) fn field_or_default<T: PyField + Default>(
+    py: Python<'_>,
+    name: &str,
+    value: Option<&Bound<'_, PyAny>>,
+) -> PyResult<T::Stored> {
+    value.map_or_else(|| T::default().store(py), |value| field::<T>(name, value))
 }
 
 /// The names of the fields, including the inherited ones.

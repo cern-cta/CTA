@@ -11,32 +11,43 @@
 
 use std::collections::BTreeMap;
 
-use crate::file::{Checksum, Owner};
+use crate::{
+    PyModel,
+    file::{Checksum, Owner},
+};
 
 mod notification;
 
 pub use notification::{Event, REQUESTER_INSTANCE};
 
 /// What the events say about the file they are about.
-#[derive(Debug, Clone, Default, PartialEq, Eq, bon::Builder)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, bon::Builder, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 pub struct FileInfo {
     /// CTA archive file ID
+    #[model(default)]
     pub archive_id: Option<u64>,
     /// Disk file ID (for EOS, the file ID in decimal)
     #[builder(into)]
+    #[model(default)]
     pub disk_file_id: Option<String>,
     /// Logical path of the file
     #[builder(into)]
+    #[model(default)]
     pub path: Option<String>,
     /// Owner of the file
+    #[model(default)]
     pub owner: Option<Owner>,
     /// Size in bytes
+    #[model(default)]
     pub size: Option<u64>,
     /// Checksums of the file, with their value most significant byte first
     #[builder(default)]
+    #[model(default)]
     pub checksums: Vec<Checksum>,
     /// Extended attributes
     #[builder(default)]
+    #[model(default)]
     pub xattr: BTreeMap<String, String>,
 }
 
@@ -49,8 +60,9 @@ impl FileInfo {
     }
 }
 
-/// The user on whose behalf an event is sent
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The user on whose behalf an event is sent.
+#[derive(Debug, Clone, PartialEq, Eq, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 pub struct Requester {
     /// User name
     pub user_name: String,
@@ -69,7 +81,8 @@ impl Requester {
 }
 
 /// A file is being created (EOS: `CREATE`): CTA allocates its archive file ID.
-#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 #[builder(on(String, into))]
 pub struct Create {
     /// The file
@@ -92,7 +105,8 @@ impl Create {
 }
 
 /// A file has been written and closed (EOS: `CLOSEW`): CTA queues its archival.
-#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 #[builder(on(String, into))]
 pub struct Archive {
     /// The file
@@ -102,10 +116,13 @@ pub struct Archive {
     /// The user archiving the file
     pub requester: Requester,
     /// URL of the disk instance to read the file from
+    #[model(default)]
     pub service_url: Option<String>,
     /// URL to report the archival to
+    #[model(default)]
     pub report_url: Option<String>,
     /// URL to report a failed archival to
+    #[model(default)]
     pub error_report_url: Option<String>,
 }
 
@@ -124,7 +141,8 @@ impl Archive {
 }
 
 /// A file is to be retrieved from tape (EOS: `PREPARE`).
-#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 #[builder(on(String, into))]
 pub struct Retrieve {
     /// The file (`archive_id` required)
@@ -134,13 +152,17 @@ pub struct Retrieve {
     /// URL to write the file to
     pub dst_url: String,
     /// Only retrieve from this tape (for files with several tape copies)
+    #[model(default)]
     pub vid: Option<String>,
     /// Read the file from tape without writing it to disk
     #[builder(default)]
+    #[model(default)]
     pub verify_only: bool,
     /// URL of the disk instance
+    #[model(default)]
     pub service_url: Option<String>,
     /// URL to report a failed retrieval to
+    #[model(default)]
     pub error_report_url: Option<String>,
 }
 
@@ -156,7 +178,8 @@ impl Retrieve {
 }
 
 /// A queued retrieval is canceled (EOS: `ABORT_PREPARE`).
-#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 #[builder(on(String, into))]
 pub struct CancelRetrieve {
     /// The file (`archive_id` required)
@@ -179,7 +202,8 @@ impl CancelRetrieve {
 }
 
 /// A file has been deleted (EOS: `DELETE`).
-#[derive(Debug, Clone, PartialEq, Eq, bon::Builder)]
+#[derive(Debug, Clone, PartialEq, Eq, bon::Builder, PyModel)]
+#[model(module = "cta.sdk.models.workflow")]
 pub struct Delete {
     /// The file (`archive_id` required)
     pub file: FileInfo,

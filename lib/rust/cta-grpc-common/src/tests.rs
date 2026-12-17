@@ -58,6 +58,15 @@ mod interceptor {
     }
 
     #[test]
+    fn adds_nothing_without_credentials() {
+        let mut interceptor = AuthorizationInterceptor::new(None).unwrap();
+
+        let request = interceptor.call(tonic::Request::new(())).unwrap();
+
+        assert!(request.metadata().is_empty());
+    }
+
+    #[test]
     fn rejects_control_characters() {
         let error = AuthorizationInterceptor::new(JwtAuth::new(b"line\nbreak".to_vec()).unwrap())
             .err()

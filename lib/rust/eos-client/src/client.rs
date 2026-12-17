@@ -70,7 +70,10 @@ impl EosGrpcClient {
         ));
         Ok(Self {
             inner: client,
-            authentication: config.authentication.clone(),
+            // the requests also have the token, which is empty without credentials
+            authentication: config.authentication.clone().unwrap_or_else(|| JwtAuth {
+                token: String::new(),
+            }),
         })
     }
 

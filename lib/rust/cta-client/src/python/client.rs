@@ -3,72 +3,38 @@
 
 //! The client of the admin API
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc};
 
-use cta_grpc_common::{EndpointConfig, JwtAuth, validate_scheme};
 use cta_model::{
     admin::{CtaVersion, PyCtaVersion},
     python::PyField,
 };
-use pyo3::{exceptions::PyValueError, prelude::*};
-use url::Url;
+use pyo3::prelude::*;
 
 use super::{
-    error::{admin_error, backend_error, describe},
+    endpoint::Endpoint,
+    error::{admin_error, backend_error},
     runtime::{PerProcess, wait},
 };
 use crate::admin::AdminClient;
 
 /// Where and how to connect, and the connection once established.
-///
-/// The connection is opened by the first command: creating a client neither reads a file nor uses the network.
 pub(crate) struct Connection {
-    endpoint: Url,
-    jwt_token_file: PathBuf,
-    ca_cert_file: Option<PathBuf>,
-    server_name_override: Option<String>,
-    timeout: Duration,
+    endpoint: Endpoint,
     client: PerProcess<AdminClient>,
 }
 
 impl Connection {
     /// The connected client.
     pub(crate) async fn client(&self) -> PyResult<AdminClient> {
-        if let Some(client) = self.client.get() {
-            return Ok(client);
-        }
-        let client = tokio::time::timeout(self.timeout, self.connect())
+        let timeout = self.endpoint.timeout();
+        self.endpoint
+            .client(&self.client, async move |config| {
+                Ok::<_, crate::admin::AdminError>(
+                    AdminClient::connect(&config).await?.with_timeout(timeout),
+                )
+            })
             .await
-            .unwrap_or_else(|_| {
-                Err(backend_error(&format!(
-                    "cannot connect to {} within {:?}",
-                    self.endpoint, self.timeout
-                )))
-            })?;
-        Ok(self.client.get_or_set(client))
-    }
-
-    async fn connect(&self) -> PyResult<AdminClient> {
-        let path = self.jwt_token_file.display();
-        let token = tokio::fs::read(&self.jwt_token_file)
-            .await
-            .map_err(|e| backend_error(&format!("cannot read the JWT token file {path}: {e}")))?;
-        let token = JwtAuth::new(token.trim_ascii().to_vec())
-            .map_err(|e| backend_error(&format!("invalid JWT token file {path}: {e}")))?;
-        let config = EndpointConfig::new(
-            self.endpoint.clone(),
-            token,
-            self.ca_cert_file.clone(),
-            self.server_name_override.clone(),
-        );
-        let client = AdminClient::connect(&config).await.map_err(|e| {
-            backend_error(&format!(
-                "cannot connect to {}: {}",
-                self.endpoint,
-                describe(&e)
-            ))
-        })?;
-        Ok(client.with_timeout(self.timeout))
     }
 }
 
@@ -89,26 +55,17 @@ impl PyAdminClient {
         server_name_override: Option<String>,
         timeout: f64,
     ) -> PyResult<Self> {
-        let invalid = |reason: String| {
-            PyValueError::new_err(format!("Invalid admin API endpoint {endpoint:?}: {reason}"))
-        };
-        let url = Url::parse(endpoint).map_err(|e| invalid(e.to_string()))?;
-        validate_scheme(&url).map_err(|e| invalid(e.to_string()))?;
-        let timeout = Duration::try_from_secs_f64(timeout)
-            .ok()
-            .filter(|timeout| !timeout.is_zero())
-            .ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "Invalid timeout, not a positive number of seconds: {timeout}"
-                ))
-            })?;
+        let endpoint = Endpoint::new(
+            endpoint,
+            Some(jwt_token_file),
+            ca_cert_file,
+            server_name_override,
+            timeout,
+            backend_error,
+        )?;
         Ok(Self {
             connection: Arc::new(Connection {
-                endpoint: url,
-                jwt_token_file,
-                ca_cert_file,
-                server_name_override,
-                timeout,
+                endpoint,
                 client: PerProcess::new(),
             }),
         })
