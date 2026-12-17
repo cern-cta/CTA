@@ -52,8 +52,6 @@ An example file is shipped with the package; you can dump it from the install di
 --8<-- "tools/cta-cli/src/cta/cli/cta-cli.example.toml"
 ```
 
-The bundled example currently uses `rotation_max_size` and `rotation_keep_files`; use `max_log_file_size` and `keep_file_count` for the current logging configuration.
-
 ### Environment overrides
 
 | Variable | Effect |

@@ -19,11 +19,11 @@ cta_catalogue_conn_file = "/etc/cta/cta-catalogue.conf"
     exclude_fields = ["logical_library_name"]
 
     # [logging]
-    # file_path           = "/var/log/cta/cta-cli.log"
-    # level               = "INFO"              # DEBUG, INFO, WARNING, ERROR, CRITICAL
-    # rotation_max_size   = 1_000_000_000
-    # rotation_keep_files = 5
-    # date_format         = "%Y-%m-%d %H:%M:%S"
+    # file_path         = "/var/log/cta/cta-cli.log"
+    # level             = "INFO"              # DEBUG, INFO, WARNING, ERROR, CRITICAL
+    # max_log_file_size = 1_000_000_000
+    # keep_file_count   = 5
+    # date_format       = "%Y-%m-%d %H:%M:%S"
 
 [backends.CTA_ADMIN]
   exec_path = "/usr/bin/cta-admin-grpc"

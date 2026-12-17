@@ -159,6 +159,23 @@ class RotatingCompressingGroupFileHandler(logging.handlers.RotatingFileHandler):
         shutil.chown(path=dst, group=self.file_path.parent.group())
         os.remove(src)
 
+    def _rotated_logs(self) -> list[Path]:
+        """
+        List the rotated files of this log, oldest first.
+
+        Only the names given by `my_namer` are listed, as the directory can contain other compressed files.
+        """
+        prefix = f"{self.file_path.name}-"
+        rotated_logs: list[tuple[datetime, Path]] = []
+        for path in self.file_path.parent.iterdir():
+            if path.name.startswith(prefix) and path.name.endswith(".gz"):
+                try:
+                    timestamp = datetime.strptime(path.name.removeprefix(prefix).removesuffix(".gz"), self.date_fmt)
+                except ValueError:
+                    continue
+                rotated_logs.append((timestamp, path))
+        return [path for _, path in sorted(rotated_logs)]
+
     @override
     def doRollover(self):  # Name decided by logging lib
         """
@@ -173,19 +190,17 @@ class RotatingCompressingGroupFileHandler(logging.handlers.RotatingFileHandler):
             self.stream.close()
             self.stream = None
 
-        log_archive_list = sorted(Path(".").glob("*.gz"))
         if self.backupCount > 0:
-            # Delete undesired log files
-            n_logs_to_delete = len(log_archive_list) - self.backupCount
-            for i in range(n_logs_to_delete):
-                if os.path.exists(log_archive_list[i]):
-                    os.remove(log_archive_list[i])
-
             dst_file_name = self.my_namer()
             self.my_rotator(self.file_path.as_posix(), dst_file_name)
 
         self.file_path.touch(mode=0o664, exist_ok=True)
         shutil.chown(path=self.file_path, group=self.file_path.parent.group())
+
+        if self.backupCount > 0:
+            for rotated_log in self._rotated_logs()[: -self.backupCount]:
+                # another process writing to the same log may have deleted it
+                rotated_log.unlink(missing_ok=True)
 
 
 def configure_logging(logging_conf: LoggingConfiguration) -> None:
