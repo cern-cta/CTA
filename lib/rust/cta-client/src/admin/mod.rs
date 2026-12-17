@@ -43,6 +43,7 @@ mod error;
 mod stream;
 #[cfg(test)]
 mod test_support;
+mod timeout;
 
 pub use client::{AdminClient, AdminStream};
 pub use error::{AdminError, BoxedError};

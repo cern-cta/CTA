@@ -3,7 +3,7 @@
 
 //! [`AdminClient`]: sends the typed admin commands to the two admin services of the frontend.
 
-use std::pin::Pin;
+use std::{pin::Pin, time::Duration};
 
 use cta_grpc_common::{AuthorizationInterceptor, EndpointConfig};
 use cta_model::ConversionError;
@@ -19,6 +19,7 @@ use super::{
     AdminError,
     commands::{StreamingAdminCmd, UnaryAdminCmd},
     stream::{check_header, check_response_type, records, request, until_error},
+    timeout::{IdleTimeout, within},
 };
 
 type Service = InterceptedService<Channel, AuthorizationInterceptor>;
@@ -35,6 +36,7 @@ pub type AdminStream<T> = Pin<Box<dyn Stream<Item = Result<T, AdminError>> + Sen
 pub struct AdminClient {
     unary: CtaRpcClient<Service>,
     streaming: CtaRpcStreamClient<Service>,
+    timeout: Option<Duration>,
 }
 
 impl AdminClient {
@@ -53,7 +55,19 @@ impl AdminClient {
                 interceptor.clone(),
             )),
             streaming: CtaRpcStreamClient::new(InterceptedService::new(channel, interceptor)),
+            timeout: None,
         })
+    }
+
+    /// Limits how long the commands wait for the frontend, after which they fail with an [`AdminError::Transport`].
+    ///
+    /// For a streaming command, it applies to the start of the stream and then to each record.
+    #[must_use]
+    pub fn with_timeout(self, timeout: Duration) -> Self {
+        Self {
+            timeout: Some(timeout),
+            ..self
+        }
     }
 
     /// Sends a unary command to `CtaRpc.Admin` and returns the response.
@@ -63,12 +77,11 @@ impl AdminClient {
     /// Returns the [`AdminError`] matching the gRPC status, or [`AdminError::InvalidResponse`] if the frontend
     /// answered with a non-success response type.
     pub async fn unary<C: UnaryAdminCmd>(&self, cmd: C) -> Result<Response, AdminError> {
-        let response = self
-            .unary
-            .clone()
-            .admin(request(cmd.into()))
-            .await?
-            .into_inner();
+        let mut client = self.unary.clone();
+        let response = within(self.timeout, async {
+            Ok(client.admin(request(cmd.into())).await?.into_inner())
+        })
+        .await?;
         check_response_type(response.r#type(), &response.message_txt)?;
         Ok(response)
     }
@@ -97,14 +110,21 @@ impl AdminClient {
         &self,
         cmd: C,
     ) -> Result<AdminStream<C::Item>, AdminError> {
-        let mut stream = self
-            .streaming
-            .clone()
-            .generic_admin_stream(request(cmd.into()))
-            .await?
-            .into_inner();
-        check_header(&mut stream).await?;
-        Ok(Box::pin(records(stream, C::item)))
+        let mut client = self.streaming.clone();
+        let stream = within(self.timeout, async {
+            let mut stream = client
+                .generic_admin_stream(request(cmd.into()))
+                .await?
+                .into_inner();
+            check_header(&mut stream).await?;
+            Ok(stream)
+        })
+        .await?;
+        let records = Box::pin(records(stream, C::item));
+        Ok(Box::pin(until_error(IdleTimeout::new(
+            records,
+            self.timeout,
+        ))))
     }
 
     /// Same as [`Self::stream`], but returns each record as the proto3 JSON printed by `cta-admin --jsonl`
