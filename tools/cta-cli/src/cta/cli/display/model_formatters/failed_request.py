@@ -3,12 +3,12 @@
 
 from typing import Any, override
 
-from cta.cli.display.dataclass_formatters.tape_file import last_segment_labels
-from cta.cli.display.formatters import DataClassBaseFormatter
+from cta.cli.display.formatters import ModelBaseFormatter
+from cta.cli.display.model_formatters.tape_file import last_segment_labels
 from cta.sdk.models import FailedRequest
 
 
-class FailedRequestFormatter(DataClassBaseFormatter[FailedRequest], dataclass_type=FailedRequest):
+class FailedRequestFormatter(ModelBaseFormatter[FailedRequest], model_type=FailedRequest):
     """Custom Dataclass Formatter for [FailedRequest][cta.sdk.models.failed_request.FailedRequest]."""
 
     @override

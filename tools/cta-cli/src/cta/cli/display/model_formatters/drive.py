@@ -4,7 +4,7 @@
 from typing import Any, override
 
 from cta.cli.display.encoders import TableFieldEncoder, encode_table_field
-from cta.cli.display.formatters import DataClassBaseFormatter, TableEntry
+from cta.cli.display.formatters import ModelBaseFormatter, TableEntry
 from cta.cli.models.drive import EnrichedDrive
 from cta.sdk.models import Drive, DriveOperatingState
 from rich.text import Text
@@ -17,7 +17,7 @@ def add_session_speed(json_object: dict[str, Any], drive: Drive) -> dict[str, An
     return json_object
 
 
-class DriveFormatter(DataClassBaseFormatter[Drive], dataclass_type=Drive):
+class DriveFormatter(ModelBaseFormatter[Drive], model_type=Drive):
     """Custom Dataclass Formatter for [Drive][cta.sdk.models.drive.Drive]."""
 
     @override
@@ -66,7 +66,7 @@ class DriveFormatter(DataClassBaseFormatter[Drive], dataclass_type=Drive):
         ]
 
 
-class EnrichedDriveFormatter(DataClassBaseFormatter[EnrichedDrive], dataclass_type=EnrichedDrive):
+class EnrichedDriveFormatter(ModelBaseFormatter[EnrichedDrive], model_type=EnrichedDrive):
     """Custom Dataclass Formatter for [EnrichedDrive][cta.cli.models.drive.EnrichedDrive]."""
 
     @override

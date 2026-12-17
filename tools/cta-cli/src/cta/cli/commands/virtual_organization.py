@@ -5,7 +5,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -74,7 +74,7 @@ def update(
 def list_command(obj: AppContext):
     """List CTA virtual organizations."""
     data = obj.cta_client.virtual_organization.list()
-    print_dataclasses(data, display_config=obj.config.display)
+    print_models(data, display_config=obj.config.display)
 
 
 @virtual_organization.command()
@@ -82,7 +82,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get virtual organization registered in CTA."""
-    print_dataclasses(obj.cta_client.virtual_organization.get(name), display_config=obj.config.display)
+    print_models(obj.cta_client.virtual_organization.get(name), display_config=obj.config.display)
 
 
 @virtual_organization.command(aliases=["rm"])

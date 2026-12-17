@@ -37,7 +37,7 @@ if TYPE_CHECKING:
     from typing import Self
 
 
-from . import dataclasses as dc
+from cta.common.models import load_data
 
 
 class DataclassWithValidation(Protocol):
@@ -142,7 +142,7 @@ class CtaConfigLoader[T: DataclassWithValidation]:
         with open(toml_path, "rb") as f:
             toml_data = tomllib.load(f)
 
-        dc.load_data(self._config, toml_data)
+        load_data(self._config, toml_data)
 
         return self
 
@@ -156,7 +156,7 @@ class CtaConfigLoader[T: DataclassWithValidation]:
         Returns:
             The loader instance for method chaining.
         """
-        dc.load_data(self._config, raw_dict)
+        load_data(self._config, raw_dict)
         return self
 
     def set(self, *keys: str, value: object) -> CtaConfigLoader[T]:
@@ -188,7 +188,7 @@ class CtaConfigLoader[T: DataclassWithValidation]:
             dic[key] = {}
             dic = dic[key]
         dic[keys[-1]] = value
-        dc.load_data(self._config, top_level_dic)
+        load_data(self._config, top_level_dic)
 
         return self
 

@@ -146,7 +146,7 @@ LOGGER.error("An error occurred")
 
 ## Dataclass Utilities
 
-**`cta.common.dataclasses`**
+**`cta.common.models`**
 
 Utility functions for working with nested dataclasses and flattening complex structures.
 
@@ -156,7 +156,7 @@ Recursively loads data from a dictionary into a dataclass instance, handling nes
 
 ```python
 from dataclasses import dataclass, field
-from cta.common.dataclasses import load_data
+from cta.common.models import load_data
 
 @dataclass
 class Address:
@@ -182,13 +182,13 @@ print(person.name)  # "Alice"
 print(person.address.city)  # "Springfield"
 ```
 
-**`flatten_dataclass_instance()`**
+**`flatten_model()`**
 
 Converts a dataclass instance to a flat dictionary with dot-notation keys, useful for displaying or comparing complex nested structures.
 
 ```python
 from dataclasses import dataclass, field
-from cta.common.dataclasses import flatten_dataclass_instance
+from cta.common.models import flatten_model
 
 @dataclass
 class DatabaseConfig:
@@ -203,18 +203,18 @@ class AppConfig:
 config = AppConfig(database=DatabaseConfig(host="db.example.com"))
 
 # Flatten to dot-notation dictionary
-flat = flatten_dataclass_instance(config)
+flat = flatten_model(config)
 print(flat)
 # Output: {'app_name': 'MyApp', 'database.host': 'db.example.com', 'database.port': 5432}
 ```
 
-**`flatten_dataclass_class()`**
+**`flatten_model_type()`**
 
 Extracts type information from a dataclass definition, returning paths and their types in dot-notation format. Useful for schema introspection and validation.
 
 ```python
 from dataclasses import dataclass, field
-from cta.common.dataclasses import flatten_dataclass_class
+from cta.common.models import flatten_model_type
 
 @dataclass
 class DatabaseConfig:
@@ -227,7 +227,7 @@ class AppConfig:
     database: DatabaseConfig = field(default_factory=DatabaseConfig)
 
 # Get type information
-schema = flatten_dataclass_class(AppConfig)
+schema = flatten_model_type(AppConfig)
 for path, types in schema:
     print(f"{path}: {types}")
 # Output:
@@ -288,7 +288,7 @@ import logging
 
 from cta.common.config import CtaConfigLoader
 from cta.common.logging import configure_logging, LoggingConfiguration
-from cta.common.dataclasses import flatten_dataclass_instance
+from cta.common.models import flatten_model
 
 # 1. Define configuration schema
 @dataclass
@@ -321,7 +321,7 @@ logger = logging.getLogger(__name__)
 logger.info(f"{config.app_name} started with timeout={config.timeout}s")
 
 # 5. Optionally: Flatten configuration for display/debugging
-flat_config = flatten_dataclass_instance(config)
+flat_config = flatten_model(config)
 for key, value in sorted(flat_config.items()):
     print(f"  {key}: {value}")
 ```

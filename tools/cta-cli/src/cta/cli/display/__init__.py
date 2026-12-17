@@ -14,5 +14,5 @@ three concerns:
   config and emit to stdout.
 
 Per-resource customization lives under
-`cta.cli.display.dataclass_formatters` and plugs into the formatter layer.
+`cta.cli.display.model_formatters` and plugs into the formatter layer.
 """

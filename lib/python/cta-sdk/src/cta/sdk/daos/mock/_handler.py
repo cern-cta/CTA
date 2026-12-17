@@ -28,7 +28,7 @@ from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import EntryLog, Metadata
 
 
-class DataClassProtocol(Protocol):
+class ModelProtocol(Protocol):
     """Protocol for dataclass objects.
 
     Attributes:
@@ -38,7 +38,7 @@ class DataClassProtocol(Protocol):
     __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
 
 
-D = TypeVar("D", bound=DataClassProtocol)
+D = TypeVar("D", bound=ModelProtocol)
 M = TypeVar("M", bound=Metadata)
 
 
@@ -74,7 +74,7 @@ class CtaMockHandler:
 
     def create(
         self,
-        obj: DataClassProtocol,
+        obj: ModelProtocol,
     ) -> None:
         primary_keys = self.primary_keys(obj)
 
@@ -88,7 +88,7 @@ class CtaMockHandler:
 
         resource_file.write_text(self.converter.dumps(obj))
 
-    def delete(self, resource_type: type[DataClassProtocol], *primary_keys: Any) -> None:
+    def delete(self, resource_type: type[ModelProtocol], *primary_keys: Any) -> None:
         resource_file = self._resource_file(resource_type, *primary_keys)
 
         if not resource_file.is_file():
@@ -127,7 +127,7 @@ class CtaMockHandler:
 
         self._resource_file(resource_type, *primary_keys).write_text(self.converter.dumps(obj))
 
-    def _missing_resource_error(self, resource_type: type[DataClassProtocol], *primary_keys: Any) -> UserError:
+    def _missing_resource_error(self, resource_type: type[ModelProtocol], *primary_keys: Any) -> UserError:
         """Error of a command (delete, update) on a missing resource, as the real backend reports it."""
         return UserError(
             f"{self.class_to_dir_name(resource_type)}({self.resource_id(*primary_keys)}) does not exist",
@@ -135,7 +135,7 @@ class CtaMockHandler:
         )
 
     @staticmethod
-    def primary_keys(obj: DataClassProtocol) -> list[Any]:
+    def primary_keys(obj: ModelProtocol) -> list[Any]:
         """Return the values of the Final fields of `obj`, in order.
 
         A Final field holding a dataclass contributes the primary keys of that dataclass.
@@ -154,7 +154,7 @@ class CtaMockHandler:
         return keys
 
     @staticmethod
-    def class_to_dir_name(resource_type: type[DataClassProtocol]) -> str:
+    def class_to_dir_name(resource_type: type[ModelProtocol]) -> str:
         return resource_type.__name__.lower()
 
     @staticmethod
@@ -163,7 +163,7 @@ class CtaMockHandler:
             CtaMockHandler._encode_if_needed(str(k.name if isinstance(k, Enum) else k)) for k in primary_keys
         )
 
-    def _resource_file(self, resource_type: type[DataClassProtocol], *primary_keys: Any) -> Path:
+    def _resource_file(self, resource_type: type[ModelProtocol], *primary_keys: Any) -> Path:
         return self.root_dir / self.class_to_dir_name(resource_type) / (self.resource_id(*primary_keys) + ".json")
 
     @staticmethod

@@ -33,11 +33,11 @@ print(f"Available drives: {drive_names}")
 ```
 
 !!! warning
-    The `.list()` methods don't return a python list but an iterator over the specified resources.  
-    You need to call built-in `list()` function to get an actual list. 
+    The `.list()` methods don't return a python list but an iterator over the specified resources.
+    You need to call built-in `list()` function to get an actual list.
 
 !!! tip
-    Most of the time you don't need a real list but you just need to iterate over the resources. 
+    Most of the time you don't need a real list but you just need to iterate over the resources.
 
 ## Creating and Updating Resources
 
@@ -79,7 +79,7 @@ file_iterator = cta_client.tape_file.list(vid="L12345") # this is lazy evaluated
 
 ## Data-Oriented Resources
 
-All CTA resources, such as Tapes, Drives, and Mount Policies, are represented as Python `dataclasses`. These objects provide a structured and predictable way to access resource attributes. Because they are strongly typed, you get the full benefit of IDE features like autocompletion and static analysis, making your code clearer and less prone to errors.
+All CTA resources, such as Tapes, Drives, and Mount Policies, are represented as native Rust structs mapped to Python classes. These objects provide a structured and predictable way to access resource attributes. Because they are strongly typed, you get the full benefit of IDE features like autocompletion and static analysis, making your code clearer and less prone to errors.
 
 !!! note
     While these resources are structured as dataclasses, they are not immutable.

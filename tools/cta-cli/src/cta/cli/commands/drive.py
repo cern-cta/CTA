@@ -13,7 +13,7 @@ import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import EXTRA_TPSRV, AppContext, tapeserver_option
 from cta.cli.display.encoders import encode_table_field
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.sdk.exceptions import ResourceNotFoundError as CTAResourceNotFoundError
 from cta.sdk.models import Drive, DriveOperatingState, LibraryState
 from cta.sdk.units import Byte, BytePerSecond
@@ -49,7 +49,7 @@ def list_command(obj: AppContext, all: bool, local: bool | None = None):
         local_located_named_drives = LocalLocatedNamedDriveRepository(
             drive_name_key=obj.config.tape_server.udev_properties_map.drive_name_key
         ).list_drives()
-        print_dataclasses(
+        print_models(
             (
                 EnrichedDrive.merge(
                     dr,
@@ -67,14 +67,14 @@ def list_command(obj: AppContext, all: bool, local: bool | None = None):
         if local:
             cta_drive_names = {pl.name for pl in obj.cta_client.drive.list(all=True)}
             if cta_unknown_named_libs := {lnd for lnd in local_located_named_drives if lnd.name not in cta_drive_names}:
-                print_dataclasses(
+                print_models(
                     cta_unknown_named_libs, display_config=obj.config.display, title="Non-CTA Drives (Named & Located)"
                 )
 
             if others_drives := (LocalDriveRepository().list_drives() - local_located_named_drives):
-                print_dataclasses(others_drives, display_config=obj.config.display, title="Non-CTA Drives")
+                print_models(others_drives, display_config=obj.config.display, title="Non-CTA Drives")
     else:
-        print_dataclasses(
+        print_models(
             update_drives_with_disabled_libraries(obj.cta_client.drive.list(all=all)),
             display_config=obj.config.display,
         )
@@ -119,7 +119,7 @@ def get(obj: AppContext, name: str, local: bool | None = None):
     else:
         drive = obj.cta_client.drive.get(name)
 
-    print_dataclasses(drive, display_config=obj.config.display)
+    print_models(drive, display_config=obj.config.display)
 
 
 @drive.command()
@@ -448,4 +448,4 @@ if EXTRA_TPSRV:
             else:
                 write_atomic(prom_output_file, metrics)
         elif output_content == "sensors":
-            print_dataclasses(sensors, display_config=obj.config.display)
+            print_models(sensors, display_config=obj.config.display)

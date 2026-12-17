@@ -9,7 +9,7 @@ adding optional serial number and connection state attributes.
 
 from dataclasses import dataclass
 
-from cta.common import copy_dataclass
+from cta.common import copy_model
 from cta.sdk.models import PhysicalLibrary
 from cta.tapeserver.sdk.repositories.protocols.library import NamedLibrary
 
@@ -39,7 +39,7 @@ class EnrichedPhysicalLibrary(PhysicalLibrary):
         """
         if local_library is None:
             return cls(
-                **copy_dataclass(cta_physical_library),
+                **copy_model(cta_physical_library),
                 local_serial_number=None,
             )
 
@@ -47,6 +47,6 @@ class EnrichedPhysicalLibrary(PhysicalLibrary):
             raise ValueError("Mismatch between local_library.name and cta_physical_library.name")
 
         return cls(
-            **copy_dataclass(cta_physical_library),
+            **copy_model(cta_physical_library),
             local_serial_number=local_library.serial_number,
         )

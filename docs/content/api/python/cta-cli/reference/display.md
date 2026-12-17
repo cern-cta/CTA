@@ -8,7 +8,7 @@ The display layer turns `cta-sdk` dataclasses into terminal output. It is split 
 | [formatters][cta.cli.display.formatters] | Compose encoded fields into rows and columns for a given output format. |
 | [printers][cta.cli.display.printers] | Drive the output: pick a formatter based on the active display config and emit to stdout. |
 
-Custom per-resource formatting (e.g. for `Drive`, `Tape`, `TapePool`, `Repack`) lives under `cta.cli.display.dataclass_formatters` and plugs into the formatter layer.
+Custom per-resource formatting (e.g. for `Drive`, `Tape`, `TapePool`, `Repack`) lives under `cta.cli.display.model_formatters` and plugs into the formatter layer.
 
 
 ::: cta.cli.display.encoders
@@ -17,6 +17,6 @@ Custom per-resource formatting (e.g. for `Drive`, `Tape`, `TapePool`, `Repack`) 
 
 ::: cta.cli.display.printers
 
-::: cta.cli.display.dataclass_formatters
+::: cta.cli.display.model_formatters
     options:
       show_submodules: true

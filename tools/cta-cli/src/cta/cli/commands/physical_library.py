@@ -5,7 +5,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import EXTRA_TPSRV, AppContext, tapeserver_option
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.sdk.exceptions import ResourceNotFoundError as CTAResourceNotFoundError
 from cta.sdk.models import LibraryState
 from rich import print
@@ -122,7 +122,7 @@ def list_command(obj: AppContext, disabled: bool | None, local: bool | None = No
         local_named_libraries = LocalNamedLibraryRepository(
             library_name_key=obj.config.tape_server.udev_properties_map.library_name_key
         ).list_libraries()
-        print_dataclasses(
+        print_models(
             (
                 EnrichedPhysicalLibrary.merge(
                     cta_physical_library=pl,
@@ -138,14 +138,14 @@ def list_command(obj: AppContext, disabled: bool | None, local: bool | None = No
         if local:
             cta_lib_names = {pl.name for pl in obj.cta_client.physical_library.list()}
             if cta_unknown_named_libs := {lnl for lnl in local_named_libraries if lnl.name not in cta_lib_names}:
-                print_dataclasses(
+                print_models(
                     cta_unknown_named_libs, display_config=obj.config.display, title="Non-CTA Libraries (Named)"
                 )
 
             if others_libraries := (LocalLibraryRepository().list_libraries() - local_named_libraries):
-                print_dataclasses(others_libraries, display_config=obj.config.display, title="Non-CTA Libraries")
+                print_models(others_libraries, display_config=obj.config.display, title="Non-CTA Libraries")
     else:
-        print_dataclasses(obj.cta_client.physical_library.list(state=state), display_config=obj.config.display)
+        print_models(obj.cta_client.physical_library.list(state=state), display_config=obj.config.display)
 
 
 @physical_library.command()
@@ -182,7 +182,7 @@ def get(obj: AppContext, name: str, local: bool | None = None):
     else:
         library = obj.cta_client.physical_library.get(name)
 
-    print_dataclasses(library, display_config=obj.config.display)
+    print_models(library, display_config=obj.config.display)
 
 
 @physical_library.command(aliases=["rm"])

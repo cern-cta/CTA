@@ -1,11 +1,14 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Subpackage holding all dataclass models.
+"""Subpackage holding all models.
 
-Dataclass models represents CTA resource or sub information of CTA resource.
+Models represent CTA resource or sub information of CTA resource.
 Most of resources are mapped one to one with what is present in the catalogue
 but some of them represent object store resource like RepackQueue.
+
+They are dataclasses, or native classes shared with the Rust client. The latter work with `dataclasses.fields`, `asdict`
+and `replace` too, and check the types of their attributes.
 
 The attributes typed with the `Final` keyword are the primary key (composite or not) of the object, which its `key()`
 method returns: a single value, or a tuple for a composite key. A `Final` attribute holding a dataclass contributes
@@ -18,7 +21,7 @@ Warning:
     Most models are mutable and therefore not hashable: use `key()` in sets and as a dictionary key.
 
 Info:
-    Most of the dataclasses are not meant to be instantiated manually, but created or retrieved through their
+    Most of the models are not meant to be instantiated manually, but created or retrieved through their
     corresponding DAO.
 """
 

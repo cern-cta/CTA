@@ -5,7 +5,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -47,7 +47,7 @@ def update(obj: AppContext, user_name: str, disk_instance_name: str, mount_polic
 def list_command(obj: AppContext):
     """List requester mount rules registered in CTA."""
     data = obj.cta_client.user_mount_rule.list()
-    print_dataclasses(data, display_config=obj.config.display)
+    print_models(data, display_config=obj.config.display)
 
 
 @user_mount_rule.command()
@@ -56,9 +56,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, user_name: str, disk_instance_name: str):
     """Get requester mount rule registered in CTA."""
-    print_dataclasses(
-        obj.cta_client.user_mount_rule.get(user_name, disk_instance_name), display_config=obj.config.display
-    )
+    print_models(obj.cta_client.user_mount_rule.get(user_name, disk_instance_name), display_config=obj.config.display)
 
 
 @user_mount_rule.command(aliases=["rm"])

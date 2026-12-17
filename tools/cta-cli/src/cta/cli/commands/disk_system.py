@@ -7,7 +7,7 @@ import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import BytesType, DurationType
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -74,7 +74,7 @@ def update(
 @click.pass_obj
 def list_command(obj: AppContext):
     """List disk system."""
-    print_dataclasses(obj.cta_client.disk_system.list(), display_config=obj.config.display)
+    print_models(obj.cta_client.disk_system.list(), display_config=obj.config.display)
 
 
 @disk_system.command()
@@ -82,7 +82,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get disk system registered in CTA."""
-    print_dataclasses(obj.cta_client.disk_system.get(name), display_config=obj.config.display)
+    print_models(obj.cta_client.disk_system.get(name), display_config=obj.config.display)
 
 
 @disk_system.command(aliases=["rm"])

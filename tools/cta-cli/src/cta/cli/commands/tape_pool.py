@@ -5,7 +5,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -68,7 +68,7 @@ def update(
 @click.pass_obj
 def list_command(obj: AppContext, virtual_organization: str | None, encrypted: bool | None):
     """List CTA tape pools."""
-    print_dataclasses(
+    print_models(
         obj.cta_client.tape_pool.list(virtual_organization_name=virtual_organization, encrypted=encrypted),
         display_config=obj.config.display,
     )
@@ -79,7 +79,7 @@ def list_command(obj: AppContext, virtual_organization: str | None, encrypted: b
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get tape pool registered in CTA."""
-    print_dataclasses(obj.cta_client.tape_pool.get(name), display_config=obj.config.display)
+    print_models(obj.cta_client.tape_pool.get(name), display_config=obj.config.display)
 
 
 @tape_pool.command(aliases=["rm"])

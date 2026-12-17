@@ -13,7 +13,7 @@ import click
 import grpc
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.cli.models.frontend import (
     Availability,
     Backend,
@@ -224,6 +224,6 @@ def health_check(
         else:
             write_atomic(prom_output_file, metrics)
     elif output_content == "availability":
-        print_dataclasses(availabilities, display_config=obj.config.display, title="Availability")
+        print_models(availabilities, display_config=obj.config.display, title="Availability")
     elif output_content == "probe":
-        print_dataclasses(results, display_config=obj.config.display, title="Probes Result")
+        print_models(results, display_config=obj.config.display, title="Probes Result")

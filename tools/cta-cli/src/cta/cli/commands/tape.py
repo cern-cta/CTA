@@ -31,7 +31,7 @@ from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import TapeStateType, enum_choice
 from cta.cli.context import EXTRA_TPSRV, AppContext
 from cta.cli.display.encoders import encode_table_field
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.sdk.exceptions import ResourceNotFoundError, UserError
 from cta.sdk.models import DriveOperatingState, Tape, TapeState, VerificationStatus
 from cta.sdk.units import Byte, BytePerSecond
@@ -124,7 +124,7 @@ def update(
     if verification_status is not None:
         try:
             verification_status_instance = VerificationStatus.from_json(verification_status)
-        except (KeyError, ValueError) as e:
+        except ValueError as e:
             raise click.BadParameter("Invalid verification status format") from e
     else:
         verification_status_instance = None
@@ -210,7 +210,7 @@ def list_command(
         missing_file_copies=missing_file_copies,
     )
 
-    print_dataclasses(data, display_config=obj.config.display)
+    print_models(data, display_config=obj.config.display)
 
 
 @tape.command()
@@ -218,7 +218,7 @@ def list_command(
 @click.pass_obj
 def get(obj: AppContext, vid: str):
     """Get tape registered in CTA."""
-    print_dataclasses(obj.cta_client.tape.get(vid), display_config=obj.config.display)
+    print_models(obj.cta_client.tape.get(vid), display_config=obj.config.display)
 
 
 @tape.command(aliases=["rm"])
@@ -337,7 +337,7 @@ if EXTRA_TPSRV:
             )
         except ResourceNotFoundError as e:
             raise click.ClickException(str(e)) from e
-        print_dataclasses(tape_location, display_config=obj.config.display)
+        print_models(tape_location, display_config=obj.config.display)
 
     @tape.command(aliases=["c"])
     @click.argument("vid")

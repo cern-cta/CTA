@@ -6,7 +6,7 @@ import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.sdk.models import RequestType
 
 
@@ -28,7 +28,7 @@ def failed_request():
 @click.pass_obj
 def list_command(obj: AppContext, request_type: RequestType | None, tape_pool: str | None, vid: str | None, logs: bool):
     """List CTA failed requests."""
-    print_dataclasses(
+    print_models(
         obj.cta_client.failed_request.list(request_type=request_type, tape_pool_name=tape_pool, vid=vid, logs=logs),
         display_config=obj.config.display,
     )
@@ -38,7 +38,7 @@ def list_command(obj: AppContext, request_type: RequestType | None, tape_pool: s
 @click.pass_obj
 def summary(obj: AppContext):
     """List CTA failed requests."""
-    print_dataclasses(
+    print_models(
         obj.cta_client.failed_request.summary(),
         display_config=obj.config.display,
     )

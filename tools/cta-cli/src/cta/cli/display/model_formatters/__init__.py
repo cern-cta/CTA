@@ -4,11 +4,11 @@
 """Custom dataclass formatters for CTA SDK model types.
 
 This package dynamically loads custom formatter modules that provide
-specialized formatting for specific CTA SDK dataclass types. Custom formatters
+specialized formatting for specific CTA SDK model types. Custom formatters
 extend the base formatter to provide domain-specific display logic.
 
 Modules in this package should define formatter classes that inherit from
-DataClassBaseFormatter and specify their dataclass_type parameter.
+ModelBaseFormatter and specify their model_type parameter.
 """
 
 import importlib

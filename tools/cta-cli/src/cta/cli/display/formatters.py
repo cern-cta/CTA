@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Formatters for converting dataclass objects to display formats.
+"""Formatters for converting models to display formats.
 
-This module handles conversion of dataclass instances to JSON and Rich table
-formats, with support for nested dataclasses, custom formatters, and unit-aware
+This module handles conversion of models to JSON and Rich table
+formats, with support for nested models, custom formatters, and unit-aware
 field formatting.
 """
 
@@ -19,14 +19,14 @@ from typing import (
 )
 
 from cta.cli.display.encoders import CtaSdkJsonEncoder, encode_table_field, encode_table_header
-from cta.common.dataclasses import flatten_dataclass_class, flatten_dataclass_instance
+from cta.common.models import flatten_model, flatten_model_type
 from cta.sdk.units import FreeText
 from rich.table import Table
 from rich.text import Text
 
 
-class DataClassProtocol(Protocol):
-    """Protocol for dataclass objects.
+class ModelProtocol(Protocol):
+    """Protocol for models.
 
     Attributes:
         __dataclass_fields__: Dictionary of dataclass field definitions.
@@ -35,20 +35,20 @@ class DataClassProtocol(Protocol):
     __dataclass_fields__: ClassVar[dict[str, Field[Any]]]
 
 
-D = TypeVar("D", bound=DataClassProtocol)
+D = TypeVar("D", bound=ModelProtocol)
 
 
-def dataclass_to_rich_table(
-    obj: DataClassProtocol, title: str | None = None, max_depth: int = 5, _current_depth: int = 0
+def model_to_rich_table(
+    obj: ModelProtocol, title: str | None = None, max_depth: int = 5, _current_depth: int = 0
 ) -> Table | Text:
-    """Convert a dataclass object to a Rich table for display.
+    """Convert a model to a Rich table for display.
 
-    Creates a formatted table showing all fields and values of a dataclass,
-    including nested dataclasses in sub-tables. Limits recursion depth to
+    Creates a formatted table showing all fields and values of a model,
+    including nested models in sub-tables. Limits recursion depth to
     prevent infinite loops with circular references.
 
     Args:
-        obj: Dataclass instance to convert.
+        obj: Model to convert.
         title: Optional title for the table (defaults to class name).
         max_depth: Maximum nesting depth before stopping recursion.
         _current_depth: Current recursion depth (internal use only).
@@ -57,10 +57,10 @@ def dataclass_to_rich_table(
         Rich table, or a Text placeholder when the recursion limit is reached.
 
     Raises:
-        ValueError: If obj is not a dataclass instance.
+        ValueError: If obj is not a model.
     """
     if not is_dataclass(obj):
-        raise ValueError("Object must be a dataclass instance")
+        raise ValueError("Object must be a model")
 
     if _current_depth >= max_depth:
         return Text(f"[yellow]Max depth ({max_depth}) reached[/yellow]")
@@ -77,8 +77,8 @@ def dataclass_to_rich_table(
         field_value = getattr(obj, field_name)
 
         if is_dataclass(field_value):
-            nested_table = dataclass_to_rich_table(
-                cast(DataClassProtocol, field_value),
+            nested_table = model_to_rich_table(
+                cast(ModelProtocol, field_value),
                 title=f"{field_name}",
                 max_depth=max_depth,
                 _current_depth=_current_depth + 1,
@@ -90,7 +90,7 @@ def dataclass_to_rich_table(
             list_table.add_column("Items")
 
             for i, item in enumerate(field_value):
-                item_table = dataclass_to_rich_table(
+                item_table = model_to_rich_table(
                     item, title=f"[{i}]", max_depth=max_depth, _current_depth=_current_depth + 1
                 )
                 list_table.add_row(item_table)
@@ -108,40 +108,40 @@ TableHeaders = list[Text]
 TableColumnsParameters = list[dict[str, Any]]
 
 
-class DataClassBaseFormatter[D: DataClassProtocol]:
-    """Base formatter class for converting dataclass objects to various formats.
+class ModelBaseFormatter[D: ModelProtocol]:
+    """Base formatter class for converting models to various formats.
 
     This class provides default formatting implementations and a registration
-    mechanism for custom formatters per dataclass type. Subclasses can override
+    mechanism for custom formatters per model type. Subclasses can override
     methods to provide specialized formatting.
 
     Type Parameters:
-        D: Dataclass type being formatted.
+        D: model type being formatted.
     """
 
-    def __init_subclass__(cls, dataclass_type: type[D], **kwargs: object) -> None:
-        """Register subclass as formatter for specified dataclass type.
+    def __init_subclass__(cls, model_type: type[D], **kwargs: object) -> None:
+        """Register subclass as formatter for specified model type.
 
         Args:
-            dataclass_type: The dataclass type this formatter handles.
+            model_type: The model type this formatter handles.
             **kwargs: Additional keyword arguments passed to parent.
         """
-        DataClassFormatterProvider.register(dataclass_type, cls)
+        ModelFormatterProvider.register(model_type, cls)
 
-    def __init__(self, dataclass_type: type[D], *exclude_fields: str):
-        """Initialize formatter for a dataclass type.
+    def __init__(self, model_type: type[D], *exclude_fields: str):
+        """Initialize formatter for a model type.
 
         Args:
-            dataclass_type: The dataclass type to format.
+            model_type: The model type to format.
         """
-        self.dataclass_type = dataclass_type
+        self.model_type = model_type
         self.exclude_fields = exclude_fields
 
     def to_json(self, obj: D) -> str:
-        """Convert dataclass object to JSON string.
+        """Convert model to JSON string.
 
         Args:
-            obj: Dataclass object to convert.
+            obj: Model to convert.
 
         Returns:
             JSON string representation.
@@ -153,23 +153,23 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         return asdict(obj)
 
     def to_table(self, obj: D) -> Table:
-        """Convert dataclass object to Rich table.
+        """Convert model to Rich table.
 
         Args:
-            obj: Dataclass object to convert.
+            obj: Model to convert.
 
         Returns:
             Rich Table for display.
         """
-        table = dataclass_to_rich_table(obj)
+        table = model_to_rich_table(obj)
         assert isinstance(table, Table)  # The default depth always produces a root table.
         return table
 
     def _default_raw_columns_names(self) -> list[str]:
         return [
             name
-            for name, _ in flatten_dataclass_class(
-                self.dataclass_type,
+            for name, _ in flatten_model_type(
+                self.model_type,
                 max_depth=1,
                 extra_flatten_fields=("metadata.comment",),  # always try to include this field by default
                 include_properties=True,
@@ -177,7 +177,7 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         ]
 
     def _raw_columns_names(self) -> list[str]:
-        """Get raw column names (ordered) for the dataclass.
+        """Get raw column names (ordered) for the model.
 
         Returns:
             List of str (depth level are separated by a `.`).
@@ -185,13 +185,13 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         return [name for name in self._default_raw_columns_names() if name not in self.exclude_fields]
 
     def _raw_columns_types(self) -> list[frozenset[type]]:
-        """Get raw column types (ordered) for the dataclass.
+        """Get raw column types (ordered) for the model.
 
         Returns:
             List of frozenset[type] (Union of every possible type).
         """
-        columns = flatten_dataclass_class(
-            self.dataclass_type,
+        columns = flatten_model_type(
+            self.model_type,
             max_depth=None,  # import everything to allow to make it work with override of _raw_columns_names method
             include_properties=True,
         )
@@ -205,12 +205,12 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         ]
 
     def _raw_table_entry(self, obj: D) -> list[Any]:
-        """Get raw field value (ordered) for the dataclass.
+        """Get raw field value (ordered) for the model.
 
         Returns:
             List of objects.
         """
-        flat_obj = flatten_dataclass_instance(
+        flat_obj = flatten_model(
             obj,
             max_depth=None,
             include_properties=True,
@@ -270,7 +270,7 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         """Generate formatted field values for a table row.
 
         Args:
-            obj: Dataclass object to extract values from.
+            obj: Model to extract values from.
 
         Returns:
             Formatted string representation of each field value.
@@ -281,52 +281,52 @@ class DataClassBaseFormatter[D: DataClassProtocol]:
         ]
 
 
-class DataClassFormatterProvider:
+class ModelFormatterProvider:
     """Registry and factory for dataclass formatters.
 
-    Manages registration of custom formatters for specific dataclass types
+    Manages registration of custom formatters for specific model types
     and caches formatter instances for performance.
     """
 
     # The cache holds different model types; register/get preserve each caller's model type.
-    _registry: ClassVar[dict[type[DataClassProtocol], type[DataClassBaseFormatter[Any]]]] = {}
-    _formatters_cache: ClassVar[dict[type[DataClassProtocol], DataClassBaseFormatter[Any]]] = {}
+    _registry: ClassVar[dict[type[ModelProtocol], type[ModelBaseFormatter[Any]]]] = {}
+    _formatters_cache: ClassVar[dict[type[ModelProtocol], ModelBaseFormatter[Any]]] = {}
 
     @classmethod
-    def register(cls, dataclass_type: type[D], custom_formatter: type[DataClassBaseFormatter[D]]) -> None:
-        """Register a custom formatter for a dataclass type.
+    def register(cls, model_type: type[D], custom_formatter: type[ModelBaseFormatter[D]]) -> None:
+        """Register a custom formatter for a model type.
 
         Args:
-            dataclass_type: The dataclass type to register a formatter for.
+            model_type: The model type to register a formatter for.
             custom_formatter: The formatter class for this type.
         """
-        cls._registry.setdefault(dataclass_type, custom_formatter)
+        cls._registry.setdefault(model_type, custom_formatter)
 
     @classmethod
-    def get(cls, dataclass_type: type[D], *exclude_fields: str) -> DataClassBaseFormatter[D]:
-        """Get or create a formatter instance for a dataclass type.
+    def get(cls, model_type: type[D], *exclude_fields: str) -> ModelBaseFormatter[D]:
+        """Get or create a formatter instance for a model type.
 
         Returns cached formatter if available, otherwise creates new instance
         and caches it.
 
         Info:
-            It works with inheritance of dataclasses in the sense of:
+            It works with inheritance of models in the sense of:
             If a custom formatter is not register for a child but for its mother,
             the mother custom formatter will be used for the child. The first match is taken.
 
         Args:
-            dataclass_type: The dataclass type to get formatter for.
+            model_type: The model type to get formatter for.
 
         Returns:
-            Formatter instance for the dataclass type.
+            Formatter instance for the model type.
         """
         # Maybe we can parametrize latter the mro inheritance of custom formatters (enable or not)
 
-        if dataclass_type in cls._formatters_cache:
-            return cls._formatters_cache[dataclass_type]
+        if model_type in cls._formatters_cache:
+            return cls._formatters_cache[model_type]
 
-        for dt in dataclass_type.mro():
+        for dt in model_type.mro():
             if (formatter_cls := cls._registry.get(dt)) is not None:
-                return cls._formatters_cache.setdefault(dataclass_type, formatter_cls(dataclass_type, *exclude_fields))
+                return cls._formatters_cache.setdefault(model_type, formatter_cls(model_type, *exclude_fields))
 
-        return cls._formatters_cache.setdefault(dataclass_type, DataClassBaseFormatter(dataclass_type, *exclude_fields))
+        return cls._formatters_cache.setdefault(model_type, ModelBaseFormatter(model_type, *exclude_fields))

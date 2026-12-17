@@ -4,7 +4,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 
 
 @click.group(cls=ClickAliasedGroup, aliases=["rbtf"])
@@ -60,7 +60,7 @@ def list_command(
     kwargs |= {"disk_file_ids": disk_file_ids} if disk_file_ids else {}
     kwargs |= {"disk_instance_name": disk_instance} if disk_instance else {}
 
-    print_dataclasses(obj.cta_client.recycle_bin_tape_file.list(**kwargs), display_config=obj.config.display)
+    print_models(obj.cta_client.recycle_bin_tape_file.list(**kwargs), display_config=obj.config.display)
 
 
 @recycle_bin_tape_file.command()
@@ -74,11 +74,9 @@ def get(obj: AppContext, archive_id: int | None, vid: str, disk_id: str | None, 
     if archive_id is not None and (disk_id or disk_instance):
         raise click.UsageError("--archive-id and --disk-id/--disk-instance are mutually exclusive")
     if archive_id:
-        print_dataclasses(
-            obj.cta_client.recycle_bin_tape_file.get(archive_id, vid=vid), display_config=obj.config.display
-        )
+        print_models(obj.cta_client.recycle_bin_tape_file.get(archive_id, vid=vid), display_config=obj.config.display)
     elif disk_id and disk_instance:
-        print_dataclasses(
+        print_models(
             obj.cta_client.recycle_bin_tape_file.get(disk_id, disk_instance, vid=vid), display_config=obj.config.display
         )
     else:
@@ -100,4 +98,4 @@ def get_all_copies(obj: AppContext, archive_id: int | None, disk_id: str | None,
         copies = obj.cta_client.recycle_bin_tape_file.get_all_copies(disk_id, disk_instance)
     else:
         raise click.UsageError("You must specify either --archive-id or both --disk-id and --disk-instance")
-    print_dataclasses(copies, display_config=obj.config.display)
+    print_models(copies, display_config=obj.config.display)

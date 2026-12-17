@@ -3,36 +3,36 @@
 
 from typing import override
 
-from cta.cli.display.formatters import DataClassBaseFormatter
-from cta.common.dataclasses import flatten_dataclass_class
+from cta.cli.display.formatters import ModelBaseFormatter
+from cta.common.models import flatten_model_type
 from cta.tapeserver.sdk.repositories.protocols.drive import LocatedNamedDrive
 from cta.tapeserver.sdk.repositories.protocols.library import NamedLibrary
 
 
-class LocatedNamedDriveFormatter(DataClassBaseFormatter[LocatedNamedDrive], dataclass_type=LocatedNamedDrive):
+class LocatedNamedDriveFormatter(ModelBaseFormatter[LocatedNamedDrive], model_type=LocatedNamedDrive):
     """Custom Dataclass Formatter for [Drive][cta.sdk.models.drive.Drive]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:
         return [
             name
-            for name, _ in flatten_dataclass_class(
-                self.dataclass_type,
+            for name, _ in flatten_model_type(
+                self.model_type,
                 max_depth=None,
                 include_properties=True,
             )
         ]
 
 
-class NamedLibraryFormatter(DataClassBaseFormatter[NamedLibrary], dataclass_type=NamedLibrary):
+class NamedLibraryFormatter(ModelBaseFormatter[NamedLibrary], model_type=NamedLibrary):
     """Custom Dataclass Formatter for [Drive][cta.sdk.models.drive.Drive]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:
         return [
             name
-            for name, _ in flatten_dataclass_class(
-                self.dataclass_type,
+            for name, _ in flatten_model_type(
+                self.model_type,
                 max_depth=None,
                 include_properties=True,
             )

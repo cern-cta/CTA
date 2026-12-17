@@ -4,7 +4,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -45,7 +45,7 @@ def list_command(
     else:
         raise click.UsageError("You must specify one of: --vid, --archive-id, or --disk-file-id")
 
-    print_dataclasses(data, display_config=obj.config.display)
+    print_models(data, display_config=obj.config.display)
 
 
 @tape_file.command()
@@ -54,7 +54,7 @@ def list_command(
 @click.pass_obj
 def get(obj: AppContext, vid: str, archive_id: int):
     """List CTA tape files."""
-    print_dataclasses(obj.cta_client.tape_file.get(archive_id, vid=vid), display_config=obj.config.display)
+    print_models(obj.cta_client.tape_file.get(archive_id, vid=vid), display_config=obj.config.display)
 
 
 @tape_file.command(aliases=["rm"])

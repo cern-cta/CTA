@@ -15,7 +15,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 import click
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.common.config import CtaConfigLoader
 from cta.common.logging import configure_logging
 from cta.sdk import get_cta_client
@@ -90,7 +90,7 @@ def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None)
 @click.pass_obj
 def cta_version(obj: AppContext):
     """Show CTA backend version information."""
-    print_dataclasses(obj.cta_client.cta_version, display_config=obj.config.display)
+    print_models(obj.cta_client.cta_version, display_config=obj.config.display)
 
 
 def load_commands(package_name: str):

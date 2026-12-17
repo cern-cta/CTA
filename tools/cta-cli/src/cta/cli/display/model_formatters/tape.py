@@ -3,11 +3,11 @@
 
 from typing import Any, override
 
-from cta.cli.display.formatters import DataClassBaseFormatter
+from cta.cli.display.formatters import ModelBaseFormatter
 from cta.sdk.models import Tape
 
 
-class TapeFormatter(DataClassBaseFormatter[Tape], dataclass_type=Tape):
+class TapeFormatter(ModelBaseFormatter[Tape], model_type=Tape):
     """Custom Dataclass Formatter for [Tape][cta.sdk.models.tape.Tape]."""
 
     @override

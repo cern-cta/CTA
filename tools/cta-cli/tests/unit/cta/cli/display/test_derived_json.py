@@ -9,8 +9,8 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from cta.cli.display.dataclass_formatters.drive import DriveFormatter, EnrichedDriveFormatter
-from cta.cli.display.dataclass_formatters.tape import TapeFormatter
+from cta.cli.display.model_formatters.drive import DriveFormatter, EnrichedDriveFormatter
+from cta.cli.display.model_formatters.tape import TapeFormatter
 from cta.cli.models.drive import EnrichedDrive
 from cta.sdk.models import (
     Drive,

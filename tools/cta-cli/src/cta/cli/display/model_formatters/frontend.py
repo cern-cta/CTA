@@ -3,11 +3,11 @@
 
 from typing import override
 
-from cta.cli.display.formatters import DataClassBaseFormatter
+from cta.cli.display.formatters import ModelBaseFormatter
 from cta.cli.models.frontend import Availability, ProbeResult
 
 
-class ProbeResultFormatter(DataClassBaseFormatter[ProbeResult], dataclass_type=ProbeResult):
+class ProbeResultFormatter(ModelBaseFormatter[ProbeResult], model_type=ProbeResult):
     """Custom Dataclass Formatter for [ProbeResult][cta.cli.models.frontend.ProbeResult]."""
 
     @override
@@ -22,7 +22,7 @@ class ProbeResultFormatter(DataClassBaseFormatter[ProbeResult], dataclass_type=P
         ]
 
 
-class AvailabilityFormatter(DataClassBaseFormatter[Availability], dataclass_type=Availability):
+class AvailabilityFormatter(ModelBaseFormatter[Availability], model_type=Availability):
     """Custom Dataclass Formatter for [Availability][cta.cli.models.frontend.Availability]."""
 
     @override

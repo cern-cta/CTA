@@ -11,7 +11,7 @@ The library provides these submodules:
 | --- | --- | --- |
 | `cta.common.config` | Layered configuration loader | `CtaConfigLoader` |
 | `cta.common.logging` | Stdlib-logging configuration | `LoggingConfiguration`, `configure_logging` |
-| `cta.common.dataclasses` | Nested-dataclass helpers | `load_data`, `flatten_dataclass_instance`, `flatten_dataclass_class` |
+| `cta.common.models` | Nested-dataclass helpers | `load_data`, `flatten_model`, `flatten_model_type` |
 | `cta.common.typing` | Type-annotation normalisation | `normalize_types` |
 
 Each submodule can be used independently.

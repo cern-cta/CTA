@@ -10,9 +10,9 @@ from typing import Annotated, Any, override
 
 import pytest
 from cta.cli.display.formatters import (
-    DataClassBaseFormatter,
-    DataClassFormatterProvider,
-    dataclass_to_rich_table,
+    ModelBaseFormatter,
+    ModelFormatterProvider,
+    model_to_rich_table,
 )
 from cta.sdk.units import Byte, FreeText, Percentage
 from rich.console import Console
@@ -53,9 +53,9 @@ class Contractor:
     car: str | None = None
 
 
-def get_formatter(dataclass_type: type, *exclude_fields: str) -> DataClassBaseFormatter[Any]:
+def get_formatter(model_type: type, *exclude_fields: str) -> ModelBaseFormatter[Any]:
     """Shortcut on the provider, the entry point to every formatting operation."""
-    return DataClassFormatterProvider.get(dataclass_type, *exclude_fields)
+    return ModelFormatterProvider.get(model_type, *exclude_fields)
 
 
 def make_contractor(name: str = "Bob Wilson", **overrides: Any) -> Contractor:
@@ -136,8 +136,8 @@ class TestDefaultFormatter:
 
 class TestDataClassToRichTable:
     def test_rejects_non_dataclass(self):
-        with pytest.raises(ValueError, match="must be a dataclass instance"):
-            dataclass_to_rich_table("not a dataclass")  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="must be a model"):
+            model_to_rich_table("not a dataclass")  # type: ignore[arg-type]
 
     def test_builds_a_field_value_table(self):
         table = get_formatter(Contractor).to_table(make_contractor())
@@ -147,7 +147,7 @@ class TestDataClassToRichTable:
         assert table.row_count == len(vars(make_contractor()))
 
     def test_nested_dataclasses_become_sub_tables(self):
-        table = dataclass_to_rich_table(make_contractor(), title="custom")
+        table = model_to_rich_table(make_contractor(), title="custom")
         assert isinstance(table, Table)
         assert table.title == "custom"
         console = Console(width=120)
@@ -163,7 +163,7 @@ class TestDataClassToRichTable:
         class Fleet:
             cars: list[Apartment]
 
-        table = dataclass_to_rich_table(Fleet([Apartment(1, 1), Apartment(2, 2)]))
+        table = model_to_rich_table(Fleet([Apartment(1, 1), Apartment(2, 2)]))
         assert isinstance(table, Table)
         console = Console(width=120)
         with console.capture() as capture:
@@ -179,10 +179,10 @@ class TestDataClassToRichTable:
             child: Node | None = None
 
         deep = Node(Node(Node(Node())))
-        rendered = dataclass_to_rich_table(deep, max_depth=2)
+        rendered = model_to_rich_table(deep, max_depth=2)
         assert isinstance(rendered, Table)
         # at max_depth the recursion stops on a placeholder instead of a sub-table
-        assert isinstance(dataclass_to_rich_table(deep, max_depth=0), Text)
+        assert isinstance(model_to_rich_table(deep, max_depth=0), Text)
 
 
 class TestFormatterProvider:
@@ -192,7 +192,7 @@ class TestFormatterProvider:
             name: str
             size: int
 
-        class WidgetFormatter(DataClassBaseFormatter[Widget], dataclass_type=Widget):
+        class WidgetFormatter(ModelBaseFormatter[Widget], model_type=Widget):
             @override
             def _raw_columns_names(self) -> list[str]:
                 return ["size"]
@@ -215,7 +215,7 @@ class TestFormatterProvider:
             name: str
             size: int
 
-        class BaseFormatter(DataClassBaseFormatter[Base], dataclass_type=Base):
+        class BaseFormatter(ModelBaseFormatter[Base], model_type=Base):
             @override
             def _raw_columns_names(self) -> list[str]:
                 return ["name"]
@@ -226,7 +226,7 @@ class TestFormatterProvider:
 
         formatter = get_formatter(Child)
         assert isinstance(formatter, BaseFormatter)
-        assert formatter.dataclass_type is Child
+        assert formatter.model_type is Child
         assert [t.plain for t in formatter.table_entry(Child("child", 1))] == ["child"]
 
     def test_unregistered_dataclass_falls_back_on_the_base_formatter(self):
@@ -234,7 +234,7 @@ class TestFormatterProvider:
         class Plain:
             name: str
 
-        assert type(get_formatter(Plain)) is DataClassBaseFormatter
+        assert type(get_formatter(Plain)) is ModelBaseFormatter
 
     def test_overridden_column_names_can_reach_any_depth(self):
         """``_raw_columns_names`` is the source of truth, types follow it whatever the depth."""
@@ -245,7 +245,7 @@ class TestFormatterProvider:
             address: Address
             ratio: Annotated[float, Percentage] = field(default=0.5)
 
-        class DeepFormatter(DataClassBaseFormatter[Deep], dataclass_type=Deep):
+        class DeepFormatter(ModelBaseFormatter[Deep], model_type=Deep):
             @override
             def _raw_columns_names(self) -> list[str]:
                 return ["address.apartment.number", "ratio", "unknown.column"]
@@ -289,7 +289,7 @@ class TestExcludedFields:
             name: str
             port: int
 
-        class SwitchFormatter(DataClassBaseFormatter[Switch], dataclass_type=Switch):
+        class SwitchFormatter(ModelBaseFormatter[Switch], model_type=Switch):
             @override
             def _raw_columns_names(self) -> list[str]:
                 return ["port"]

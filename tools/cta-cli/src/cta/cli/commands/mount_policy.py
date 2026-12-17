@@ -7,7 +7,7 @@ import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import DurationType
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -78,7 +78,7 @@ def update(
 @click.pass_obj
 def list_command(obj: AppContext):
     """List mount policies registered in CTA."""
-    print_dataclasses(obj.cta_client.mount_policy.list(), display_config=obj.config.display)
+    print_models(obj.cta_client.mount_policy.list(), display_config=obj.config.display)
 
 
 @mount_policy.command()
@@ -86,7 +86,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get mount policy registered in CTA."""
-    print_dataclasses(obj.cta_client.mount_policy.get(name), display_config=obj.config.display)
+    print_models(obj.cta_client.mount_policy.get(name), display_config=obj.config.display)
 
 
 @mount_policy.command(aliases=["rm"])

@@ -6,7 +6,7 @@ import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import enum_choice
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.sdk.models import ArchiveRouteType
 from rich import print
 
@@ -61,7 +61,7 @@ def update(
 @click.pass_obj
 def list_command(obj: AppContext):
     """List archive routes in cta catalogue."""
-    print_dataclasses(obj.cta_client.archive_route.list(), display_config=obj.config.display)
+    print_models(obj.cta_client.archive_route.list(), display_config=obj.config.display)
 
 
 @archive_route.command(aliases=["rm"])

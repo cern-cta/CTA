@@ -7,7 +7,7 @@ import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.click_extension.custom_types import DurationType
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -77,7 +77,7 @@ def update(
 @click.pass_obj
 def list_command(obj: AppContext):
     """List disk instances spaces."""
-    print_dataclasses(obj.cta_client.disk_instance_space.list(), display_config=obj.config.display)
+    print_models(obj.cta_client.disk_instance_space.list(), display_config=obj.config.display)
 
 
 @disk_instance_space.command()
@@ -86,9 +86,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str, disk_instance_name: str):
     """Get disk instance space registered in CTA."""
-    print_dataclasses(
-        obj.cta_client.disk_instance_space.get(name, disk_instance_name), display_config=obj.config.display
-    )
+    print_models(obj.cta_client.disk_instance_space.get(name, disk_instance_name), display_config=obj.config.display)
 
 
 @disk_instance_space.command(aliases=["rm"])

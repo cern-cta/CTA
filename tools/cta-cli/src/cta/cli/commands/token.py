@@ -15,7 +15,7 @@ from typing import Literal
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 JWKS_CONTENT = dict[Literal["keys"], list[dict[str, str]]]
@@ -185,7 +185,7 @@ def generate(
         )
         for sub in subject
     ]
-    print_dataclasses(jwt_claims, display_config=obj.config.display, title="Token claims")
+    print_models(jwt_claims, display_config=obj.config.display, title="Token claims")
 
     for claim in jwt_claims:
         token = generate_jwt(private_key, jwk.kid, claim)
@@ -208,7 +208,7 @@ def generate(
 def generate_jwks(obj: AppContext, public_key_path: tuple[Path, ...], output_path: Path):
     """Generate jwks file from public key(s)."""
     jwks: list[JWK] = [generate_jwk_from_public_key(key_path) for key_path in public_key_path]
-    print_dataclasses(jwks, display_config=obj.config.display)
+    print_models(jwks, display_config=obj.config.display)
 
     if not output_path.exists():
         jwks_json = {"keys": [asdict(jwk) for jwk in jwks]}
@@ -243,7 +243,7 @@ def inspect(obj: AppContext, token: str, pub: Path):
             algorithms=["RS256"],
         )
 
-        print_dataclasses(
+        print_models(
             JWTClaim(
                 sub=raw_claim["sub"],
                 iss=raw_claim["iss"],

@@ -5,7 +5,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from rich import print
 
 
@@ -38,7 +38,7 @@ def update(obj: AppContext, name: str, comment: str):
 @click.pass_obj
 def list_command(obj: AppContext):
     """List admin users registered in CTA."""
-    print_dataclasses(obj.cta_client.admin_user.list(), display_config=obj.config.display)
+    print_models(obj.cta_client.admin_user.list(), display_config=obj.config.display)
 
 
 @admin.command()
@@ -46,7 +46,7 @@ def list_command(obj: AppContext):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get admin user registered in CTA."""
-    print_dataclasses(obj.cta_client.admin_user.get(name), display_config=obj.config.display)
+    print_models(obj.cta_client.admin_user.get(name), display_config=obj.config.display)
 
 
 @admin.command(aliases=["rm"])

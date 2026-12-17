@@ -7,7 +7,7 @@ from typing import Literal
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import EXTRA_TPSRV, AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 
 LOGGER = getLogger("cta.cli")
 
@@ -27,8 +27,8 @@ if EXTRA_TPSRV:
 
         if type == "libraries":
             named_lib_repo = LocalNamedLibraryRepository()
-            print_dataclasses(named_lib_repo.list_libraries(), display_config=obj.config.display)
+            print_models(named_lib_repo.list_libraries(), display_config=obj.config.display)
 
         elif type == "drives":
             named_located_drive_repo = LocalLocatedNamedDriveRepository()
-            print_dataclasses(named_located_drive_repo.list_drives(), display_config=obj.config.display)
+            print_models(named_located_drive_repo.list_drives(), display_config=obj.config.display)

@@ -3,7 +3,7 @@
 
 from typing import override
 
-from cta.cli.display.formatters import DataClassBaseFormatter
+from cta.cli.display.formatters import ModelBaseFormatter
 from cta.sdk.models import File, RecycleBinTapeFile
 
 FILE_COLUMNS = [
@@ -23,7 +23,7 @@ def last_segment_labels(columns: list[str]) -> dict[str, str]:
     return {column: column.rsplit(".", 1)[-1] for column in columns}
 
 
-class FileFormatter(DataClassBaseFormatter[File], dataclass_type=File):
+class FileFormatter(ModelBaseFormatter[File], model_type=File):
     """Custom Dataclass Formatter for [File][cta.sdk.models.file.File]."""
 
     @override
@@ -35,7 +35,7 @@ class FileFormatter(DataClassBaseFormatter[File], dataclass_type=File):
         return last_segment_labels(FILE_COLUMNS)
 
 
-class RecycleBinTapeFileFormatter(DataClassBaseFormatter[RecycleBinTapeFile], dataclass_type=RecycleBinTapeFile):
+class RecycleBinTapeFileFormatter(ModelBaseFormatter[RecycleBinTapeFile], model_type=RecycleBinTapeFile):
     """Custom Dataclass Formatter for [RecycleBinTapeFile][cta.sdk.models.recycle_bin_tape_file.RecycleBinTapeFile]."""
 
     @override

@@ -6,8 +6,8 @@
 from datetime import UTC, datetime
 
 import pytest
-from cta.cli.display.formatters import DataClassFormatterProvider, DataClassProtocol
-from cta.cli.display.printers import print_dataclasses  # also registers the custom formatters
+from cta.cli.display.formatters import ModelFormatterProvider, ModelProtocol
+from cta.cli.display.printers import print_models  # also registers the custom formatters
 from cta.sdk.models import (
     ArchiveFile,
     DiskFile,
@@ -28,9 +28,9 @@ FILE = File(
 )
 
 
-def table_row(obj: DataClassProtocol) -> dict[str, str]:
+def table_row(obj: ModelProtocol) -> dict[str, str]:
     """Return the cells of the table row of `obj`, by header."""
-    formatter = DataClassFormatterProvider.get(type(obj))
+    formatter = ModelFormatterProvider.get(type(obj))
     headers = [header.plain for header in formatter.table_headers(obj)]
     return dict(zip(headers, (value.plain for value in formatter.table_entry(obj)), strict=True))
 
@@ -38,7 +38,7 @@ def table_row(obj: DataClassProtocol) -> dict[str, str]:
 class TestQueueSummaryFormatter:
     def test_group_value_column_is_named_after_the_grouping_field(self):
         summary = QueueSummary("virtual_organization_name", "vo_ci", queued_file_count=3)
-        formatter = DataClassFormatterProvider.get(QueueSummary)
+        formatter = ModelFormatterProvider.get(QueueSummary)
 
         headers = [header.plain for header in formatter.table_headers(summary)]
         entry = formatter.table_entry(summary)
@@ -47,7 +47,7 @@ class TestQueueSummaryFormatter:
         assert entry[0].plain == "vo_ci"
 
     def test_summaries_are_printed(self, capsys: pytest.CaptureFixture[str]):
-        print_dataclasses([QueueSummary("tape_pool_name", "tp_ci"), QueueSummary("tape_pool_name", "tp_other")])
+        print_models([QueueSummary("tape_pool_name", "tp_ci"), QueueSummary("tape_pool_name", "tp_other")])
 
         out = capsys.readouterr().out
         assert "TAPE_POOL" in out
@@ -68,7 +68,7 @@ class TestFailedRequestFormatter:
             total_retries=3,
             logs=["first failure", "second failure"],
         )
-        formatter = DataClassFormatterProvider.get(FailedRequest)
+        formatter = ModelFormatterProvider.get(FailedRequest)
 
         headers = [header.plain for header in formatter.table_headers(failed_request)]
         entry = dict(zip(headers, (value.plain for value in formatter.table_entry(failed_request)), strict=True))

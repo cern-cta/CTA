@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from typing import Annotated, Any, Final
 
 import pytest
-from cta.common.dataclasses import (
-    DataclassProtocol,
-    flatten_dataclass_class,
-    flatten_dataclass_instance,
+from cta.common.models import (
+    ModelProtocol,
+    flatten_model,
+    flatten_model_type,
 )
 
 
@@ -143,15 +143,15 @@ class Person:
         ),
     ],
 )
-def test_flatten_dataclass_instance(
-    dataclass_instance: DataclassProtocol,
+def test_flatten_model(
+    dataclass_instance: ModelProtocol,
     max_depth: int | None,
     extra_flatten_fields: tuple[str, ...],
     include_properties: bool,
     expected: dict[str, Any],
 ):
     assert (
-        flatten_dataclass_instance(
+        flatten_model(
             dataclass_instance,
             max_depth,
             extra_flatten_fields=extra_flatten_fields,
@@ -255,7 +255,7 @@ def test_flatten_dataclass_instance(
         ),
     ],
 )
-def test_flatten_dataclass_class(
+def test_flatten_model_type(
     dataclass_class: type,
     max_depth: int | None,
     extra_flatten_fields: tuple[str, ...],
@@ -263,7 +263,7 @@ def test_flatten_dataclass_class(
     expected: list[tuple[str, frozenset[type]]],
 ):
     assert (
-        flatten_dataclass_class(
+        flatten_model_type(
             dataclass_class, max_depth, extra_flatten_fields=extra_flatten_fields, include_properties=include_properties
         )
         == expected

@@ -9,7 +9,7 @@ adding optional serial number and connection state attributes.
 
 from dataclasses import dataclass
 
-from cta.common import copy_dataclass
+from cta.common import copy_model
 from cta.common.prometheus import Labels
 from cta.sdk.models import Drive
 from cta.tapeserver.sdk.repositories.protocols.drive import DriveLibraryLocation, LocatedNamedDrive
@@ -42,7 +42,7 @@ class EnrichedDrive(Drive):
         """
         if local_drive is None:
             return cls(
-                **copy_dataclass(cta_drive),
+                **copy_model(cta_drive),
                 local_serial_number=None,
                 location=None,
             )
@@ -51,7 +51,7 @@ class EnrichedDrive(Drive):
             raise ValueError("Mismatch between local_drive.name and cta_drive.name")
 
         return cls(
-            **copy_dataclass(cta_drive),
+            **copy_model(cta_drive),
             local_serial_number=local_drive.serial_number,
             location=local_drive.location,
         )

@@ -5,7 +5,7 @@
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
-from cta.cli.display.printers import print_dataclasses
+from cta.cli.display.printers import print_models
 from cta.sdk.models import LibraryState
 from rich import print
 
@@ -69,7 +69,7 @@ def enable(obj: AppContext, name: str):
 def list_command(obj: AppContext, disabled: bool | None):
     """List logical libraries registered in CTA."""
     state = None if disabled is None else (LibraryState.DISABLED if disabled else LibraryState.ENABLED)
-    print_dataclasses(obj.cta_client.logical_library.list(state=state), display_config=obj.config.display)
+    print_models(obj.cta_client.logical_library.list(state=state), display_config=obj.config.display)
 
 
 @logical_library.command()
@@ -77,7 +77,7 @@ def list_command(obj: AppContext, disabled: bool | None):
 @click.pass_obj
 def get(obj: AppContext, name: str):
     """Get logical library registered in CTA."""
-    print_dataclasses(obj.cta_client.logical_library.get(name), display_config=obj.config.display)
+    print_models(obj.cta_client.logical_library.get(name), display_config=obj.config.display)
 
 
 @logical_library.command(aliases=["rm"])

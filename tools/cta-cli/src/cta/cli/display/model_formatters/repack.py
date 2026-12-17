@@ -3,11 +3,11 @@
 
 from typing import override
 
-from cta.cli.display.formatters import DataClassBaseFormatter
+from cta.cli.display.formatters import ModelBaseFormatter
 from cta.sdk.models import RepackQueue
 
 
-class RepackQueueFormatter(DataClassBaseFormatter[RepackQueue], dataclass_type=RepackQueue):
+class RepackQueueFormatter(ModelBaseFormatter[RepackQueue], model_type=RepackQueue):
     """Custom Dataclass Formatter for [RepackQueue][cta.sdk.models.repack_queue.RepackQueue]."""
 
     @override

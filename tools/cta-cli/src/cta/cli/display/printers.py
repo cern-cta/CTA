@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Printers for outputting dataclass objects in various formats.
+"""Printers for outputting models in various formats.
 
-This module provides functions for printing dataclass objects in different
+This module provides functions for printing models in different
 output formats: raw (string representation), JSON, and table display.
 """
 
@@ -16,17 +16,17 @@ from rich import print, print_json
 from rich.console import Console
 from rich.table import Table
 
-from .dataclass_formatters import load_all_formatters
-from .formatters import DataClassFormatterProvider, DataClassProtocol
+from .formatters import ModelFormatterProvider, ModelProtocol
+from .model_formatters import load_all_formatters
 
 load_all_formatters()
 
 
-def raw_print(objects: DataClassProtocol | Iterable[DataClassProtocol]) -> None:
-    """Print dataclass objects in raw string format.
+def raw_print(objects: ModelProtocol | Iterable[ModelProtocol]) -> None:
+    """Print models in raw string format.
 
     Args:
-        objects: A single dataclass object or sequence of dataclass objects.
+        objects: A single model or sequence of models.
     """
     if not isinstance(objects, Iterable):
         return print(objects)
@@ -46,22 +46,22 @@ def raw_print(objects: DataClassProtocol | Iterable[DataClassProtocol]) -> None:
 
 
 def print_as_json(
-    objects: DataClassProtocol | Iterable[DataClassProtocol],
+    objects: ModelProtocol | Iterable[ModelProtocol],
     display_config: DisplayConfig | None = None,
 ) -> None:
-    """Print dataclass objects in JSON format.
+    """Print models in JSON format.
 
     Each object is output as a separate JSON line (JSONL format).
 
     Args:
-        objects: A single dataclass object or sequence of dataclass objects.
+        objects: A single model or sequence of models.
     """
     display_config = display_config or DisplayConfig()
     highligth = display_config.pretty_json
     indent = 2 if display_config.pretty_json else None
 
     if not isinstance(objects, Iterable):
-        print_json(DataClassFormatterProvider.get(type(objects)).to_json(objects), highlight=highligth, indent=indent)
+        print_json(ModelFormatterProvider.get(type(objects)).to_json(objects), highlight=highligth, indent=indent)
         return
 
     iterator = iter(objects)
@@ -72,7 +72,7 @@ def print_as_json(
         print()
         return
 
-    formatter = DataClassFormatterProvider.get(type(first))
+    formatter = ModelFormatterProvider.get(type(first))
 
     print_json(formatter.to_json(first), highlight=highligth, indent=indent)
 
@@ -81,17 +81,17 @@ def print_as_json(
 
 
 def print_as_table(
-    objects: DataClassProtocol | Iterable[DataClassProtocol],
+    objects: ModelProtocol | Iterable[ModelProtocol],
     title: str | None = None,
     display_config: DisplayConfig | None = None,
 ) -> None:
-    """Print dataclass objects in table format.
+    """Print models in table format.
 
     For a single object, prints a key-value table. For multiple objects,
     prints a columnar table with one row per object.
 
     Args:
-        objects: A single dataclass object or sequence of dataclass objects.
+        objects: A single model or sequence of models.
         format: Output format - "table" or "long-table".
         title: Optional title for the table.
         chunk_size: Number of objects to include in each chunk for display.
@@ -99,7 +99,7 @@ def print_as_table(
     display_config = display_config or DisplayConfig()
 
     if display_config.pretty_table and is_dataclass(objects):
-        return print(DataClassFormatterProvider.get(type(objects)).to_table(objects))
+        return print(ModelFormatterProvider.get(type(objects)).to_table(objects))
 
     console = Console(width=1000)
 
@@ -128,12 +128,12 @@ def print_as_table(
         (),
     )
 
-    dataclass_formatter = DataClassFormatterProvider.get(type(first_chunk[0]), *exclude_fields)
+    formatter = ModelFormatterProvider.get(type(first_chunk[0]), *exclude_fields)
 
-    table_headers = dataclass_formatter.table_headers(first_chunk[0])
-    table_columns_parameters = dataclass_formatter.table_columns_parameters(chunk=chunk)
+    table_headers = formatter.table_headers(first_chunk[0])
+    table_columns_parameters = formatter.table_columns_parameters(chunk=chunk)
 
-    def make_table(chunk: Iterable[DataClassProtocol], *, show_header: bool) -> Table:
+    def make_table(chunk: Iterable[ModelProtocol], *, show_header: bool) -> Table:
         table = Table(
             box=None,
             show_edge=False,
@@ -146,7 +146,7 @@ def print_as_table(
             table.add_column(header, **params)
 
         for obj in chunk:
-            table.add_row(*(dataclass_formatter.table_entry(obj)))
+            table.add_row(*(formatter.table_entry(obj)))
 
         return table
 
@@ -155,18 +155,18 @@ def print_as_table(
         console.print(make_table(chunk, show_header=False), markup=False)
 
 
-def print_dataclasses(
-    objects: DataClassProtocol | Iterable[DataClassProtocol],
+def print_models(
+    objects: ModelProtocol | Iterable[ModelProtocol],
     display_config: DisplayConfig | None = None,
     title: str | None = None,
 ):
-    """Print dataclass objects in the specified format.
+    """Print models in the specified format.
 
-    This is the main entry point for printing dataclass objects.
+    This is the main entry point for printing models.
     Dispatches to the appropriate printer based on the format parameter.
 
     Args:
-        objects: A single dataclass object or iterable of dataclass objects.
+        objects: A single model or iterable of models.
         display_config: Configuration for display settings.
         title: Optional title for the table.
 

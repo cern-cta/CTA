@@ -79,7 +79,7 @@ class TableColumnsConfig:
     a list fields to force-exclude in the table output.
 
     Attributes:
-        table_name: The name of the dataclass type in PascalCase
+        table_name: The name of the model type in PascalCase
         exclude_fields: A list of attributes to exclude from the table output (CTA sdk naming convention with .
             separation)
     """
