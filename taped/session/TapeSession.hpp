@@ -73,6 +73,7 @@ private:
   VolumeInfo m_volInfo {};
   System::virtualWrapper& m_sysWrapper;
   const TransfersConfig m_transfersConfig;
+  const bool m_useEncryption;
   const bool m_hardwareRao;
   const bool m_softwareRao;
   const uint32_t m_tapeLoadTimeoutSecs;

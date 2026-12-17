@@ -127,9 +127,8 @@ void ReadtpCmd::readAndSetConfiguration(const std::string& userName, const Readt
                                                m_log);
 
   // Configure encryption
-  const std::string encryptionKeyFile =
-    (tapedConfig.transfers.encryption_enabled ? tapedConfig.transfers.encryption->key_file : std::string {});
-  const bool useEncryption = tapedConfig.transfers.encryption_enabled;
+  const bool useEncryption = tapedConfig.featureEnabled(tape::daemon::TapedConfig::Feature::Encryption);
+  const std::string encryptionKeyFile = useEncryption ? tapedConfig.transfers.encryption_key_file : std::string {};
   m_encryptionControl = std::make_unique<cta::tape::daemon::EncryptionControl>(useEncryption, encryptionKeyFile);
 
   // Configure catalogue
