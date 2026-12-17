@@ -129,8 +129,8 @@ COPY --from=python_context . /tmp/cta-python
 ENV UV_PYTHON_INSTALL_DIR=/opt/cta/python
 ENV UV_NO_CACHE=1
 RUN uv venv --managed-python --python "$(cat /tmp/cta-python/.python-version)" /opt/cta/venv && \
-    uv pip install --python /opt/cta/venv/bin/python --require-hashes --no-deps -r /tmp/cta-python/requirements.txt && \
-    uv pip install --python /opt/cta/venv/bin/python --no-deps /tmp/cta-python/*.whl && \
+    uv pip install --no-build --python /opt/cta/venv/bin/python --require-hashes --no-deps -r /tmp/cta-python/requirements.txt && \
+    uv pip install --no-build --python /opt/cta/venv/bin/python --no-deps /tmp/cta-python/*.whl && \
     uv pip check --python /opt/cta/venv/bin/python
 
 FROM base AS cta-tools
