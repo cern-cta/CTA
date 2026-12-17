@@ -3,6 +3,7 @@
 
 from dataclasses import replace
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from cta.sdk.daos.mock import QueueDaoMock
@@ -43,11 +44,16 @@ class TestSummary:
         assert summary.tapes_count == 1
 
     def test_summary_rejects_mixed_request_types(self, dao: QueueDaoMock):
-        with pytest.raises(ValueError, match="Only treat same type"):
+        with pytest.raises(ValueError, match="must all be archive queues, or all retrieve queues"):
             QueueDaoMock.summary(list(dao.list()), group_by="tape_pool_name")
 
     def test_summary_empty(self, dao: QueueDaoMock):
         assert QueueDaoMock.summary([], group_by="tape_pool_name") == []
+
+    def test_summary_rejects_unknown_fields(self):
+        group_by: Any = "vid"
+        with pytest.raises(ValueError, match="expected one of tape_pool_name, "):
+            QueueDaoMock.summary([], group_by=group_by)
 
 
 def _queue(request_type: RequestType, tape_pool_name: str, vid: str | None = None, *, files: int = 1) -> Queue:

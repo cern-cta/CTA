@@ -13,9 +13,9 @@ mod tests;
 pub use failed_request::{FailedRequest, FailedRequestDiskFile, FailedRequestSummary};
 #[cfg(feature = "python")]
 pub use failed_request::{PyFailedRequest, PyFailedRequestDiskFile, PyFailedRequestSummary};
-#[cfg(feature = "python")]
-pub use queue::PyQueue;
 pub use queue::{GroupBy, MixedRequestTypesError, OrderBy, Queue, QueueSummary, summarize};
+#[cfg(feature = "python")]
+pub use queue::{PyQueue, PyQueueSummary, py_summarize};
 #[cfg(feature = "python")]
 pub use repack_queue::{PyRepackDestination, PyRepackQueue, PyRepackStartInfo, PyRepackStatistics};
 pub use repack_queue::{

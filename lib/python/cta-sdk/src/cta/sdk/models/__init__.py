@@ -47,6 +47,7 @@ from cta.sdk._native import (
     FailedRequestDiskFile,
     FailedRequestSummary,
     File,
+    GroupBy,
     GroupMountRule,
     LabelFormat,
     LibraryState,
@@ -55,9 +56,11 @@ from cta.sdk._native import (
     Metadata,
     MountPolicy,
     MountType,
+    OrderBy,
     Owner,
     PhysicalLibrary,
     Queue,
+    QueueSummary,
     RecycleBinTapeFile,
     RepackDestination,
     RepackOperation,
@@ -80,9 +83,8 @@ from cta.sdk._native import (
     UserMountRule,
     VerificationStatus,
     VirtualOrganization,
+    summarize,
 )
-
-from .queue import GroupBy, OrderBy, QueueSummary, summarize
 
 __all__ = [
     "ActivityMountRule",

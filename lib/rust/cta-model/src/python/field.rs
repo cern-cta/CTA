@@ -9,11 +9,15 @@ use jiff::Timestamp;
 use pyo3::{
     exceptions::{PyTypeError, PyValueError},
     prelude::*,
-    types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString},
+    types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString, PyTuple},
 };
+use strum::VariantNames;
 
 use super::list_of;
-use crate::file::HexBytes;
+use crate::{
+    file::HexBytes,
+    scheduler::{GroupBy, OrderBy},
+};
 
 /// The type of a field of a model, as seen from Python.
 pub trait PyField: Sized + 'static {
@@ -76,6 +80,7 @@ plain_field! {
     bool => |py| Ok(py.get_type::<PyBool>().into_any()), |value| value.extract();
     u32 => |py| Ok(py.get_type::<PyInt>().into_any()), |value| value.extract();
     u64 => |py| Ok(py.get_type::<PyInt>().into_any()), |value| value.extract();
+    usize => |py| Ok(py.get_type::<PyInt>().into_any()), |value| value.extract();
     f64 => |py| Ok(py.get_type::<PyFloat>().into_any()), |value| value.extract();
     Timestamp => |py| py.import("datetime")?.getattr("datetime"), load_timestamp;
     Duration => |py| py.import("datetime")?.getattr("timedelta"), load_duration;
@@ -214,6 +219,52 @@ impl<T: PyField> PyField for Vec<T> {
         value.try_iter()?.map(|item| T::load(&item?)).collect()
     }
 }
+
+/// The value of an enum which is a `typing.Literal` in Python.
+pub(crate) fn parse_literal<T: FromStr + VariantNames>(text: &str) -> PyResult<T> {
+    text.parse().map_err(|_| {
+        PyValueError::new_err(format!(
+            "invalid value {text:?}: expected one of {}",
+            T::VARIANTS.join(", ")
+        ))
+    })
+}
+
+/// The enums which are a `typing.Literal` in Python: the names of fields, given as strings
+macro_rules! literal_field {
+    ($($type:ty),*) => {
+        $(
+            impl PyField for $type {
+                type Stored = Self;
+
+                fn hint(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+                    py.import("typing")?
+                        .getattr("Literal")?
+                        .get_item(PyTuple::new(py, Self::VARIANTS)?)
+                }
+
+                fn store(self, _: Python<'_>) -> PyResult<Self> {
+                    Ok(self)
+                }
+
+                fn from_py(value: &Bound<'_, PyAny>) -> PyResult<Self> {
+                    parse_literal(&value.extract::<String>()?)
+                }
+
+                fn to_py(stored: &Self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+                    let name: &'static str = (*stored).into();
+                    Ok(PyString::new(py, name).into_any().unbind())
+                }
+
+                fn load(value: &Bound<'_, PyAny>) -> PyResult<Self> {
+                    Self::from_py(value)
+                }
+            }
+        )*
+    };
+}
+
+literal_field!(GroupBy, OrderBy);
 
 /// An enum, which is an `enum.Enum` in Python.
 ///

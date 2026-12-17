@@ -21,7 +21,7 @@ import textwrap
 import types
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, Final, get_args, get_origin, get_overloads, get_type_hints
+from typing import Annotated, Any, Final, Literal, get_args, get_origin, get_overloads, get_type_hints
 
 from cta.sdk import _native
 from cta.sdk.daos import protocols
@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from ipaddress import IPv4Address, IPv6Address
-from typing import Annotated, Any, Final, Self, final, overload
+from typing import Annotated, Any, Final, Literal, Self, final, overload
 
 from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
 '''
@@ -54,6 +54,12 @@ _METHODS = {
         "from_json": "@classmethod\ndef from_json(cls, raw: str) -> Self | None:",
         "to_json": "def to_json(self) -> str:",
     },
+}
+
+# The string literals, which have no documentation at runtime.
+_LITERALS = {
+    "GroupBy": "The field the queues are grouped by in a summary.",
+    "OrderBy": "The field the summaries are sorted by.",
 }
 
 # The classes of the data access objects, with the protocol their methods implement.
@@ -115,9 +121,18 @@ def check_health(
 {doc}
 """
 
+_SUMMARIZE = """
+def summarize(
+    queues: Iterable[Queue], group_by: GroupBy, order_by: OrderBy = "queued_byte_count"
+) -> list[QueueSummary]:
+{doc}
+"""
 
-def _type_name(hint: Any) -> str:
+
+def _type_name(hint: Any) -> str:  # noqa: PLR0911 - a case per kind of type
     origin, args = get_origin(hint), get_args(hint)
+    if origin is Literal:
+        return next(name for name in _LITERALS if getattr(_native, name) == hint)
     if hint is ...:
         return "..."
     if origin is Final:
@@ -148,6 +163,11 @@ def _indented(lines: list[str]) -> list[str]:
 def _enum(cls: type[Enum]) -> str:
     body = [*_docstring(cls.__doc__), "", *(f'{member.name} = "{member.value}"' for member in cls)]
     return f"class {cls.__name__}(Enum):\n" + textwrap.indent("\n".join(body), "    ") + "\n"
+
+
+def _literal(name: str, doc: str) -> str:
+    values = ", ".join(f'"{value}"' for value in get_args(getattr(_native, name)))
+    return f'{name} = Literal[{values}]\n"""{doc}"""\n'
 
 
 def _key_types(cls: type[Any]) -> list[str]:
@@ -251,10 +271,19 @@ def stubs() -> str:
     enums = [c for c in classes if issubclass(c, Enum)]
     models = [c for c in classes if dataclasses.is_dataclass(c)]
     return (
-        "\n".join([_HEADER, *map(_enum, enums), *map(_model, models), *(_dao(*dao) for dao in _DAOS.items())])
+        "\n".join(
+            [
+                _HEADER,
+                *map(_enum, enums),
+                *(_literal(*literal) for literal in _LITERALS.items()),
+                *map(_model, models),
+                *(_dao(*dao) for dao in _DAOS.items()),
+            ]
+        )
         + _client()
         + _workflow_client()
         + _HEALTH_CHECK.format(doc=_documentation(_native.check_health, 4))
+        + _SUMMARIZE.format(doc=_documentation(_native.summarize, 4))
     )
 
 

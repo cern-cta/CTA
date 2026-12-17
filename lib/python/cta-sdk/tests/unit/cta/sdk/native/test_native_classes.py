@@ -60,16 +60,15 @@ def test_client_stub_has_the_native_arguments(name: str):
     assert defaults == [None if p.default is p.empty else p.default for p in parameters if p.kind is p.KEYWORD_ONLY]
 
 
-def test_function_stub_has_the_native_arguments():
+@pytest.mark.parametrize("name", ["check_health", "summarize"])
+def test_function_stub_has_the_native_arguments(name: str):
     stub = ast.parse((_SDK / "src" / "cta" / "sdk" / "_native.pyi").read_text())
-    [function] = [node for node in stub.body if isinstance(node, ast.FunctionDef)]
-    parameters = inspect.signature(getattr(_native, function.name)).parameters.values()
-    assert [a.arg for a in function.args.posonlyargs] == [p.name for p in parameters if p.kind is p.POSITIONAL_ONLY]
-    defaults = {
-        a.arg: d and ast.literal_eval(d)
-        for a, d in zip(function.args.kwonlyargs, function.args.kw_defaults, strict=True)
-    }
-    assert defaults == {p.name: p.default for p in parameters if p.kind is p.KEYWORD_ONLY}
+    [function] = [node for node in stub.body if isinstance(node, ast.FunctionDef) and node.name == name]
+    function.returns = None
+    for argument in ast.walk(function.args):
+        if isinstance(argument, ast.arg):
+            argument.annotation = None
+    assert f"({ast.unparse(function.args)})" == str(inspect.signature(getattr(_native, name)))
 
 
 _DAOS = [name for name, _ in inspect.getmembers(_native, inspect.isclass) if name.endswith("Dao")]

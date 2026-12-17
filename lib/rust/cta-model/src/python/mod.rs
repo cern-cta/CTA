@@ -23,8 +23,8 @@ use pyo3::{
 
 mod field;
 
-pub(crate) use field::enum_class;
 pub use field::{PyEnum, PyField};
+pub(crate) use field::{enum_class, parse_literal};
 
 /// The description of a field or of a property
 pub(crate) struct FieldInfo<'py> {

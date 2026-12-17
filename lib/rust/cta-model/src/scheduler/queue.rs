@@ -11,8 +11,10 @@ use std::{
 use cta_protobuf::cta::admin::ShowQueuesItem;
 use jiff::Timestamp;
 use serde::Serialize;
-use strum::{Display, EnumString, IntoStaticStr};
+use strum::{Display, EnumString, IntoStaticStr, VariantNames};
 
+#[cfg(feature = "python")]
+use crate::python::{PyField, parse_literal};
 use crate::{
     ConversionError, Keyed, PyModel,
     convert::{non_empty, optional_timestamp},
@@ -97,7 +99,17 @@ impl TryFrom<ShowQueuesItem> for Queue {
 
 /// The field the queues are grouped by in a [`summarize`].
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+    VariantNames,
 )]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
@@ -123,7 +135,18 @@ impl GroupBy {
 
 /// The field the summaries are sorted by in a [`summarize`].
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+    VariantNames,
 )]
 #[strum(serialize_all = "snake_case")]
 #[serde(rename_all = "snake_case")]
@@ -176,7 +199,7 @@ impl OrderBy {
 }
 
 /// The queues sharing a value of a field, summed up (see [`summarize`]).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(group_by, group_value)]
 pub struct QueueSummary {
     /// The field the queues are grouped by
@@ -184,28 +207,40 @@ pub struct QueueSummary {
     /// Its value in this group
     pub group_value: String,
     /// Lowest minimum request age
+    #[model(default)]
     pub min_age: Duration,
     /// Age of the oldest request
+    #[model(default)]
     pub oldest_age: Duration,
     /// Files queued
+    #[model(default)]
     pub queued_file_count: u64,
     /// Bytes queued
+    #[model(default, unit = Byte)]
     pub queued_byte_count: u64,
     /// Drives currently mounted
+    #[model(default)]
     pub mount_count: u64,
     /// Files transferred by the current mounts
+    #[model(default)]
     pub transferred_file_count: u64,
     /// Bytes transferred by the current mounts
+    #[model(default, unit = Byte)]
     pub transferred_byte_count: u64,
     /// Distinct tapes the requests are for (retrieves only)
+    #[model(default)]
     pub tapes_count: Option<usize>,
     /// Files on the tapes of the pools
+    #[model(default)]
     pub tapes_file_count: u64,
     /// Bytes on the tapes of the pools
+    #[model(default, unit = Byte)]
     pub tapes_byte_count: u64,
     /// Capacity of the tapes of the pools
+    #[model(default, unit = Byte)]
     pub tapes_capacity: u64,
     /// Highest priority
+    #[model(default)]
     pub highest_priority: u64,
 }
 
@@ -270,4 +305,31 @@ pub fn summarize(
         .collect();
     summaries.sort_by_key(|summary| order_by.value(summary));
     Ok(summaries)
+}
+
+/// Sum up the queues sharing a value of `group_by`, sorted by `order_by` (ascending).
+///
+/// The queues must all have the same request type; the distinct tapes are counted for retrieve queues only.
+///
+/// # Errors
+///
+/// Mixing archive and retrieve queues raises a `ValueError`.
+#[cfg(feature = "python")]
+#[pyo3::pyfunction]
+#[pyo3(name = "summarize", signature = (queues, group_by, order_by="queued_byte_count"))]
+pub fn py_summarize(
+    queues: &pyo3::Bound<'_, pyo3::PyAny>,
+    group_by: &str,
+    order_by: &str,
+) -> pyo3::PyResult<Vec<pyo3::Py<PyQueueSummary>>> {
+    let summaries = summarize(
+        &Vec::<Queue>::load(queues)?,
+        parse_literal(group_by)?,
+        parse_literal(order_by)?,
+    )
+    .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+    summaries
+        .into_iter()
+        .map(|summary| summary.store(queues.py()))
+        .collect()
 }

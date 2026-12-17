@@ -40,7 +40,8 @@ mod _native {
         },
         scheduler::{
             PyFailedRequest, PyFailedRequestDiskFile, PyFailedRequestSummary, PyQueue,
-            PyRepackDestination, PyRepackQueue, PyRepackStartInfo, PyRepackStatistics,
+            PyQueueSummary, PyRepackDestination, PyRepackQueue, PyRepackStartInfo,
+            PyRepackStatistics, py_summarize,
         },
         tape::{
             PyMediaType, PyTape, PyTapeLog, PyTapeMetadata, PyTapePool, PyTapePoolStatistics,
@@ -50,9 +51,9 @@ mod _native {
     use cta_model::{
         file::ChecksumAlgorithm,
         library::{DriveOperatingState, LibraryState, MountType, TapeSessionState},
-        python::PyEnum,
+        python::{PyEnum, PyField},
         routing::ArchiveRouteType,
-        scheduler::{RepackOperation, RepackState, RequestType},
+        scheduler::{GroupBy, OrderBy, RepackOperation, RepackState, RequestType},
         tape::{LabelFormat, TapeState},
     };
     use pyo3::prelude::*;
@@ -75,6 +76,9 @@ mod _native {
         add_enum::<RequestType>(module)?;
         add_enum::<TapeSessionState>(module)?;
         add_enum::<TapeState>(module)?;
+        // string literals
+        module.add("GroupBy", GroupBy::hint(module.py())?)?;
+        module.add("OrderBy", OrderBy::hint(module.py())?)?;
         Ok(())
     }
 }

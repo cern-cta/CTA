@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 from ipaddress import IPv4Address, IPv6Address
-from typing import Annotated, Any, Final, Self, final, overload
+from typing import Annotated, Any, Final, Literal, Self, final, overload
 
 from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
 
@@ -187,6 +187,25 @@ class TapeState(Enum):
     EXPORTED = "EXPORTED"
     REPACKING = "REPACKING"
     REPACKING_DISABLED = "REPACKING_DISABLED"
+
+GroupBy = Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
+"""The field the queues are grouped by in a summary."""
+
+OrderBy = Literal[
+    "min_age",
+    "oldest_age",
+    "queued_file_count",
+    "queued_byte_count",
+    "mount_count",
+    "transferred_file_count",
+    "transferred_byte_count",
+    "tapes_count",
+    "tapes_file_count",
+    "tapes_byte_count",
+    "tapes_capacity",
+    "highest_priority",
+]
+"""The field the summaries are sorted by."""
 
 @dataclass
 class ActivityMountRule:
@@ -724,6 +743,41 @@ class Queue:
     tapes_capacity: Annotated[int, Byte]
     """Capacity of the tapes of the pool (archives only)"""
     def key(self) -> tuple[RequestType, str, str | None]:
+        """Return the identity of the resource."""
+
+@dataclass
+class QueueSummary:
+    """The queues sharing a value of a field, summed up (see `summarize`)."""
+
+    group_by: Final[GroupBy]
+    """The field the queues are grouped by"""
+    group_value: Final[str]
+    """Its value in this group"""
+    min_age: timedelta = ...
+    """Lowest minimum request age"""
+    oldest_age: timedelta = ...
+    """Age of the oldest request"""
+    queued_file_count: int = ...
+    """Files queued"""
+    queued_byte_count: Annotated[int, Byte] = ...
+    """Bytes queued"""
+    mount_count: int = ...
+    """Drives currently mounted"""
+    transferred_file_count: int = ...
+    """Files transferred by the current mounts"""
+    transferred_byte_count: Annotated[int, Byte] = ...
+    """Bytes transferred by the current mounts"""
+    tapes_count: int | None = ...
+    """Distinct tapes the requests are for (retrieves only)"""
+    tapes_file_count: int = ...
+    """Files on the tapes of the pools"""
+    tapes_byte_count: Annotated[int, Byte] = ...
+    """Bytes on the tapes of the pools"""
+    tapes_capacity: Annotated[int, Byte] = ...
+    """Capacity of the tapes of the pools"""
+    highest_priority: int = ...
+    """Highest priority"""
+    def key(self) -> tuple[GroupBy, str]:
         """Return the identity of the resource."""
 
 @dataclass
@@ -2162,4 +2216,14 @@ def check_health(
 
     A server which cannot be reached or does not answer raises a `BackendError`, and an invalid URL or timeout a
     `ValueError`.
+    """
+
+def summarize(
+    queues: Iterable[Queue], group_by: GroupBy, order_by: OrderBy = "queued_byte_count"
+) -> list[QueueSummary]:
+    """Sum up the queues sharing a value of `group_by`, sorted by `order_by` (ascending).
+
+    The queues must all have the same request type; the distinct tapes are counted for retrieve queues only.
+
+    Mixing archive and retrieve queues raises a `ValueError`.
     """
