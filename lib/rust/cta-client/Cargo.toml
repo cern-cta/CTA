@@ -21,6 +21,15 @@
 [features]
   # The records and the workflow messages as proto3 JSON (`AdminClient::stream_json`, ...), as printed by `cta-admin --jsonl`
   json = ["cta-protobuf/json", "dep:serde", "dep:serde_json"]
+  # The Python client, for `cta-sdk-native`: what is linked with it only works as a Python extension module
+  python = [
+    "cta-model/python",
+    "dep:pyo3",
+    "dep:url",
+    "tokio/fs",
+    "tokio/macros",
+    "tokio/rt-multi-thread",
+  ]
 
 [dependencies]
   bon               = { workspace = true }
@@ -29,10 +38,12 @@
   cta-model         = { workspace = true }
   cta-protobuf      = { workspace = true }
   jiff              = { workspace = true }
+  pyo3              = { workspace = true, optional = true }
   tonic             = { workspace = true, features = ["tls-native-roots", "tls-ring"] }
   tokio             = { workspace = true, features = ["time"] }
   tokio-stream      = { workspace = true }
   thiserror         = { workspace = true }
+  url               = { workspace = true, optional = true }
   serde             = { workspace = true, optional = true }
   serde_json        = { workspace = true, optional = true }
   strum             = { workspace = true, features = ["derive"] }

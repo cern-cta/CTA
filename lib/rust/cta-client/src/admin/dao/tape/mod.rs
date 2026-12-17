@@ -4,7 +4,7 @@
 //! Tapes (`tape`), tape pools and media types
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::tape::{Tape, TapeState, VerificationStatus};
 
 use crate::admin::{AdminError, AdminStream, commands::tape, dao::exactly_one};
@@ -15,12 +15,16 @@ mod pool;
 mod tests;
 
 pub use media_type::MediaTypes;
+#[cfg(feature = "python")]
+pub use pool::PyTapePoolDao;
 pub use pool::TapePools;
 
 /// Tapes (`tape`): see [`Tape`].
 #[admin_dao]
 pub struct Tapes;
 
+/// Tape management.
+#[py_dao(TapeDao)]
 #[bon]
 impl Tapes {
     /// The tape with the volume identifier `vid`.

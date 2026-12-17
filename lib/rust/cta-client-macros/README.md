@@ -8,3 +8,4 @@ and provides the types the generated code refers to.
   of `cta_client::typed_admin_cmd` for the syntax.
 - **`#[admin_dao]`** turns a unit struct into a data access object of `cta-client`: a handle on the `AdminClient`,
   and the accessor of `AdminClient` returning it. Only usable within `cta-client`.
+- **`#[py_dao]`** generates the Python class of a data access object, with the `python` feature of `cta-client`.

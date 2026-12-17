@@ -4,7 +4,7 @@
 //! Tape pools (`tapepool`)
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::tape::TapePool;
 
 use crate::admin::{AdminError, AdminStream, commands::tape_pool, dao::exactly_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::tape_pool, dao::exactly_on
 #[admin_dao]
 pub struct TapePools;
 
+/// Tape pool management.
+#[py_dao(TapePoolDao)]
 #[bon]
 impl TapePools {
     /// The tape pool named `name`.

@@ -68,7 +68,7 @@ pub(crate) fn expand(args: TokenStream2, mut input: ItemStruct) -> syn::Result<T
 }
 
 /// `TapePools` → `tape_pools`
-fn snake_case(pascal: &str) -> String {
+pub(crate) fn snake_case(pascal: &str) -> String {
     let mut snake = String::with_capacity(pascal.len() + 4);
     for (i, c) in pascal.chars().enumerate() {
         if c.is_uppercase() {

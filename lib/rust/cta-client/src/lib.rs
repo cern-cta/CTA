@@ -14,6 +14,8 @@
 //! | [`admin`] | `cta-admin-api`: [`admin::AdminClient`], the typed admin commands ([`admin::commands`]), the data access objects ([`admin::dao`], e.g. [`admin::dao::TapePools`]), and [`admin::AdminError`] |
 //! | [`workflow`] | `cta-workflow-api`: [`workflow::WorkflowClient`] sending the events of [`cta_model::events`], their requests ([`workflow::WorkflowRequest`]), and [`workflow::WorkflowError`] |
 //!
+//! With the `python` feature, the crate also has the Python classes of the admin API, for the `cta-sdk` package.
+//!
 //! The macros defining the admin commands ([`macro@typed_admin_cmd`], [`admin_cmd!`]) are exported at the root of the
 //! crate.
 //!
@@ -73,6 +75,8 @@
 extern crate self as cta_client;
 
 pub mod admin;
+#[cfg(feature = "python")]
+pub mod python;
 pub mod workflow;
 
 #[doc(inline)]

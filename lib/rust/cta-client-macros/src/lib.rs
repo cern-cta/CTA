@@ -13,11 +13,12 @@ mod admin_dao;
 mod args;
 mod expand;
 mod field;
+mod py_dao;
 mod types;
 
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{DeriveInput, ItemStruct, parse_macro_input};
+use syn::{DeriveInput, Ident, ItemImpl, ItemStruct, parse_macro_input};
 
 use crate::{args::CmdArgs, expand::expand, field::strip_proto_attrs};
 
@@ -136,4 +137,34 @@ pub fn admin_dao(args: TokenStream, input: TokenStream) -> TokenStream {
             quote!(#input #error).into()
         }
     }
+}
+
+/// Generate the Python class of a data access object, with the `python` feature of `cta-client`.
+///
+/// Placed on the `impl` block of the object, before `#[bon]`, with the name of the Python class. The documentation of
+/// the block is the one of the class:
+///
+/// ```ignore
+/// /// Tape management.
+/// #[py_dao(TapeDao)]
+/// #[bon]
+/// impl Tapes { ... }
+/// ```
+///
+/// This generates `PyTapeDao`, with the public methods of the block, and the property `tape` of the Python client
+/// returning it. Without the feature, it generates nothing. It only works within `cta-client`, whose `python` module has
+/// what the generated code uses.
+///
+/// The arguments of the Python methods follow from the Rust ones:
+///
+/// * the key of the resource is positional-only: the `start_fn` arguments of a builder, all the arguments of a `get` or
+///   `delete` without a builder, or the first argument of the other methods;
+/// * the other arguments are keyword-only, with the default value of the builder, or `None` for an `Option`.
+#[proc_macro_attribute]
+pub fn py_dao(args: TokenStream, input: TokenStream) -> TokenStream {
+    let class = parse_macro_input!(args as Ident);
+    let input = parse_macro_input!(input as ItemImpl);
+    // Keep the block in case of error, so that it is reported alone rather than with every use of the methods.
+    let generated = py_dao::expand(&class, &input).unwrap_or_else(syn::Error::into_compile_error);
+    quote!(#input #generated).into()
 }
