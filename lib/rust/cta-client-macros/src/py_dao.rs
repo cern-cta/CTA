@@ -7,11 +7,41 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{
     Attribute, Error, Expr, ExprLit, FnArg, GenericArgument, Ident, ImplItem, ItemImpl, Lit, Meta,
-    Pat, PatType, PathArguments, ReturnType, Signature, Token, Type, Visibility, parse_quote,
+    Pat, PatType, PathArguments, ReturnType, Signature, Token, Type, Visibility,
+    ext::IdentExt,
+    parenthesized,
+    parse::{Parse, ParseStream},
+    parse_quote,
+    punctuated::Punctuated,
     spanned::Spanned,
 };
 
 use crate::admin_dao::snake_case;
+
+/// `TapeFileDao, skip(get, delete)`: the name of the Python class, and the methods written by hand
+pub(crate) struct Args {
+    class: Ident,
+    skipped: Vec<Ident>,
+}
+
+impl Parse for Args {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let class = input.parse()?;
+        let mut skipped = Vec::new();
+        if input.parse::<Option<Token![,]>>()?.is_some() {
+            let keyword: Ident = input.parse()?;
+            if keyword != "skip" {
+                return Err(Error::new(keyword.span(), "expected `skip(...)`"));
+            }
+            let content;
+            parenthesized!(content in input);
+            skipped = Punctuated::<Ident, Token![,]>::parse_terminated(&content)?
+                .into_iter()
+                .collect();
+        }
+        Ok(Self { class, skipped })
+    }
+}
 
 /// What the `#[builder(...)]` of an argument says
 #[derive(Default)]
@@ -77,7 +107,7 @@ impl Argument {
             ty @ Type::ImplTrait(_) => {
                 return Err(Error::new(
                     ty.span(),
-                    "`impl Trait` has no Python counterpart: write this data access object by hand",
+                    "`impl Trait` has no Python counterpart: write this method by hand, and `skip` it",
                 ));
             }
             ty => (ty.clone(), false),
@@ -91,20 +121,37 @@ impl Argument {
         })
     }
 
-    /// The default value in Python
-    fn default(&self) -> syn::Result<Option<TokenStream2>> {
+    /// The default value, and how the Python signature shows it.
+    ///
+    /// The values which are not literals are shown as `...`, except the durations, which can be given in seconds.
+    fn default(&self) -> Option<(TokenStream2, String)> {
+        let ty = &self.ty;
+        if generic_argument(ty, "Option").is_some() {
+            return Some((quote!(None), "None".to_owned()));
+        }
+        Some(match self.builder.default.as_ref()? {
+            BuilderDefault::Value(value) => match literal(value) {
+                Some(text) => (quote!(#value), text),
+                None => (
+                    quote!(crate::python::Argument(#value)),
+                    seconds(value).unwrap_or_else(|| "...".to_owned()),
+                ),
+            },
+            BuilderDefault::Type if is_path(ty, "bool") => (quote!(false), "False".to_owned()),
+            BuilderDefault::Type if is_path(ty, "u64") => (quote!(0), "0".to_owned()),
+            BuilderDefault::Type => (
+                quote!(crate::python::Argument(::core::default::Default::default())),
+                "...".to_owned(),
+            ),
+        })
+    }
+
+    /// Whether the default value is a literal, which has the type of the argument.
+    fn has_literal_default(&self) -> bool {
         match &self.builder.default {
-            _ if generic_argument(&self.ty, "Option").is_some() => Ok(Some(quote!(None))),
-            None => Ok(None),
-            // PyO3 only shows the literals in the Python signature
-            Some(BuilderDefault::Value(value)) if matches!(**value, Expr::Lit(_)) => {
-                Ok(Some(quote!(#value)))
-            }
-            Some(BuilderDefault::Type) if is_path(&self.ty, "bool") => Ok(Some(quote!(false))),
-            Some(_) => Err(Error::new(
-                self.name.span(),
-                "`#[py_dao]` only supports the default values which are literals",
-            )),
+            Some(BuilderDefault::Value(value)) => literal(value).is_some(),
+            Some(BuilderDefault::Type) => is_path(&self.ty, "bool") || is_path(&self.ty, "u64"),
+            None => false,
         }
     }
 
@@ -114,13 +161,34 @@ impl Argument {
         if let Some(inner) = generic_argument(ty, "Option") {
             let ty = quote!(::core::option::Option<crate::python::Argument<#inner>>);
             (ty, quote!(#name.map(|argument| argument.0)))
-        } else if self.builder.default.is_some() {
-            // the default value is of this type
+        } else if self.has_literal_default() {
             (quote!(#ty), quote!(#name))
         } else {
             (quote!(crate::python::Argument<#ty>), quote!(#name.0))
         }
     }
+}
+
+/// A boolean or an integer, in Python
+fn literal(value: &Expr) -> Option<String> {
+    let Expr::Lit(ExprLit { lit, .. }) = value else {
+        return None;
+    };
+    match lit {
+        Lit::Bool(lit) => Some(if lit.value { "True" } else { "False" }.to_owned()),
+        Lit::Int(lit) => Some(lit.base10_digits().to_owned()),
+        _ => None,
+    }
+}
+
+/// The number of seconds of `Duration::from_secs(10)`
+fn seconds(value: &Expr) -> Option<String> {
+    let Expr::Call(call) = value else { return None };
+    let Expr::Path(function) = &*call.func else {
+        return None;
+    };
+    let is_from_secs = function.path.segments.last()?.ident == "from_secs";
+    is_from_secs.then(|| literal(call.args.first()?)).flatten()
 }
 
 /// The number of positional arguments: the key of the resource.
@@ -139,8 +207,9 @@ fn positional_count(method: &str, has_builder: bool, arguments: &[Argument]) -> 
 
 /// Expands `#[py_dao]`: the `#[pyclass]`, and the property of the client returning it.
 ///
-/// `class` is the name of the Python class, whose documentation is the one of the `impl` block.
-pub(crate) fn expand(class: &Ident, input: &ItemImpl) -> syn::Result<TokenStream2> {
+/// The documentation of the class is the one of the `impl` block.
+pub(crate) fn expand(args: &Args, input: &ItemImpl) -> syn::Result<TokenStream2> {
+    let Args { class, skipped } = args;
     let Type::Path(dao) = &*input.self_ty else {
         return Err(Error::new(input.self_ty.span(), "expected a struct"));
     };
@@ -167,6 +236,7 @@ pub(crate) fn expand(class: &Ident, input: &ItemImpl) -> syn::Result<TokenStream
             ImplItem::Fn(method) if matches!(method.vis, Visibility::Public(_)) => Some(method),
             _ => None,
         })
+        .filter(|method| !skipped.contains(&method.sig.ident))
         .map(|method| expand_method(&accessor, &method.attrs, &method.sig))
         .collect::<syn::Result<Vec<_>>>()?;
 
@@ -215,20 +285,31 @@ fn expand_method(
     let positional = positional_count(&name.to_string(), has_builder, &arguments);
 
     let mut signature = Vec::new();
+    let mut text = vec!["$self".to_owned()];
     for (i, argument) in arguments.iter().enumerate() {
         if i == positional {
             signature.push(quote!(/));
             signature.push(quote!(*));
+            text.push("/".to_owned());
+            text.push("*".to_owned());
         }
         let name = &argument.name;
-        signature.push(match argument.default()? {
-            Some(default) => quote!(#name = #default),
-            None => quote!(#name),
-        });
+        let python_name = name.unraw();
+        if let Some((default, default_text)) = argument.default() {
+            signature.push(quote!(#name = #default));
+            text.push(format!("{python_name}={default_text}"));
+        } else {
+            signature.push(quote!(#name));
+            text.push(python_name.to_string());
+        }
     }
-    if positional == arguments.len() && positional > 0 {
-        signature.push(quote!(/));
+    if positional == arguments.len() {
+        text.push("/".to_owned());
+        if positional > 0 {
+            signature.push(quote!(/));
+        }
     }
+    let text = format!("({})", text.join(", "));
 
     let (parameters, values): (Vec<_>, Vec<_>) = arguments
         .iter()
@@ -250,7 +331,7 @@ fn expand_method(
         let setters = setters.into_iter().map(|(argument, value)| {
             let name = &argument.name;
             if generic_argument(&argument.ty, "Option").is_some() {
-                let setter = format_ident!("maybe_{name}");
+                let setter = format_ident!("maybe_{}", name.unraw());
                 quote!(.#setter(#value))
             } else {
                 quote!(.#name(#value))
@@ -279,7 +360,7 @@ fn expand_method(
     let doc = method_documentation(attrs, &arguments);
     Ok(quote! {
         #[doc = #doc]
-        #[pyo3(signature = (#(#signature),*))]
+        #[pyo3(signature = (#(#signature),*), text_signature = #text)]
         fn #name(&self, py: ::pyo3::Python<'_>, #(#parameters),*) -> ::pyo3::PyResult<#output> {
             #body
         }
@@ -323,9 +404,8 @@ fn method_documentation(attrs: &[Attribute], arguments: &[Argument]) -> String {
     if !documented.is_empty() {
         doc.push_str("\n\nArgs:");
         for argument in documented {
-            let name = argument.name.to_string();
             doc.push_str("\n    ");
-            doc.push_str(name.trim_start_matches("r#"));
+            doc.push_str(&argument.name.unraw().to_string());
             doc.push_str(": ");
             doc.push_str(&argument.doc.replace('\n', "\n        "));
         }
@@ -357,14 +437,14 @@ mod tests {
 
     use super::*;
 
-    /// The signature given to `PyO3`
+    /// The signature Python code sees
     fn signature(method: &TraitItemFn) -> String {
         let tokens = expand_method(&format_ident!("tapes"), &method.attrs, &method.sig)
             .unwrap()
             .to_string();
-        let start = tokens.find("signature = (").unwrap() + "signature = (".len();
-        let end = start + tokens[start..].find(')').unwrap();
-        tokens[start..end].replace(' ', "")
+        let start = tokens.find("text_signature = \"").unwrap() + "text_signature = \"".len();
+        let end = start + tokens[start..].find('"').unwrap();
+        tokens[start..end].to_owned()
     }
 
     #[test]
@@ -376,15 +456,15 @@ mod tests {
                 r#type: ArchiveRouteType,
             ) -> Result<ArchiveRoute, AdminError>;
         );
-        assert_eq!(signature(&get), "name,r#type,/");
+        assert_eq!(signature(&get), "($self, name, type, /)");
         let change = parse_quote!(
             async fn change_state(&self, vid: &str, state: TapeState) -> Result<(), AdminError>;
         );
-        assert_eq!(signature(&change), "vid,/,*,state");
+        assert_eq!(signature(&change), "($self, vid, /, *, state)");
         let list = parse_quote!(
             async fn list(&self) -> Result<AdminStream<Tape>, AdminError>;
         );
-        assert_eq!(signature(&list), "");
+        assert_eq!(signature(&list), "($self, /)");
     }
 
     #[test]
@@ -396,25 +476,23 @@ mod tests {
                 #[builder(start_fn, into)] vid: String,
                 #[builder(default)] full: bool,
                 #[builder(default = 1)] copies: u64,
+                #[builder(default = Duration::from_secs(10))] age: Duration,
+                #[builder(default)] kind: Kind,
                 #[builder(into)] order: Option<String>,
                 #[builder(into)] comment: String,
             ) -> Result<(), AdminError>;
         };
         assert_eq!(
             signature(&create),
-            "vid,/,*,full=false,copies=1,order=None,comment"
+            "($self, vid, /, *, full=False, copies=1, age=10, kind=..., order=None, comment)"
         );
     }
 
     #[test]
     fn unsupported_arguments() {
-        let methods: [TraitItemFn; 3] = [
+        let methods: [TraitItemFn; 2] = [
             parse_quote!(
                 async fn get(&self, id: impl Into<FileId>) -> Result<File, AdminError>;
-            ),
-            parse_quote!(
-                #[builder]
-                async fn create(&self, #[builder(default)] kind: Kind) -> Result<(), AdminError>;
             ),
             parse_quote!(
                 async fn get(&self, id: &str) -> File;

@@ -4,25 +4,35 @@
 //! Files on tape and the recycle bin of deleted copies
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::file::{File, FileId};
+#[cfg(feature = "python")]
+use cta_model::python::into_py;
+#[cfg(feature = "python")]
+use pyo3::{prelude::*, types::PyTuple};
 
 use crate::admin::{
     AdminError, AdminStream,
     commands::tape_file,
     dao::{at_least_one, exactly_one},
 };
+#[cfg(feature = "python")]
+use crate::python;
 
 mod recycle_bin;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "python")]
+pub use recycle_bin::PyRecycleBinTapeFileDao;
 pub use recycle_bin::RecycleBinTapeFiles;
 
 /// Files on tape: see [`File`].
 #[admin_dao]
 pub struct TapeFiles;
 
+/// Tape file management.
+#[py_dao(TapeFileDao, skip(get_all_copies, get, delete))]
 #[bon]
 impl TapeFiles {
     /// All the tape copies of a file.
@@ -90,5 +100,53 @@ impl TapeFiles {
             .reason(reason)
             .build();
         self.client.run(cmd).await
+    }
+}
+
+/// The methods designating a file by its archive file ID, or by its disk file ID and its disk instance.
+#[cfg(feature = "python")]
+#[::pyo3::pymethods]
+impl PyTapeFileDao {
+    /// All the tape copies of a file.
+    #[pyo3(signature = (*file_id), text_signature = "($self, *file_id)")]
+    fn get_all_copies<'py>(
+        &self,
+        py: Python<'py>,
+        file_id: &Bound<'py, PyTuple>,
+    ) -> PyResult<Bound<'py, PyTuple>> {
+        let id = python::file_id(file_id)?;
+        let copies = python::run(py, &self.connection, async |client| {
+            client.tape_files().get_all_copies(id).await
+        })?;
+        let copies = copies
+            .into_iter()
+            .map(|copy| into_py(py, copy))
+            .collect::<PyResult<Vec<_>>>()?;
+        PyTuple::new(py, copies)
+    }
+
+    /// The copy of a file on the tape `vid`.
+    #[pyo3(signature = (*file_id, vid), text_signature = "($self, *file_id, vid)")]
+    fn get(&self, py: Python<'_>, file_id: &Bound<'_, PyTuple>, vid: &str) -> PyResult<Py<PyAny>> {
+        let id = python::file_id(file_id)?;
+        let copy = python::run(py, &self.connection, async |client| {
+            client.tape_files().get(id, vid).await
+        })?;
+        into_py(py, copy)
+    }
+
+    /// Deletes the copy of a file on the tape `vid`, giving a reason.
+    #[pyo3(signature = (*file_id, vid, reason), text_signature = "($self, *file_id, vid, reason)")]
+    fn delete(
+        &self,
+        py: Python<'_>,
+        file_id: &Bound<'_, PyTuple>,
+        vid: &str,
+        reason: &str,
+    ) -> PyResult<()> {
+        let id = python::file_id(file_id)?;
+        python::run(py, &self.connection, async |client| {
+            client.tape_files().delete(id, vid, reason).await
+        })
     }
 }

@@ -4,7 +4,7 @@
 //! Mount rules of users
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::routing::UserMountRule;
 
 use crate::admin::{AdminError, AdminStream, commands::requester_mount_rule, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::requester_mount_rule, dao:
 #[admin_dao]
 pub struct UserMountRules;
 
+/// User mount rule management.
+#[py_dao(UserMountRuleDao)]
 #[bon]
 impl UserMountRules {
     /// The mount rule of a user on a disk instance.

@@ -4,7 +4,7 @@
 //! Repack requests (`repack`)
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::scheduler::{RepackOperation, RepackQueue};
 
 use crate::admin::{AdminError, AdminStream, commands::repack, dao::exactly_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::repack, dao::exactly_one};
 #[admin_dao]
 pub struct RepackQueues;
 
+/// Repack request management.
+#[py_dao(RepackQueueDao)]
 #[bon]
 impl RepackQueues {
     /// The repack request of the tape `vid`.

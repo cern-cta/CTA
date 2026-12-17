@@ -4,7 +4,7 @@
 //! Mount rules of activities
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::routing::ActivityMountRule;
 
 use crate::admin::{AdminError, AdminStream, commands::activity_mount_rule, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::activity_mount_rule, dao::
 #[admin_dao]
 pub struct ActivityMountRules;
 
+/// Activity mount rule management.
+#[py_dao(ActivityMountRuleDao)]
 #[bon]
 impl ActivityMountRules {
     /// The mount rule of the activities of a user on a disk instance matching `regex`.

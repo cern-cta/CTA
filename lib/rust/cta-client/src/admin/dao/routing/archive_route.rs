@@ -4,7 +4,7 @@
 //! Archive routes
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::routing::{ArchiveRoute, ArchiveRouteType};
 
 use crate::admin::{AdminError, AdminStream, commands::archive_route, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::archive_route, dao::find_o
 #[admin_dao]
 pub struct ArchiveRoutes;
 
+/// Archive route management.
+#[py_dao(ArchiveRouteDao)]
 #[bon]
 impl ArchiveRoutes {
     /// The archive route of a copy of a storage class.

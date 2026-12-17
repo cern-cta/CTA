@@ -15,5 +15,5 @@ mod runtime;
 
 pub(crate) use client::Connection;
 pub use client::PyAdminClient;
-pub(crate) use dao::run;
 pub use dao::{Argument, PyRecords};
+pub(crate) use dao::{file_id, run};

@@ -4,7 +4,7 @@
 //! Media types (`mediatype`)
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::tape::MediaType;
 
 use crate::admin::{AdminError, AdminStream, commands::media_type, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::media_type, dao::find_one}
 #[admin_dao]
 pub struct MediaTypes;
 
+/// Media type management.
+#[py_dao(MediaTypeDao)]
 #[bon]
 impl MediaTypes {
     /// The media type named `name`.

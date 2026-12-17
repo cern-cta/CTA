@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::disk::DiskSystem;
 
 use crate::admin::{AdminError, AdminStream, commands::disk_system, dao::find_one};
@@ -15,6 +15,8 @@ use crate::admin::{AdminError, AdminStream, commands::disk_system, dao::find_one
 #[admin_dao]
 pub struct DiskSystems;
 
+/// Disk system management.
+#[py_dao(DiskSystemDao)]
 #[bon]
 impl DiskSystems {
     /// The disk system named `name`.

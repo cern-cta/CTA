@@ -4,7 +4,7 @@
 //! Tape drives (`drive`)
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::library::Drive;
 
 use crate::admin::{AdminError, AdminStream, commands::drive, dao::exactly_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::drive, dao::exactly_one};
 #[admin_dao]
 pub struct Drives;
 
+/// Tape drive management.
+#[py_dao(DriveDao)]
 #[bon]
 impl Drives {
     /// The drive named `name`.

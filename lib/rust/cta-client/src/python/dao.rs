@@ -9,8 +9,15 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-use cta_model::python::{PyField, into_py};
-use pyo3::{exceptions::PyRuntimeError, prelude::*};
+use cta_model::{
+    file::FileId,
+    python::{PyField, into_py},
+};
+use pyo3::{
+    exceptions::{PyRuntimeError, PyTypeError},
+    prelude::*,
+    types::PyTuple,
+};
 use tokio_stream::{Stream, StreamExt};
 
 use super::{client::Connection, error::admin_error, runtime::wait};
@@ -95,4 +102,17 @@ impl<'py, T: PyField> FromPyObject<'_, 'py> for Argument<T> {
     fn extract(obj: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
         T::load(&obj).map(Self)
     }
+}
+
+/// The file designated by the positional arguments: an archive file ID, or a disk file ID and a disk instance name.
+pub(crate) fn file_id(args: &Bound<'_, PyTuple>) -> PyResult<FileId> {
+    if let Ok((archive_id,)) = args.extract::<(u64,)>() {
+        return Ok(archive_id.into());
+    }
+    let (disk_file_id, disk_instance_name) = args.extract::<(String, String)>().map_err(|_| {
+        PyTypeError::new_err(
+            "expected an archive file ID, or a disk file ID and a disk instance name",
+        )
+    })?;
+    Ok(FileId::disk(disk_file_id, disk_instance_name))
 }

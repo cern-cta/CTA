@@ -4,7 +4,7 @@
 //! Failed requests (`failedrequest`)
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::scheduler::{FailedRequest, FailedRequestSummary, RequestType};
 use cta_protobuf::cta::admin::RequestType as ProtoRequestType;
 use tokio_stream::StreamExt;
@@ -15,6 +15,8 @@ use crate::admin::{AdminError, AdminStream, commands::failed_request};
 #[admin_dao]
 pub struct FailedRequests;
 
+/// Failed request management.
+#[py_dao(FailedRequestDao)]
 #[bon]
 impl FailedRequests {
     /// The failed requests matching the filters (all of them without filters).

@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::disk::DiskInstanceSpace;
 
 use crate::admin::{AdminError, AdminStream, commands::disk_instance_space, dao::find_one};
@@ -15,6 +15,8 @@ use crate::admin::{AdminError, AdminStream, commands::disk_instance_space, dao::
 #[admin_dao]
 pub struct DiskInstanceSpaces;
 
+/// Disk instance space management.
+#[py_dao(DiskInstanceSpaceDao)]
 #[bon]
 impl DiskInstanceSpaces {
     /// The space `name` of a disk instance.

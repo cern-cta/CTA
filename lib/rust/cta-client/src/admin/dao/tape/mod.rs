@@ -16,6 +16,8 @@ mod tests;
 
 pub use media_type::MediaTypes;
 #[cfg(feature = "python")]
+pub use media_type::PyMediaTypeDao;
+#[cfg(feature = "python")]
 pub use pool::PyTapePoolDao;
 pub use pool::TapePools;
 

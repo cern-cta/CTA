@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::routing::MountPolicy;
 
 use crate::admin::{AdminError, AdminStream, commands::mount_policy, dao::find_one};
@@ -15,6 +15,8 @@ use crate::admin::{AdminError, AdminStream, commands::mount_policy, dao::find_on
 #[admin_dao]
 pub struct MountPolicies;
 
+/// Mount policy management.
+#[py_dao(MountPolicyDao)]
 #[bon]
 impl MountPolicies {
     /// The mount policy named `name`.

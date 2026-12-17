@@ -18,7 +18,7 @@ mod types;
 
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{DeriveInput, Ident, ItemImpl, ItemStruct, parse_macro_input};
+use syn::{DeriveInput, ItemImpl, ItemStruct, parse_macro_input};
 
 use crate::{args::CmdArgs, expand::expand, field::strip_proto_attrs};
 
@@ -160,11 +160,14 @@ pub fn admin_dao(args: TokenStream, input: TokenStream) -> TokenStream {
 /// * the key of the resource is positional-only: the `start_fn` arguments of a builder, all the arguments of a `get` or
 ///   `delete` without a builder, or the first argument of the other methods;
 /// * the other arguments are keyword-only, with the default value of the builder, or `None` for an `Option`.
+///
+/// `#[py_dao(TapeFileDao, skip(get))]` leaves a method out, to write it by hand in another `#[pymethods]` block: the ones
+/// with an `impl Trait` argument are not supported.
 #[proc_macro_attribute]
 pub fn py_dao(args: TokenStream, input: TokenStream) -> TokenStream {
-    let class = parse_macro_input!(args as Ident);
+    let args = parse_macro_input!(args as py_dao::Args);
     let input = parse_macro_input!(input as ItemImpl);
     // Keep the block in case of error, so that it is reported alone rather than with every use of the methods.
-    let generated = py_dao::expand(&class, &input).unwrap_or_else(syn::Error::into_compile_error);
+    let generated = py_dao::expand(&args, &input).unwrap_or_else(syn::Error::into_compile_error);
     quote!(#input #generated).into()
 }

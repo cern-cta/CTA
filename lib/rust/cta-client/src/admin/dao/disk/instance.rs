@@ -4,7 +4,7 @@
 //! Disk instances
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::disk::DiskInstance;
 
 use crate::admin::{AdminError, AdminStream, commands::disk_instance, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::disk_instance, dao::find_o
 #[admin_dao]
 pub struct DiskInstances;
 
+/// Disk instance management.
+#[py_dao(DiskInstanceDao)]
 #[bon]
 impl DiskInstances {
     /// The disk instance named `name`.

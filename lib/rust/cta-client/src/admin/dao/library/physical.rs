@@ -4,7 +4,7 @@
 //! Physical libraries (`physicallibrary`)
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::library::{LibraryState, PhysicalLibrary};
 
 use crate::admin::{
@@ -17,6 +17,8 @@ use crate::admin::{
 #[admin_dao]
 pub struct PhysicalLibraries;
 
+/// Physical library management.
+#[py_dao(PhysicalLibraryDao)]
 #[bon]
 impl PhysicalLibraries {
     /// The physical library named `name`.

@@ -10,5 +10,11 @@ mod repack_queue;
 mod tests;
 
 pub use failed_request::FailedRequests;
+#[cfg(feature = "python")]
+pub use failed_request::PyFailedRequestDao;
+#[cfg(feature = "python")]
+pub use queue::PyQueueDao;
 pub use queue::Queues;
+#[cfg(feature = "python")]
+pub use repack_queue::PyRepackQueueDao;
 pub use repack_queue::RepackQueues;

@@ -4,7 +4,7 @@
 //! Storage classes
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::routing::StorageClass;
 
 use crate::admin::{AdminError, AdminStream, commands::storage_class, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::storage_class, dao::find_o
 #[admin_dao]
 pub struct StorageClasses;
 
+/// Storage class management.
+#[py_dao(StorageClassDao)]
 #[bon]
 impl StorageClasses {
     /// The storage class named `name`.

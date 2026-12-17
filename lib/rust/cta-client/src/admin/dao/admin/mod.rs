@@ -10,4 +10,8 @@ mod version;
 mod virtual_organization;
 
 pub use admin_user::AdminUsers;
+#[cfg(feature = "python")]
+pub use admin_user::PyAdminUserDao;
+#[cfg(feature = "python")]
+pub use virtual_organization::PyVirtualOrganizationDao;
 pub use virtual_organization::VirtualOrganizations;

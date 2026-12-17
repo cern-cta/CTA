@@ -3,7 +3,7 @@
 
 //! Administrators (`admin`)
 
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::admin::AdminUser;
 
 use crate::admin::{AdminError, AdminStream, commands::admin, dao::find_one};
@@ -12,6 +12,8 @@ use crate::admin::{AdminError, AdminStream, commands::admin, dao::find_one};
 #[admin_dao]
 pub struct AdminUsers;
 
+/// Administrator management.
+#[py_dao(AdminUserDao)]
 impl AdminUsers {
     /// The administrator named `name`.
     pub async fn get(&self, name: &str) -> Result<AdminUser, AdminError> {

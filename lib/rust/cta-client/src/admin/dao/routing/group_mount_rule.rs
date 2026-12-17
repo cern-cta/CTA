@@ -4,7 +4,7 @@
 //! Mount rules of groups
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::routing::GroupMountRule;
 
 use crate::admin::{AdminError, AdminStream, commands::group_mount_rule, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::group_mount_rule, dao::fin
 #[admin_dao]
 pub struct GroupMountRules;
 
+/// Group mount rule management.
+#[py_dao(GroupMountRuleDao)]
 #[bon]
 impl GroupMountRules {
     /// The mount rule of a group on a disk instance.

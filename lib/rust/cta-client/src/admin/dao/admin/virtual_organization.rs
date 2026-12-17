@@ -4,7 +4,7 @@
 //! Virtual organizations
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::admin::VirtualOrganization;
 
 use crate::admin::{AdminError, AdminStream, commands::virtual_organization, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::virtual_organization, dao:
 #[admin_dao]
 pub struct VirtualOrganizations;
 
+/// Virtual organization management.
+#[py_dao(VirtualOrganizationDao)]
 #[bon]
 impl VirtualOrganizations {
     /// The virtual organization named `name`.

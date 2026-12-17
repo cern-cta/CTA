@@ -4,7 +4,7 @@
 //! Logical libraries
 
 use bon::bon;
-use cta_client_macros::admin_dao;
+use cta_client_macros::{admin_dao, py_dao};
 use cta_model::library::{LibraryState, LogicalLibrary};
 
 use crate::admin::{AdminError, AdminStream, commands::logical_library, dao::find_one};
@@ -13,6 +13,8 @@ use crate::admin::{AdminError, AdminStream, commands::logical_library, dao::find
 #[admin_dao]
 pub struct LogicalLibraries;
 
+/// Logical library management.
+#[py_dao(LogicalLibraryDao)]
 #[bon]
 impl LogicalLibraries {
     /// The logical library named `name`.
