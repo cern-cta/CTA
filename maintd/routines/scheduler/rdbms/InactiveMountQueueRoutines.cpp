@@ -5,6 +5,7 @@
 
 #include "InactiveMountQueueRoutines.hpp"
 
+#include "common/exception/Exception.hpp"
 #include "common/utils/Timer.hpp"
 
 namespace cta::maintd {
@@ -29,31 +30,29 @@ InactiveMountQueueRoutineBase::InactiveMountQueueRoutineBase(log::LogContext& lc
 
 std::vector<uint64_t>&
 InactiveMountQueueRoutineBase::getDeadMountVector(cta::common::dataStructures::DeadMountCandidateIDs& deadMounts,
-                                                  bool isArchive,
-                                                  bool isRepack,
-                                                  bool isPending) {
-  if (isArchive) {
-    if (isRepack) {
-      return isPending ? deadMounts.archiveRepackPending : deadMounts.archiveRepackActive;
-    } else {
+                                                  schedulerdb::QueueUseCase useCase,
+                                                  schedulerdb::QueueStage stage) {
+  const bool isPending = stage == schedulerdb::QueueStage::Pending;
+  switch (useCase) {
+    case schedulerdb::QueueUseCase::Archive:
       return isPending ? deadMounts.archivePending : deadMounts.archiveActive;
-    }
-  } else {  // Retrieve queue
-    if (isRepack) {
-      return isPending ? deadMounts.retrieveRepackPending : deadMounts.retrieveRepackActive;
-    } else {
+    case schedulerdb::QueueUseCase::Retrieve:
       return isPending ? deadMounts.retrievePending : deadMounts.retrieveActive;
-    }
+    case schedulerdb::QueueUseCase::RepackArchive:
+      return isPending ? deadMounts.archiveRepackPending : deadMounts.archiveRepackActive;
+    case schedulerdb::QueueUseCase::RepackRetrieve:
+      return isPending ? deadMounts.retrieveRepackPending : deadMounts.retrieveRepackActive;
   }
+  throw cta::exception::Exception("In InactiveMountQueueRoutineBase::getDeadMountVector(): unknown QueueUseCase.");
 }
 
-void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack) {
+void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase useCase) {
   cta::utils::Timer totalTime;
   // Discovery is the expensive query, and the dead set cannot grow while we drain it, so it runs
   // once per execution rather than once per batch.
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
-  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, false /* isPending */);
+  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, useCase, schedulerdb::QueueStage::Active);
   if (deadMountIds.empty()) {
     return;
   }
@@ -61,31 +60,31 @@ void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool i
   // fixed trickle. Keep going while the queue reports more, within this execution's budget.
   RunOutcome outcome;
   do {
-    outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
+    outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, useCase, m_lc);
   } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
   // Retire the heartbeat only on a clean, genuinely empty check. Never on a deferred/failed batch,
   // where selected==0 would otherwise look like "nothing left", and never merely because the loop
   // ended: a budget cutoff leaves a full page behind, and isCleanAndEmpty() is false there.
   if (outcome.isCleanAndEmpty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_lc);
+    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Active, m_lc);
   }
 }
 
-void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive, bool isRepack) {
+void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase useCase) {
   cta::utils::Timer totalTime;
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
-  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
+  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, useCase, schedulerdb::QueueStage::Pending);
   if (deadMountIds.empty()) {
     return;
   }
   RunOutcome outcome;
   do {
-    outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
+    outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, useCase, m_lc);
   } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
   // See the active-queue handler above for why only isCleanAndEmpty() may retire the heartbeat.
   if (outcome.isCleanAndEmpty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
+    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Pending, m_lc);
   }
 }
 
@@ -102,7 +101,7 @@ ArchiveInactiveMountActiveQueueRoutine::ArchiveInactiveMountActiveQueueRoutine(l
                                     softTimeoutSecs) {}
 
 void ArchiveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(true /* isArchive */, false /* isRepack */);
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::Archive);
 }
 
 RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
@@ -118,7 +117,7 @@ RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine
                                     softTimeoutSecs) {}
 
 void RetrieveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(false /* isArchive */, false /* isRepack */);
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::Retrieve);
 }
 
 RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
@@ -134,7 +133,7 @@ RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActive
                                     softTimeoutSecs) {}
 
 void RepackRetrieveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(false /* isArchive */, true /* isRepack */);
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::RepackRetrieve);
 }
 
 RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
@@ -150,7 +149,7 @@ RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQu
                                     softTimeoutSecs) {}
 
 void RepackArchiveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(true /* isArchive */, true /* isRepack */);
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::RepackArchive);
 }
 
 ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
@@ -166,7 +165,7 @@ ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine
                                     softTimeoutSecs) {}
 
 void ArchiveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */);
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::Archive);
 }
 
 RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
@@ -182,7 +181,7 @@ RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRouti
                                     softTimeoutSecs) {}
 
 void RetrieveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */);
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::Retrieve);
 }
 
 RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendingQueueRoutine(
@@ -199,7 +198,7 @@ RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendi
                                     softTimeoutSecs) {}
 
 void RepackRetrieveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */);
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::RepackRetrieve);
 }
 
 RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
@@ -215,7 +214,7 @@ RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPending
                                     softTimeoutSecs) {}
 
 void RepackArchiveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */);
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::RepackArchive);
 }
 
 }  // namespace cta::maintd

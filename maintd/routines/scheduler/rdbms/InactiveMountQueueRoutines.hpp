@@ -42,16 +42,14 @@ public:
    * the requested archive/retrieve/repack_pending/active combination.
    *
    * @param deadMounts  Dead mount IDs grouped by queue type.
-   * @param isArchive   True for archive queues, false for retrieve queues.
-   * @param isRepack    True for repack queues.
-   * @param isPending   True for pending queues, false for active queues.
+   * @param useCase     Which queue's workload.
+   * @param stage       Active or Pending.
    *
    * @return Reference to the corresponding vector of dead mount IDs.
    */
   std::vector<uint64_t>& getDeadMountVector(cta::common::dataStructures::DeadMountCandidateIDs& deadMounts,
-                                            bool isArchive,
-                                            bool isRepack,
-                                            bool isPending);
+                                            schedulerdb::QueueUseCase useCase,
+                                            schedulerdb::QueueStage stage);
 
   /**
    * @brief Handles cleanup of ACTIVE queues for inactive mounts.
@@ -60,10 +58,9 @@ public:
    * corresponding PENDING queues. Only jobs that have not entered the
    * reporting phase are requeued.
    *
-   * @param isArchive  True for archive queues, false for retrieve queues.
-   * @param isRepack   True for repack queues.
+   * @param useCase  Which queue to clean.
    */
-  void handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack);
+  void handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase useCase);
 
   /**
    * @brief Handles cleanup of PENDING queues for inactive mounts.
@@ -71,10 +68,9 @@ public:
    * Clears mount assignments for one batch of jobs in PENDING queues that still reference
    * inactive mounts, allowing them to be rescheduled to new mounts.
    *
-   * @param isArchive  True for archive queues, false for retrieve queues.
-   * @param isRepack   True for repack queues.
+   * @param useCase  Which queue to clean.
    */
-  void handleInactiveMountPendingQueueRoutine(bool isArchive, bool isRepack);
+  void handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase useCase);
 
   virtual ~InactiveMountQueueRoutineBase() = default;
 

@@ -14,12 +14,13 @@ DeleteOldFailedQueuesRoutine::DeleteOldFailedQueuesRoutine(log::LogContext& lc,
                                                            size_t batchSize,
                                                            uint64_t inactiveTimeLimit,
                                                            uint32_t softTimeoutSecs,
-                                                           RelationalDB::FailedQueueTable table)
+                                                           schedulerdb::QueueUseCase useCase)
     : m_lc(lc),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
-      m_table(table),
-      m_routineName(std::string("DeleteOldFailedQueuesRoutine:") + RelationalDB::tableName(table)),
+      m_useCase(useCase),
+      m_routineName(std::string("DeleteOldFailedQueuesRoutine:")
+                    + schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Failed)),
       m_inactiveTimeLimit(inactiveTimeLimit),
       m_softTimeoutSecs(softTimeoutSecs) {
   log::ScopedParamContainer params(m_lc);
@@ -53,7 +54,7 @@ void DeleteOldFailedQueuesRoutine::execute() {
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {
-    outcome = m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_table, m_lc);
+    outcome = m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_useCase, m_lc);
   } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
 };
 

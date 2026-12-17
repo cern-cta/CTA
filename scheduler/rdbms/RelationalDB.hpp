@@ -26,6 +26,7 @@
 #include "scheduler/RetrieveJob.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
 #include "scheduler/rdbms/RunOutcome.hpp"
+#include "scheduler/rdbms/postgres/QueueNames.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
 #include <cstdint>
@@ -403,19 +404,6 @@ public:
    */
   cta::common::dataStructures::DeadMountCandidateIDs getDeadMounts(uint64_t inactiveTimeLimit, log::LogContext& lc);
   /**
-   * @brief Builds the queue type prefix for archive/retrieve and repack modes.
-   *
-   * Constructs the common queue name prefix used in scheduler tables,
-   * e.g. "ARCHIVE_", "RETRIEVE_", "REPACK_ARCHIVE_", etc.
-   *
-   * @param isArchive  True for archive queues, false for retrieve queues.
-   * @param isRepack   True for repack queues.
-   *
-   * @return Queue type prefix string.
-   */
-  std::string getQueueTypePrefix(bool isArchive, bool isRepack);
-
-  /**
    * The cleanup and recovery methods below each run ONE bounded batch and report it as a
    * cta::RunOutcome (see scheduler/rdbms/RunOutcome.hpp for the field contract), which is what the
    * maintenance routines consume to decide whether to run another batch and whether a mount's
@@ -435,21 +423,9 @@ public:
    * inside this class, out of any caller and out of the SQL that is built from it.
    */
 
-  /// The failed job queue tables deleteOldFailedQueues() applies the retention to.
-  enum class FailedQueueTable { Archive, RepackArchive, RepackRetrieve, Retrieve };
-
-  /// The active queue tables resubmitInactiveReporting() resets abandoned reports in.
-  enum class ReportingQueueTable { Archive, Retrieve };
-
-  /// Every value of the enums above, so the daemon can register one routine per table without
-  /// duplicating the list.
-  static std::vector<FailedQueueTable> allFailedQueueTables();
-  static std::vector<ReportingQueueTable> allReportingQueueTables();
-
-  /// The SQL table name behind an enum value, used for the statements and for naming the routine
-  /// that owns it in logs and telemetry.
-  static const char* tableName(FailedQueueTable table);
-  static const char* tableName(ReportingQueueTable table);
+  /// Which queue a cleanup call acts on is named with the scheduler's one queue vocabulary,
+  /// schedulerdb::QueueUseCase and schedulerdb::QueueStage (scheduler/rdbms/postgres/QueueNames.hpp). The daemon registers
+  /// one routine per queue, using failedQueues() and reportingQueues() to enumerate them.
 
   /**
    * @brief Cleans up pending queues for inactive mounts.
@@ -460,8 +436,7 @@ public:
    *
    * @param deadMountIds  List of inactive mount IDs.
    * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
+   * @param useCase      Which queue to clean.
    * @param lc           Logging context.
    *
    * @return RunOutcome: committed == selected == rows whose MOUNT_ID was cleared and
@@ -469,8 +444,7 @@ public:
    */
   RunOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
                                               size_t batchSize,
-                                              bool isArchive,
-                                              bool isRepack,
+                                              schedulerdb::QueueUseCase useCase,
                                               log::LogContext& lc);
 
   /**
@@ -483,8 +457,7 @@ public:
    *
    * @param deadMountIds  List of inactive mount IDs.
    * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
+   * @param useCase      Which queue to clean.
    * @param lc           Logging context.
    *
    * @return RunOutcome: selected == rows the batch picked up, committed == rows durably
@@ -493,8 +466,7 @@ public:
    */
   RunOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
                                              size_t batchSize,
-                                             bool isArchive,
-                                             bool isRepack,
+                                             schedulerdb::QueueUseCase useCase,
                                              log::LogContext& lc);
 
   /**
@@ -508,8 +480,10 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    */
-  RunOutcome
-  deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, FailedQueueTable table, log::LogContext& lc);
+  RunOutcome deleteOldFailedQueues(uint64_t deletionAge,
+                                   uint64_t batchSize,
+                                   schedulerdb::QueueUseCase useCase,
+                                   log::LogContext& lc);
 
   /**
    * @brief Reactivates rows for reporting
@@ -520,8 +494,10 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    */
-  RunOutcome
-  resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, ReportingQueueTable table, log::LogContext& lc);
+  RunOutcome resubmitInactiveReporting(uint64_t deletionAge,
+                                       uint64_t batchSize,
+                                       schedulerdb::QueueUseCase useCase,
+                                       log::LogContext& lc);
 
   /**
    * @brief Removes stale mount last-fetch records.
@@ -544,15 +520,13 @@ public:
    * pending/active).
    *
    * @param deadMountIds  List of inactive mount IDs.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
-   * @param isPending    True for pending queues, false for active queues.
+   * @param useCase      Which queue's heartbeats to retire.
+   * @param stage        Active or Pending; a failed queue has no heartbeat.
    * @param lc           Logging context.
    */
   void cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
-                                bool isArchive,
-                                bool isRepack,
-                                bool isPending,
+                                schedulerdb::QueueUseCase useCase,
+                                schedulerdb::QueueStage stage,
                                 log::LogContext& lc);
 
 private:

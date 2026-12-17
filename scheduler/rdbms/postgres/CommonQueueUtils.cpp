@@ -10,18 +10,16 @@
 #include "rdbms/NullDbValue.hpp"
 #include "rdbms/wrapper/PostgresColumn.hpp"
 #include "rdbms/wrapper/PostgresStmt.hpp"
+#include "scheduler/rdbms/postgres/QueueNames.hpp"
 
 namespace cta::schedulerdb::postgres {
 
 std::string getQueueType(bool isActive, bool isRepack, bool isArchive) {
-  std::string queueType = isArchive ? "ARCHIVE" : "RETRIEVE";
-
-  if (isRepack) {
-    queueType = "REPACK_" + queueType;
-  }
-
-  queueType += isActive ? "_ACTIVE" : "_PENDING";
-  return queueType;
+  // Delegates to the one producer of these strings. Building them here as well is what let the
+  // writer and RelationalDB::cleanMountLastFetchTimes() drift apart over the separator.
+  const QueueUseCase useCase = isRepack ? (isArchive ? QueueUseCase::RepackArchive : QueueUseCase::RepackRetrieve) :
+                                          (isArchive ? QueueUseCase::Archive : QueueUseCase::Retrieve);
+  return cta::schedulerdb::queueType(useCase, isActive ? QueueStage::Active : QueueStage::Pending);
 }
 
 uint64_t updateMountQueueLastFetch(Transaction& txn, uint64_t mountId, bool isActive, bool isRepack, bool isArchive) {

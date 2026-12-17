@@ -32,6 +32,13 @@ namespace cta::schedulerdb::postgres {
 *
 * @return The number of rows affected by the insert or update operation.
 */
+/**
+ * The MOUNT_QUEUE_LAST_FETCH.QUEUE_TYPE value this mount's heartbeat is stored under. Thin wrapper
+ * over cta::schedulerdb::queueType(); declared here so the stored value and the value the heartbeat
+ * retirement matches on can be pinned equal by a test.
+ */
+std::string getQueueType(bool isActive, bool isRepack, bool isArchive);
+
 uint64_t updateMountQueueLastFetch(Transaction& txn, uint64_t mountId, bool isActive, bool isRepack, bool isArchive);
 
 // The status of repack request is being changed by two progress update methods

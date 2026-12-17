@@ -2340,29 +2340,16 @@ cta::common::dataStructures::DeadMountCandidateIDs RelationalDB::getDeadMounts(u
   return scheduledMountIDs;
 }
 
-std::string RelationalDB::getQueueTypePrefix(bool isArchive, bool isRepack) {
-  std::string prefix;
-
-  if (isRepack) {
-    prefix += "REPACK_";
-  }
-
-  prefix += isArchive ? "ARCHIVE_" : "RETRIEVE_";
-
-  return prefix;
-}
-
 RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
                                                           size_t batchSize,
-                                                          bool isArchive,
-                                                          bool isRepack,
+                                                          schedulerdb::QueueUseCase useCase,
                                                           log::LogContext& lc) {
   RunOutcome outcome;
   uint64_t njobs = 0;
   if (deadMountIds.empty()) {
     return outcome;
   }
-  std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
+  std::string queueTypePrefix = schedulerdb::queuePrefix(useCase);
   // Cleaning up the PENDING tables
   // TO-DO look at the ARCHIVE_PENDING_QUEUE for
   // any jobs with assigned MOUNT_ID for which there are no active MOUNTS and sets their
@@ -2431,15 +2418,18 @@ RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint
 
 RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
                                                          size_t batchSize,
-                                                         bool isArchive,
-                                                         bool isRepack,
+                                                         schedulerdb::QueueUseCase useCase,
                                                          log::LogContext& lc) {
   RunOutcome outcome;
   uint64_t njobs = 0;
   if (deadMountIds.empty()) {
     return outcome;
   }
-  std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
+  std::string queueTypePrefix = schedulerdb::queuePrefix(useCase);
+  const bool isArchive =
+    useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
+  const bool isRepack =
+    useCase == schedulerdb::QueueUseCase::RepackArchive || useCase == schedulerdb::QueueUseCase::RepackRetrieve;
   // Getting the JOB IDs of dead mounts to requeue from ACTIVE to PENDING TABLE
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {
@@ -2530,47 +2520,12 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
   return outcome;
 }
 
-std::vector<RelationalDB::FailedQueueTable> RelationalDB::allFailedQueueTables() {
-  return {FailedQueueTable::Archive,
-          FailedQueueTable::RepackArchive,
-          FailedQueueTable::RepackRetrieve,
-          FailedQueueTable::Retrieve};
-}
-
-std::vector<RelationalDB::ReportingQueueTable> RelationalDB::allReportingQueueTables() {
-  return {ReportingQueueTable::Archive, ReportingQueueTable::Retrieve};
-}
-
-const char* RelationalDB::tableName(FailedQueueTable table) {
-  switch (table) {
-    case FailedQueueTable::Archive:
-      return "ARCHIVE_FAILED_QUEUE";
-    case FailedQueueTable::RepackArchive:
-      return "REPACK_ARCHIVE_FAILED_QUEUE";
-    case FailedQueueTable::RepackRetrieve:
-      return "REPACK_RETRIEVE_FAILED_QUEUE";
-    case FailedQueueTable::Retrieve:
-      return "RETRIEVE_FAILED_QUEUE";
-  }
-  throw exception::Exception("In RelationalDB::tableName(): unknown FailedQueueTable value.");
-}
-
-const char* RelationalDB::tableName(ReportingQueueTable table) {
-  switch (table) {
-    case ReportingQueueTable::Archive:
-      return "ARCHIVE_ACTIVE_QUEUE";
-    case ReportingQueueTable::Retrieve:
-      return "RETRIEVE_ACTIVE_QUEUE";
-  }
-  throw exception::Exception("In RelationalDB::tableName(): unknown ReportingQueueTable value.");
-}
-
 RunOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
                                                uint64_t batchSize,
-                                               FailedQueueTable table,
+                                               schedulerdb::QueueUseCase useCase,
                                                log::LogContext& lc) {
   RunOutcome outcome;
-  const std::string tbl = tableName(table);
+  const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Failed);
   const uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock(tbl + "deleteOldFailedQueues");
@@ -2616,13 +2571,14 @@ RunOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
 
 RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
                                                    uint64_t batchSize,
-                                                   ReportingQueueTable table,
+                                                   schedulerdb::QueueUseCase useCase,
                                                    log::LogContext& lc) {
   RunOutcome outcome;
-  const std::string tbl = tableName(table);
-  const std::string tbl_prefix = table == ReportingQueueTable::Archive ? "ARCHIVE" : "RETRIEVE";
+  // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
+  const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
+  const std::string tbl_prefix = useCase == schedulerdb::QueueUseCase::Archive ? "ARCHIVE" : "RETRIEVE";
   std::vector<std::string> statusVec;
-  if (table == ReportingQueueTable::Archive) {
+  if (useCase == schedulerdb::QueueUseCase::Archive) {
     statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForSuccess));
     statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
   } else {
@@ -2760,16 +2716,14 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
 }
 
 void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
-                                            bool isArchive,
-                                            bool isRepack,
-                                            bool isPending,
+                                            schedulerdb::QueueUseCase useCase,
+                                            schedulerdb::QueueStage stage,
                                             log::LogContext& lc) {
-  std::string queue_type = getQueueTypePrefix(isArchive, isRepack);
-  if (isPending) {
-    queue_type += "_PENDING";
-  } else {
-    queue_type += "_ACTIVE";
-  }
+  // Built by the same function the writer uses (postgres::getQueueType()), so the value matched
+  // here cannot drift from the value stored. It used to be assembled separately on each side, and
+  // the two disagreed on the separator ("ARCHIVE__ACTIVE" against "ARCHIVE_ACTIVE"), so this DELETE
+  // never matched a row and no heartbeat was ever retired by it.
+  const std::string queue_type = schedulerdb::queueType(useCase, stage);
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {
     const auto& deadMountId = deadMountIds[i];

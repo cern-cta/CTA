@@ -34,13 +34,13 @@ public:
                                size_t batchSize,
                                uint64_t inactiveTimeLimit,
                                uint32_t softTimeoutSecs,
-                               RelationalDB::FailedQueueTable table);
+                               schedulerdb::QueueUseCase useCase);
 
 private:
   cta::log::LogContext& m_lc;
   cta::RelationalDB& m_RelationalDB;
   size_t m_batchSize;
-  const RelationalDB::FailedQueueTable m_table;
+  const schedulerdb::QueueUseCase m_useCase;
   // The table is part of the name, so logs and the batch telemetry attribute it per table.
   const std::string m_routineName;
   uint64_t m_inactiveTimeLimit;

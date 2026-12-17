@@ -126,13 +126,13 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                                                  config->age_for_collection_secs,
                                                                                  config->soft_timeout_secs));
     // One routine per active queue table, so a failure on one table cannot hold up the other.
-    for (const auto table : RelationalDB::allReportingQueueTables()) {
+    for (const auto useCase : schedulerdb::reportingQueues()) {
       routines.push_back(std::make_unique<ResubmitInactiveReportingRoutine>(m_lc,
                                                                             m_resources.getSchedDb(),
                                                                             config->batch_size,
                                                                             config->age_for_collection_secs,
                                                                             config->soft_timeout_secs,
-                                                                            table));
+                                                                            useCase));
     }
   }
   // Add Repack Archive and Repack Retrieve Active Queue Cleanup
@@ -181,13 +181,13 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
   if (routinesConfig.routineEnabled(Routine::SchedulerMaintenanceCleanup)) {
     const auto& config = routinesConfig.scheduler_maintenance_cleanup;
     // One routine per failed queue table, for the same reason as the reporting resubmission above.
-    for (const auto table : RelationalDB::allFailedQueueTables()) {
+    for (const auto useCase : schedulerdb::failedQueues()) {
       routines.push_back(std::make_unique<DeleteOldFailedQueuesRoutine>(m_lc,
                                                                         m_resources.getSchedDb(),
                                                                         config->batch_size,
                                                                         config->age_for_deletion_secs,
                                                                         config->soft_timeout_secs,
-                                                                        table));
+                                                                        useCase));
     }
     routines.push_back(std::make_unique<CleanMountLastFetchTimeRoutine>(m_lc,
                                                                         m_resources.getSchedDb(),
