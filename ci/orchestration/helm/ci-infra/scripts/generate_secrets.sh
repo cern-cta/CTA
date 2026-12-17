@@ -99,7 +99,6 @@ generate_kerberos_keytab() (
   umask 077
   deadline=$((SECONDS + 120))
   keytab="$SECRETS_DIR/cta-admin-api.krb5.keytab"
-  trap 'rm -f "$keytab.tmp"' EXIT
 
   run_kadmin() {
     local remaining=$((deadline - SECONDS))
@@ -115,11 +114,9 @@ generate_kerberos_keytab() (
     if principals=$(run_kadmin listprincs); then
       if grep -Fxq -- "$CTA_ADMIN_PRINCIPAL" <<< "$principals" ||
         run_kadmin addprinc -randkey "$CTA_ADMIN_PRINCIPAL"; then
-        # Recheck existence on retries after an ambiguous creation result; never replace existing keys.
-        # ktadd appends, so discard any partial export before retrying with the same keys.
-        rm -f "$keytab.tmp"
-        if run_kadmin ktadd -norandkey -k "$keytab.tmp" "$CTA_ADMIN_PRINCIPAL"; then
-          mv "$keytab.tmp" "$keytab"
+        # ktadd appends; discard partial exports before retrying. Publication waits for success.
+        rm -f "$keytab"
+        if run_kadmin ktadd -norandkey -k "$keytab" "$CTA_ADMIN_PRINCIPAL"; then
           return 0
         fi
       fi
