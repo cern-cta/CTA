@@ -9,7 +9,11 @@ use cta_grpc_common::{EndpointConfig, JwtAuth, validate_scheme};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use url::Url;
 
-use super::{error::describe, runtime::PerProcess};
+use super::{
+    error::describe,
+    log::{debug, debug_enabled, warn},
+    runtime::PerProcess,
+};
 
 /// Where and how to connect.
 ///
@@ -20,6 +24,8 @@ pub(crate) struct Endpoint {
     ca_cert_file: Option<PathBuf>,
     server_name_override: Option<String>,
     timeout: Duration,
+    /// How the client authenticates when there is no token file
+    without_token: &'static str,
     /// Makes the exception of a failed connection
     error: fn(&str) -> PyErr,
 }
@@ -32,6 +38,7 @@ impl Endpoint {
         ca_cert_file: Option<PathBuf>,
         server_name_override: Option<String>,
         timeout: f64,
+        without_token: &'static str,
         error: fn(&str) -> PyErr,
     ) -> PyResult<Self> {
         Ok(Self {
@@ -40,6 +47,7 @@ impl Endpoint {
             ca_cert_file,
             server_name_override,
             timeout: parse_timeout(timeout)?,
+            without_token,
             error,
         })
     }
@@ -57,6 +65,9 @@ impl Endpoint {
     ) -> PyResult<T> {
         if let Some(client) = slot.get() {
             return Ok(client);
+        }
+        if debug_enabled() {
+            debug(&self.description());
         }
         let open = async {
             let config = EndpointConfig::new(
@@ -78,6 +89,23 @@ impl Endpoint {
                 )))
             })?;
         Ok(slot.get_or_set(client))
+    }
+
+    /// What is about to be connected to, and how. The token itself is never logged.
+    fn description(&self) -> String {
+        let authentication = self.jwt_token_file.as_ref().map_or_else(
+            || self.without_token.to_owned(),
+            |file| format!("JWT token from {}", file.display()),
+        );
+        let ca = self.ca_cert_file.as_ref().map_or_else(
+            || "those of the system".to_owned(),
+            |file| file.display().to_string(),
+        );
+        let name = self.server_name_override.as_deref().unwrap_or("none");
+        format!(
+            "Connecting to {} [authentication: {authentication}, CA certificates: {ca}, server name override: {name}]",
+            self.url
+        )
     }
 
     /// The token to authenticate with, if any.
@@ -121,14 +149,4 @@ pub(crate) fn parse_timeout(seconds: f64) -> PyResult<Duration> {
                 "Invalid timeout, not a positive number of seconds: {seconds}"
             ))
         })
-}
-
-/// Logs a warning with the `logging` module of Python.
-fn warn(message: &str) -> PyResult<()> {
-    Python::attach(|py| {
-        py.import("logging")?
-            .call_method1("getLogger", ("cta.sdk",))?
-            .call_method1("warning", ("%s", message))?;
-        Ok(())
-    })
 }

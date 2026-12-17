@@ -14,6 +14,7 @@ use pyo3::prelude::*;
 use super::{
     endpoint::Endpoint,
     error::{admin_error, backend_error},
+    log::LOGGER,
     runtime::{PerProcess, wait},
 };
 use crate::admin::AdminClient;
@@ -36,7 +37,7 @@ impl Connection {
                 } else {
                     AdminClient::connect(&config).await?
                 };
-                Ok::<_, crate::admin::AdminError>(client.with_timeout(timeout))
+                Ok::<_, crate::admin::AdminError>(client.with_timeout(timeout).with_logger(LOGGER))
             })
             .await
     }
@@ -68,6 +69,7 @@ impl PyAdminClient {
             ca_cert_file,
             server_name_override,
             timeout,
+            "Kerberos",
             backend_error,
         )?;
         Ok(Self {

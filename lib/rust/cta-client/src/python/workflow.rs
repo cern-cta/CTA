@@ -3,7 +3,7 @@
 
 //! The client of the workflow API
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Instant};
 
 use cta_model::{
     events::{Archive, CancelRetrieve, Create, Delete, Retrieve},
@@ -14,6 +14,7 @@ use pyo3::{exceptions::PyTypeError, prelude::*};
 use super::{
     endpoint::Endpoint,
     error::{workflow_error, workflow_rpc_error},
+    log::{debug, debug_enabled},
     runtime::{PerProcess, wait},
 };
 use crate::workflow::{WorkflowClient, WorkflowError, WorkflowEvent, WorkflowRequest};
@@ -48,6 +49,7 @@ impl PyWorkflowClient {
             ca_cert_file,
             server_name_override,
             timeout,
+            "none",
             workflow_rpc_error,
         )?;
         Ok(Self {
@@ -76,7 +78,25 @@ impl PyWorkflowClient {
         let request = self.encode(event)?;
         let reply = wait(py, async {
             let client = self.client().await?;
-            client.submit(request).await.map_err(|e| workflow_error(&e))
+            let log = debug_enabled();
+            if log && let Ok(request) = request.to_json() {
+                debug(&format!("Sending workflow event: {request}"));
+            }
+            let start = Instant::now();
+            let result = client.submit(request).await;
+            if log {
+                let outcome = match &result {
+                    Ok(reply) => reply
+                        .response_json()
+                        .map_or_else(|e| e.to_string(), |response| response.to_string()),
+                    Err(error) => error.to_string(),
+                };
+                debug(&format!(
+                    "Workflow event ended after {:.3?}: {outcome}",
+                    start.elapsed()
+                ));
+            }
+            result.map_err(|e| workflow_error(&e))
         })?;
         to_python(py, reply.response_json())
     }

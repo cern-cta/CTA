@@ -143,6 +143,10 @@ The timeout applies to the connection, to the answer to a command, and to each r
 !!! note
     See also [CtaClient reference](../../../../api/python/cta-sdk/reference/client.md).
 
+## Logging
+
+At the `DEBUG` level, the `cta.sdk` logger of the Python `logging` module shows the connections, the commands with their options, the requests and responses of the workflow events, and how long each call took. Tokens are never logged, but user names and file paths are.
+
 ## Native module
 
 The `GRPC` backend, the workflow client and the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.

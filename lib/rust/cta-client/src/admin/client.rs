@@ -21,6 +21,7 @@ use tonic::{service::interceptor::InterceptedService, transport::Channel};
 use super::{
     AdminError,
     commands::{StreamingAdminCmd, UnaryAdminCmd},
+    log::{CommandLog, Logger},
     stream::{check_header, check_response_type, records, request, until_error},
     timeout::{IdleTimeout, within},
 };
@@ -40,6 +41,7 @@ pub struct AdminClient {
     unary: CtaRpcClient<Service>,
     streaming: CtaRpcStreamClient<Service>,
     timeout: Option<Duration>,
+    logger: Option<Logger>,
     /// Where to negotiate the token of each command, when authenticating with Kerberos
     #[cfg(feature = "kerberos")]
     negotiation: Option<Channel>,
@@ -86,6 +88,7 @@ impl AdminClient {
             )),
             streaming: CtaRpcStreamClient::new(InterceptedService::new(channel, interceptor)),
             timeout: None,
+            logger: None,
             #[cfg(feature = "kerberos")]
             negotiation: None,
         }
@@ -116,6 +119,16 @@ impl AdminClient {
         }
     }
 
+    /// Logs the commands sent with their options, and how they end.
+    #[cfg(feature = "python")]
+    #[must_use]
+    pub(crate) fn with_logger(self, logger: Logger) -> Self {
+        Self {
+            logger: Some(logger),
+            ..self
+        }
+    }
+
     /// Sends a unary command to `CtaRpc.Admin` and returns the response.
     ///
     /// # Errors
@@ -123,14 +136,18 @@ impl AdminClient {
     /// Returns the [`AdminError`] matching the gRPC status, or [`AdminError::InvalidResponse`] if the frontend
     /// answered with a non-success response type.
     pub async fn unary<C: UnaryAdminCmd>(&self, cmd: C) -> Result<Response, AdminError> {
+        let cmd = cmd.into();
+        let mut log = CommandLog::start(self.logger, &cmd);
         let mut client = self.unary.clone();
-        let response = within(self.timeout, async {
-            let request = self.request(cmd.into()).await?;
-            Ok(client.admin(request).await?.into_inner())
+        let result = within(self.timeout, async {
+            let request = self.request(cmd).await?;
+            let response = client.admin(request).await?.into_inner();
+            check_response_type(response.r#type(), &response.message_txt)?;
+            Ok(response)
         })
-        .await?;
-        check_response_type(response.r#type(), &response.message_txt)?;
-        Ok(response)
+        .await;
+        log.finish(result.as_ref().err());
+        result
     }
 
     /// Same as [`Self::unary`], for the commands whose response carries nothing of interest (adding, changing or
@@ -157,19 +174,20 @@ impl AdminClient {
         &self,
         cmd: C,
     ) -> Result<AdminStream<C::Item>, AdminError> {
+        let cmd = cmd.into();
+        let mut log = CommandLog::start(self.logger, &cmd);
         let mut client = self.streaming.clone();
         let stream = within(self.timeout, async {
-            let request = self.request(cmd.into()).await?;
+            let request = self.request(cmd).await?;
             let mut stream = client.generic_admin_stream(request).await?.into_inner();
             check_header(&mut stream).await?;
             Ok(stream)
         })
-        .await?;
+        .await
+        .inspect_err(|error| log.finish(Some(error)))?;
         let records = Box::pin(records(stream, C::item));
-        Ok(Box::pin(until_error(IdleTimeout::new(
-            records,
-            self.timeout,
-        ))))
+        let records = log.follow(IdleTimeout::new(records, self.timeout));
+        Ok(Box::pin(until_error(records)))
     }
 
     /// Same as [`Self::stream`], but returns each record as the proto3 JSON printed by `cta-admin --jsonl`

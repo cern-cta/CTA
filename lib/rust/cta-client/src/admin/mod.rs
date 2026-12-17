@@ -42,6 +42,7 @@ pub mod dao;
 mod error;
 #[cfg(feature = "kerberos")]
 mod kerberos;
+mod log;
 mod stream;
 #[cfg(test)]
 mod test_support;
@@ -49,3 +50,5 @@ mod timeout;
 
 pub use client::{AdminClient, AdminStream};
 pub use error::{AdminError, BoxedError};
+#[cfg(feature = "python")]
+pub(crate) use log::Logger;

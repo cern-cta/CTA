@@ -10,12 +10,15 @@
 //!
 //! [`PyWorkflowClient`] sends the events of [`cta_model::events`], and [`check_health`] tells whether a server is
 //! serving.
+//!
+//! The clients log the connections, the commands and the events at the `DEBUG` level of the `cta.sdk` logger of Python.
 
 mod client;
 mod dao;
 mod endpoint;
 mod error;
 mod health;
+mod log;
 mod runtime;
 mod workflow;
 
