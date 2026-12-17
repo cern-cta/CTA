@@ -81,7 +81,7 @@ fn protobuf_tag(repository_path: &Path) -> Result<String, Box<dyn Error>> {
 
     // otherwise, let's get it from the protobuf interface submodule version
     let submodule_path =
-        repository_path.join("lib/protobuf/external/xrootd-ssi-protobuf-interface");
+        repository_path.join("lib/schemas/cta-proto");
 
     // helper closure to run `git`
     let git = |args: &[&str]| -> Result<String, Box<dyn Error>> {

@@ -48,7 +48,7 @@ build-cta:
     # These inputs are available as variables as certain jobs below override them
     CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
     COMPILE_WITH_EXTRA_TELEMETRY: "$[[ inputs.compile-with-extra-telemetry ]]"
-    XRD_SSI_PATH: "lib/protobuf/external/xrootd-ssi-protobuf-interface"
+    XRD_SSI_PATH: "lib/schemas/cta-proto"
     DNF_CACHE_DIR: "$CI_PROJECT_DIR/.dnf_cache"
     # Keep downloaded Rust dependencies inside the cacheable project directory.
     CARGO_HOME: "$CI_PROJECT_DIR/.cargo"

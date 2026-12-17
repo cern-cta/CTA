@@ -14,7 +14,7 @@ from cta.sdk.client.grpc import workflow as workflow_api
 from cta.sdk.client.grpc.exceptions import WorkflowConfigError, WorkflowRpcError
 from cta.sdk.client.grpc.models import WorkflowConfig
 from cta.sdk.client.grpc.protobuf_api import file_info_to_pb_options
-from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_eos_pb2, cta_frontend_pb2
+from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_workflow_pb2, cta_frontend_pb2
 from cta.sdk.client.grpc.workflow import WorkflowRpcClient
 from cta.sdk.client.protocol import CtaClient
 from google.protobuf.descriptor_pb2 import DescriptorProto, FileDescriptorProto
@@ -46,11 +46,11 @@ def mock_send_wf_event(monkeypatch: pytest.MonkeyPatch):
 
     def fake_send_wf_event(
         self: WorkflowRpcClient,
-        event_type: cta_eos_pb2.Workflow.EventType,
+        event_type: cta_workflow_pb2.Workflow.EventType,
         user_group: tuple[str, str],
         instance: cta_common_pb2.Service,
-        transport: cta_eos_pb2.Transport,
-        file_metadata: cta_eos_pb2.Metadata,
+        transport: cta_workflow_pb2.Transport,
+        file_metadata: cta_workflow_pb2.Metadata,
         workflow_options: dict[str, Any] | None = None,
     ):
         captured["event_type"] = event_type
@@ -89,7 +89,7 @@ def test_info_pb_opts():
     assert "disk_file_id" in options
     assert "owner" in options
 
-    metadata = cta_eos_pb2.Metadata(storage_class="SC", **options)
+    metadata = cta_workflow_pb2.Metadata(storage_class="SC", **options)
     assert metadata.storage_class == "SC"
     assert metadata.archive_file_id == 123
     assert metadata.size == 4096
@@ -116,7 +116,7 @@ def test_archive_explicit(mock_send_wf_event: dict[str, Any]):
     )
 
     assert outcome == ("RSP_SUCCESS", "OK")
-    assert captured["event_type"] == cta_eos_pb2.Workflow.CLOSEW
+    assert captured["event_type"] == cta_workflow_pb2.Workflow.CLOSEW
     assert captured["instance"].name == "ctaeos"
     assert captured["instance"].url == "http://disk-service"
     assert captured["transport"].report_url == "root://archive-success"
@@ -200,7 +200,7 @@ def test_prepare_flags(mock_send_wf_event: dict[str, Any], monkeypatch: pytest.M
     )
 
     assert outcome == ("RSP_SUCCESS", "OK")
-    assert captured["event_type"] == cta_eos_pb2.Workflow.PREPARE
+    assert captured["event_type"] == cta_workflow_pb2.Workflow.PREPARE
     assert captured["workflow_options"] == {"verify_only": True, "vid": "volume-001"}
     assert captured["transport"].dst_url == "root://prepare-dest"
     assert captured["transport"].error_report_url == "root://prepare-error"
@@ -215,7 +215,7 @@ def test_abort_contract(mock_send_wf_event: dict[str, Any]):
     file_info = WorkflowFileInfo(archive_id="901")
     client.send_abort_prepare_event(file_info, "store-abc", ("u", "g"))
 
-    assert captured["event_type"] == cta_eos_pb2.Workflow.ABORT_PREPARE
+    assert captured["event_type"] == cta_workflow_pb2.Workflow.ABORT_PREPARE
     assert captured["metadata"].request_objectstore_id == "store-abc"
     assert captured["metadata"].archive_file_id == 901
 

@@ -205,9 +205,9 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   endif()
 
   #
-  # Location of git submodule containing the XRootD SSI Protocol Buffer bindings
+  # Location of git submodule containing the CTA Protocol Buffer definitions
   #
-  set(XRD_SSI_PB_DIR ${PROJECT_SOURCE_DIR}/lib/protobuf/external/xrootd-ssi-protobuf-interface)
+  set(CTA_PROTO_DIR ${PROJECT_SOURCE_DIR}/lib/schemas/cta-proto)
 
   # ---------------------------------------------------------------------------
   # Components

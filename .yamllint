@@ -58,4 +58,4 @@ ignore: |
   common/jwt-cpp/
   lib/schemas/cta-catalogue-schema/
   eos_cta/grpc-proto/
-  lib/protobuf/external/xrootd-ssi-protobuf-interface/
+  lib/schemas/cta-proto/

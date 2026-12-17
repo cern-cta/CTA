@@ -47,6 +47,6 @@ Use [cta-dev Reference](../guides/tools-and-environment/cta-dev.md), [Testing CT
 
 ## Submodules and generated files
 
-The checkout includes four Git submodules: `lib/schemas/cta-catalogue-schema/`, `lib/protobuf/external/xrootd-ssi-protobuf-interface/`, `lib/protobuf/external/eos-grpc-proto/`, and `common/jwt-cpp/`. Initialize them using the [checkout instructions](prerequisites.md#clone-the-repository). Each is a separate repository pinned to a commit by CTA.
+The checkout includes four Git submodules: `lib/schemas/cta-catalogue-schema/`, `lib/schemas/cta-proto/`, `lib/protobuf/external/eos-grpc-proto/`, and `common/jwt-cpp/`. Initialize them using the [checkout instructions](prerequisites.md#clone-the-repository). Each is a separate repository pinned to a commit by CTA.
 
 The build directory `build/` contains generated output and build state. Edit the source definitions or templates rather than generated files; for example, protobuf/gRPC code is generated from protocol definitions, and files ending in `.in` are build templates.

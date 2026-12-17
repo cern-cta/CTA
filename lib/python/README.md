@@ -8,7 +8,7 @@ Dependencies and tool configuration are managed in the root [pyproject.toml](../
 Run from the repository root:
 
 ```sh
-git submodule update --init lib/protobuf/external/xrootd-ssi-protobuf-interface
+git submodule update --init lib/schemas/cta-proto
 uv sync --locked --all-packages --all-extras --group dev
 ```
 

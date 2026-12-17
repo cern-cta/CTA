@@ -8,7 +8,7 @@ use std::{env, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let proto_dir = PathBuf::from(
-        "../../../lib/protobuf/external/xrootd-ssi-protobuf-interface/eos_cta/protobuf",
+        "../../../lib/schemas/cta-proto/cta",
     );
 
     let descriptor_path = PathBuf::from(env::var("OUT_DIR")?).join("cta_descriptor.bin");
@@ -28,7 +28,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // actual .proto source files and includes
         .compile_protos(
             &[
-                proto_dir.join("cta_eos.proto"),
+                proto_dir.join("cta_workflow.proto"),
                 proto_dir.join("cta_admin.proto"),
                 proto_dir.join("cta_common.proto"),
                 proto_dir.join("cta_frontend.proto"),

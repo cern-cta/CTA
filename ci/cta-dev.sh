@@ -904,7 +904,7 @@ build_cta() {
 
   # Constants
   local xrootd_ssi_version
-  if ! xrootd_ssi_version=$(git -C "$project_root/lib/protobuf/external/xrootd-ssi-protobuf-interface" describe --tags --exact-match 2>/dev/null); then
+  if ! xrootd_ssi_version=$(git -C "$project_root/lib/schemas/cta-proto" describe --tags --exact-match 2>/dev/null); then
     log_error "Could not determine the XRootD SSI interface version. Run 'git submodule update --init' and try again."
     return 1
   fi

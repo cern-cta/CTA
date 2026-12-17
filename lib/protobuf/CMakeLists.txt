@@ -4,7 +4,7 @@
 include_directories(${PROTOBUF3_INCLUDE_DIRS})
 
 # Select protobuf files
-set(PROTOBUF_CTA_FRONTEND_DIR ${XRD_SSI_PB_DIR}/eos_cta/protobuf)
+set(PROTOBUF_CTA_FRONTEND_DIR ${CTA_PROTO_DIR}/cta)
 file(GLOB ProtoFilesCtaFrontend "${PROTOBUF_CTA_FRONTEND_DIR}/*.proto")
 
 # Compile protobufs

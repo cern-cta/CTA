@@ -13,7 +13,7 @@ from cta.sdk.client.grpc.protobuf_api import (
     call_rpc_with_error_handling,
     file_info_to_pb_options,
 )
-from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_eos_pb2, cta_frontend_pb2, cta_frontend_pb2_grpc
+from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_workflow_pb2, cta_frontend_pb2, cta_frontend_pb2_grpc
 
 
 class WorkflowRpcClient(ProtobufRpcClient):
@@ -21,11 +21,11 @@ class WorkflowRpcClient(ProtobufRpcClient):
 
     def _send_wf_event(
         self,
-        event_type: cta_eos_pb2.Workflow.EventType,
+        event_type: cta_workflow_pb2.Workflow.EventType,
         user_group: tuple[str, str],
         instance: cta_common_pb2.Service,
-        transport: cta_eos_pb2.Transport,
-        file_metadata: cta_eos_pb2.Metadata,
+        transport: cta_workflow_pb2.Transport,
+        file_metadata: cta_workflow_pb2.Metadata,
         *,
         workflow_options: dict[str, t.Any] | None = None,
     ):
@@ -37,11 +37,11 @@ class WorkflowRpcClient(ProtobufRpcClient):
             workflow_options = {}
 
         request = cta_frontend_pb2.Request(
-            notification=cta_eos_pb2.Notification(
-                wf=cta_eos_pb2.Workflow(
+            notification=cta_workflow_pb2.Notification(
+                wf=cta_workflow_pb2.Workflow(
                     instance=instance, requester_instance="cta-send-event", event=event_type, **workflow_options
                 ),
-                cli=cta_eos_pb2.Client(
+                cli=cta_workflow_pb2.Client(
                     user=cta_common_pb2.RequesterId(username=user_group[0], groupname=user_group[1]),
                 ),
                 transport=transport,
@@ -56,11 +56,11 @@ class WorkflowRpcClient(ProtobufRpcClient):
             stub = cta_frontend_pb2_grpc.CtaRpcStub(channel)
             response = call_rpc_with_error_handling(
                 {
-                    cta_eos_pb2.Workflow.CREATE: stub.Create,
-                    cta_eos_pb2.Workflow.CLOSEW: stub.Archive,
-                    cta_eos_pb2.Workflow.PREPARE: stub.Retrieve,
-                    cta_eos_pb2.Workflow.ABORT_PREPARE: stub.CancelRetrieve,
-                    cta_eos_pb2.Workflow.DELETE: stub.Delete,
+                    cta_workflow_pb2.Workflow.CREATE: stub.Create,
+                    cta_workflow_pb2.Workflow.CLOSEW: stub.Archive,
+                    cta_workflow_pb2.Workflow.PREPARE: stub.Retrieve,
+                    cta_workflow_pb2.Workflow.ABORT_PREPARE: stub.CancelRetrieve,
+                    cta_workflow_pb2.Workflow.DELETE: stub.Delete,
                 }[event_type],
                 request=request,
                 metadata=build_metadata(self.workflow_cfg),
@@ -77,14 +77,14 @@ class WorkflowRpcClient(ProtobufRpcClient):
         storage_class: str,
         user_group: tuple[str, str],
     ) -> tuple[str, str]:
-        transport = cta_eos_pb2.Transport()
+        transport = cta_workflow_pb2.Transport()
         instance = cta_common_pb2.Service(
             name=self.workflow_cfg.disk_instance,
         )
 
-        file_metadata = cta_eos_pb2.Metadata(storage_class=storage_class, **file_info_to_pb_options(file_info))
+        file_metadata = cta_workflow_pb2.Metadata(storage_class=storage_class, **file_info_to_pb_options(file_info))
 
-        return self._send_wf_event(cta_eos_pb2.Workflow.CREATE, user_group, instance, transport, file_metadata)
+        return self._send_wf_event(cta_workflow_pb2.Workflow.CREATE, user_group, instance, transport, file_metadata)
 
     def send_archive_event(
         self,
@@ -102,7 +102,7 @@ class WorkflowRpcClient(ProtobufRpcClient):
             "archive_error_report_url", self.workflow_cfg, file_info
         )
 
-        transport = cta_eos_pb2.Transport(
+        transport = cta_workflow_pb2.Transport(
             report_url=report_url,
             error_report_url=error_report_url,
         )
@@ -112,12 +112,12 @@ class WorkflowRpcClient(ProtobufRpcClient):
             url=service_url or get_disk_buffer_mode_url("service_url", self.workflow_cfg, file_info),
         )
 
-        file_metadata = cta_eos_pb2.Metadata(
+        file_metadata = cta_workflow_pb2.Metadata(
             storage_class=storage_class,
             **file_info_to_pb_options(file_info),
         )
 
-        return self._send_wf_event(cta_eos_pb2.Workflow.CLOSEW, user_group, instance, transport, file_metadata)
+        return self._send_wf_event(cta_workflow_pb2.Workflow.CLOSEW, user_group, instance, transport, file_metadata)
 
     def send_prepare_event(
         self,
@@ -143,7 +143,7 @@ class WorkflowRpcClient(ProtobufRpcClient):
         error_report_url = error_report_url or get_disk_buffer_mode_url(
             "prepare_error_report_url", self.workflow_cfg, file_info
         )
-        transport = cta_eos_pb2.Transport(
+        transport = cta_workflow_pb2.Transport(
             dst_url=dst_url,
             error_report_url=error_report_url,
         )
@@ -159,10 +159,10 @@ class WorkflowRpcClient(ProtobufRpcClient):
         if vid:
             workflow_options["vid"] = vid
 
-        file_metadata = cta_eos_pb2.Metadata(**file_info_to_pb_options(file_info))
+        file_metadata = cta_workflow_pb2.Metadata(**file_info_to_pb_options(file_info))
 
         return self._send_wf_event(
-            cta_eos_pb2.Workflow.PREPARE,
+            cta_workflow_pb2.Workflow.PREPARE,
             user_group,
             instance,
             transport,
@@ -176,19 +176,19 @@ class WorkflowRpcClient(ProtobufRpcClient):
         object_store_id: str,
         user_group: tuple[str, str],
     ) -> tuple[str, str]:
-        transport = cta_eos_pb2.Transport()
+        transport = cta_workflow_pb2.Transport()
         instance = cta_common_pb2.Service(name=self.workflow_cfg.disk_instance)
-        file_metadata = cta_eos_pb2.Metadata(
+        file_metadata = cta_workflow_pb2.Metadata(
             request_objectstore_id=object_store_id, **file_info_to_pb_options(file_info)
         )
-        return self._send_wf_event(cta_eos_pb2.Workflow.ABORT_PREPARE, user_group, instance, transport, file_metadata)
+        return self._send_wf_event(cta_workflow_pb2.Workflow.ABORT_PREPARE, user_group, instance, transport, file_metadata)
 
     def send_delete_event(
         self,
         file_info: WorkflowFileInfo,
         user_group: tuple[str, str],
     ) -> tuple[str, str]:
-        transport = cta_eos_pb2.Transport()
+        transport = cta_workflow_pb2.Transport()
         instance = cta_common_pb2.Service(name=self.workflow_cfg.disk_instance)
-        file_metadata = cta_eos_pb2.Metadata(**file_info_to_pb_options(file_info))
-        return self._send_wf_event(cta_eos_pb2.Workflow.DELETE, user_group, instance, transport, file_metadata)
+        file_metadata = cta_workflow_pb2.Metadata(**file_info_to_pb_options(file_info))
+        return self._send_wf_event(cta_workflow_pb2.Workflow.DELETE, user_group, instance, transport, file_metadata)
