@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::MediaTypeLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A kind of cartridge and the format it is written in.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct MediaType {
     /// Name of the media type
@@ -17,6 +17,7 @@ pub struct MediaType {
     /// Cartridge type
     pub cartridge_type: String,
     /// Capacity, in bytes
+    #[model(unit = Byte)]
     pub capacity: u64,
     /// Primary density code
     pub primary_density_code: u64,

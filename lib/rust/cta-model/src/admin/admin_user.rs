@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::AdminLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A user allowed to run admin commands.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct AdminUser {
     /// User name

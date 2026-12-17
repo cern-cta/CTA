@@ -7,10 +7,10 @@ use cta_protobuf::cta::{admin::tape_file_ls_item, common};
 use jiff::Timestamp;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, convert::timestamp, file::Checksum};
+use crate::{ConversionError, Keyed, PyModel, convert::timestamp, file::Checksum};
 
 /// An archived (tape-resident) file entry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(archive_id)]
 pub struct ArchiveFile {
     /// The archive file identifier
@@ -20,6 +20,7 @@ pub struct ArchiveFile {
     /// The time at which the file was archived to tape
     pub creation_time: Timestamp,
     /// The size of the file in bytes
+    #[model(unit = Byte)]
     pub size: u64,
     /// Checksums computed over the file content
     pub checksums: Vec<Checksum>,

@@ -11,13 +11,13 @@ use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::{
-    ConversionError, EntryLog, Keyed,
+    ConversionError, EntryLog, Keyed, PyModel,
     convert::{optional_timestamp, required},
 };
 
 /// The state of a repack request.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -53,7 +53,18 @@ impl RepackState {
 
 /// What a repack does with the files of the tape.
 #[derive(
-    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    Serialize,
+    Display,
+    EnumString,
+    IntoStaticStr,
+    PyModel,
 )]
 #[strum(serialize_all = "UPPERCASE")]
 #[serde(rename_all = "UPPERCASE")]
@@ -68,19 +79,32 @@ pub enum RepackOperation {
 }
 
 /// Counts of files and bytes of one phase of a repack.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(
+    property(
+        /// Files left to transfer.
+        remaining_file_count: u64
+    ),
+    property(
+        /// Bytes left to transfer.
+        remaining_byte_count: u64
+    ),
+)]
 pub struct RepackStatistics {
     /// Files to transfer
     pub total_file_count: u64,
     /// Bytes to transfer
+    #[model(unit = Byte)]
     pub total_byte_count: u64,
     /// Files transferred
     pub transferred_file_count: u64,
     /// Bytes transferred
+    #[model(unit = Byte)]
     pub transferred_byte_count: u64,
     /// Files whose transfer failed
     pub failed_file_count: u64,
     /// Bytes whose transfer failed
+    #[model(unit = Byte)]
     pub failed_byte_count: u64,
 }
 
@@ -101,11 +125,12 @@ impl RepackStatistics {
 }
 
 /// What was on the tape when the repack started, and who started it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct RepackStartInfo {
     /// Files on the tape
     pub file_count: u64,
     /// Bytes on the tape
+    #[model(unit = Byte)]
     pub byte_count: u64,
     /// Who submitted the repack, from where and when
     pub creation: EntryLog,
@@ -114,13 +139,14 @@ pub struct RepackStartInfo {
 }
 
 /// Files and bytes written to one destination tape by a repack.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct RepackDestination {
     /// Volume identifier of the destination tape
     pub vid: String,
     /// Files written
     pub file_count: u64,
     /// Bytes written
+    #[model(unit = Byte)]
     pub byte_count: u64,
 }
 
@@ -135,8 +161,12 @@ impl From<RepackDestinationInfos> for RepackDestination {
 }
 
 /// A request to move the files of a tape to other tapes (`repack ls`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(vid)]
+#[model(property(
+    /// The progress of the repack, between 0 and 1: half for the retrieves, half for the archives.
+    progress: f64, unit = Percentage
+))]
 pub struct RepackQueue {
     /// Volume identifier of the tape being repacked
     pub vid: String,

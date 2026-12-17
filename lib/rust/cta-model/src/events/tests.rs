@@ -111,7 +111,7 @@ mod notification {
         let checksums = file.csb.unwrap().cs;
         assert_eq!(checksums.len(), 1);
         assert_eq!(checksums[0].r#type(), ProtoChecksumType::Adler32);
-        assert_eq!(checksums[0].value, vec![0x0d, 0x0c, 0x0b, 0x0a]);
+        assert_eq!(*checksums[0].value, [0x0d, 0x0c, 0x0b, 0x0a]);
         assert_eq!(
             file.xattr.get("user.key").map(String::as_str),
             Some("value")

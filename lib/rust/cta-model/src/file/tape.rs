@@ -6,13 +6,14 @@
 use cta_protobuf::cta::{admin::tape_file_ls_item, common};
 use serde::Serialize;
 
-use crate::Keyed;
+use crate::{Keyed, PyModel};
 
 /// A tape file copy as known to the CTA catalogue.
 ///
 /// Identified by its tape and position on the tape.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Keyed, PyModel)]
 #[key(vid, fseq)]
+#[model(frozen)]
 pub struct TapeFile {
     /// Volume ID of the tape on which the file has been written
     pub vid: String,

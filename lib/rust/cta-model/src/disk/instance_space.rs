@@ -8,10 +8,10 @@ use std::time::Duration;
 use cta_protobuf::cta::admin::DiskInstanceSpaceLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A space of a disk instance whose free space is monitored (`diskinstancespace ls`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name, disk_instance_name)]
 pub struct DiskInstanceSpace {
     /// Name of the space
@@ -23,6 +23,7 @@ pub struct DiskInstanceSpace {
     /// How often the free space is queried
     pub refresh_interval: Duration,
     /// Free space at the last query, in bytes
+    #[model(unit = Byte)]
     pub free_space: u64,
     /// Creation and modification logs, comment
     pub metadata: Metadata,

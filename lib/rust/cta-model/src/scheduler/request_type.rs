@@ -7,11 +7,11 @@ use cta_protobuf::cta::admin::{MountType as ProtoMountType, RequestType as Proto
 use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
-use crate::ConversionError;
+use crate::{ConversionError, PyModel};
 
 /// The direction of a request: writing to tape or reading from it.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

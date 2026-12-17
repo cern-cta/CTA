@@ -6,11 +6,12 @@
 use cta_protobuf::cta::admin::LogicalLibraryLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata, convert::non_empty, library::LibraryState};
+use crate::{ConversionError, Keyed, Metadata, PyModel, convert::non_empty, library::LibraryState};
 
-/// A logical library: the tapes and drives of a physical library that can be mounted together
-/// (`logicallibrary ls`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+/// A logical library (`logicallibrary ls`).
+///
+/// It is the tapes and drives of a physical library that can be mounted together.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct LogicalLibrary {
     /// Name of the logical library

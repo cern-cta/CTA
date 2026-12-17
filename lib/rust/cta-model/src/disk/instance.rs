@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::DiskInstanceLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A disk storage instance files are archived from and retrieved to (`diskinstance ls`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct DiskInstance {
     /// Name of the disk instance

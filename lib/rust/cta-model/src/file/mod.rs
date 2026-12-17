@@ -9,7 +9,7 @@ use std::fmt;
 use cta_protobuf::cta::{admin::TapeFileLsItem, common};
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, convert::required};
+use crate::{ConversionError, Keyed, PyModel, convert::required};
 
 mod archive;
 mod checksum;
@@ -20,15 +20,27 @@ mod tape;
 mod tests;
 
 pub use archive::ArchiveFile;
+#[cfg(feature = "python")]
+pub use archive::PyArchiveFile;
+#[cfg(feature = "python")]
+pub use checksum::PyChecksum;
 pub use checksum::{
-    Checksum, ChecksumAlgorithm, ChecksumAlgorithmError, HexDecodeError, hex_to_byte_array,
+    Checksum, ChecksumAlgorithm, ChecksumAlgorithmError, HexBytes, HexDecodeError,
+    hex_to_byte_array,
 };
 pub use disk::DiskFile;
+#[cfg(feature = "python")]
+pub use disk::PyDiskFile;
+#[cfg(feature = "python")]
+pub use recycle_bin::PyRecycleBinTapeFile;
 pub use recycle_bin::RecycleBinTapeFile;
+#[cfg(feature = "python")]
+pub use tape::PyTapeFile;
 pub use tape::TapeFile;
 
 /// Owner (user/group) of a namespace entry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, PyModel)]
+#[model(frozen)]
 pub struct Owner {
     /// User ID
     pub uid: u32,
@@ -53,7 +65,8 @@ impl From<common::OwnerId> for Owner {
 /// A copy of an archived file on tape, with the disk-side metadata of the file.
 ///
 /// Identified by its archive file, tape and position on the tape.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
+#[key(nested(archive_file), nested(tape_file))]
 pub struct File {
     /// The archive file metadata
     pub archive_file: ArchiveFile,
@@ -61,18 +74,6 @@ pub struct File {
     pub tape_file: TapeFile,
     /// The disk-side file metadata
     pub disk_file: DiskFile,
-}
-
-impl Keyed for File {
-    type Key<'a> = (u64, &'a str, u64);
-
-    fn key(&self) -> Self::Key<'_> {
-        (
-            self.archive_file.archive_id,
-            &self.tape_file.vid,
-            self.tape_file.fseq,
-        )
-    }
 }
 
 impl TryFrom<TapeFileLsItem> for File {

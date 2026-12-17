@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::StorageClassLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A storage class: how many tape copies the files of a virtual organization get.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct StorageClass {
     /// Name of the storage class

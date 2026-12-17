@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::GroupMountRuleLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// The mount policy of the requests of a group on a disk instance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(group_name, disk_instance_name)]
 pub struct GroupMountRule {
     /// Group name on the disk instance

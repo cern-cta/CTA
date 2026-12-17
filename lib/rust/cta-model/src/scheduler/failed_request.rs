@@ -10,14 +10,14 @@ use cta_protobuf::cta::{
 use serde::Serialize;
 
 use crate::{
-    ConversionError, Keyed,
+    ConversionError, Keyed, PyModel,
     convert::required,
     file::{ArchiveFile, TapeFile},
     scheduler::RequestType,
 };
 
 /// An archive or retrieve request that failed for good.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(id)]
 pub struct FailedRequest {
     /// Identifier of the request in the scheduler (its address in the object store)
@@ -86,7 +86,8 @@ impl TryFrom<FailedRequestLsItem> for FailedRequest {
 ///
 /// Unlike a [`DiskFile`](crate::file::DiskFile) of the catalogue it has no owner. Its fields are empty when the
 /// scheduler records no value for them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(frozen)]
 pub struct FailedRequestDiskFile {
     /// The disk storage instance (e.g. EOS instance)
     pub disk_instance_name: String,
@@ -97,13 +98,14 @@ pub struct FailedRequestDiskFile {
 }
 
 /// The failed requests of one direction, counted (`failedrequest ls --summary`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct FailedRequestSummary {
     /// Direction of the transfers
     pub request_type: RequestType,
     /// Number of failed requests
     pub total_file_count: u64,
     /// Bytes of the failed requests
+    #[model(unit = Byte)]
     pub total_byte_count: u64,
     /// Scheduler backend holding the requests
     pub scheduler_backend_name: String,

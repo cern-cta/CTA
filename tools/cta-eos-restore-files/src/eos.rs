@@ -63,7 +63,7 @@ pub async fn restore_deleted_file(eos: &mut EosGrpcClient, file: &File) -> Resul
     // create the corresponding EOS checksum
     let checksum = Checksum {
         r#type: "ADLER32".to_string(),
-        value: cs.value.clone(),
+        value: cs.value.to_vec(),
     };
 
     // print the EOS ids for information

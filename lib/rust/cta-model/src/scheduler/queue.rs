@@ -14,13 +14,13 @@ use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
 use crate::{
-    ConversionError, Keyed,
+    ConversionError, Keyed, PyModel,
     convert::{non_empty, optional_timestamp},
     scheduler::RequestType,
 };
 
 /// A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(request_type, tape_pool_name, vid)]
 pub struct Queue {
     /// Direction of the transfers
@@ -36,6 +36,7 @@ pub struct Queue {
     /// Files queued
     pub queued_file_count: u64,
     /// Bytes queued
+    #[model(unit = Byte)]
     pub queued_byte_count: u64,
     /// Age of the oldest request
     pub oldest_age: Duration,
@@ -48,6 +49,7 @@ pub struct Queue {
     /// Files transferred by the current mounts
     pub transferred_file_count: u64,
     /// Bytes transferred by the current mounts
+    #[model(unit = Byte)]
     pub transferred_byte_count: u64,
     /// Whether the queue waits for free space on disk
     pub is_sleeping_for_space: bool,
@@ -58,8 +60,10 @@ pub struct Queue {
     /// Files on the tapes of the pool (archives only)
     pub tapes_file_count: u64,
     /// Bytes on the tapes of the pool (archives only)
+    #[model(unit = Byte)]
     pub tapes_byte_count: u64,
     /// Capacity of the tapes of the pool (archives only)
+    #[model(unit = Byte)]
     pub tapes_capacity: u64,
 }
 

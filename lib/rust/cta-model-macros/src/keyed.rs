@@ -8,9 +8,46 @@ use std::collections::HashSet;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{quote, quote_spanned};
 use syn::{
-    Data, DeriveInput, Error, Fields, GenericArgument, Ident, PathArguments, Token, Type,
-    punctuated::Punctuated, spanned::Spanned,
+    Attribute, Data, DeriveInput, Error, Fields, GenericArgument, Ident, PathArguments, Token,
+    Type, parenthesized,
+    parse::{Parse, ParseStream},
+    punctuated::Punctuated,
+    spanned::Spanned,
+    token,
 };
+
+/// A field of the key: `vid`, or `nested(tape_file)` for a model contributing its own key
+pub(crate) struct KeyField {
+    pub(crate) name: Ident,
+    nested: bool,
+}
+
+impl Parse for KeyField {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let name: Ident = input.parse()?;
+        if !input.peek(token::Paren) {
+            return Ok(Self {
+                name,
+                nested: false,
+            });
+        }
+        if name != "nested" {
+            return Err(Error::new(name.span(), "expected `nested(...)`"));
+        }
+        let content;
+        parenthesized!(content in input);
+        Ok(Self {
+            name: content.parse()?,
+            nested: true,
+        })
+    }
+}
+
+/// The fields listed by a `#[key(...)]` attribute.
+pub(crate) fn parse_key(attr: &Attribute) -> syn::Result<Vec<KeyField>> {
+    let fields = attr.parse_args_with(Punctuated::<KeyField, Token![,]>::parse_terminated)?;
+    Ok(fields.into_iter().collect())
+}
 
 /// Expands `#[derive(Keyed)]`: the key type and the `key` method, from the fields named by `#[key(...)]`.
 pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
@@ -37,7 +74,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let key_fields = key_fields(input)?;
     let mut types = Vec::new();
     let mut values = Vec::new();
-    for key in &key_fields {
+    for KeyField { name: key, nested } in &key_fields {
         let Some(field) = fields
             .named
             .iter()
@@ -48,7 +85,15 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 format!("`{name}` has no field `{key}`"),
             ));
         };
-        let (ty, value) = borrowed(key, &field.ty);
+        let (ty, value) = if *nested {
+            let ty = &field.ty;
+            (
+                quote_spanned!(ty.span()=> <#ty as ::cta_model::Keyed>::Key<'a>),
+                quote_spanned!(key.span()=> ::cta_model::Keyed::key(&self.#key)),
+            )
+        } else {
+            borrowed(key, &field.ty)
+        };
         types.push(ty);
         values.push(value);
     }
@@ -71,7 +116,7 @@ pub(crate) fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
 }
 
 /// The fields of `#[key(field, ...)]`, which must be given once, with distinct fields
-fn key_fields(input: &DeriveInput) -> syn::Result<Vec<Ident>> {
+fn key_fields(input: &DeriveInput) -> syn::Result<Vec<KeyField>> {
     let mut attrs = input
         .attrs
         .iter()
@@ -85,10 +130,7 @@ fn key_fields(input: &DeriveInput) -> syn::Result<Vec<Ident>> {
     if let Some(extra) = attrs.next() {
         return Err(Error::new(extra.span(), "`#[key]` given twice"));
     }
-    let fields: Vec<Ident> = attr
-        .parse_args_with(Punctuated::<Ident, Token![,]>::parse_terminated)?
-        .into_iter()
-        .collect();
+    let fields = parse_key(attr)?;
     if fields.is_empty() {
         return Err(Error::new(
             attr.span(),
@@ -96,7 +138,7 @@ fn key_fields(input: &DeriveInput) -> syn::Result<Vec<Ident>> {
         ));
     }
     let mut seen = HashSet::new();
-    for field in &fields {
+    for KeyField { name: field, .. } in &fields {
         if !seen.insert(field.to_string()) {
             return Err(Error::new(
                 field.span(),

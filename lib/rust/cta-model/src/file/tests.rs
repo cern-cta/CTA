@@ -47,7 +47,7 @@ fn converts_the_records() {
         }
     );
     assert_eq!(files[0].archive_file.checksums[0].hex_value(), "058801ab");
-    assert_eq!(files[0].key(), (4_303_580_667, "I72052", 1));
+    assert_eq!(files[0].key(), (4_303_580_667, ("I72052", 1)));
     assert_eq!(files[0].archive_file.key(), 4_303_580_667);
     assert_eq!(files[0].tape_file.key(), ("I72052", 1));
     assert_eq!(files[0].disk_file.key(), ("4296353178", "eosctapublicpps"));
@@ -173,7 +173,7 @@ mod recycle_bin {
                 virtual_organization_name: "IT".into(),
             }
         );
-        assert_eq!(files[0].key(), (4_302_486_079, "L85033", 1_000_032));
+        assert_eq!(files[0].key(), (4_302_486_079, ("L85033", 1_000_032)));
     }
 }
 
@@ -190,7 +190,7 @@ mod checksum {
 
         let checksum = Checksum::try_from(&blob).unwrap();
 
-        assert_eq!(checksum.value, [0x05, 0x88, 0x01, 0xab]);
+        assert_eq!(*checksum.value, [0x05, 0x88, 0x01, 0xab]);
         assert_eq!(checksum.hex_value(), "058801ab");
         assert_eq!(checksum.blob_value(), blob.value);
     }

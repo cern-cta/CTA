@@ -6,9 +6,11 @@
 use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
+use crate::PyModel;
+
 /// Whether a (logical or physical) library is available for mounts.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

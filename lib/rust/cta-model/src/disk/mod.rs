@@ -10,5 +10,11 @@ mod system;
 mod tests;
 
 pub use instance::DiskInstance;
+#[cfg(feature = "python")]
+pub use instance::PyDiskInstance;
 pub use instance_space::DiskInstanceSpace;
+#[cfg(feature = "python")]
+pub use instance_space::PyDiskInstanceSpace;
 pub use system::DiskSystem;
+#[cfg(feature = "python")]
+pub use system::PyDiskSystem;

@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::ActivityMountRuleLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// The mount policy of the requests of a user whose activity matches a regular expression.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(user_name, disk_instance_name, regex)]
 pub struct ActivityMountRule {
     /// User name on the disk instance

@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::VirtualOrganizationLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A virtual organization: a group of users with their own tape pools and drive quotas.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct VirtualOrganization {
     /// Name of the virtual organization
@@ -23,6 +23,7 @@ pub struct VirtualOrganization {
     /// Maximum number of drives used for archives
     pub max_write_drives: u64,
     /// Maximum size of an archived file, in bytes
+    #[model(unit = Byte)]
     pub max_file_size: u64,
     /// Creation and modification logs, comment
     pub metadata: Metadata,

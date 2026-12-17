@@ -15,9 +15,10 @@
 )]
 
 use pyo3::{
+    PyTypeInfo,
     exceptions::PyTypeError,
     prelude::*,
-    types::{PyDict, PyList, PyTuple},
+    types::{PyDict, PyList, PyTuple, PyType},
 };
 
 mod field;
@@ -72,6 +73,40 @@ pub(crate) fn dataclass_fields<'py>(
         .getattr("make_dataclass")?
         .call1((class_name, fields))?
         .getattr("__dataclass_fields__")
+}
+
+/// The `__dataclass_params__` of a model, which `dataclass` reads from the parents of a class.
+pub(crate) fn dataclass_params(py: Python<'_>, frozen: bool) -> PyResult<Bound<'_, PyAny>> {
+    let kwargs = PyDict::new(py);
+    kwargs.set_item("frozen", frozen)?;
+    py.import("dataclasses")?
+        .getattr("make_dataclass")?
+        .call(("Model", PyTuple::empty(py)), Some(&kwargs))?
+        .getattr("__dataclass_params__")
+}
+
+/// Fails if the model `T` is given more arguments than its fields, unless `class` is a class inheriting from it.
+pub(crate) fn check_others<T: PyTypeInfo>(
+    class: &Bound<'_, PyType>,
+    class_name: &str,
+    others: &Bound<'_, PyTuple>,
+    named_others: Option<&Bound<'_, PyDict>>,
+) -> PyResult<()> {
+    if !class.is(class.py().get_type::<T>()) {
+        return Ok(());
+    }
+    if let Some((name, _)) = named_others.and_then(|others| others.iter().next()) {
+        return Err(PyTypeError::new_err(format!(
+            "{class_name}() got an unexpected keyword argument '{name}'"
+        )));
+    }
+    if !others.is_empty() {
+        return Err(PyTypeError::new_err(format!(
+            "{class_name}() takes fewer positional arguments ({} too many)",
+            others.len()
+        )));
+    }
+    Ok(())
 }
 
 /// The type annotations of the properties of a model, by name.
@@ -170,23 +205,38 @@ pub(crate) fn replace<'py>(
     model.get_type().call((), Some(&fields))
 }
 
-/// The key of a resource: the value of its only key field, or a tuple.
-pub(crate) fn key<'py>(model: &Bound<'py, PyAny>, fields: &[&str]) -> PyResult<Bound<'py, PyAny>> {
-    if let [field] = fields {
-        return model.getattr(*field);
+/// The values identifying a resource: a field which is a model contributes its own key.
+fn key_values<'py>(model: &Bound<'py, PyAny>, fields: &[&str]) -> PyResult<Vec<Bound<'py, PyAny>>> {
+    let mut values = Vec::new();
+    for field in fields {
+        let value = model.getattr(*field)?;
+        if !value.hasattr("__dataclass_fields__")? {
+            values.push(value);
+            continue;
+        }
+        let key = value.call_method0("key")?;
+        match key.cast::<PyTuple>() {
+            Ok(key) => values.extend(key),
+            Err(_) => values.push(key),
+        }
     }
-    let values = fields
-        .iter()
-        .map(|field| model.getattr(*field))
-        .collect::<PyResult<Vec<_>>>()?;
+    Ok(values)
+}
+
+/// The key of a resource: a single value, or a tuple.
+pub(crate) fn key<'py>(model: &Bound<'py, PyAny>, fields: &[&str]) -> PyResult<Bound<'py, PyAny>> {
+    let mut values = key_values(model, fields)?;
+    if values.len() == 1 {
+        return Ok(values.remove(0));
+    }
     Ok(PyTuple::new(model.py(), values)?.into_any())
 }
 
 /// `Tape(V00001)`
 pub(crate) fn display(model: &Bound<'_, PyAny>, key: &[&str]) -> PyResult<String> {
-    let values = key
+    let values = key_values(model, key)?
         .iter()
-        .map(|field| Ok(model.getattr(*field)?.str()?.to_string()))
+        .map(|value| Ok(value.str()?.to_string()))
         .collect::<PyResult<Vec<_>>>()?;
     let class = model.get_type().qualname()?;
     Ok(format!("{class}({})", values.join(", ")))

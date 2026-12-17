@@ -9,13 +9,14 @@ use serde::Serialize;
 
 use super::archive::checksums;
 use crate::{
-    ConversionError, Keyed,
+    ConversionError, Keyed, PyModel,
     convert::timestamp,
     file::{ArchiveFile, DiskFile, File, Owner, TapeFile},
 };
 
 /// A deleted copy of an archived file, kept in the recycle bin of the catalogue.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
+#[key(nested(file))]
 pub struct RecycleBinTapeFile {
     /// The file, as it was before its deletion
     pub file: File,
@@ -27,14 +28,6 @@ pub struct RecycleBinTapeFile {
     pub deletion_reason: String,
     /// The virtual organization the file belonged to
     pub virtual_organization_name: String,
-}
-
-impl Keyed for RecycleBinTapeFile {
-    type Key<'a> = <File as Keyed>::Key<'a>;
-
-    fn key(&self) -> Self::Key<'_> {
-        self.file.key()
-    }
 }
 
 impl TryFrom<RecycleTapeFileLsItem> for RecycleBinTapeFile {

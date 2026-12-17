@@ -27,6 +27,8 @@ mod tests;
 
 pub use media_type::MediaType;
 #[cfg(feature = "python")]
+pub use media_type::PyMediaType;
+#[cfg(feature = "python")]
 pub use pool::{PyTapePool, PyTapePoolStatistics};
 pub use pool::{TapePool, TapePoolStatistics};
 

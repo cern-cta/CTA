@@ -6,10 +6,10 @@
 use cta_protobuf::cta::admin::PhysicalLibraryLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata, convert::non_empty, library::LibraryState};
+use crate::{ConversionError, Keyed, Metadata, PyModel, convert::non_empty, library::LibraryState};
 
 /// A tape library.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct PhysicalLibrary {
     /// Name of the library

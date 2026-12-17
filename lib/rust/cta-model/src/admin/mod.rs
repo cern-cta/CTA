@@ -11,7 +11,11 @@ mod version;
 mod virtual_organization;
 
 pub use admin_user::AdminUser;
+#[cfg(feature = "python")]
+pub use admin_user::PyAdminUser;
 pub use version::{ComponentVersion, CtaVersion};
 #[cfg(feature = "python")]
 pub use version::{PyComponentVersion, PyCtaVersion};
+#[cfg(feature = "python")]
+pub use virtual_organization::PyVirtualOrganization;
 pub use virtual_organization::VirtualOrganization;

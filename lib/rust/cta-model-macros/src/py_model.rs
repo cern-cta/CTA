@@ -7,8 +7,10 @@ use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use syn::{
     Attribute, Data, DataEnum, DeriveInput, Error, Expr, ExprLit, Field, Fields, Ident, Lit, Meta,
-    Token, Type, parenthesized, punctuated::Punctuated, spanned::Spanned,
+    Token, Type, ext::IdentExt, parenthesized, spanned::Spanned,
 };
+
+use crate::keyed::parse_key;
 
 /// The `#[model(...)]` attributes of a struct
 #[derive(Default)]
@@ -80,13 +82,20 @@ fn field_unit(field: &Field) -> syn::Result<Option<Ident>> {
     Ok(unit)
 }
 
+/// The name in Python: `type` for `r#type`
+fn python_name(name: &Ident) -> String {
+    name.unraw().to_string()
+}
+
 /// The fields of `#[key(...)]`, validated by `#[derive(Keyed)]`
 fn key_fields(attrs: &[Attribute]) -> syn::Result<Vec<Ident>> {
     let Some(attr) = attrs.iter().find(|attr| attr.path().is_ident("key")) else {
         return Ok(Vec::new());
     };
-    let fields = attr.parse_args_with(Punctuated::<Ident, Token![,]>::parse_terminated)?;
-    Ok(fields.into_iter().collect())
+    Ok(parse_key(attr)?
+        .into_iter()
+        .map(|field| field.name)
+        .collect())
 }
 
 /// The documentation, with the Rust syntax that means nothing in Python removed: the links to items
@@ -187,56 +196,69 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
         .iter()
         .filter_map(|f| f.ident.as_ref())
         .collect();
-    let types: Vec<&Type> = fields.named.iter().map(|f| &f.ty).collect();
-    // the description of the fields, from which `__dataclass_fields__` is made
-    let key = key_fields(&definition.attrs)?;
-    let descriptions = fields
+    let units = fields
         .named
         .iter()
+        .map(field_unit)
+        .collect::<syn::Result<Vec<_>>>()?;
+    let types: Vec<&Type> = fields.named.iter().map(|f| &f.ty).collect();
+
+    // the description of the fields, from which `__dataclass_fields__` is made
+    let key = key_fields(&definition.attrs)?;
+    let descriptions: Vec<_> = types
+        .iter()
         .zip(&names)
-        .map(|(field, name)| {
-            let (ty, field_name) = (&field.ty, name.to_string());
-            let unit = unit_tokens(field_unit(field)?.as_ref());
+        .zip(&units)
+        .map(|((ty, name), unit)| {
+            let field_name = python_name(name);
+            let unit = unit_tokens(unit.as_ref());
             let is_key = key.contains(name);
-            Ok(quote! {
+            quote! {
                 crate::python::FieldInfo {
                     name: #field_name,
                     hint: <#ty as crate::python::PyField>::hint(py)?,
                     unit: #unit,
                     is_key: #is_key,
                 }
-            })
+            }
         })
-        .collect::<syn::Result<Vec<_>>>()?;
+        .collect();
 
-    let accessors = fields.named.iter().zip(&names).map(|(field, name)| {
-        let (ty, python_name) = (&field.ty, name.to_string());
-        let doc = documentation(&field.attrs);
-        let (getter, setter) = (format_ident!("get_{name}"), format_ident!("set_{name}"));
-        let setter = (!args.frozen).then(|| {
-            quote! {
-                #[setter(#name)]
-                fn #setter(
-                    &mut self,
-                    value: &::pyo3::Bound<'_, ::pyo3::PyAny>,
-                ) -> ::pyo3::PyResult<()> {
-                    self.#name = crate::python::field::<#ty>(#python_name, value)?;
-                    Ok(())
+    let accessors = fields
+        .named
+        .iter()
+        .zip(names.iter().zip(&types))
+        .map(|(field, (name, ty))| {
+            let python_name = python_name(name);
+            let doc = documentation(&field.attrs);
+            let (getter, setter) = (
+                format_ident!("get_{python_name}"),
+                format_ident!("set_{python_name}"),
+            );
+            let setter = (!args.frozen).then(|| {
+                quote! {
+                    #[setter(#name)]
+                    fn #setter(
+                        &mut self,
+                        value: &::pyo3::Bound<'_, ::pyo3::PyAny>,
+                    ) -> ::pyo3::PyResult<()> {
+                        self.#name = crate::python::field::<#ty>(#python_name, value)?;
+                        Ok(())
+                    }
                 }
+            });
+            quote! {
+                #[doc = #doc]
+                #[getter(#name)]
+                fn #getter(
+                    &self,
+                    py: ::pyo3::Python<'_>,
+                ) -> ::pyo3::PyResult<::pyo3::Py<::pyo3::PyAny>> {
+                    <#ty as crate::python::PyField>::to_py(&self.#name, py)
+                }
+                #setter
             }
         });
-        quote! {
-            #[doc = #doc]
-            #[getter(#name)]
-            fn #getter(
-                &self,
-                py: ::pyo3::Python<'_>,
-            ) -> ::pyo3::PyResult<::pyo3::Py<::pyo3::PyAny>> {
-                <#ty as crate::python::PyField>::to_py(&self.#name, py)
-            }
-            #setter
-        }
-    });
 
     let property_getters = args
         .properties
@@ -273,7 +295,7 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
         }
     });
     let key_methods = (!key.is_empty()).then(|| {
-        let key = key.iter().map(ToString::to_string);
+        let key = key.iter().map(python_name);
         let key = quote!(&[#(#key),*]);
         quote! {
             /// Return the key identifying the resource.
@@ -289,7 +311,9 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
         }
     });
 
-    let python_names = names.iter().map(ToString::to_string).collect::<Vec<_>>();
+    let python_names: Vec<_> = names.iter().map(|name| python_name(name)).collect();
+    let text_signature = format!("({})", python_names.join(", "));
+    let frozen = args.frozen;
     Ok(quote! {
         #[cfg(feature = "python")]
         #[doc = #doc]
@@ -302,10 +326,17 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
         #[allow(clippy::too_many_arguments, reason = "one argument per field")]
         #[::pyo3::pymethods]
         impl #class {
+            // The other arguments are the fields which a Python dataclass inheriting from this class adds.
             #[new]
+            #[classmethod]
+            #[pyo3(signature = (#(#names,)* *others, **named_others), text_signature = #text_signature)]
             fn new(
+                class: &::pyo3::Bound<'_, ::pyo3::types::PyType>,
                 #(#names: &::pyo3::Bound<'_, ::pyo3::PyAny>,)*
+                others: &::pyo3::Bound<'_, ::pyo3::types::PyTuple>,
+                named_others: ::core::option::Option<&::pyo3::Bound<'_, ::pyo3::types::PyDict>>,
             ) -> ::pyo3::PyResult<Self> {
+                crate::python::check_others::<Self>(class, #class_name, others, named_others)?;
                 Ok(Self {
                     #(#names: crate::python::field::<#types>(#python_names, #names)?,)*
                 })
@@ -353,6 +384,13 @@ pub(crate) fn expand(definition: &DeriveInput) -> syn::Result<TokenStream2> {
                 py: ::pyo3::Python<'_>,
             ) -> ::pyo3::PyResult<::pyo3::Bound<'_, ::pyo3::PyAny>> {
                 crate::python::dataclass_fields(py, #class_name, vec![#(#descriptions),*])
+            }
+
+            #[classattr]
+            fn __dataclass_params__(
+                py: ::pyo3::Python<'_>,
+            ) -> ::pyo3::PyResult<::pyo3::Bound<'_, ::pyo3::PyAny>> {
+                crate::python::dataclass_params(py, #frozen)
             }
 
             #[classattr]

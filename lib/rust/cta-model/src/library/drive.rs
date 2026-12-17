@@ -10,11 +10,11 @@ use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
 use super::MountType;
-use crate::{ConversionError, Keyed};
+use crate::{ConversionError, Keyed, PyModel};
 
 /// Whether a drive is available to CTA.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -38,7 +38,7 @@ impl DriveOperatingState {
 
 /// What a drive is doing with the tape it has mounted.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -81,8 +81,12 @@ impl TapeSessionState {
 }
 
 /// A mount in progress on a drive.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(id)]
+#[model(property(
+    /// Average speed of the session, in bytes per second.
+    speed: f64, unit = BytePerSecond
+))]
 pub struct TapeSession {
     /// Session identifier
     pub id: u64,
@@ -95,6 +99,7 @@ pub struct TapeSession {
     /// Number of files transferred so far
     pub file_transferred_count: u64,
     /// Number of bytes transferred so far
+    #[model(unit = Byte)]
     pub byte_transferred_count: u64,
     /// Virtual organization served
     pub virtual_organization_name: String,
@@ -113,7 +118,7 @@ impl TapeSession {
 }
 
 /// Information about the `cta-taped` process serving a drive.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct DriveMetadata {
     /// Time since the process last reported its state
     pub last_refresh_age: Duration,
@@ -122,11 +127,12 @@ pub struct DriveMetadata {
     /// Name of the scheduler backend the process works on
     pub scheduler_namespace: String,
     /// Free-text comment of the operators
+    #[model(unit = FreeText)]
     pub comment: String,
 }
 
 /// A tape drive and what it is doing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct Drive {
     /// Drive name
@@ -140,6 +146,7 @@ pub struct Drive {
     /// Current state
     pub state: DriveOperatingState,
     /// Reason given for putting the drive down, if any
+    #[model(unit = FreeText)]
     pub state_reason: String,
     /// Device path on the tape server
     pub device_path: String,

@@ -41,6 +41,29 @@ use syn::{DeriveInput, parse_macro_input};
 /// };
 /// assert_eq!(rule.key(), ("alice", "eosdev", 1));
 /// ```
+///
+/// A field which is itself `Keyed` contributes its own key with `nested(...)`:
+///
+/// ```
+/// # use cta_model::Keyed;
+/// #[derive(Keyed)]
+/// #[key(vid, fseq)]
+/// struct TapeFile {
+///     vid: String,
+///     fseq: u64,
+///     block_id: u64,
+/// }
+///
+/// #[derive(Keyed)]
+/// #[key(archive_id, nested(tape_file))]
+/// struct File {
+///     archive_id: u64,
+///     tape_file: TapeFile,
+/// }
+///
+/// let tape_file = TapeFile { vid: "V00001".into(), fseq: 3, block_id: 0 };
+/// assert_eq!(File { archive_id: 7, tape_file }.key(), (7, ("V00001", 3)));
+/// ```
 #[proc_macro_derive(Keyed, attributes(key))]
 pub fn derive_keyed(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -61,8 +84,9 @@ pub fn derive_keyed(input: TokenStream) -> TokenStream {
 /// The `#[model(...)]` attributes of a struct describe what the Rust definition does not tell:
 ///
 /// * `#[model(frozen)]`: the instances are immutable;
+/// * `#[model(unit = Byte)]`, on a field: annotation with the unit of the value, used on the Python side to render it
+///   in the correct way. One of the classes of `cta.sdk.units`;
 /// * `#[model(property(usage_ratio: f64, unit = Percentage))]`: a method without arguments computing a value;
-/// * `#[model(unit = Byte)]`, on a field: the unit of the value, one of the classes of `cta.sdk.units`.
 #[proc_macro_derive(PyModel, attributes(key, model))]
 pub fn derive_py_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

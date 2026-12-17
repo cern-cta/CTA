@@ -9,11 +9,11 @@ use cta_protobuf::cta::admin::{
 use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// The workflow an archive route serves.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -36,7 +36,7 @@ impl From<ProtoArchiveRouteType> for ArchiveRouteType {
 /// Where a copy of the files of a storage class is written.
 ///
 /// Identified by its storage class, copy number and type.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(storage_class_name, copy_number, r#type)]
 pub struct ArchiveRoute {
     /// Storage class of the files

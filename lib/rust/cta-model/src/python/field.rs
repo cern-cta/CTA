@@ -3,16 +3,17 @@
 
 //! [`PyField`]: the Python counterparts of the types of the fields.
 
-use std::str::FromStr;
+use std::{collections::BTreeMap, str::FromStr, time::Duration};
 
 use jiff::Timestamp;
 use pyo3::{
-    exceptions::PyTypeError,
+    exceptions::{PyTypeError, PyValueError},
     prelude::*,
     types::{PyBool, PyDict, PyFloat, PyInt, PyList, PyString},
 };
 
 use super::list_of;
+use crate::file::HexBytes;
 
 /// The type of a field of a model, as seen from Python.
 pub trait PyField: Sized + 'static {
@@ -39,7 +40,7 @@ pub trait PyField: Sized + 'static {
 
 /// The immutable types, which are stored as they are
 macro_rules! plain_field {
-    ($($type:ty => $hint:expr),* $(,)?) => {
+    ($($type:ty => $hint:expr, $load:expr;)*) => {
         $(
             impl PyField for $type {
                 type Stored = Self;
@@ -62,7 +63,8 @@ macro_rules! plain_field {
                 }
 
                 fn load(value: &Bound<'_, PyAny>) -> PyResult<Self> {
-                    value.extract()
+                    let load: fn(&Bound<'_, PyAny>) -> PyResult<Self> = $load;
+                    load(value)
                 }
             }
         )*
@@ -70,11 +72,88 @@ macro_rules! plain_field {
 }
 
 plain_field! {
-    String => |py| Ok(py.get_type::<PyString>().into_any()),
-    bool => |py| Ok(py.get_type::<PyBool>().into_any()),
-    u64 => |py| Ok(py.get_type::<PyInt>().into_any()),
-    f64 => |py| Ok(py.get_type::<PyFloat>().into_any()),
-    Timestamp => |py| py.import("datetime")?.getattr("datetime"),
+    String => |py| Ok(py.get_type::<PyString>().into_any()), |value| value.extract();
+    bool => |py| Ok(py.get_type::<PyBool>().into_any()), |value| value.extract();
+    u32 => |py| Ok(py.get_type::<PyInt>().into_any()), |value| value.extract();
+    u64 => |py| Ok(py.get_type::<PyInt>().into_any()), |value| value.extract();
+    f64 => |py| Ok(py.get_type::<PyFloat>().into_any()), |value| value.extract();
+    Timestamp => |py| py.import("datetime")?.getattr("datetime"), load_timestamp;
+    Duration => |py| py.import("datetime")?.getattr("timedelta"), load_duration;
+}
+
+/// The arguments of the data access objects can also be a number of seconds since the epoch, or a local time.
+fn load_timestamp(value: &Bound<'_, PyAny>) -> PyResult<Timestamp> {
+    if value.is_instance_of::<PyInt>() {
+        return Timestamp::from_second(value.extract()?)
+            .map_err(|error| PyValueError::new_err(error.to_string()));
+    }
+    if value
+        .getattr_opt("tzinfo")?
+        .is_some_and(|zone| zone.is_none())
+    {
+        return value.call_method0("astimezone")?.extract();
+    }
+    value.extract()
+}
+
+/// The arguments of the data access objects can also be a number of seconds.
+fn load_duration(value: &Bound<'_, PyAny>) -> PyResult<Duration> {
+    if value.is_instance_of::<PyInt>() {
+        return Ok(Duration::from_secs(value.extract()?));
+    }
+    value.extract()
+}
+
+impl PyField for HexBytes {
+    type Stored = String;
+
+    fn hint(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+        String::hint(py)
+    }
+
+    fn store(self, _: Python<'_>) -> PyResult<String> {
+        Ok(self.to_string())
+    }
+
+    fn from_py(value: &Bound<'_, PyAny>) -> PyResult<String> {
+        Ok(Self::load(value)?.to_string())
+    }
+
+    fn to_py(stored: &String, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        String::to_py(stored, py)
+    }
+
+    fn load(value: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let text: String = value.extract()?;
+        text.parse()
+            .map_err(|_| PyValueError::new_err(format!("not a hexadecimal value: {text:?}")))
+    }
+}
+
+impl PyField for BTreeMap<String, String> {
+    type Stored = Py<PyDict>;
+
+    fn hint(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
+        let string = py.get_type::<PyString>();
+        py.get_type::<PyDict>().get_item((&string, &string))
+    }
+
+    fn store(self, py: Python<'_>) -> PyResult<Self::Stored> {
+        Ok(self.into_pyobject(py)?.unbind())
+    }
+
+    fn from_py(value: &Bound<'_, PyAny>) -> PyResult<Self::Stored> {
+        Self::load(value)?;
+        Ok(value.cast::<PyDict>()?.clone().unbind())
+    }
+
+    fn to_py(stored: &Self::Stored, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        Ok(stored.clone_ref(py).into_any())
+    }
+
+    fn load(value: &Bound<'_, PyAny>) -> PyResult<Self> {
+        value.extract()
+    }
 }
 
 impl<T: PyField> PyField for Option<T> {

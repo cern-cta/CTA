@@ -7,11 +7,11 @@ use cta_protobuf::cta::admin::MountType as ProtoMountType;
 use serde::Serialize;
 use strum::{Display, EnumString, IntoStaticStr};
 
-use crate::ConversionError;
+use crate::{ConversionError, PyModel};
 
 /// What a drive has mounted a tape for: writing to it, reading from it, or labeling it.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

@@ -3,11 +3,13 @@
 
 //! Checksums of the archived files
 
-use std::num::ParseIntError;
+use std::{fmt, num::ParseIntError, ops::Deref, str::FromStr};
 
 use cta_protobuf::cta::common::checksum_blob::checksum::Type as ProtoChecksumType;
 use serde::{Serialize, Serializer};
-use strum::Display;
+use strum::{Display, EnumString, IntoStaticStr};
+
+use crate::PyModel;
 
 /// An error type for the conversion of checksum types. Useful to convert between EOS and CTA.
 #[derive(Debug, thiserror::Error)]
@@ -113,8 +115,10 @@ impl From<ChecksumAlgorithm> for ProtoChecksumType {
     }
 }
 
-/// Types of checksums
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Display, Serialize)]
+/// Types of checksums.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Display, EnumString, IntoStaticStr, Serialize, PyModel,
+)]
 #[strum(serialize_all = "UPPERCASE")]
 #[serde(rename_all = "UPPERCASE")]
 #[non_exhaustive]
@@ -163,38 +167,79 @@ impl ChecksumAlgorithm {
     }
 }
 
-/// Encodes bytes as a lowercase hexadecimal string, the reverse of [`hex_to_byte_array`].
-fn to_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+/// Bytes written as a hexadecimal string: in lowercase, without a prefix and with two digits per byte.
+///
+/// This is how they are displayed, serialized, and seen from Python.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HexBytes(Vec<u8>);
+
+impl From<Vec<u8>> for HexBytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
 }
 
-fn serialize_hex<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(&to_hex(bytes))
+impl From<HexBytes> for Vec<u8> {
+    fn from(value: HexBytes) -> Self {
+        value.0
+    }
 }
 
-/// An enum-based, unambiguous, representation of a checksum
+impl Deref for HexBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// Decodes a hexadecimal string (see [`hex_to_byte_array`]).
+impl FromStr for HexBytes {
+    type Err = HexDecodeError;
+
+    fn from_str(text: &str) -> Result<Self, HexDecodeError> {
+        hex_to_byte_array(text).map(Self)
+    }
+}
+
+impl fmt::Display for HexBytes {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.iter().try_for_each(|byte| write!(f, "{byte:02x}"))
+    }
+}
+
+impl Serialize for HexBytes {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+/// An enum-based, unambiguous, representation of a checksum.
 ///
 /// The value is held most significant byte first: the order
 /// in which `cta-admin` prints it and EOS stores it
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, PyModel)]
+#[model(frozen)]
 pub struct Checksum {
     /// The type of the checksum
     pub r#type: ChecksumAlgorithm,
-    /// The content, most significant byte first; serialized as a hexadecimal string (see [`Checksum::hex_value`])
-    #[serde(serialize_with = "serialize_hex")]
-    pub value: Vec<u8>,
+    /// The content, most significant byte first
+    pub value: HexBytes,
 }
 
 impl Checksum {
     /// Create a checksum from its components
-    pub fn new(r#type: ChecksumAlgorithm, value: Vec<u8>) -> Self {
-        Self { r#type, value }
+    pub fn new(r#type: ChecksumAlgorithm, value: impl Into<HexBytes>) -> Self {
+        Self {
+            r#type,
+            value: value.into(),
+        }
     }
 
     /// The value as a lowercase hexadecimal string.
     #[must_use]
     pub fn hex_value(&self) -> String {
-        to_hex(&self.value)
+        self.value.to_string()
     }
 
     /// The value in the byte order of a CTA checksum blob, least significant byte first.
@@ -211,8 +256,10 @@ impl TryFrom<&cta_protobuf::cta::admin::Checksum> for Checksum {
     fn try_from(src: &cta_protobuf::cta::admin::Checksum) -> Result<Self, Self::Error> {
         Ok(Self {
             r#type: src.r#type().try_into()?,
-            value: hex_to_byte_array(&src.value)
-                .map_err(|e| ChecksumAlgorithmError::Parse(e.to_string()))?,
+            value: src
+                .value
+                .parse()
+                .map_err(|e: HexDecodeError| ChecksumAlgorithmError::Parse(e.to_string()))?,
         })
     }
 }
@@ -226,7 +273,7 @@ impl TryFrom<&cta_protobuf::cta::common::checksum_blob::Checksum> for Checksum {
     ) -> Result<Self, Self::Error> {
         Ok(Self {
             r#type: src.r#type().try_into()?,
-            value: src.value.iter().rev().copied().collect(),
+            value: src.value.iter().rev().copied().collect::<Vec<_>>().into(),
         })
     }
 }

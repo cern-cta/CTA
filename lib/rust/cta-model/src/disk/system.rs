@@ -8,10 +8,10 @@ use std::time::Duration;
 use cta_protobuf::cta::admin::DiskSystemLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata};
+use crate::{ConversionError, Keyed, Metadata, PyModel};
 
 /// A directory tree of a disk instance space, whose retrieves wait when the space runs low (`disksystem ls`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct DiskSystem {
     /// Name of the disk system
@@ -23,6 +23,7 @@ pub struct DiskSystem {
     /// Regular expression matching the files of the disk system
     pub file_regex: String,
     /// Free space to keep, in bytes
+    #[model(unit = Byte)]
     pub desired_min_free_space: u64,
     /// How long retrieves wait when the free space is below the target
     pub sleep_time: Duration,
