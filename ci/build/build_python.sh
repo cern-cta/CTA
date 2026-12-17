@@ -29,10 +29,18 @@ build_root="build/python"
 SECONDS=0
 log_task "Building CTA Python packages"
 
-# Build wheels from source archives and remove stale artifacts before exporting runtime dependencies.
-uv build --all-packages \
+# Remove stale artifacts with the first build, before exporting runtime dependencies.
+# Only a wheel for cta-sdk: a source archive cannot have the Rust workspace its native module is built from.
+uv build --package cta-sdk \
+         --wheel \
          --clear \
          --out-dir "${build_root}"
+
+# uv builds each of the other wheels from its source archive, checking generated-file inclusion.
+for package in cta-common cta-tapeserver-sdk cta-cli cta-tas; do
+  uv build --package "${package}" \
+           --out-dir "${build_root}"
+done
 
 uv export --locked \
           --all-packages \

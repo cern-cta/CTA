@@ -1,14 +1,16 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Check CTA Python versions through the actual Hatch metadata backend."""
+"""Check CTA Python versions through the actual build backends."""
 
 from __future__ import annotations
 
 import runpy
 import shutil
 import subprocess
+import tomllib
 from collections.abc import Callable
+from email import message_from_string
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +18,7 @@ import pytest
 from hatchling.builders.wheel import WheelBuilder
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGES = ["lib/python/cta-sdk", "lib/python/cta-tapeserver-sdk", "lib/python/cta-common", "tools/cta-cli"]
+HATCH_PACKAGES = ["lib/python/cta-tapeserver-sdk", "lib/python/cta-common", "tools/cta-cli"]
 
 
 VersionSource = tuple[dict[str, Any], Callable[..., str]]
@@ -116,7 +118,7 @@ def test_release_metadata_mismatch(monkeypatch: pytest.MonkeyPatch, tag: str, pr
         version["package_version"]()
 
 
-@pytest.mark.parametrize("package", PACKAGES)
+@pytest.mark.parametrize("package", HATCH_PACKAGES)
 def test_package_version_hook(tmp_path: Path, package: str, monkeypatch: pytest.MonkeyPatch) -> None:
     # Check both the shared helper path and archive fallback for each package.
     package_root = tmp_path / package
@@ -131,3 +133,37 @@ def test_package_version_hook(tmp_path: Path, package: str, monkeypatch: pytest.
     helper.unlink()
     (package_root / "PKG-INFO").write_text("Metadata-Version: 2.4\nName: fixture\nVersion: 6.0.0rc2\n")
     assert WheelBuilder(str(package_root)).metadata.version == "6.0.0rc2"
+
+
+def test_cta_sdk_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The metadata written without Rust are those of maturin."""
+    monkeypatch.delenv("CI_COMMIT_TAG", raising=False)
+    monkeypatch.setenv("CTA_VERSION_BASE", "6.1.0.rc2")
+    monkeypatch.setenv("MATURIN_NO_INSTALL_RUST", "1")
+    backend = runpy.run_path(str(ROOT / "lib/python/cta-sdk/build_backend.py"))
+    name = backend["prepare_metadata_for_build_wheel"](str(tmp_path))
+    with backend["_project"](editable=True):
+        (tmp_path / "maturin").mkdir()
+        assert backend["maturin"].prepare_metadata_for_build_wheel(str(tmp_path / "maturin")) == name
+    ours, theirs = (
+        message_from_string((path / name / "METADATA").read_text()) for path in (tmp_path, tmp_path / "maturin")
+    )
+    for field in ("Name", "Version", "Requires-Python", "Requires-Dist"):
+        assert ours.get_all(field) == theirs.get_all(field)
+
+
+def test_cta_sdk_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Maturin gets a project with the version, which leaves the one in the repository as it is."""
+    monkeypatch.delenv("CI_COMMIT_TAG", raising=False)
+    monkeypatch.setenv("CTA_VERSION_BASE", "6.1.0.rc2")
+    monkeypatch.setenv("MATURIN_NO_INSTALL_RUST", "1")
+    package = ROOT / "lib/python/cta-sdk"
+    original = tomllib.loads((package / "pyproject.toml").read_text())
+    project = runpy.run_path(str(package / "build_backend.py"))["_project"]
+    with project(editable=True) as version:
+        built = tomllib.loads(Path("pyproject.toml").read_text())
+        assert version == built["project"].pop("version") == "6.1.0rc2"
+        assert all(Path(name).is_file() for name in built["project"]["license-files"])
+        assert Path("src").resolve() == package / "src"
+    assert original["project"].pop("dynamic") == ["version"]
+    assert built == original

@@ -5,6 +5,8 @@ Dependencies and tool configuration are managed in the root [pyproject.toml](../
 
 ## Setup
 
+The native module of `cta-sdk` requires a Rust toolchain and `protoc` in order to be built.
+
 Run from the repository root:
 
 ```sh
@@ -20,13 +22,13 @@ uv run --no-sync ruff check .
 uv run --no-sync ruff format . --check
 uv run --no-sync pyright --pythonpath .venv/bin/python
 uv run --no-sync cta --help
-uv build --all-packages --out-dir build/python
+uv build --wheel --all-packages --out-dir build/python
 ```
 
 - System tests run separately; see [ci/system_tests](../../ci/system_tests/README.md).
 - Update dependencies in the appropriate `pyproject.toml`, then run `uv lock`.
 - Package versions come from CTA Git tags through the shared [version helper](../../ci/build/cta_version.py).
-  Hatch builds the packages; explicit CI release tags supply release versions.
+  Hatch builds the packages, and maturin builds `cta-sdk`; explicit CI release tags supply release versions.
   Local builds always use `<major>.dev1`; CI development builds use `<major>.dev<pipeline>+g<sha>[.dirty]`.
 - SDK builds generate protobuf bindings from the submodule above.
 - `cta-udev` is packaged separately as an RPM.

@@ -41,6 +41,7 @@
   unit-tests = [
     { include-group = "scripts" },
     "hatchling>=1.27.0",
+    "maturin>=1.16,<2",
     "pytest>=8",
     "pytest-cov",
     "cattrs",

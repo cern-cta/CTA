@@ -5,7 +5,7 @@
 
 No arguments (or ``source``) prints the source version: CI_COMMIT_TAG for a clean
 release checkout, <major>.dev<pipeline>.g<sha> for CI, or <major>.dev1 locally.
-Hatch calls package_version() for PEP 440 metadata; archive metadata stays with Hatch.
+The Python build backends call package_version() for PEP 440 metadata; archive metadata stays with Hatch.
 
 CLI examples (each prints one value):
     python3 ci/build/cta_version.py major

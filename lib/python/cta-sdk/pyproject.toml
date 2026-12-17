@@ -2,10 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [build-system]
-  # Hatch reads release tags or local development identifiers through the shared version helper.
-  # Keep the generator aligned with the runtime minimums below, including builds outside uv.
-  requires      = ["hatchling>=1.27.0", "grpcio-tools==1.85.3"]
-  build-backend = "hatchling.build"
+  requires      = ["maturin>=1.16,<2", "grpcio-tools==1.85.3"]
+  build-backend = "build_backend"
+  backend-path  = ["."]
 
 [project]
   name = "cta-sdk"
@@ -32,30 +31,29 @@
 [dependency-groups]
   dev = ["cattrs", "grpcio-tools==1.85.3"]
 
-[tool.hatch.version]
-  source     = "code"
-  path       = "../../../ci/build/cta_version.py"
-  expression = "package_version()"
+# Build editable install again when the Rust sources change.
+[tool.uv]
+  cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "build_backend.py" },
+    { file = "../../../Cargo.lock" },
+    { file = "../../../Cargo.toml" },
+    { file = "../../../.cargo/config.toml" },
+    { file = "../../../lib/rust/*/Cargo.toml" },
+    { file = "../../../lib/rust/*/build.rs" },
+    { file = "../../../lib/rust/*/src/**/*.rs" },
+    { file = "../../../lib/protobuf/external/xrootd-ssi-protobuf-interface/eos_cta/protobuf/*.proto" },
+  ]
 
-[tool.hatch.build]
-  ignore-vcs = true
-
-  [tool.hatch.build.targets.wheel]
-    packages = ["src/cta"]
-
-  [tool.hatch.build.targets.sdist]
-    include = [
-      "README.md",
-      "pyproject.toml",
-      "hatch_build.py",
-      "scripts/gen_proto.py",
-      "src/**",
-      "tests/**",
-    ]
-    exclude = ["src/external/**"]
-
-  [tool.hatch.build.hooks.custom]
-    path = "hatch_build.py"
-
-    [tool.hatch.build.targets.sdist.force-include]
-      "../../../LICENSES/GPL-3.0-or-later.txt" = "LICENSE"
+# The paths are relative to the copy of the project made by build_backend.py, in the target directory of the workspace.
+[tool.maturin]
+  manifest-path    = "../../lib/rust/cta-sdk-native/Cargo.toml"
+  module-name      = "cta.sdk._native"
+  python-source    = "src"
+  profile          = "release"
+  editable-profile = "dev"
+  locked           = true
+  # generated, and so ignored by Git
+  include = [
+    { path = "cta/sdk/client/grpc/protobuf_generated/*", format = "wheel" },
+  ]
