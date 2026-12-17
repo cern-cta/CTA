@@ -6,9 +6,9 @@ from datetime import datetime, timedelta
 from enum import auto
 from typing import Annotated, Final, override
 
+from cta.sdk._native import EntryLog
 from cta.sdk.units import Byte, Percentage
 
-from .metadata import EntryLog
 from .named_enum import NamedEnum
 
 

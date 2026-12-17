@@ -20,7 +20,10 @@ from cta.sdk.models import (
     QueueSummary,
     RecycleBinTapeFile,
     StorageClass,
+    Tape,
     TapeFile,
+    TapePool,
+    TapePoolStatistics,
 )
 
 _TIME = datetime(2026, 1, 1, tzinfo=UTC)
@@ -48,7 +51,7 @@ def _file(archive_id: int, vid: str, fseq: int) -> File:
     )
 
 
-@pytest.mark.parametrize("model", _KEYED_MODELS)
+@pytest.mark.parametrize("model", [m for m in _KEYED_MODELS if m not in (Tape, TapePool)])
 def test_key_is_made_of_the_final_fields(model: type[Any]):
     obj = object.__new__(model)
     names = [f.name for f in dataclasses.fields(model) if get_origin(f.type) is Final]
@@ -57,6 +60,19 @@ def test_key_is_made_of_the_final_fields(model: type[Any]):
 
     values = [f"value of {name}" for name in names]
     assert obj.key() == (values[0] if len(values) == 1 else tuple(values))
+
+
+@pytest.mark.parametrize(("model", "key_field"), [(Tape, "vid"), (TapePool, "name")])
+def test_native_key_is_the_final_field(model: type[Any], key_field: str):
+    """The native models need all their fields, so `test_key_is_made_of_the_final_fields` cannot create them."""
+    assert [f.name for f in dataclasses.fields(model) if get_origin(f.type) is Final] == [key_field]
+
+
+def test_tape_pool_key():
+    log = EntryLog("user", "host", _TIME)
+    pool = TapePool("tp", "vo", 1, None, [], TapePoolStatistics(0, 0, 0, 0), Metadata(log, log, ""))
+    assert pool.key() == "tp"
+    assert str(pool) == "TapePool(tp)"
 
 
 def test_nested_key():

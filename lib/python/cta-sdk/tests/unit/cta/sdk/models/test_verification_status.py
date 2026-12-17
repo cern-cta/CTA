@@ -28,7 +28,7 @@ def test_empty_is_none(raw: str):
 @pytest.mark.parametrize("name", ["date", "files_submitted", "files_verified", "files_failed"])
 @pytest.mark.parametrize("value", ["1", 1.5, -1, True, None])
 def test_invalid_number_is_rejected(name: str, value: Any):
-    with pytest.raises(ValueError, match=f"`{name}` is not a non-negative integer"):
+    with pytest.raises(ValueError, match=r"`verification_status`: invalid JSON: invalid (type|value)"):
         VerificationStatus.from_json(json.dumps(_FIELDS | {name: value}))
 
 
@@ -41,5 +41,5 @@ def test_invalid_json_is_rejected(raw: str):
 
 
 def test_missing_field_is_rejected():
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="missing field `status`"):
         VerificationStatus.from_json('{"date": 1}')

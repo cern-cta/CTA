@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from enum import auto
 from typing import Final, override
 
-from .metadata import Metadata
+from cta.sdk._native import Metadata
+
 from .named_enum import NamedEnum
 
 

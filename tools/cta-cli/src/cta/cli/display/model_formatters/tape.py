@@ -8,7 +8,7 @@ from cta.sdk.models import Tape
 
 
 class TapeFormatter(ModelBaseFormatter[Tape], model_type=Tape):
-    """Custom Dataclass Formatter for [Tape][cta.sdk.models.tape.Tape]."""
+    """Custom Dataclass Formatter for [Tape][cta.sdk.models.Tape]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

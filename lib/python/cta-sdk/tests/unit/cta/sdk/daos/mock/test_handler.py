@@ -159,10 +159,9 @@ class TestMetadataHelpers:
         refreshed = handler.refresh_metadata(original)
         assert refreshed.comment == original.comment
 
-    def test_refresh_metadata_preserves_subclass(self, handler: CtaMockHandler):
+    def test_refresh_metadata_of_a_tape(self, handler: CtaMockHandler):
         tape_meta = handler.get(Tape, "V00001").metadata
         assert isinstance(tape_meta, TapeMetadata)
         refreshed = handler.refresh_metadata(tape_meta, comment="x")
-        # replace() must keep the TapeMetadata type and its extra fields.
         assert isinstance(refreshed, TapeMetadata)
         assert refreshed.write_mount_count == tape_meta.write_mount_count

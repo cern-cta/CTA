@@ -5,9 +5,8 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Annotated, Final, override
 
+from cta.sdk._native import Metadata
 from cta.sdk.units import Byte
-
-from .metadata import Metadata
 
 
 @dataclass

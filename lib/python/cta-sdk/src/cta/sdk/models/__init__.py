@@ -25,11 +25,26 @@ Info:
     corresponding DAO.
 """
 
+from cta.sdk._native import (
+    ComponentVersion,
+    CtaVersion,
+    EntryLog,
+    LabelFormat,
+    Metadata,
+    Tape,
+    TapeLog,
+    TapeMetadata,
+    TapePool,
+    TapePoolStatistics,
+    TapeState,
+    TapeStatistics,
+    VerificationStatus,
+)
+
 from .activity_mount_rule import ActivityMountRule
 from .admin_user import AdminUser
 from .archive_file import ArchiveFile, Checksum, ChecksumAlgorithm, DiskFile, Owner
 from .archive_route import ArchiveRoute, ArchiveRouteType
-from .cta_version import ComponentVersion, CtaVersion
 from .disk_instance import DiskInstance
 from .disk_instance_space import DiskInstanceSpace
 from .disk_system import DiskSystem
@@ -40,7 +55,6 @@ from .group_mount_rule import GroupMountRule
 from .library_state import LibraryState
 from .logical_library import LogicalLibrary
 from .media_type import MediaType
-from .metadata import EntryLog, Metadata
 from .mount_policy import MountPolicy
 from .mount_type import MountType
 from .physical_library import PhysicalLibrary
@@ -62,9 +76,7 @@ from .repack_queue import (
 )
 from .request_type import RequestType
 from .storage_class import StorageClass
-from .tape import LabelFormat, Tape, TapeLog, TapeMetadata, TapeState, TapeStatistics, VerificationStatus
 from .tape_file import TapeFile
-from .tape_pool import TapePool, TapePoolStatistics
 from .tape_session import TapeSession, TapeSessionState
 from .user_mount_rule import UserMountRule
 from .virtual_organization import VirtualOrganization

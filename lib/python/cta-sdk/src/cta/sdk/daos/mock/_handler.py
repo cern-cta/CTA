@@ -25,7 +25,7 @@ from typing import (
 
 from cattrs.preconf.json import make_converter
 from cta.sdk.exceptions import ResourceNotFoundError, UserError
-from cta.sdk.models import EntryLog, Metadata
+from cta.sdk.models import EntryLog, Metadata, TapeMetadata
 
 
 class ModelProtocol(Protocol):
@@ -39,7 +39,7 @@ class ModelProtocol(Protocol):
 
 
 D = TypeVar("D", bound=ModelProtocol)
-M = TypeVar("M", bound=Metadata)
+M = TypeVar("M", Metadata, TapeMetadata)
 
 
 LOGGER = getLogger("cta.sdk")
@@ -180,7 +180,7 @@ class CtaMockHandler:
     def refresh_metadata(metadata: M, /, *, comment: str | None = None) -> M:
         """Return `metadata` with the update log regenerated and the creation log untouched.
 
-        Uses `replace` so that subclasses (e.g. `TapeMetadata`) keep their own type and extra fields.
+        The other fields of a `TapeMetadata` are unchanged.
         """
         return replace(
             metadata,

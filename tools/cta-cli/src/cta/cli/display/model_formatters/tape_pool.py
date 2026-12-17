@@ -8,7 +8,7 @@ from cta.sdk.models import TapePool
 
 
 class TapepoolFormatter(ModelBaseFormatter[TapePool], model_type=TapePool):
-    """Custom Dataclass Formatter for [TapePool][cta.sdk.models.tape_pool.TapePool]."""
+    """Custom Dataclass Formatter for [TapePool][cta.sdk.models.TapePool]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

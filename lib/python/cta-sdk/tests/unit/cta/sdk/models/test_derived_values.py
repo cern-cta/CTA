@@ -3,11 +3,11 @@
 
 """Tests for the values the models derive from their fields."""
 
-from datetime import timedelta
-from unittest.mock import MagicMock
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cta.sdk.models import (
+    EntryLog,
     LabelFormat,
     MountType,
     RepackStatistics,
@@ -18,6 +18,8 @@ from cta.sdk.models import (
     TapeState,
     TapeStatistics,
 )
+
+_LOG = EntryLog("user", "host", datetime(2026, 1, 1, tzinfo=UTC))
 
 
 def _tape(*, capacity: int, physical: int, logical: int, is_full: bool) -> Tape:
@@ -39,7 +41,18 @@ def _tape(*, capacity: int, physical: int, logical: int, is_full: bool) -> Tape:
         statistics=TapeStatistics(
             physical_usage=physical, logical_usage=logical, is_dirty=False, last_fseq=0, is_full=is_full, file_count=0
         ),
-        metadata=MagicMock(spec=TapeMetadata),
+        metadata=TapeMetadata(
+            creation=_LOG,
+            update=_LOG,
+            comment="",
+            label=None,
+            last_write=None,
+            last_read=None,
+            update_state_time=_LOG.time,
+            update_state_info="",
+            write_mount_count=0,
+            read_mount_count=0,
+        ),
     )
 
 

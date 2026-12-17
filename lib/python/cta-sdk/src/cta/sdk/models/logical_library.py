@@ -4,8 +4,9 @@
 from dataclasses import dataclass
 from typing import Final, override
 
+from cta.sdk._native import Metadata
+
 from .library_state import LibraryState
-from .metadata import Metadata
 
 
 @dataclass

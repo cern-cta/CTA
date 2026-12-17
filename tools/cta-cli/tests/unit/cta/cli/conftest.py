@@ -45,7 +45,7 @@ UPDATE_TIME = datetime(2024, 6, 1, 12, 0, 0)
 
 
 def make_metadata(comment: str = "a comment") -> Metadata:
-    """Build a [Metadata][cta.sdk.models.metadata.Metadata] with fixed timestamps."""
+    """Build a [Metadata][cta.sdk.models.Metadata] with fixed timestamps."""
     return Metadata(
         creation=EntryLog("ctaops", "tpsrv001", CREATION_TIME),
         update=EntryLog("ctaops", "tpsrv001", UPDATE_TIME),
@@ -54,7 +54,7 @@ def make_metadata(comment: str = "a comment") -> Metadata:
 
 
 def make_tape(vid: str = "V00001", **overrides: Any) -> Tape:
-    """Build a [Tape][cta.sdk.models.tape.Tape] with sensible defaults."""
+    """Build a [Tape][cta.sdk.models.Tape] with sensible defaults."""
     statistics = overrides.pop(
         "statistics",
         TapeStatistics(
@@ -142,7 +142,7 @@ def make_drive(name: str = "DRIVE01", **overrides: Any) -> Drive:
 
 
 def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
-    """Build a [TapePool][cta.sdk.models.tape_pool.TapePool]."""
+    """Build a [TapePool][cta.sdk.models.TapePool]."""
     statistics = overrides.pop("statistics", TapePoolStatistics(tape_count=2, file_count=10, capacity=2000, usage=500))
     metadata = overrides.pop("metadata", make_metadata())
     defaults: dict[str, Any] = {

@@ -169,10 +169,7 @@ class TestTapeDaoCtaAdmin:
                 "--tapepool",
                 "test_tp",
                 "--verificationstatus",
-                (
-                    '{"date": 1735689600, "status": "finished", "files_submitted": 10, "files_ve'
-                    'rified": 0, "files_failed": 0}'
-                ),
+                ('{"date":1735689600,"files_failed":0,"files_submitted":10,"files_verified":0,"status":"finished"}'),
                 "--dirtybit",
                 "false",
                 "--comment",
