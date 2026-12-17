@@ -17,11 +17,9 @@
 namespace cta::utils {
 
 /**
- * Retry schedule for retryWithBackoff(): how many retries, and how the delay between them grows.
- * The delay before retry N is initialDelay * delayMultiplier^(N-1), clamped to maxDelay, so 1.0
- * retries at a constant interval and the conventional exponential backoff is 2.0 or more. The
- * caller blocks for up to the sum of the whole schedule, so keep it short enough for the path
- * that runs it.
+ * Retry schedule for retryWithBackoff(). The delay before retry N is
+ * initialDelay * delayMultiplier^(N-1), clamped to maxDelay. The caller blocks for up to the sum of
+ * the whole schedule, so keep it short enough for the path that runs it.
  */
 struct BackoffPolicy {
   /// Retries after the initial attempt; total attempts = maxRetries + 1.
@@ -35,14 +33,10 @@ struct BackoffPolicy {
 };
 
 /**
- * Runs fn() and, if it throws a cta::exception::Exception, retries it per the policy (sleeping the
- * CALLING thread between attempts), re-throwing the last exception once every attempt has been
- * exhausted. Logs a WARNING before each retry and an ERR if all attempts fail.
- *
- * Only ever call this from a background/recovery path that can tolerate blocking for the policy's
- * whole schedule, never from a latency-sensitive synchronous path such as a frontend RPC, where a
- * caller is already waiting on a response and a long retry would only delay an eventual
- * client-side failure rather than help it.
+ * Runs fn(), retrying a cta::exception::Exception per the policy and re-throwing the last one once
+ * the attempts are exhausted. It sleeps the CALLING thread, so use it only on a background or
+ * recovery path that can block for the whole schedule, never where a client is waiting on the
+ * response: there a long retry only delays the failure.
  */
 template<typename F>
 void retryWithBackoff(F&& fn, const BackoffPolicy& policy, cta::log::LogContext& lc, const std::string& description) {

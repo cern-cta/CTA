@@ -15,10 +15,8 @@
 #include <thread>
 #include <utility>
 
-// The shared fixture, queueing helpers and constants live in RelationalDBTestFixture.hpp/.cpp so
-// the suite can be split into topic files: each one includes the fixture header and defines its
-// own TEST_P(RelationalDBTest, ...) cases, while this file carries the suite's single
-// INSTANTIATE_TEST_CASE_P.
+// Fixture and helpers live in RelationalDBTestFixture.hpp/.cpp; see there for how the suite splits
+// across files. This file carries the suite's single INSTANTIATE_TEST_CASE_P.
 
 namespace unitTests {
 
