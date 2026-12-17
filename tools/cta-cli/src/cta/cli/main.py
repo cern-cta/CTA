@@ -34,7 +34,6 @@ from .context import AppContext, __version__
 @click.option(
     "--output",
     "-o",
-    "format",
     type=click.Choice(["json", "raw", "table"]),
     help="Override output format from the config file.",
 )
@@ -53,7 +52,7 @@ from .context import AppContext, __version__
     show_default=True,
 )
 @click.pass_context
-def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None):
+def cta(ctx: click.Context, output: str | None, verbose: int, config_file: Path | None):
     """Manage CERN Tape Archive (CTA) operations from the command line.
 
     This is the main entry point for the CTA operations Cli. Use subcommands to
@@ -64,7 +63,7 @@ def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None)
     config = (
         CtaConfigLoader(AppConfig)
         .load_from_toml(config_file, file_exist_error="ignore")
-        .set("display", "format", value=format)
+        .set("display", "format", value=output)
         .set("logging", "level", value=log_level)
         .get_safe_config()
     )
@@ -124,12 +123,12 @@ def _infer_output_format(argv: list[str] | None = None) -> str | None:
     except Exception:
         return None
 
-    explicit_format = ctx.params.get("format")
+    explicit_output = ctx.params.get("output")
     config_file = ctx.params.get("config_file") or Path("/etc/cta/cta-cli.toml")
 
     # there is a format set via the CLI
-    if explicit_format:
-        return explicit_format
+    if explicit_output:
+        return explicit_output
 
     try:
         config = CtaConfigLoader(AppConfig).load_from_toml(config_file, "ignore").get_safe_config()
