@@ -151,6 +151,22 @@ void cta::ArchiveJob::transferFailed(const std::string& failureReason, log::LogC
   m_dbJob->failTransfer(failureReason, lc);
 }
 
+#ifdef CTA_PGSCHED
+//------------------------------------------------------------------------------
+// ArchiveJob::prepareFailTransfer
+//------------------------------------------------------------------------------
+void cta::ArchiveJob::prepareFailTransfer(const std::string& failureReason) {
+  m_dbJob->prepareFailTransfer(failureReason);
+}
+
+//------------------------------------------------------------------------------
+// ArchiveJob::prepareFailReport
+//------------------------------------------------------------------------------
+void cta::ArchiveJob::prepareFailReport(const std::string& failureReason) {
+  m_dbJob->prepareFailReport(failureReason);
+}
+#endif  // CTA_PGSCHED
+
 //------------------------------------------------------------------------------
 // waitForReporting
 //------------------------------------------------------------------------------

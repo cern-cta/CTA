@@ -198,6 +198,80 @@ uint64_t cta::ArchiveMount::requeueJobBatch(const std::list<std::string>& jobIDs
   return njobs;
 }
 
+#ifdef CTA_PGSCHED
+//------------------------------------------------------------------------------
+// failTransferBatch (high-level ArchiveJob vector overload)
+//------------------------------------------------------------------------------
+void cta::ArchiveMount::failTransferBatch(std::vector<std::unique_ptr<cta::ArchiveJob>>& failedJobs,
+                                          cta::log::LogContext& lc) {
+  std::vector<cta::SchedulerDatabase::ArchiveJob*> dbJobs;
+  dbJobs.reserve(failedJobs.size());
+  for (auto& job : failedJobs) {
+    dbJobs.push_back(job->m_dbJob.get());
+  }
+  m_dbMount->failTransferBatch(dbJobs, lc);
+}
+
+namespace {
+// Drains the queue, applies prepare() to each job and hands the raw pointers to submit().
+// Ownership stays alive in a local vector for the duration of the call.
+template<typename PrepareFn, typename SubmitFn>
+void drainAndSubmitFailedJobs(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                              PrepareFn prepare,
+                              SubmitFn submit) {
+  std::vector<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> owned;
+  std::vector<cta::SchedulerDatabase::ArchiveJob*> rawPtrs;
+  owned.reserve(dbJobs.size());
+  rawPtrs.reserve(dbJobs.size());
+  while (!dbJobs.empty()) {
+    owned.push_back(std::move(dbJobs.front()));
+    dbJobs.pop();
+    prepare(*owned.back());
+    rawPtrs.push_back(owned.back().get());
+  }
+  if (rawPtrs.empty()) {
+    return;
+  }
+  submit(rawPtrs);
+}
+}  // namespace
+
+//------------------------------------------------------------------------------
+// failTransferBatch (DB-level queue overload)
+//------------------------------------------------------------------------------
+void cta::ArchiveMount::failTransferBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                                          const std::string& failureReason,
+                                          cta::log::LogContext& lc) {
+  drainAndSubmitFailedJobs(
+    dbJobs,
+    [&failureReason](cta::SchedulerDatabase::ArchiveJob& job) { job.prepareFailTransfer(failureReason); },
+    [this, &lc](std::vector<cta::SchedulerDatabase::ArchiveJob*>& rawPtrs) {
+      m_dbMount->failTransferBatch(rawPtrs, lc);
+    });
+}
+
+//------------------------------------------------------------------------------
+// failReportBatch (DB-level queue overload)
+//------------------------------------------------------------------------------
+void cta::ArchiveMount::failReportBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                                        const std::string& failureReason,
+                                        cta::log::LogContext& lc) {
+  drainAndSubmitFailedJobs(
+    dbJobs,
+    [&failureReason](cta::SchedulerDatabase::ArchiveJob& job) { job.prepareFailReport(failureReason); },
+    [this, &lc](std::vector<cta::SchedulerDatabase::ArchiveJob*>& rawPtrs) {
+      m_dbMount->failReportBatch(rawPtrs, lc);
+    });
+}
+
+//------------------------------------------------------------------------------
+// releaseSameMountRequeues()
+//------------------------------------------------------------------------------
+void cta::ArchiveMount::releaseSameMountRequeues(cta::log::LogContext& lc) {
+  m_dbMount->releaseSameMountRequeues(lc);
+}
+#endif  // CTA_PGSCHED
+
 //------------------------------------------------------------------------------
 // reportJobsBatchTransferred
 //------------------------------------------------------------------------------
@@ -301,11 +375,13 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // Reporting to client will be queued if needed and done in another process.
     uint64_t njobs = validatedSuccessfulDBArchiveJobs.size();
 #ifdef CTA_PGSCHED
-    // The catalogue write above already succeeded, so only bookkeeping is at stake here: retrying
-    // in place rides out a transient DB blip, and giving up costs bookkeeping, never the file. The
-    // delays stay short because the report worker is waiting on this.
+    // The catalogue write above succeeded; only this scheduler-DB bookkeeping write can still
+    // fail. Retry it in place to ride out a transient DB blip; the delays stay short because the
+    // report worker waits while the session still publishes Unmounting under
+    // mounts.unmount_timeout_secs, and giving up costs bookkeeping, never the file (docs: pgsched
+    // failure-handling.md, "Retrying the write before falling back").
     //
-    // pgsched only: objectstore's setJobBatchTransferred() has not been reviewed for safe retry.
+    // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
     cta::utils::retryWithBackoff(
       [&] { m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext); },
       {.maxRetries = 2,

@@ -141,6 +141,8 @@ public:
                                   utils::Timer& t,
                                   log::LogContext& lc) override;
 
+  void failArchiveJobBatchReport(std::vector<SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
+
   std::list<SchedulerDatabase::RetrieveQueueCleanupInfo>
   getRetrieveQueuesCleanupInfo(log::LogContext& logContext) override;
 
@@ -254,6 +256,10 @@ public:
                                          log::TimingList& timingList,
                                          utils::Timer& t,
                                          log::LogContext& lc) override;
+
+#ifdef CTA_PGSCHED
+  void failRetrieveJobBatchReport(std::vector<SchedulerDatabase::RetrieveJob*>& batch, log::LogContext& lc) override;
+#endif
 
   JobsFailedSummary getRetrieveJobsFailedSummary(log::LogContext& logContext) override;
 
