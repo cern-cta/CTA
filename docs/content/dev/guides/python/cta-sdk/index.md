@@ -160,12 +160,26 @@ The `GRPC` backend authenticates with a JWT token, read from a file when the fir
     )
     ```
 
+It can authenticate with the Kerberos ticket of the user instead, such as the one given by `kinit`:
+
+???+ Example
+    ```python
+    cta_client = get_cta_client(
+        "GRPC",
+        "https://cta-admin-api.example.org:17017",
+        auth_method="kerberos",
+    )
+    ```
+
+Each command then starts with a negotiation, as the frontend accepts a Kerberos token for one command only. A long-running program only needs to keep its ticket valid.
+
 The timeout applies to the connection, to the answer to a command, and to each record of a listing rather than to the whole listing.
 
 ## Native module
 
 The `GRPC` backend, the workflow client and the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.
-Building `cta-sdk` from a checkout therefore needs a Rust toolchain and `protoc`; installing a wheel does not.
+Building `cta-sdk` from a checkout therefore needs a Rust toolchain, `protoc`, `clang` and the Kerberos headers (`krb5-devel`); installing a wheel does not.
+The module uses the Kerberos library of the system (`krb5-libs`, or `libgssapi-krb5-2` on Debian), which must be installed.
 The wheels work with the Python version required by the package and the later ones, on the platforms with at least the glibc of EL9.
 
 The models support the same operations as dataclasses, such as `dataclasses.replace`, and raise a `TypeError` when an attribute is given a value of another type.

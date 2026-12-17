@@ -27,6 +27,7 @@
   # The Python clients, for `cta-sdk-native`: what is linked with it only works as a Python extension module
   python = [
     "json",
+    "kerberos",
     "cta-model/python",
     "dep:pyo3",
     "dep:url",

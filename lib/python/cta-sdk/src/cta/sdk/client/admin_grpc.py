@@ -51,7 +51,7 @@ class CtaClientGrpc(CtaClient):
         self,
         endpoint: str,
         *,
-        auth_method: Literal["JWT"] = "JWT",
+        auth_method: Literal["jwt", "kerberos"] = "jwt",
         jwt_token_file: str | None = None,
         ca_cert_file: str | None = None,
         server_name_override: str | None = None,
@@ -63,8 +63,9 @@ class CtaClientGrpc(CtaClient):
 
         Args:
             endpoint: URL of the admin API (`https://host:port`, or `http://host:port` without TLS).
-            auth_method: How to authenticate. Only `"JWT"` is supported.
-            jwt_token_file: Path to the file with the JWT token.
+            auth_method: How to authenticate: with a token (`"jwt"`, the default), or with the Kerberos ticket of the
+                user (`"kerberos"`), as given by `kinit`.
+            jwt_token_file: Path to the file with the JWT token. Only for the `"jwt"` method, which needs it.
             ca_cert_file: Path to a PEM file with the CA certificates to trust (default: those of the system).
             server_name_override: Host name expected in the certificate of the server, if it is not the one of the
                 endpoint.
@@ -74,10 +75,10 @@ class CtaClientGrpc(CtaClient):
         Raises:
             ValueError: If an argument is invalid.
         """
-        if auth_method != "JWT":
-            raise ValueError(f"Unknown authentication method {auth_method!r}, possible options are: JWT")
-        if jwt_token_file is None:
-            raise ValueError("The JWT authentication method needs a jwt_token_file")
+        if auth_method not in ("jwt", "kerberos"):
+            raise ValueError(f"Unknown authentication method {auth_method!r}, possible options are: jwt, kerberos")
+        if (auth_method == "jwt") != (jwt_token_file is not None):
+            raise ValueError("The jwt authentication method needs a jwt_token_file, and kerberos does not accept one")
         self._client = _native.AdminClient(
             endpoint,
             jwt_token_file=jwt_token_file,

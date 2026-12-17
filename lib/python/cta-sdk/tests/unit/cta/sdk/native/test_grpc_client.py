@@ -415,8 +415,9 @@ def test_connection_is_lazy_and_reports_why_it_fails(tmp_path: Path):
         ("ftp://host", {}),
         ("http://host", {"timeout": 0}),
         ("http://host", {"timeout": float("nan")}),
-        ("http://host", {"auth_method": "KRB5"}),
+        ("http://host", {"auth_method": "krb5"}),
         ("http://host", {"jwt_token_file": None}),
+        ("http://host", {"auth_method": "kerberos"}),
     ],
 )
 def test_invalid_configuration(endpoint: str, kwargs: dict[str, Any]):

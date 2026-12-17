@@ -95,7 +95,9 @@ def build_wheel(
     with _project(editable=False) as version:
         # the version the client sends to the frontend
         os.environ.setdefault("CTA_VERSION", version)
-        settings = {"build-args": "--compatibility pypi --auditwheel check", **(config_settings or {})}
+        # Only warn about the libraries which are not part of every system: a copy of the Kerberos one in the wheel
+        # might not work with the configuration and the plugins of the system.
+        settings = {"build-args": "--compatibility pypi --auditwheel warn", **(config_settings or {})}
         # not the metadata directory: maturin would use these metadata, which are incomplete
         return maturin.build_wheel(wheel_directory, settings)
 

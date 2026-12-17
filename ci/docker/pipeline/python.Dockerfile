@@ -8,7 +8,8 @@ FROM gitlab-registry.cern.ch/linuxsupport/alma9-base:latest@sha256:4c92661780d70
 # hadolint ignore=DL3041
 RUN dnf install -y epel-release dnf-plugins-core && \
     dnf config-manager --set-enabled crb && \
-    dnf install -y git curl jq python3 bat graphviz gcc protobuf-compiler && \
+    dnf install -y git curl jq python3 bat graphviz gcc protobuf-compiler \
+        clang krb5-devel krb5-server krb5-workstation && \
     dnf clean all --enablerepo=\*
 
 # Rust toolchain for the native module of cta-sdk

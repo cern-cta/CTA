@@ -50,8 +50,9 @@ class Frontend:
 
 @pytest.fixture(scope="session")
 def frontend_binary() -> str:
-    build = subprocess.run(
-        ["cargo", "build", "--locked", "--package", "cta-test-frontend", "--message-format", "json"],  # noqa: S607
+    command = ["cargo", "build", "--locked", "--package", "cta-test-frontend", "--features", "kerberos"]
+    build = subprocess.run(  # noqa: S603 - fixed command
+        [*command, "--message-format", "json"],
         cwd=_REPOSITORY,
         stdout=subprocess.PIPE,
         check=True,

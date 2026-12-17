@@ -21,6 +21,7 @@ use crate::admin::AdminClient;
 /// Where and how to connect, and the connection once established.
 pub(crate) struct Connection {
     endpoint: Endpoint,
+    kerberos: bool,
     client: PerProcess<AdminClient>,
 }
 
@@ -30,15 +31,20 @@ impl Connection {
         let timeout = self.endpoint.timeout();
         self.endpoint
             .client(&self.client, async move |config| {
-                Ok::<_, crate::admin::AdminError>(
-                    AdminClient::connect(&config).await?.with_timeout(timeout),
-                )
+                let client = if self.kerberos {
+                    AdminClient::connect_with_kerberos(&config).await?
+                } else {
+                    AdminClient::connect(&config).await?
+                };
+                Ok::<_, crate::admin::AdminError>(client.with_timeout(timeout))
             })
             .await
     }
 }
 
 /// Client of the admin API of the CTA frontend.
+///
+/// It authenticates with the JWT token in `jwt_token_file`, or with the Kerberos ticket of the user without such a file.
 #[pyclass(name = "AdminClient", module = "cta.sdk._native", frozen)]
 pub struct PyAdminClient {
     connection: Arc<Connection>,
@@ -47,17 +53,18 @@ pub struct PyAdminClient {
 #[pymethods]
 impl PyAdminClient {
     #[new]
-    #[pyo3(signature = (endpoint, /, *, jwt_token_file, ca_cert_file=None, server_name_override=None, timeout=60.0))]
+    #[pyo3(signature = (endpoint, /, *, jwt_token_file=None, ca_cert_file=None, server_name_override=None, timeout=60.0))]
     fn new(
         endpoint: &str,
-        jwt_token_file: PathBuf,
+        jwt_token_file: Option<PathBuf>,
         ca_cert_file: Option<PathBuf>,
         server_name_override: Option<String>,
         timeout: f64,
     ) -> PyResult<Self> {
+        let kerberos = jwt_token_file.is_none();
         let endpoint = Endpoint::new(
             endpoint,
-            Some(jwt_token_file),
+            jwt_token_file,
             ca_cert_file,
             server_name_override,
             timeout,
@@ -66,6 +73,7 @@ impl PyAdminClient {
         Ok(Self {
             connection: Arc::new(Connection {
                 endpoint,
+                kerberos,
                 client: PerProcess::new(),
             }),
         })

@@ -5,7 +5,8 @@ Dependencies and tool configuration are managed in the root [pyproject.toml](../
 
 ## Setup
 
-The native module of `cta-sdk` requires a Rust toolchain, `protoc` and the submodule below in order to be built.
+The native module of `cta-sdk` requires a Rust toolchain, `protoc`, `clang`, the Kerberos headers (`krb5-devel`) and the submodule below in order to be built.
+The Kerberos tests also need a KDC (`krb5-server` and `krb5-workstation`), and are skipped without it.
 
 Run from the repository root:
 

@@ -65,14 +65,18 @@ _DAOS = {
 _CLIENT = '''
 @final
 class AdminClient:
-    """Client of the admin API of the CTA frontend."""
+    """Client of the admin API of the CTA frontend.
+
+    It authenticates with the JWT token in `jwt_token_file`, or with the Kerberos ticket of the user without such a
+    file.
+    """
 
     def __new__(
         cls,
         endpoint: str,
         /,
         *,
-        jwt_token_file: str,
+        jwt_token_file: str | None = None,
         ca_cert_file: str | None = None,
         server_name_override: str | None = None,
         timeout: float = 60.0,

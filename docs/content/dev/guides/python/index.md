@@ -21,7 +21,7 @@ uv sync --locked --all-packages --all-extras --group dev
 uv run --no-sync cta --help
 ```
 
-Dependencies and tool configuration are managed by the root `pyproject.toml` and `uv.lock`. Package versions come from CTA Git tags; SDK builds compile a [native module](cta-sdk/index.md#native-module), which needs the submodule, a Rust toolchain and `protoc`.
+Dependencies and tool configuration are managed by the root `pyproject.toml` and `uv.lock`. Package versions come from CTA Git tags; SDK builds compile a [native module](cta-sdk/index.md#native-module), which needs the submodule, a Rust toolchain, `protoc`, `clang` and the Kerberos headers (`krb5-devel`).
 
 ## Checks and packaging
 
