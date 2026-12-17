@@ -48,23 +48,20 @@ InactiveMountQueueRoutineBase::getDeadMountVector(cta::common::dataStructures::D
 
 void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase useCase) {
   cta::utils::Timer totalTime;
-  // Discovery is the expensive query, and the dead set cannot grow while we drain it, so it runs
-  // once per execution rather than once per batch.
+  // Once per execution, not per batch: it is the expensive query and the dead set cannot grow.
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, useCase, schedulerdb::QueueStage::Active);
   if (deadMountIds.empty()) {
     return;
   }
-  // A dead mount abandons its whole queue at once, so one batch per cycle would recover it at a
-  // fixed trickle. Keep going while the queue reports more, within this execution's budget.
+  // A dead mount abandons its whole queue at once, so drain it here rather than a batch per cycle.
   RunOutcome outcome;
   do {
     outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, useCase, m_lc);
   } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
-  // Retire the heartbeat only on a clean, genuinely empty check. Never on a deferred/failed batch,
-  // where selected==0 would otherwise look like "nothing left", and never merely because the loop
-  // ended: a budget cutoff leaves a full page behind, and isCleanAndEmpty() is false there.
+  // Only a batch that came back clean AND empty proves the queue is drained. A failed one reads as
+  // empty too, and a budget cutoff leaves a full page; retiring on either would strand those jobs.
   if (outcome.isCleanAndEmpty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Active, m_lc);
   }
@@ -82,7 +79,7 @@ void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(sched
   do {
     outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, useCase, m_lc);
   } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
-  // See the active-queue handler above for why only isCleanAndEmpty() may retire the heartbeat.
+  // See the active-queue handler for why only a clean, empty batch may retire the heartbeat.
   if (outcome.isCleanAndEmpty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Pending, m_lc);
   }

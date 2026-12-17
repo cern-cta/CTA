@@ -55,7 +55,7 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName());
   cta::utils::Timer t;
-  // Set only when the execution threw, so a successful run records no error.type at all.
+  // Set only on a throw, so a successful run records no error.type at all.
   const char* errorType = nullptr;
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
@@ -74,7 +74,7 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
     errorType = cta::semconv::attr::ErrorTypeValues::kException;
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
-  // Recorded on every path, exceptions included, so the histogram count is also the run count.
+  // Recorded on every path, so the histogram count is also the run count.
   if (errorType != nullptr) {
     cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
       t.msecs(),
@@ -124,7 +124,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         return;
       }
     }
-    // isLive() tells executing from sleeping by which of the two timestamps is the more recent one.
+    // isLive() tells executing from sleeping by which timestamp is the more recent.
     m_sleepStartTime = nowSecs();
     cta::utils::interruptibleSleep(stopToken, std::chrono::seconds(m_config.cycle_sleep_interval_secs));
   }

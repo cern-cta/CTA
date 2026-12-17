@@ -91,11 +91,10 @@ template<uint32_t DefaultCollectionAgeSecs>
 struct ActivePendingQueueCleanupRoutineConfig final {
   uint32_t batch_size = 2000;
   uint32_t age_for_collection_secs = DefaultCollectionAgeSecs;
-  /// Wall-clock budget for one execution. The routine keeps running bounded batches until a batch
-  /// comes back short or this elapses, so a backlog is worked off inside one execution instead of
-  /// one batch per cycle. It is never exceeded by more than the batch in flight when it expires.
-  /// The sum over the enabled routines must stay below routines.max_cycle_duration_secs, and below
-  /// the service file's stop timeout: a routine mid drain does not observe SIGTERM.
+  /// Budget for one execution: the routine keeps running batches until one comes back short or
+  /// this elapses, overshooting only by the batch in flight. The sum over the enabled routines must
+  /// stay below max_cycle_duration_secs and the service file's stop timeout, a routine mid drain
+  /// not observing SIGTERM.
   uint32_t soft_timeout_secs = 30;
 
   static constexpr std::size_t memberCount() { return 3; }
@@ -120,11 +119,10 @@ struct ActivePendingQueueCleanupRoutineConfig final {
 struct SchedulerMaintenanceCleanupRoutineConfig final {
   uint32_t batch_size = 2000;
   uint32_t age_for_deletion_secs = 604800;
-  /// Wall-clock budget for one execution. The routine keeps running bounded batches until a batch
-  /// comes back short or this elapses, so a backlog is worked off inside one execution instead of
-  /// one batch per cycle. It is never exceeded by more than the batch in flight when it expires.
-  /// The sum over the enabled routines must stay below routines.max_cycle_duration_secs, and below
-  /// the service file's stop timeout: a routine mid drain does not observe SIGTERM.
+  /// Budget for one execution: the routine keeps running batches until one comes back short or
+  /// this elapses, overshooting only by the batch in flight. The sum over the enabled routines must
+  /// stay below max_cycle_duration_secs and the service file's stop timeout, a routine mid drain
+  /// not observing SIGTERM.
   uint32_t soft_timeout_secs = 30;
 
   static constexpr std::size_t memberCount() { return 3; }

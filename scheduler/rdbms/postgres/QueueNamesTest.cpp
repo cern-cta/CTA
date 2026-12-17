@@ -33,11 +33,9 @@ bool isRepackUseCase(QueueUseCase useCase) {
 
 }  // namespace
 
-// The regression this file exists for. MOUNT_QUEUE_LAST_FETCH.QUEUE_TYPE used to be assembled
-// separately by the writer (postgres::getQueueType()) and by the reader that retires a heartbeat
-// (RelationalDB::cleanMountLastFetchTimes()). The two disagreed on the separator, the writer
-// storing "ARCHIVE_ACTIVE" while the reader matched "ARCHIVE__ACTIVE", so the retirement DELETE
-// never matched a row for any of the eight combinations. Both now go through queueType().
+// The regression this file exists for: the writer stored "ARCHIVE_ACTIVE" while the heartbeat
+// retirement matched "ARCHIVE__ACTIVE", so that DELETE never matched a row. Both now go through
+// queueType().
 TEST(QueueNames, WrittenAndMatchedQueueTypeAgree) {
   for (const auto useCase : kAllUseCases) {
     for (const auto stage : {QueueStage::Active, QueueStage::Pending}) {
@@ -51,8 +49,7 @@ TEST(QueueNames, WrittenAndMatchedQueueTypeAgree) {
   }
 }
 
-// The exact strings the schema and the heartbeat SQL use, pinned so a refactor of the enums cannot
-// silently rename a value that is stored in a live database.
+// Pinned because these values are stored in live databases: renaming one is a migration.
 TEST(QueueNames, QueueTypeValuesAreTheStoredOnes) {
   EXPECT_EQ("ARCHIVE_ACTIVE", cta::schedulerdb::queueType(QueueUseCase::Archive, QueueStage::Active));
   EXPECT_EQ("ARCHIVE_PENDING", cta::schedulerdb::queueType(QueueUseCase::Archive, QueueStage::Pending));
@@ -76,19 +73,17 @@ TEST(QueueNames, TableNamesMatchTheSchema) {
             cta::schedulerdb::queueTable(QueueUseCase::RepackRetrieve, QueueStage::Pending));
 }
 
-// A failed queue is not something a mount owns, so it has no heartbeat and asking for one is a
-// programming error rather than a silently wrong string.
+// No mount owns a failed queue, so asking for its heartbeat is a bug, not a wrong string.
 TEST(QueueNames, FailedStageHasNoQueueType) {
   EXPECT_THROW(cta::schedulerdb::queueType(QueueUseCase::Archive, QueueStage::Failed), cta::exception::Exception);
 }
 
 // The daemon registers one routine per queue from these lists, so their contents are the contract.
 TEST(QueueNames, RoutineSubsetsCoverTheRightQueues) {
-  // The heartbeat retention guard iterates this, so a queue missing here would let a heartbeat be
-  // retired while that queue still holds the mount's rows.
+  // The retention guard iterates this; a queue missing here loses its heartbeat protection.
   EXPECT_EQ(4u, cta::schedulerdb::allQueueUseCases().size());
   EXPECT_EQ(cta::schedulerdb::allQueueUseCases(), cta::schedulerdb::failedQueues());
-  // Only the user queues: repack reports are driven by the repack report routines, not IS_REPORTING.
+  // User queues only: repack reporting has its own routines.
   const auto reporting = cta::schedulerdb::reportingQueues();
   ASSERT_EQ(2u, reporting.size());
   EXPECT_EQ(QueueUseCase::Archive, reporting[0]);

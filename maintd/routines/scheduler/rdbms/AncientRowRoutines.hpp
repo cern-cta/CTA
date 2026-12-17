@@ -12,14 +12,9 @@
 namespace cta::maintd {
 
 /**
- * @brief Periodic routine that deletes stale jobs from ONE failed queue table.
- *
- * Removes jobs that have remained in the table longer than the configured retention. One instance
- * per failed queue table (the daemon registers them all), so a table whose delete fails cannot hold
- * up the other tables' cleanup. *
- * One execution keeps running bounded batches until one comes back short, or until
- * soft_timeout_secs elapses; whatever is left waits for the next cycle. The runner is told none of
- * this: it runs the routine once per cycle either way.
+ * Deletes jobs past their retention from ONE failed queue, draining it in bounded batches until
+ * soft_timeout_secs runs out. One instance per queue, so a queue whose delete fails holds up only
+ * itself.
  */
 class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
@@ -48,11 +43,8 @@ private:
 };
 
 /**
- * @brief Periodic routine that cleans stale mount last-fetch tracking entries.
- *
- * Deletes entries from the MOUNT_QUEUE_LAST_FETCH table for mounts that
- * have been inactive for a very long time (e.g. several weeks), exceeding
- * the inactivity limits used by inactive mount cleanup routines.
+ * Deletes heartbeats of mounts inactive far longer than the cleanup routines' own limits, as a last
+ * sweep for rows those routines never retired.
  */
 class CleanMountLastFetchTimeRoutine : public IRoutine {
 public:

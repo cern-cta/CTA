@@ -16,17 +16,11 @@
 namespace cta::maintd {
 
 /**
- * Runs the enabled routines in cycles: every cycle executes each routine once, synchronously and
- * in declaration order, then sleeps cycle_sleep_interval_secs.
- *
- * How much work one execution does is entirely the routine's business (see IRoutine::execute()):
- * a routine with a backlog works it off within its own execution, under its own time budget, and
- * the runner is told nothing about it. Every cycle is therefore bounded by one execution per
- * routine, and the liveness ceiling (max_cycle_duration_secs) must exceed the sum of the enabled
- * routines' own budgets.
- *
- * stop() is honoured between executions and interrupts the inter-cycle sleep
- * (cta::utils::interruptibleSleep).
+ * Runs the enabled routines in cycles: each routine once, in declaration order, then sleeps
+ * cycle_sleep_interval_secs. How much work one execution does is the routine's own business (see
+ * IRoutine::execute()), so the runner is told nothing and the liveness ceiling
+ * (max_cycle_duration_secs) must exceed the sum of the routines' own budgets. stop() is honoured
+ * between executions and interrupts the sleep.
  *
  * See docs maintenance-daemon.md.
  */

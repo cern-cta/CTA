@@ -404,43 +404,16 @@ public:
    */
   cta::common::dataStructures::DeadMountCandidateIDs getDeadMounts(uint64_t inactiveTimeLimit, log::LogContext& lc);
   /**
-   * The cleanup and recovery methods below each run ONE bounded batch and report it as a
-   * cta::RunOutcome (see scheduler/rdbms/RunOutcome.hpp for the field contract), which is what the
-   * maintenance routines consume to decide whether to run another batch and whether a mount's
-   * heartbeat may be retired. The runner is never told any of it.
-   *
-   * A page whose rows are all LOCKED elsewhere is NOT deferred. These paths select with SKIP
-   * LOCKED, so such a page looks empty (selected == 0) and the caller then requests heartbeat
-   * retirement; the retirement DELETE's own NOT EXISTS guard, which sees locked rows too, is what
-   * keeps the heartbeat, and the next pass recovers the rows.
-   *
-   * moreToDo is set by the method itself, since the method is the one that knows the batch size.
-   *
-   * Independent work is never aggregated into one outcome. The retention and reporting-resubmission
-   * methods each act on ONE table per call, named by the enums below, and the maintenance daemon
-   * registers one routine per table: a table whose transaction fails then affects only its own
-   * progress, never the healthy tables'. Passing the table as an enum also keeps every table name
-   * inside this class, out of any caller and out of the SQL that is built from it.
+   * The cleanup methods below each run ONE bounded batch on ONE queue and report it as a
+   * cta::RunOutcome, which the calling maintenance routine uses to decide whether to run another
+   * batch and whether a mount's heartbeat may be retired. One queue per call so that a queue whose
+   * transaction fails holds up only itself. See RunOutcome.hpp for what the fields mean, and
+   * QueueNames.hpp for how a queue is named.
    */
 
-  /// Which queue a cleanup call acts on is named with the scheduler's one queue vocabulary,
-  /// schedulerdb::QueueUseCase and schedulerdb::QueueStage (scheduler/rdbms/postgres/QueueNames.hpp). The daemon registers
-  /// one routine per queue, using failedQueues() and reportingQueues() to enumerate them.
-
   /**
-   * @brief Cleans up pending queues for inactive mounts.
-   *
-   * For jobs in PENDING queues that are still assigned to inactive mounts,
-   * clears the MOUNT_ID field so that jobs can be rescheduled to new mounts.
-   * Processing is done in batches and protected by a named DB lock.
-   *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param useCase      Which queue to clean.
-   * @param lc           Logging context.
-   *
-   * @return RunOutcome: committed == selected == rows whose MOUNT_ID was cleared and
-   *         committed; deferred on rollback.
+   * Clears the MOUNT_ID of pending jobs still assigned to a dead mount, so they stop waiting on a
+   * mount that is never coming back.
    */
   RunOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
                                               size_t batchSize,
@@ -448,21 +421,8 @@ public:
                                               log::LogContext& lc);
 
   /**
-   * @brief Requeues jobs from active queues associated with inactive mounts.
-   *
-   * Selects jobs from ACTIVE queues that belong to inactive mounts and are
-   * in a transferable state, then requeues them back to the corresponding
-   * PENDING queues. Operations are performed in batches and guarded by
-   * named DB locks.
-   *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param useCase      Which queue to clean.
-   * @param lc           Logging context.
-   *
-   * @return RunOutcome: selected == rows the batch picked up, committed == rows durably
-   *         requeued, deferred when a read or a transaction failed (so the caller keeps the
-   *         heartbeat and retries next cycle instead of looping on it).
+   * Requeues a dead mount's unfinished transfers back to the pending queue, so another mount can
+   * take them. Jobs already being reported are left alone; the reporting cleanup owns those.
    */
   RunOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
                                              size_t batchSize,
@@ -470,15 +430,8 @@ public:
                                              log::LogContext& lc);
 
   /**
-   * @brief Deletes old entries from failed job queue tables.
-   *
-   * Removes jobs from ARCHIVE/RETRIEVE/REPACK failed queue tables whose last update
-   * time is older than the specified age. Deletion is performed in batches
-   * and uses row-level locking to avoid contention.
-   *
-   * @param deletionAge  Age threshold in seconds.
-   * @param batchSize    Maximum number of rows to delete per batch.
-   * @param lc           Logging context.
+   * Deletes failed jobs past their retention. They are kept only so operators can inspect them, so
+   * the age threshold is how long that inspection window lasts.
    */
   RunOutcome deleteOldFailedQueues(uint64_t deletionAge,
                                    uint64_t batchSize,
@@ -486,13 +439,8 @@ public:
                                    log::LogContext& lc);
 
   /**
-   * @brief Reactivates rows for reporting
-   *
-   * Updated IS_REPORTING state back to false to make rows eligible
-   * to be picked up by reporting again in case of dead reporting process.
-   * @param deletionAge  Age threshold in seconds.
-   * @param batchSize    Maximum number of rows to delete per batch.
-   * @param lc           Logging context.
+   * Clears IS_REPORTING on rows a dead reporting process claimed but never reported, so reporting
+   * picks them up again instead of the client waiting forever.
    */
   RunOutcome resubmitInactiveReporting(uint64_t deletionAge,
                                        uint64_t batchSize,
@@ -500,29 +448,14 @@ public:
                                        log::LogContext& lc);
 
   /**
-   * @brief Removes stale mount last-fetch records.
-   *
-   * Deletes entries from the MOUNT_QUEUE_LAST_FETCH table that are older
-   * than the specified age. Used as a general garbage-collection mechanism
-   * for obsolete mount activity records.
-   *
-   * @param deletionAge  Age threshold in seconds.
-   * @param batchSize    Maximum number of rows to delete per batch.
-   * @param lc           Logging context.
+   * Deletes long-dead mount heartbeats, but never one whose mount still owns rows: that heartbeat
+   * is the only record those rows would ever be found by again.
    */
   RunOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
-   * @brief Deletes mount last-fetch records for specific dead mounts and queue types.
-   *
-   * Removes entries from the MOUNT_QUEUE_LAST_FETCH table corresponding to
-   * the provided mount IDs and the specified queue type (archive/retrieve/repack,
-   * pending/active).
-   *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param useCase      Which queue's heartbeats to retire.
-   * @param stage        Active or Pending; a failed queue has no heartbeat.
-   * @param lc           Logging context.
+   * Retires the heartbeats of mounts whose queue is now empty. Only safe once a batch came back
+   * clean and empty, since this is what stops the mount being looked at again.
    */
   void cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                 schedulerdb::QueueUseCase useCase,

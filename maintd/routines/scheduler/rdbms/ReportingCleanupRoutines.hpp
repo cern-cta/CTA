@@ -12,14 +12,9 @@
 namespace cta::maintd {
 
 /**
- * @brief Periodic routine that reactivates stale reporting rows of ONE active queue table.
- *
- * Sets IS_REPORTING back to false so rows abandoned by a dead reporting process become eligible for
- * reporting again. One instance per active queue table (archive, retrieve), so a failure on one
- * table does not hold up the other, the same reasoning as DeleteOldFailedQueuesRoutine.
- *
- * One execution keeps running bounded batches until one comes back short, or until
- * soft_timeout_secs elapses; whatever is left waits for the next cycle.
+ * Clears IS_REPORTING on rows a dead reporting process claimed but never reported, so reporting
+ * picks them up again. One instance per queue, drained in bounded batches like the retention
+ * routine.
  */
 class ResubmitInactiveReportingRoutine : public IRoutine {
 public:

@@ -10,21 +10,14 @@
 namespace cta {
 
 /**
- * Result of one bounded, single-transaction run of a PostgreSQL scheduler cleanup or recovery
- * method. Independent work (such as several tables) gets a routine each instead of being
- * aggregated here, so one failing unit cannot throttle the healthy ones.
+ * Result of one bounded, single-transaction run of a PostgreSQL scheduler cleanup method, read by
+ * the maintenance routine that called it to decide whether to run another batch (hasBacklog()) and
+ * whether a mount's heartbeat may be retired (isCleanAndEmpty()). It goes no further: the daemon's
+ * runner is told nothing.
  *
- * `selected` and `committed` differ because a run can select a full page and commit nothing
- * (rows locked elsewhere are skipped). `deferred` is not derivable from the counts: a clean
- * empty check and a failed read both report zero, but only the first may retire a mount's
- * heartbeat, which is what isCleanAndEmpty() guards.
- *
- * This never leaves the PostgreSQL scheduler: it is produced here and consumed by the maintenance
- * routine that called the method, which uses it for two decisions of its own. hasBacklog() says
- * whether to run another batch within the same execute(); isCleanAndEmpty() is the only state in
- * which a mount's heartbeat may be retired. At most one of the two holds. The maintenance daemon's
- * runner is told none of it: IRoutine::execute() returns void, and how much work one execution
- * does is the routine's own business.
+ * The fields exist because row counts alone cannot answer either question. A run can select a full
+ * page and commit nothing, rows locked elsewhere being skipped, and a clean empty check and a
+ * failed read both report zero, yet only the first may retire a heartbeat.
  */
 struct RunOutcome {
   /// Rows this run's bounded SELECT returned.

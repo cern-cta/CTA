@@ -57,8 +57,7 @@ std::vector<QueueUseCase> allQueueUseCases() {
 }
 
 std::vector<QueueUseCase> failedQueues() {
-  // Retention applies to every failed queue; named separately from allQueueUseCases() so the
-  // routine registration reads as a deliberate choice rather than a coincidence.
+  // Separate name from allQueueUseCases() so covering every queue reads as a choice, not a chance.
   return allQueueUseCases();
 }
 

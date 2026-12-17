@@ -12,64 +12,26 @@
 namespace cta::maintd {
 
 /**
- * @brief Base class for routines handling inactive (dead) mount queues.
- *
- * Provides common helpers and state for routines that clean up scheduler
- * queues associated with mounts that have been inactive for longer than
- * a configured time limit. Derived classes specialize by queue type
- * (archive/retrieve/repack_active/pending).
- *
- * The routine logic typically:
- *  - Identifies dead mounts using the scheduler DB, once per execution
- *  - Cleans up ACTIVE or PENDING queues for those mounts, in bounded batches, repeating while the
- *    queue reports more work and soft_timeout_secs has not elapsed
- *  - Removes the mounts' MOUNT_QUEUE_LAST_FETCH entries, but ONLY after a batch came back clean
- *    and empty. That heartbeat is the only record by which a dead mount is ever rediscovered, so
- *    retiring it on a failed batch, or on a batch cut short by the budget, would strand the
- *    remaining jobs for good.
+ * Reclaims the queues of mounts that have gone silent for longer than their configured limit, one
+ * derived class per queue. Each execution finds the dead mounts once, then drains that queue in
+ * bounded batches until it comes back empty or soft_timeout_secs runs out, and only retires the
+ * mount's heartbeat once a batch came back clean and empty: that heartbeat is the only record the
+ * remaining jobs would be found by.
  */
 class InactiveMountQueueRoutineBase : public IRoutine {
 public:
-  /**
-   * @brief Returns the routine name.
-   */
   std::string getName() const final { return m_routineName; };
 
-  /**
-   * @brief Selects the appropriate dead mount ID vector for a given queue type.
-   *
-   * Extracts and returns a reference to the vector of dead mount IDs matching
-   * the requested archive/retrieve/repack_pending/active combination.
-   *
-   * @param deadMounts  Dead mount IDs grouped by queue type.
-   * @param useCase     Which queue's workload.
-   * @param stage       Active or Pending.
-   *
-   * @return Reference to the corresponding vector of dead mount IDs.
-   */
+  /// Picks this queue's slice out of the dead mount IDs, which arrive grouped by queue.
   std::vector<uint64_t>& getDeadMountVector(cta::common::dataStructures::DeadMountCandidateIDs& deadMounts,
                                             schedulerdb::QueueUseCase useCase,
                                             schedulerdb::QueueStage stage);
 
-  /**
-   * @brief Handles cleanup of ACTIVE queues for inactive mounts.
-   *
-   * Requeues one batch of jobs owned by inactive mounts from ACTIVE queues back to the
-   * corresponding PENDING queues. Only jobs that have not entered the
-   * reporting phase are requeued.
-   *
-   * @param useCase  Which queue to clean.
-   */
+  /// Requeues a dead mount's unfinished transfers to the pending queue. Jobs already being
+  /// reported are left to the reporting cleanup.
   void handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase useCase);
 
-  /**
-   * @brief Handles cleanup of PENDING queues for inactive mounts.
-   *
-   * Clears mount assignments for one batch of jobs in PENDING queues that still reference
-   * inactive mounts, allowing them to be rescheduled to new mounts.
-   *
-   * @param useCase  Which queue to clean.
-   */
+  /// Clears a dead mount's claim on pending jobs, so they stop waiting on a mount that is gone.
   void handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase useCase);
 
   virtual ~InactiveMountQueueRoutineBase() = default;

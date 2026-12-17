@@ -30,11 +30,8 @@ ResubmitInactiveReportingRoutine::ResubmitInactiveReportingRoutine(log::LogConte
 };
 
 void ResubmitInactiveReportingRoutine::execute() {
-  // Reset IS_REPORTING back to false so rows abandoned by a dead reporting process are picked up for
-  // reporting again, in this routine's table alone. Keep going while the table says there is more:
-  // every row still stuck here is a client waiting for its report. hasBacklog() is false the moment
-  // a batch commits nothing, comes back short or is deferred, so neither an idle table nor a
-  // failing one can spin this loop.
+  // Every row still stuck here is a client waiting for its report, so drain rather than trickle.
+  // hasBacklog() goes false on a short, empty or deferred batch, so this cannot spin.
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {

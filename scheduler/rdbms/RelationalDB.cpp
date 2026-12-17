@@ -2398,8 +2398,7 @@ RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint
       .add("nrows", njobs)
       .add("queueTypePrefix", queueTypePrefix)
       .log(cta::log::INFO, "In RelationalDB::handleInactiveMountQueues(): Cleaned up PENDING table.");
-    // The UPDATE touches exactly the rows its LIMIT'd selection returned, so selected and committed
-    // coincide and a full batch means more may be left.
+    // The UPDATE touches exactly what its LIMIT'd selection returned, so a full batch means more.
     outcome.selected = njobs;
     outcome.committed = njobs;
     outcome.moreToDo = njobs == batchSize;
@@ -2409,8 +2408,7 @@ RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR, "In RelationalDB::handleInactiveMountQueues(): Failed cleaned up PENDING table.");
     txn.abort();
-    // selected stays 0, which on its own would read as "nothing left": deferred is what stops the
-    // caller retiring the mount's heartbeat on a failure.
+    // selected stays 0, which alone would read as "nothing left"; deferred is what says otherwise.
     outcome.deferred = true;
   }
   return outcome;
@@ -2501,8 +2499,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
              "In RelationalDB::handleInactiveMountActiveQueues(): Number of jobs selected for requeueing does not "
              "correspond to number of jobs requeued !");
     }
-    // selected counts what the bounded SELECT found, committed what was durably requeued: the two
-    // can differ, and only selected == 0 may ever be read as "this queue is empty".
+    // The two can differ, and only selected == 0 may ever be read as "this queue is empty".
     outcome.selected = njobs;
     outcome.committed = nrows;
     outcome.moreToDo = njobs == batchSize;
@@ -2513,8 +2510,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       .log(log::ERR,
            "In RelationalDB::handleInactiveMountActiveQueues(): failed to requeue rows from ACTIVE to PENDING queue.");
     txn.abort();
-    // A failed read says nothing about whether jobs remain. Without this, selected == 0 would let
-    // the caller retire the mount's heartbeat, the only record dead mounts are ever found by.
+    // A failed read says nothing about whether jobs remain, and selected == 0 would read as "none".
     outcome.deferred = true;
   }
   return outcome;
@@ -2576,10 +2572,8 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   RunOutcome outcome;
   // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
   const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
-  // Both archive queues share ARCHIVE_JOB_STATUS and both retrieve queues RETRIEVE_JOB_STATUS, so
-  // this follows the queue's archive-ness rather than equality with one use case. Only the two user
-  // queues are registered today (reportingQueues()), but getting this wrong for a repack queue
-  // would bind retrieve statuses against an archive table, so it is written to hold for all four.
+  // Follows the queue's archive-ness, not equality with one use case: both archive queues share
+  // ARCHIVE_JOB_STATUS. Getting it wrong would bind retrieve statuses against an archive table.
   const bool isArchiveQueue =
     useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
   const std::string tbl_prefix = isArchiveQueue ? "ARCHIVE" : "RETRIEVE";
@@ -2664,13 +2658,10 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanOldMountLastFetchTimes");
   try {
-    // Even an ancient heartbeat must not be deleted while its mount still owns jobs: the
-    // heartbeat is the only dead-mount discovery record (docs: pgsched garbage-collection.md,
-    // retiring a heartbeat). The NOT EXISTS guard dispatches per QUEUE_TYPE, sits INSIDE the
-    // LIMIT'd selection so protected rows cannot starve eligible ones, and is index-only.
-    // One branch per (use case, stage), generated from the queue vocabulary so a QUEUE_TYPE value
-    // and the table it guards can never name different queues. An ACTIVE queue also ignores rows
-    // already being reported: those belong to the reporting cleanup, not to this mount's ownership.
+    // Even an ancient heartbeat must not be deleted while its mount still owns jobs: it is the only
+    // record those jobs would be found by again (docs: garbage-collection.md, retiring a heartbeat).
+    // The guard sits INSIDE the LIMIT'd selection so protected rows cannot starve eligible ones, and
+    // is generated per queue so a QUEUE_TYPE and the table it guards cannot name different queues.
     std::string ownershipGuard;
     for (const auto useCase : schedulerdb::allQueueUseCases()) {
       for (const auto stage : {schedulerdb::QueueStage::Active, schedulerdb::QueueStage::Pending}) {
@@ -2736,10 +2727,8 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                             schedulerdb::QueueUseCase useCase,
                                             schedulerdb::QueueStage stage,
                                             log::LogContext& lc) {
-  // Built by the same function the writer uses (postgres::getQueueType()), so the value matched
-  // here cannot drift from the value stored. It used to be assembled separately on each side, and
-  // the two disagreed on the separator ("ARCHIVE__ACTIVE" against "ARCHIVE_ACTIVE"), so this DELETE
-  // never matched a row and no heartbeat was ever retired by it.
+  // Same function the writer uses, so the value matched here cannot drift from the value stored.
+  // The two were built separately once and disagreed on the separator, so this matched nothing.
   const std::string queue_type = schedulerdb::queueType(useCase, stage);
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {

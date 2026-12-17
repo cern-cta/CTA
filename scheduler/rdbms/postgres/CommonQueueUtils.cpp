@@ -15,8 +15,7 @@
 namespace cta::schedulerdb::postgres {
 
 std::string getQueueType(bool isActive, bool isRepack, bool isArchive) {
-  // Delegates to the one producer of these strings. Building them here as well is what let the
-  // writer and RelationalDB::cleanMountLastFetchTimes() drift apart over the separator.
+  // Must stay a delegation: building the string here too is how it drifted from the reader's.
   const QueueUseCase useCase = isRepack ? (isArchive ? QueueUseCase::RepackArchive : QueueUseCase::RepackRetrieve) :
                                           (isArchive ? QueueUseCase::Archive : QueueUseCase::Retrieve);
   return cta::schedulerdb::queueType(useCase, isActive ? QueueStage::Active : QueueStage::Pending);

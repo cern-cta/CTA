@@ -46,11 +46,8 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
 };
 
 void DeleteOldFailedQueuesRoutine::execute() {
-  // Only rows older than the configured retention are deleted, from this routine's table alone.
-  // Keep deleting while the table says there is more: retention has to keep up with the failure
-  // rate, so a backlog is worked off here rather than one batch per cycle. hasBacklog() is false
-  // the moment a batch commits nothing, comes back short or is deferred, so neither an empty table
-  // nor a failing one can spin this loop.
+  // Retention has to keep up with the failure rate, so drain here rather than a batch per cycle.
+  // hasBacklog() goes false on a short, empty or deferred batch, so this cannot spin.
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {
@@ -59,8 +56,7 @@ void DeleteOldFailedQueuesRoutine::execute() {
 };
 
 void CleanMountLastFetchTimeRoutine::execute() {
-  // Cleaning MOUNT_QUEUE_LAST_FETCH of mount IDs inactive for more than m_inactiveTimeLimit that own
-  // no jobs any more. Drained within this execution, under the same contract as above.
+  // Retires heartbeats of long-inactive mounts that own no jobs. Same loop contract as above.
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {
