@@ -225,7 +225,7 @@ static bool useColor() {
   if (std::getenv("NO_COLOR")) {
     return false;
   }
-  if (std::string term = std::getenv("TERM"); term.empty() || term == "dumb") {
+  if (const std::string term = cta::utils::getEnv("TERM"); term.empty() || term == "dumb") {
     return false;
   }
   return isatty(STDERR_FILENO);
