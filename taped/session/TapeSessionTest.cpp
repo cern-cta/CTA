@@ -5512,7 +5512,7 @@ TEST_P(TapeSessionTest, TapeSessionTapeFullMigration) {
       auto sourceFileIt = sourceFiles.begin();
       std::advance(sourceFileIt, std::distance(archiveFileIds.begin(), idIt));
       checksumBlob.insert(cta::checksum::ADLER32, (*sourceFileIt)->adler32());
-      ASSERT_EQ(afs.checksumBlob, checksumBlob);
+      ASSERT_TRUE(afs.checksumBlob.hasSameChecksums(checksumBlob));
       ASSERT_EQ(1000, afs.fileSize);
     } else {
       ASSERT_FALSE(afsItor.hasMore());

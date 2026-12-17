@@ -141,7 +141,7 @@ private:
   /// The maximum age of cached storage class data (tape copy to pool mapping, number of archive routes, ...).
   static const time_t STORAGE_CLASS_CACHE_MAX_AGE_SECS = 10;
 
-    // Current batch of archive file IDs.
+  // Current batch of archive file IDs.
   std::vector<uint64_t> m_archiveFileIdPool;
   std::size_t m_nextArchiveFileIdIndex = 0;
   std::mutex m_archiveFileIdPoolMutex;
