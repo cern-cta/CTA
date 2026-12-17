@@ -79,7 +79,7 @@ public:
    *
    * All the parameters present in the context will be added to the log message.
    *
-   * @param priority the priority of the message as defined by the syslog API.
+   * @param priority the CTA log level of the message.
    * @param location source location of where the log statement was executed
    * @param msg the message.
    */
@@ -96,7 +96,7 @@ public:
    *
    * All the parameters present in the context will be added to the log message.
    *
-   * @param priority the priority of the message as defined by the syslog API.
+   * @param priority the CTA log level of the message.
    * @param msg the message.
    * @param eventName the event name.
    * @param location source location of where the log statement was executed

@@ -55,7 +55,7 @@
         "ERROR",
         "CRITICAL"
       ],
-      "description": "Severity level of the log entry following syslog-style severity levels."
+      "description": "CTA log level of the entry."
     },
     "pid": {
       "type": "integer",

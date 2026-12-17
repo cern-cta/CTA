@@ -66,7 +66,6 @@ add_library(ctacommon SHARED
   src/log/Logger.cpp
   src/log/LogLevel.cpp
   src/log/Param.cpp
-  src/log/PriorityMaps.cpp
   src/log/StdoutLogger.cpp
   src/log/StringLogger.cpp
   src/log/TimingList.cpp

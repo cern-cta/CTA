@@ -7,13 +7,16 @@
 
 #include "common/log/Constants.hpp"
 
-#include <string>
+#include <string_view>
 
 namespace cta::log {
 
-/**
- * Returns the numeric value of the specified log level.
- */
-int toLogLevel(std::string_view s);
+bool isValidLogLevel(std::string_view name) noexcept;
+
+/// Return the priority for a CTA log level or throw cta::exception::Exception for an unknown name.
+int toLogLevel(std::string_view name);
+
+/// Return the CTA log level name, or an empty view for an unknown priority.
+std::string_view logLevelName(int priority) noexcept;
 
 }  // namespace cta::log

@@ -6,20 +6,47 @@
 #include "common/log/LogLevel.hpp"
 
 #include "common/exception/Exception.hpp"
-#include "common/log/PriorityMaps.hpp"
+
+#include <algorithm>
+#include <string>
 
 namespace cta::log {
+namespace {
 
-//------------------------------------------------------------------------------
-// toLogLevel
-//------------------------------------------------------------------------------
-int toLogLevel(std::string_view s) {
-  const auto& levels = PriorityMaps::c_configTextToPriorityMap;
-  const auto it = levels.find(std::string(s));
-  if (it == levels.end()) {
-    throw exception::Exception(std::string(s) + " is not a valid log level");
+struct LogLevel {
+  int priority;
+  std::string_view name;
+};
+
+constexpr LogLevel levels[] = {
+  {CRITICAL, "CRITICAL"},
+  {ERROR,    "ERROR"   },
+  {WARNING,  "WARNING" },
+  {INFO,     "INFO"    },
+  {DEBUG,    "DEBUG"   },
+};
+
+auto findByName(std::string_view name) noexcept {
+  return std::ranges::find(levels, name, &LogLevel::name);
+}
+
+}  // namespace
+
+bool isValidLogLevel(std::string_view name) noexcept {
+  return findByName(name) != std::end(levels);
+}
+
+int toLogLevel(std::string_view name) {
+  const auto it = findByName(name);
+  if (it == std::end(levels)) {
+    throw exception::Exception(std::string(name) + " is not a valid log level");
   }
-  return it->second;
+  return it->priority;
+}
+
+std::string_view logLevelName(int priority) noexcept {
+  const auto it = std::ranges::find(levels, priority, &LogLevel::priority);
+  return it == std::end(levels) ? std::string_view {} : it->name;
 }
 
 }  // namespace cta::log

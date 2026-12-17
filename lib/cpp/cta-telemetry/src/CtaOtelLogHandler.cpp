@@ -14,7 +14,7 @@
 
 namespace cta::telemetry {
 
-int toSyslogLevel(opentelemetry::sdk::common::internal_log::LogLevel level) noexcept {
+int toCtaLogLevel(opentelemetry::sdk::common::internal_log::LogLevel level) noexcept {
   switch (level) {
     using enum opentelemetry::sdk::common::internal_log::LogLevel;
     case Error:
@@ -62,7 +62,7 @@ void CtaOtelLogHandler::Handle(opentelemetry::sdk::common::internal_log::LogLeve
       },
       ownedAttribute);
   }
-  lc.log(toSyslogLevel(level), "OTLP " + opentelemetry::sdk::common::internal_log::LevelToString(level));
+  lc.log(toCtaLogLevel(level), "OTLP " + opentelemetry::sdk::common::internal_log::LevelToString(level));
 }
 
 }  // namespace cta::telemetry

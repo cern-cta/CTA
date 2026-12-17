@@ -98,7 +98,7 @@ public:
    *
    * This version of operator() implicitly uses the current time as the time stamp of the message.
    *
-   * @param priority the priority of the message as defined by the syslog API
+   * @param priority the CTA log level of the message
    * @param msg      the message
    * @param params   optional parameters of the message
    * @param location source location of where the log statement was executed
@@ -132,7 +132,7 @@ public:
   void setStaticParams(const std::map<std::string, std::string>& staticHeaders);
 
   /**
-   * Creates a clean version of the specified string ready for use with syslog
+   * Sanitizes a string for key-value log output.
    *
    * @param s                  The string to be cleaned
    * @param replaceUnderscores Set to true if spaces should be replaced by underscores
@@ -218,16 +218,6 @@ protected:
   std::string m_staticParamsStr;
 
   /**
-   * Map from syslog integer priority to textual representation
-   */
-  const std::map<int, std::string> m_priorityToText = generatePriorityToTextMap();
-
-  /**
-   * Map from the possible string values of the LogMask parameters and their equivalent syslog priorities
-   */
-  const std::map<std::string, int> m_configTextToPriority;
-
-  /**
    * Writes the specified msg to the underlying logging system
    *
    * It is the responsibility of the concrete sub-classes to decide whether or not to use the specified log message
@@ -245,7 +235,7 @@ protected:
    *
    * It implicitly uses the current time as the time stamp of the message.
    *
-   * @param priority the priority of the message as defined by the syslog API
+   * @param priority the CTA log level of the message
    * @param msg      the message
    * @param params   parameters of the message, will select last value for each entry
    * @param location source location of where the log statement was executed
@@ -254,16 +244,6 @@ protected:
                    std::string_view msg,
                    const std::map<std::string, std::vector<Param>>& paramsMap,
                    const std::source_location location) noexcept;
-
-  /**
-   * Generates and returns the mapping between syslog priorities and their textual representations
-   */
-  static std::map<int, std::string> generatePriorityToTextMap();
-
-  /**
-   * Generates the mapping between possible string values of the LogMask parameters and their equivalent syslog priorities
-   */
-  static std::map<std::string, int> generateConfigTextToPriorityMap();
 
 private:
   friend class LogContext;

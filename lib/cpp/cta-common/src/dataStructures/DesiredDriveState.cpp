@@ -5,7 +5,7 @@
 
 #include "common/dataStructures/DesiredDriveState.hpp"
 
-#include "common/log/PriorityMaps.hpp"
+#include "common/log/LogLevel.hpp"
 
 #include <sstream>
 
@@ -17,7 +17,7 @@ void DesiredDriveState::setReasonFromLogMsg(int logLevel, std::string_view msg) 
 
 std::string DesiredDriveState::generateReasonFromLogMsg(int logLevel, std::string_view msg) {
   std::stringstream reason_s;
-  reason_s << c_tpsrvPrefixComment << " " << cta::log::PriorityMaps::getPriorityText(logLevel) << " " << msg;
+  reason_s << c_tpsrvPrefixComment << " " << cta::log::logLevelName(logLevel) << " " << msg;
   return reason_s.str();
 }
 

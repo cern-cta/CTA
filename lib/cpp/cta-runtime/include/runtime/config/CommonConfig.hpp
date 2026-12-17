@@ -8,7 +8,7 @@
 #include "FeatureConfig.hpp"
 #include "HealthTransport.hpp"
 #include "ValidationResult.hpp"
-#include "common/log/PriorityMaps.hpp"
+#include "common/log/LogLevel.hpp"
 
 #include <algorithm>
 #include <array>
@@ -115,7 +115,7 @@ struct LoggingConfig final {
     static constexpr std::array validFormats = {"kv", "json"};
 
     ValidationResult result;
-    if (!cta::log::PriorityMaps::c_configTextToPriorityMap.contains(level)) {
+    if (!cta::log::isValidLogLevel(level)) {
       result.addError("level", "has unsupported value '" + level + "'");
     }
     if (std::ranges::find(validFormats, format) == validFormats.end()) {
