@@ -106,4 +106,68 @@ void queueRetrieveJob(cta::SchedulerDatabase& db,
   db.queueRetrieve(rr, rfqc, "ds-A", lc);
 }
 
+void queueMultiCopyArchiveJob(cta::SchedulerDatabase& db,
+                              cta::log::LogContext& lc,
+                              uint64_t fileId,
+                              const std::string& tapePool,
+                              const std::string& suffix,
+                              time_t creationTime) {
+  cta::common::dataStructures::ArchiveRequest ar;
+  cta::common::dataStructures::ArchiveFileQueueCriteriaAndFileId afqc;
+
+  // Two copies to the same tape pool so both land in the same pending queue
+  afqc.copyToPoolMap.insert({1, tapePool});
+  afqc.copyToPoolMap.insert({2, tapePool});
+  afqc.fileId = fileId;
+  afqc.mountPolicy = makeMountPolicy(creationTime);
+
+  ar.archiveReportURL = "test://archive-report-url";
+  ar.archiveErrorReportURL = "test://error-report-url";
+  ar.creationLog = {"user", "host", creationTime};
+  ar.diskFileID = "diskFile-" + suffix;
+  ar.diskFileInfo.path = "/path/" + suffix;
+  ar.diskFileInfo.owner_uid = DISK_FILE_OWNER_UID;
+  ar.diskFileInfo.gid = DISK_FILE_GID;
+  // Fixed small size: tests dispatch BOTH copies in one getNextJobBatch() whose byte budget must
+  // not depend on the file id (1000 + fileId overflowed a 1 MB budget for large test file ids).
+  ar.fileSize = 1000;
+  ar.requester = {"user", "group"};
+  ar.srcURL = "root:/path/" + suffix;
+  ar.storageClass = "storageClass";
+
+  db.queueArchive("eosInstance", ar, afqc, lc);
+}
+
+void queueTripleCopyArchiveJob(cta::SchedulerDatabase& db,
+                               cta::log::LogContext& lc,
+                               uint64_t fileId,
+                               const std::string& tapePool,
+                               const std::string& suffix,
+                               time_t creationTime) {
+  cta::common::dataStructures::ArchiveRequest ar;
+  cta::common::dataStructures::ArchiveFileQueueCriteriaAndFileId afqc;
+
+  afqc.copyToPoolMap.insert({1, tapePool});
+  afqc.copyToPoolMap.insert({2, tapePool});
+  afqc.copyToPoolMap.insert({3, tapePool});
+  afqc.fileId = fileId;
+  afqc.mountPolicy = makeMountPolicy(creationTime);
+
+  ar.archiveReportURL = "test://archive-report-url";
+  ar.archiveErrorReportURL = "test://error-report-url";
+  ar.creationLog = {"user", "host", creationTime};
+  ar.diskFileID = "diskFile-" + suffix;
+  ar.diskFileInfo.path = "/path/" + suffix;
+  ar.diskFileInfo.owner_uid = DISK_FILE_OWNER_UID;
+  ar.diskFileInfo.gid = DISK_FILE_GID;
+  // Fixed small size: tests dispatch BOTH copies in one getNextJobBatch() whose byte budget must
+  // not depend on the file id (1000 + fileId overflowed a 1 MB budget for large test file ids).
+  ar.fileSize = 1000;
+  ar.requester = {"user", "group"};
+  ar.srcURL = "root:/path/" + suffix;
+  ar.storageClass = "storageClass";
+
+  db.queueArchive("eosInstance", ar, afqc, lc);
+}
+
 }  // namespace unitTests
