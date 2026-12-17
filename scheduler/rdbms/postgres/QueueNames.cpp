@@ -52,8 +52,14 @@ std::string queueType(QueueUseCase useCase, QueueStage stage) {
   return queuePrefix(useCase) + stageSuffix(stage);
 }
 
-std::vector<QueueUseCase> failedQueues() {
+std::vector<QueueUseCase> allQueueUseCases() {
   return {QueueUseCase::Archive, QueueUseCase::Retrieve, QueueUseCase::RepackArchive, QueueUseCase::RepackRetrieve};
+}
+
+std::vector<QueueUseCase> failedQueues() {
+  // Retention applies to every failed queue; named separately from allQueueUseCases() so the
+  // routine registration reads as a deliberate choice rather than a coincidence.
+  return allQueueUseCases();
 }
 
 std::vector<QueueUseCase> reportingQueues() {

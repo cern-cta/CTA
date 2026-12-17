@@ -2576,9 +2576,15 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   RunOutcome outcome;
   // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
   const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
-  const std::string tbl_prefix = useCase == schedulerdb::QueueUseCase::Archive ? "ARCHIVE" : "RETRIEVE";
+  // Both archive queues share ARCHIVE_JOB_STATUS and both retrieve queues RETRIEVE_JOB_STATUS, so
+  // this follows the queue's archive-ness rather than equality with one use case. Only the two user
+  // queues are registered today (reportingQueues()), but getting this wrong for a repack queue
+  // would bind retrieve statuses against an archive table, so it is written to hold for all four.
+  const bool isArchiveQueue =
+    useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
+  const std::string tbl_prefix = isArchiveQueue ? "ARCHIVE" : "RETRIEVE";
   std::vector<std::string> statusVec;
-  if (useCase == schedulerdb::QueueUseCase::Archive) {
+  if (isArchiveQueue) {
     statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForSuccess));
     statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
   } else {
@@ -2662,20 +2668,31 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
     // heartbeat is the only dead-mount discovery record (docs: pgsched garbage-collection.md,
     // retiring a heartbeat). The NOT EXISTS guard dispatches per QUEUE_TYPE, sits INSIDE the
     // LIMIT'd selection so protected rows cannot starve eligible ones, and is index-only.
+    // One branch per (use case, stage), generated from the queue vocabulary so a QUEUE_TYPE value
+    // and the table it guards can never name different queues. An ACTIVE queue also ignores rows
+    // already being reported: those belong to the reporting cleanup, not to this mount's ownership.
+    std::string ownershipGuard;
+    for (const auto useCase : schedulerdb::allQueueUseCases()) {
+      for (const auto stage : {schedulerdb::QueueStage::Active, schedulerdb::QueueStage::Pending}) {
+        if (!ownershipGuard.empty()) {
+          ownershipGuard += "\n         OR ";
+        }
+        ownershipGuard += "(mh.QUEUE_TYPE = '" + schedulerdb::queueType(useCase, stage) + "' AND EXISTS (SELECT 1 FROM "
+                          + schedulerdb::queueTable(useCase, stage) + " q WHERE q.MOUNT_ID = mh.MOUNT_ID";
+        if (stage == schedulerdb::QueueStage::Active) {
+          ownershipGuard += " AND q.IS_REPORTING IS FALSE";
+        }
+        ownershipGuard += "))";
+      }
+    }
     sql = R"SQL(
         WITH ROWS_TO_DELETE AS (
           SELECT mh.MOUNT_ID, mh.QUEUE_TYPE
           FROM MOUNT_QUEUE_LAST_FETCH mh
           WHERE mh.LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
           AND NOT (
-            (mh.QUEUE_TYPE = 'ARCHIVE_ACTIVE'          AND EXISTS (SELECT 1 FROM ARCHIVE_ACTIVE_QUEUE          q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
-         OR (mh.QUEUE_TYPE = 'ARCHIVE_PENDING'         AND EXISTS (SELECT 1 FROM ARCHIVE_PENDING_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-         OR (mh.QUEUE_TYPE = 'RETRIEVE_ACTIVE'         AND EXISTS (SELECT 1 FROM RETRIEVE_ACTIVE_QUEUE         q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
-         OR (mh.QUEUE_TYPE = 'RETRIEVE_PENDING'        AND EXISTS (SELECT 1 FROM RETRIEVE_PENDING_QUEUE        q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-         OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_ACTIVE'   AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_ACTIVE_QUEUE   q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
-         OR (mh.QUEUE_TYPE = 'REPACK_ARCHIVE_PENDING'  AND EXISTS (SELECT 1 FROM REPACK_ARCHIVE_PENDING_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID))
-         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_ACTIVE'  AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_ACTIVE_QUEUE  q WHERE q.MOUNT_ID = mh.MOUNT_ID AND q.IS_REPORTING IS FALSE))
-         OR (mh.QUEUE_TYPE = 'REPACK_RETRIEVE_PENDING' AND EXISTS (SELECT 1 FROM REPACK_RETRIEVE_PENDING_QUEUE q WHERE q.MOUNT_ID = mh.MOUNT_ID))
+            )SQL"
+          + ownershipGuard + R"SQL(
             )
           ORDER BY mh.LAST_UPDATE_TIME
           LIMIT :LIMIT

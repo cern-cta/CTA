@@ -84,7 +84,10 @@ TEST(QueueNames, FailedStageHasNoQueueType) {
 
 // The daemon registers one routine per queue from these lists, so their contents are the contract.
 TEST(QueueNames, RoutineSubsetsCoverTheRightQueues) {
-  EXPECT_EQ(4u, cta::schedulerdb::failedQueues().size());
+  // The heartbeat retention guard iterates this, so a queue missing here would let a heartbeat be
+  // retired while that queue still holds the mount's rows.
+  EXPECT_EQ(4u, cta::schedulerdb::allQueueUseCases().size());
+  EXPECT_EQ(cta::schedulerdb::allQueueUseCases(), cta::schedulerdb::failedQueues());
   // Only the user queues: repack reports are driven by the repack report routines, not IS_REPORTING.
   const auto reporting = cta::schedulerdb::reportingQueues();
   ASSERT_EQ(2u, reporting.size());

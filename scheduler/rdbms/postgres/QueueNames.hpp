@@ -43,6 +43,10 @@ std::string queueTable(QueueUseCase useCase, QueueStage stage);
 /// Throws for QueueStage::Failed, which has no heartbeat.
 std::string queueType(QueueUseCase useCase, QueueStage stage);
 
+/// Every queue, for callers that must cover all of them (such as the heartbeat retention guard,
+/// which has to consider every queue a mount could still own rows in).
+std::vector<QueueUseCase> allQueueUseCases();
+
 /// The queues the failed-job retention applies to: all four of them.
 std::vector<QueueUseCase> failedQueues();
 
