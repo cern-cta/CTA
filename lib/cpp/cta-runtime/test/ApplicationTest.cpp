@@ -718,7 +718,7 @@ TEST(Application, LifecycleEventsRespectSeverityFiltering) {
   LifecycleState state;
   LifecycleApp::state = &state;
   TempFile logs;
-  TempFile config("[logging]\nlevel = \"EMERG\"\nformat = \"json\"\n", ".toml");
+  TempFile config("[logging]\nlevel = \"CRIT\"\nformat = \"json\"\n", ".toml");
   {
     runtime::Application<LifecycleApp, LifecycleConfig, runtime::CommonCliOptions> app("cta-test", "");
     Argv args({"cta-test", "--config", config.path(), "--log-file", logs.path()});

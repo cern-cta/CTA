@@ -111,8 +111,7 @@ struct LoggingConfig final {
   static constexpr std::size_t memberCount() { return 3; }
 
   ValidationResult validate() const {
-    static constexpr std::array validLevels =
-      {"EMERG", "ALERT", "CRIT", "ERR", "WARNING", "NOTICE", "INFO", "DEBUG", "USERERR"};
+    static constexpr std::array validLevels = {"CRIT", "ERR", "WARNING", "INFO", "DEBUG"};
     static constexpr std::array validFormats = {"kv", "json"};
 
     ValidationResult result;

@@ -28,7 +28,7 @@ CTA's C++ logging framework records the call site in the `source_location` attri
 These examples illustrate message wording, not new attribute names. Reuse the established keys for the relevant component. Choose a specific action that matches the code; a generic replacement such as “Operation succeeded” is no improvement.
 
 ## Severity and frequency
-- Use debug severity for detailed diagnostics, informational severity for useful normal activity, warnings for degraded or unexpected conditions, and errors for failed operations. Reserve critical and emergency severities for service-impacting conditions. Follow the language guide for the API-level mappings, including user errors.
+- Use debug severity for detailed diagnostics, informational severity for useful normal activity, warnings for degraded or unexpected conditions, and errors for failed operations. Reserve critical severity for service-impacting conditions. Follow the language guide for the API-level mappings.
 - Avoid repetitive messages in frequently executed paths. Prefer summaries or metrics for repeated activity.
 - Log a failure at the boundary where it can be explained or acted upon. Avoid logging and rethrowing the same error through every layer.
 

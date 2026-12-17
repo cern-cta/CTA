@@ -51,12 +51,9 @@
       "enum": [
         "DEBUG",
         "INFO",
-        "NOTICE",
         "WARN",
         "ERROR",
-        "CRIT",
-        "ALERT",
-        "EMERG"
+        "CRIT"
       ],
       "description": "Severity level of the log entry following syslog-style severity levels."
     },

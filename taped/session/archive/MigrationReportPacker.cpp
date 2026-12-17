@@ -361,7 +361,7 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
     }
   } else {
     // This is an abnormal situation: we should never flush after an error!
-    reportPacker.m_lc.log(cta::log::ALERT, "Received a flush after an error: sending file errors to client");
+    reportPacker.m_lc.log(cta::log::ERR, "Received a flush after an error: sending file errors to client");
   }
 }
 

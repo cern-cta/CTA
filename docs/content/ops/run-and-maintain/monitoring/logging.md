@@ -8,12 +8,9 @@ For host log directories, packaged rotation policies, reopen signals, and the di
 
 CTA has the following log levels (in order of decreasing severity):
 
-- `EMERG`
-- `ALERT`
 - `CRIT`
 - `ERR`
 - `WARNING`
-- `NOTICE`
 - `INFO`
 - `DEBUG`
 

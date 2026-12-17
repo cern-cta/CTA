@@ -29,7 +29,8 @@ Use `lc.logEvent(level, message, eventName)` for a named event, reusing constant
 
 ### Severity and attribute constants
 
-Use the levels in `common/log/Constants.hpp`: `DEBUG`, `INFO`, `WARNING`, and `ERR`, with `CRIT`, `ALERT`, and `EMERG` reserved for the corresponding service-impacting conditions. CTA maps user errors to `USERERR`, an alias of `NOTICE`.
+Use the levels in `common/log/Constants.hpp` for [logging](logging.md#severity-and-frequency).
+Reserve `CRIT` for service-impacting conditions.
 
 Reuse log-attribute and event constants from `common/semconv/Logging.hpp`. These currently use underscore-separated field names; do not silently change existing keys to match dotted metric names.
 
