@@ -56,8 +56,8 @@ pub struct EndpointConfig {
     pub endpoint: Url,
     /// Credentials presented to the service (only JWT supported for now)
     pub authentication: JwtAuth,
-    /// Optional PEM bundle with additional CA certificates to trust. When
-    /// unset, the platform trust store is used.
+    /// Optional PEM bundle with the CA certificates to trust. When unset, the
+    /// platform trust store is used.
     pub ca_cert_bundle: Option<PathBuf>,
     /// Optional hostname to validate the server certificate against, for cases
     /// where the connection is made to an address that does not match the
@@ -108,6 +108,9 @@ impl EndpointConfig {
             if let Some(file_path) = &self.ca_cert_bundle {
                 let data = tokio::fs::read(file_path).await.map_err(Error::IO)?;
                 tls = tls.ca_certificate(Certificate::from_pem(data));
+            } else {
+                // the platform trust store is only used when enabled explicitly
+                tls = tls.with_enabled_roots();
             }
 
             if let Some(hostname) = &self.alternative_cta_hostname {
