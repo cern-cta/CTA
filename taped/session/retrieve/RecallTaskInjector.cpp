@@ -408,7 +408,7 @@ void RecallTaskInjector::WorkerThread::run() {
     if (ctaException) {
       m_parent.m_lc.logBacktrace(cta::log::INFO, ctaException->backtrace());
     }
-    m_parent.m_lc.log(cta::log::ERR,
+    m_parent.m_lc.log(cta::log::ERROR,
                       "In RecallJobInjector::WorkerThread::run(): "
                       "could not retrieve a list of file to recall. End of session");
     m_parent.signalEndDataMovement();

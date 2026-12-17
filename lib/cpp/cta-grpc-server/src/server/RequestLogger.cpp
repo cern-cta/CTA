@@ -40,7 +40,7 @@ void RequestLogger::rejected(const std::string& reason, std::source_location loc
 }
 
 void RequestLogger::failed(const std::string& reason, std::source_location location) {
-  logOutcome(log::ERR, m_requestName + " failed", "failure", reason, location);
+  logOutcome(log::ERROR, m_requestName + " failed", "failure", reason, location);
 }
 
 void RequestLogger::logOutcome(int priority,

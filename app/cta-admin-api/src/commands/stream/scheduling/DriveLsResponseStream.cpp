@@ -74,7 +74,7 @@ DriveLsResponseStream::DriveLsResponseStream(cta::catalogue::Catalogue& catalogu
                      });
 
       if (config_it == driveConfigs.end()) {
-        m_lc.log(cta::log::ERR,
+        m_lc.log(cta::log::ERROR,
                  "DriveLsStream::fillBuffer could not find SchedulerBackendName configuration for drive "
                    + drive.driveName);
       }
@@ -116,7 +116,7 @@ cta::xrd::Data DriveLsResponseStream::next() {
                      return false;
                    });
     if (it == driveConfigs.end()) {
-      m_lc.log(cta::log::ERR,
+      m_lc.log(cta::log::ERROR,
                "DriveLsResponseStream::next could not find SchedulerBackendName configuration for drive "
                  + dr.driveName);
     }

@@ -45,7 +45,7 @@ ServiceResources::ServiceResources(const Params& params, log::Logger& log) : m_l
   try {
     m_catalogue->Schema()->ping();
   } catch (cta::exception::Exception& ex) {
-    lc.log(log::CRIT, ex.getMessageValue());
+    lc.log(log::CRITICAL, ex.getMessageValue());
     throw;
   }
 

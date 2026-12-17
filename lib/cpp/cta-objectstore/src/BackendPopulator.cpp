@@ -72,14 +72,14 @@ BackendPopulator::~BackendPopulator() noexcept {
     cta::log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     m_lc.log(
-      log::CRIT,
+      log::CRITICAL,
       "In BackendPopulator::~BackendPopulator(): error deleting agent (cta::exception::Exception). Backtrace follows.");
     m_lc.logBacktrace(log::INFO, ex.backtrace());
     ::exit(EXIT_FAILURE);
   } catch (std::exception& ex) {
     cta::log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, ex.what());
-    m_lc.log(log::CRIT, "In BackendPopulator::~BackendPopulator(): error deleting agent (std::exception).");
+    m_lc.log(log::CRITICAL, "In BackendPopulator::~BackendPopulator(): error deleting agent (std::exception).");
     ::exit(EXIT_FAILURE);
   }
 }

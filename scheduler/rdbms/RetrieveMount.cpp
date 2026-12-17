@@ -96,7 +96,7 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
     } catch (exception::Exception& ex) {
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
       lc.log(
-        cta::log::ERR,
+        cta::log::ERROR,
         "In postgres::RetrieveJobQueueRow::moveJobsToDbActiveQueue: failed to queue jobs. Aborting the transaction.");
       txn.abort();
       throw;
@@ -124,13 +124,13 @@ uint64_t RetrieveMount::requeueJobBatch(const std::list<std::string>& jobIDsList
       cta::log::ScopedParamContainer params(lc);
       params.add("jobsToRequeue", jobIDsList.size());
       params.add("jobsRequeued", nrows);
-      lc.log(cta::log::ERR, "In schedulerdb::RetrieveMount::requeueJobBatch(): failed to requeue all jobs !");
+      lc.log(cta::log::ERROR, "In schedulerdb::RetrieveMount::requeueJobBatch(): failed to requeue all jobs !");
     }
     txn.commit();
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In schedulerdb::RetrieveMount::requeueJobBatch(): failed to update job status for failed task queue.");
     txn.abort();
     return 0;
@@ -154,7 +154,7 @@ void RetrieveMount::requeueJobBatch(std::list<std::unique_ptr<SchedulerDatabase:
     if (!jobIDsString.empty()) {
       jobIDsString.pop_back();
     }
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            std::string("In RetrieveMount::requeueJobBatch(): Did not requeue all task jobs of "
                        "the queue, there was no space on disk or jobs got cancelled/deleted from the DB, "
                        "job IDs attempting to update were: ")
@@ -208,7 +208,7 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
           .add("updatedRows", nrows)
           .add("jobListSize", jobIDs.size())
           .add("targetStatus", to_string(newStatus))
-          .log(log::ERR,
+          .log(log::ERROR,
                "In RetrieveMount::updateRetrieveJobStatusWrapper(): Failed to update all jobs to target status. "
                "Could be due to previous job cancellation.");
         // For some cancelled/deleted jobs (e.g. repack) which were cancelled and
@@ -227,7 +227,7 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
   } catch (const exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RetrieveMount::updateRetrieveJobStatusWrapper(): Exception while updating job status. Aborting "
            "transaction.");
     txn.abort();
@@ -328,7 +328,7 @@ void RetrieveMount::putQueueToSleep(const std::string& diskSystemName, const uin
     } catch (const exception::Exception& ex) {
       cta::log::ScopedParamContainer params(lc);
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(cta::log::ERR,
+      lc.log(cta::log::ERROR,
              "In RetrieveMount::putQueueToSleep(): Exception while updating job status. Aborting "
              "transaction. ");
       txn.abort();
@@ -353,7 +353,7 @@ void RetrieveMount::recycleTransferredJobs(std::list<std::unique_ptr<SchedulerDa
   } catch (const exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RetrieveMount::recycleTransferredJobs(): Failed to recycle all job objects for the job pool.");
   }
   jobsBatch.clear();

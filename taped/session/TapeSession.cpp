@@ -100,7 +100,7 @@ void recordFailure(std::exception_ptr failure, std::exception_ptr& fatalFailure,
   try {
     log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, message);
-    lc.log(log::ERR, "Tape session operation failed");
+    lc.log(log::ERROR, "Tape session operation failed");
   } catch (...) {}
 }
 }  // namespace

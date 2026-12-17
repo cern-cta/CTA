@@ -18,6 +18,6 @@ class LogContext;
 /// Without an active exception, log a fallback diagnostic instead.
 void logCurrentExceptionNoThrow(LogContext& lc,
                                 std::string_view message,
-                                int priority = ERR,
+                                int priority = ERROR,
                                 std::source_location location = std::source_location::current()) noexcept;
 }  // namespace cta::log

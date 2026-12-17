@@ -648,13 +648,14 @@ void Scheduler::expandRepackRequest(const RepackRequest& repackRequest,
   const auto storageClasses = m_catalogue.StorageClass()->getStorageClasses();
   lc.log(log::DEBUG, "In Scheduler::expandRepackRequest(): before  setExpandStartedAndChangeStatus().");
   if (!repackRequest.m_dbReq) {
-    lc.log(log::ERR, "In Scheduler::expandRepackRequest():  m_dbReq is null!");
+    lc.log(log::ERROR, "In Scheduler::expandRepackRequest():  m_dbReq is null!");
   }
   try {
     repackRequest.m_dbReq->setExpandStartedAndChangeStatus();
   } catch (cta::exception::Exception& e) {
     std::string bt = e.backtrace();
-    lc.log(log::ERR, "In Scheduler::expandRepackRequest(): setExpandStartedAndChangeStatus() Exception thrown: " + bt);
+    lc.log(log::ERROR,
+           "In Scheduler::expandRepackRequest(): setExpandStartedAndChangeStatus() Exception thrown: " + bt);
   }
   lc.log(log::DEBUG, "In Scheduler::expandRepackRequest(): after  setExpandStartedAndChangeStatus().");
 
@@ -854,7 +855,7 @@ void Scheduler::expandRepackRequest(const RepackRequest& repackRequest,
       if (!createArchiveSubrequest) {
         log::ScopedParamContainer params(lc);
         params.add("fileId", retrieveSubRequest.archiveFile.archiveFileID).add("repackVid", repackInfo.vid);
-        lc.log(log::ERR, "In Scheduler::expandRepackRequest(): no fSeq found for this file on this tape.");
+        lc.log(log::ERROR, "In Scheduler::expandRepackRequest(): no fSeq found for this file on this tape.");
         totalStatsFile.totalBytesToRetrieve -= retrieveSubRequest.archiveFile.fileSize;
         totalStatsFile.totalFilesToRetrieve -= 1;
         retrieveSubrequests.pop_back();
@@ -1029,7 +1030,7 @@ bool Scheduler::checkDriveCanBeCreated(const cta::common::dataStructures::DriveI
       .add("logicalLibrary", driveInfo.logicalLibrary)
       .add("host", driveInfo.host)
       .add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(log::CRIT, "In Scheduler::checkDriveCanBeCreated(): drive already exists. Reporting fatal error.");
+    lc.log(log::CRITICAL, "In Scheduler::checkDriveCanBeCreated(): drive already exists. Reporting fatal error.");
     return false;
   }
 }
@@ -1240,7 +1241,7 @@ void Scheduler::sortAndGetTapesForMountInfo(
       for (auto& vid : vidsWithEmptyTapePoolString) {
         log::ScopedParamContainer params(lc);
         params.add("tapeVid", vid);
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In Scheduler::sortAndGetTapesForMountInfo(): empty tape pool string found on potential mounts.");
       }
     }
@@ -1265,7 +1266,7 @@ void Scheduler::sortAndGetTapesForMountInfo(
       for (auto& drive : drivesWithEmptyTapePoolString) {
         log::ScopedParamContainer params(lc);
         params.add("drive", drive);
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In Scheduler::sortAndGetTapesForMountInfo(): empty tape pool string found on existing or next mount.");
       }
     }
@@ -1303,7 +1304,7 @@ void Scheduler::sortAndGetTapesForMountInfo(
     for (const auto& ignoredDriveName : ignoredDrives) {
       log::ScopedParamContainer params(lc);
       params.add("ignoredDrive", ignoredDriveName);
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In Scheduler::sortAndGetTapesForMountInfo(): found a drive without SchedulerBackendName configuration. "
              "Ignoring drive.");
     }
@@ -1353,7 +1354,7 @@ void Scheduler::sortAndGetTapesForMountInfo(
         params.add("tapeVid", em.vid)
           .add("mountType", common::dataStructures::toCamelCaseString(em.type))
           .add("drive", em.driveName);
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In Scheduler::sortAndGetTapesForMountInfo(): existingOrNextMounts found a repack mount while there is "
                "no default repack VO defined.");
         continue;
@@ -1411,7 +1412,7 @@ void Scheduler::sortAndGetTapesForMountInfo(
           .add("youngestJobAge",
                std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()) - m->youngestJobStartTime)
           .add("minRequestAge", m->minRequestAge);
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In Scheduler::sortAndGetTapesForMountInfo(): potential repack mount not considered due to lack of "
                "default repack VO");
         toFilterRepSet.insert(m);
@@ -1677,7 +1678,7 @@ void Scheduler::deleteRepackBuffer(std::unique_ptr<cta::disk::Directory> repackB
   } catch (const exception::XrdClException& ex) {
     log::ScopedParamContainer spc(lc);
     spc.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(log::ERR,
+    lc.log(log::ERROR,
            "In Scheduler::deleteRepackBuffer() unable to delete the directory located in " + repackBuffer->getURL());
   }
 }
@@ -1941,7 +1942,7 @@ void Scheduler::getExistingAndNextMounts(SchedulerDatabase::TapeMountDecisionInf
     } catch (std::out_of_range&) {
       log::ScopedParamContainer(logContext)
         .add("driveName", driveState.driveName)
-        .log(log::ERR,
+        .log(log::ERROR,
              "In Scheduler::getExistingAndNextMounts(): drive is missing SchedulerBackendName configuration.");
     }
     if (activeDriveStatuses.count(static_cast<int>(driveState.driveStatus))) {
@@ -2499,7 +2500,7 @@ std::vector<common::dataStructures::QueueAndMountSummary> Scheduler::getQueuesAn
     for (const auto& ignoredDriveName : ignoredDrives) {
       log::ScopedParamContainer params(lc);
       params.add("ignoredDrive", ignoredDriveName);
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In Scheduler::getQueuesAndMountSummaries(): found a drive without SchedulerBackendName configuration. "
              "Ignoring drive.");
     }
@@ -2710,7 +2711,7 @@ std::vector<common::dataStructures::QueueAndMountSummary> Scheduler::getQueuesAn
     .add("catalogueGetTapesTotalTime", catalogueGetTapesTotalTime)
     .add("catalogueDefaultRepackVoTime", catalogueDefaultRepackVoTime);
   if (!defaultRepackVo.has_value() && repackingTapesCount > 0) {
-    lc.log(log::ERR, "In Scheduler::getQueuesAndMountSummaries(): missing default VO for repacking.");
+    lc.log(log::ERROR, "In Scheduler::getQueuesAndMountSummaries(): missing default VO for repacking.");
   } else {
     lc.log(log::INFO, "In Scheduler::getQueuesAndMountSummaries(): success.");
   }
@@ -2806,7 +2807,7 @@ void Scheduler::updateTapeStateFromPending(const std::string& queueVid, cta::log
                      "another agent.");
     } else {
       logContext.log(
-        log::ERR,
+        log::ERROR,
         "In Scheduler::updateTapeStateFromPending(): Tape moved into an unexpected final state, probably by "
         "another agent.");
     }
@@ -3133,7 +3134,7 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
       params.add("fileId", j->archiveFile.archiveFileID)
         .add("reportType", j->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR, "In Scheduler::reportArchiveJobsBatch(): failed to launch reporter.");
+      lc.log(log::ERROR, "In Scheduler::reportArchiveJobsBatch(): failed to launch reporter.");
       try {
         j->reportFailed(ex.getMessageValue(), lc);
       } catch (const cta::exception::NoSuchObject& ex) {
@@ -3157,7 +3158,7 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
       params.add("fileId", current.archiveJob->archiveFile.archiveFileID)
         .add("reportType", current.archiveJob->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR, "In Scheduler::reportArchiveJobsBatch(): failed to report.");
+      lc.log(log::ERROR, "In Scheduler::reportArchiveJobsBatch(): failed to report.");
       try {
         current.archiveJob->reportFailed(ex.getMessageValue(), lc);
       } catch (const cta::exception::NoSuchObject& ex) {
@@ -3292,7 +3293,7 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
       params.add("fileId", j->archiveFile.archiveFileID)
         .add("reportType", j->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR, "In Scheduler::reportRetrieveJobsBatch(): failed to launch reporter.");
+      lc.log(log::ERROR, "In Scheduler::reportRetrieveJobsBatch(): failed to launch reporter.");
       j->reportFailed(ex.getMessageValue(), lc);
     }
   }
@@ -3307,7 +3308,7 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
       params.add("fileId", current.retrieveJob->archiveFile.archiveFileID)
         .add("reportType", current.retrieveJob->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR, "In Scheduler::reportRetrieveJobsBatch(): failed to report.");
+      lc.log(log::ERROR, "In Scheduler::reportRetrieveJobsBatch(): failed to report.");
       current.retrieveJob->reportFailed(ex.getMessageValue(), lc);
     }
   }

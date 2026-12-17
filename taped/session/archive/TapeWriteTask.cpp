@@ -223,9 +223,9 @@ void TapeWriteTask::execute(cta::tape::tapeFile::WriteSession& session,
       failure = tracker.recordFailure(TapeSessionFailure::UnclassifiedFile);
     }
     // Log and circulate blocks
-    LogContext::ScopedParam sp(lc, Param("exceptionCode", cta::log::ERR));
+    LogContext::ScopedParam sp(lc, Param("exceptionCode", cta::log::ERROR));
     LogContext::ScopedParam sp1(lc, Param(cta::semconv::log::exceptionMessage, e.getMessageValue()));
-    lc.log(cta::log::ERR, "An error occurred for this file, but migration will proceed as error is recoverable");
+    lc.log(cta::log::ERROR, "An error occurred for this file, but migration will proceed as error is recoverable");
     circulateMemBlocks();
 
     // Record the fSeq in the tape session
@@ -271,7 +271,7 @@ void TapeWriteTask::execute(cta::tape::tapeFile::WriteSession& session,
     // if of type Errnum AND the errorCode is ENOSPC, we will propagate it.
     // This is how we communicate the fact that a tape is full to the client.
     // We also change the log level to INFO for the case of end of tape.
-    int errorLevel = cta::log::ERR;
+    int errorLevel = cta::log::ERROR;
     if (!doReportJobError) {
       errorLevel = cta::log::INFO;
     }
@@ -346,7 +346,7 @@ void TapeWriteTask::checkErrors(MemBlock* mb, uint64_t memBlockId, cta::log::Log
       errorMsg = mb->errorMsg();
       m_errorFlag.set();
       LogContext::ScopedParam sp1(lc, Param(cta::semconv::log::errorMessage, errorMsg));
-      lc.log(cta::log::ERR, "Error while reading a file");
+      lc.log(cta::log::ERROR, "Error while reading a file");
       throw RecoverableMigrationErrorException(errorMsg);
     } else if (mb->isCanceled()) {
       errorMsg = "Received a block marked as cancelled";
@@ -355,7 +355,7 @@ void TapeWriteTask::checkErrors(MemBlock* mb, uint64_t memBlockId, cta::log::Log
     }
     // Set the error flag for the session (in case of mismatch)
     m_errorFlag.set();
-    lc.log(cta::log::ERR, errorMsg);
+    lc.log(cta::log::ERROR, errorMsg);
     throw cta::exception::Exception(errorMsg);
   }
 }
@@ -388,7 +388,7 @@ std::unique_ptr<tapeFile::FileWriter> TapeWriteTask::openFileWriter(tape::tapeFi
   } catch (const cta::exception::Exception& ex) {
     cta::log::LogContext::ScopedParam sp(lc,
                                          cta::log::Param(cta::semconv::log::exceptionMessage, ex.getMessageValue()));
-    lc.log(cta::log::ERR, "Failed to open tape file for writing");
+    lc.log(cta::log::ERROR, "Failed to open tape file for writing");
     throw;
   }
   return output;

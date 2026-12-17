@@ -78,7 +78,7 @@ TapeReadSingleThread::TapeThreadFinalizer::~TapeThreadFinalizer() {
   } catch (...) {
     m_this.m_tracker.recordFailure(TapeSessionFailure::WorkerSignalling);
     try {
-      m_this.m_logContext.log(log::ERR, "Failed to publish drive readiness for RAO during tape cleanup");
+      m_this.m_logContext.log(log::ERROR, "Failed to publish drive readiness for RAO during tape cleanup");
     } catch (...) {}
   }
   try {
@@ -87,7 +87,7 @@ TapeReadSingleThread::TapeThreadFinalizer::~TapeThreadFinalizer() {
     m_this.m_tracker.recordFailure(TapeSessionFailure::WorkerSignalling);
     // Still clean the drive; failed signalling does not guarantee injector shutdown.
     try {
-      m_this.m_logContext.log(log::ERR, "Failed to signal task injector shutdown during tape cleanup");
+      m_this.m_logContext.log(log::ERROR, "Failed to signal task injector shutdown during tape cleanup");
     } catch (...) {}
   }
   m_this.m_tracker.addDiskTransferStats({.waitReportingTime = m_timer.secs(utils::Timer::resetCounter)});
@@ -156,7 +156,7 @@ std::unique_ptr<tapeFile::ReadSession> TapeReadSingleThread::openReadSession() {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Failed to tapeFile::ReadSession");
+    m_logContext.log(log::ERROR, "Failed to tapeFile::ReadSession");
     throw exception::Exception("Tape's label is either missing or not valid");
   }
 }
@@ -194,7 +194,7 @@ void TapeReadSingleThread::run() {
       .add(semconv::log::exceptionMessage, errorMessage);
     m_totalTime = totalTimer.secs();
     m_tracker.setTotalTime(m_totalTime);
-    logWithStat(log::ERR, "Tape thread complete for reading", params);
+    logWithStat(log::ERROR, "Tape thread complete for reading", params);
     // Flush the remaining tasks to cleanly exit.
     while (true) {
       TapeReadTask* task = m_tasks.pop();
@@ -286,7 +286,7 @@ void TapeReadSingleThread::run() {
       } catch (exception::Exception& ex) {
         log::ScopedParamContainer exceptionParams(m_logContext);
         exceptionParams.add(semconv::log::exceptionMessage, ex.getMessage().str());
-        m_logContext.log(log::ERR, "Drive encryption could not be enabled for this mount.");
+        m_logContext.log(log::ERROR, "Drive encryption could not be enabled for this mount.");
         throw;
       }
       if (m_useRAO) {
@@ -321,7 +321,7 @@ void TapeReadSingleThread::run() {
                              "successfully started");
             break;
           default:
-            m_logContext.log(log::ERR,
+            m_logContext.log(log::ERROR,
                              "Tape read session session with "
                              "unsupported LBP started");
         }
@@ -436,7 +436,7 @@ void TapeReadSingleThread::logSCSIMetrics() {
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Exception in logging mount general statistics");
+    m_logContext.log(log::ERROR, "Exception in logging mount general statistics");
   }
 
   // drive statistic
@@ -452,7 +452,7 @@ void TapeReadSingleThread::logSCSIMetrics() {
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Exception in logging drive statistics");
+    m_logContext.log(log::ERROR, "Exception in logging drive statistics");
   }
 
   // volume statistics
@@ -465,7 +465,7 @@ void TapeReadSingleThread::logSCSIMetrics() {
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Exception in logging volume statistics");
+    m_logContext.log(log::ERROR, "Exception in logging volume statistics");
   }
 }
 

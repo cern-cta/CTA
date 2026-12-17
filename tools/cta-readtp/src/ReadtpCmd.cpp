@@ -72,11 +72,11 @@ int ReadtpCmd::exceptionThrowingMain(const int argc, char* const* const argv) {
     readTapeFiles(drive);
   } catch (cta::exception::EncryptionException& ex) {
     params.emplace_back("tapeReadError", ex.getMessage().str());
-    m_log(cta::log::ERR, "Failed to enable encryption for read of drive", params);
+    m_log(cta::log::ERROR, "Failed to enable encryption for read of drive", params);
     throw cta::exception::EncryptionException(ex.what(), false);
   } catch (cta::exception::Exception& ne) {
     params.emplace_back("tapeReadError", ne.getMessage().str());
-    m_log(cta::log::ERR, "Failed to read the tape", params);
+    m_log(cta::log::ERROR, "Failed to read the tape", params);
     returnCode = 1;
   }
   unloadTape(m_vid, drive);
@@ -333,7 +333,7 @@ void ReadtpCmd::readTapeFiles(cta::tape::drive::DriveInterface& drive) {
     params.emplace_back("logicalLibrary", m_logicalLibrary);
     params.emplace_back("useLbp", boolToStr(m_useLbp));
     params.emplace_back("driveSupportLbp", boolToStr(m_driveSupportLbp));
-    m_log(cta::log::ERR, "Failed to get tape from catalogue", params);
+    m_log(cta::log::ERROR, "Failed to get tape from catalogue", params);
     return;
   }
   const auto& tape = tapeList.front();
@@ -354,7 +354,7 @@ void ReadtpCmd::readTapeFiles(cta::tape::drive::DriveInterface& drive) {
     } catch (cta::exception::Exception& ex) {
       std::vector<cta::log::Param> params;
       params.emplace_back("vid", m_vid);
-      m_log(cta::log::ERR, "Configuring encryption failed", params);
+      m_log(cta::log::ERROR, "Configuring encryption failed", params);
       throw cta::exception::EncryptionException(ex.what(), false);
     }
   }
@@ -387,7 +387,7 @@ void ReadtpCmd::readTapeFiles(cta::tape::drive::DriveInterface& drive) {
       params.emplace_back("driveSupportLbp", boolToStr(m_driveSupportLbp));
       params.emplace_back("fSeq", fSeq);
       params.emplace_back("tapeReadError", ne.getMessage().str());
-      m_log(cta::log::ERR, "Failed to read file from tape", params);
+      m_log(cta::log::ERROR, "Failed to read file from tape", params);
       m_nbFailedReads++;
     }
   }
@@ -572,7 +572,7 @@ void ReadtpCmd::configureEncryption(cta::tape::daemon::VolumeInfo& volInfo, cta:
   } catch (cta::exception::Exception& ex) {
     std::vector<cta::log::Param> params;
     params.emplace_back(semconv::log::exceptionMessage, ex.getMessage().str());
-    m_log(cta::log::ERR, "Drive encryption could not be enabled for this mount.", params);
+    m_log(cta::log::ERROR, "Drive encryption could not be enabled for this mount.", params);
     throw ex;
   }
 }
@@ -584,7 +584,7 @@ void ReadtpCmd::disableEncryption(cta::tape::drive::DriveInterface& drive) {
       m_log(cta::log::INFO, "Turned encryption off before unmounting");
     }
   } catch (cta::exception::Exception&) {
-    m_log(cta::log::ERR, "Failed to turn off encryption before unmounting");
+    m_log(cta::log::ERROR, "Failed to turn off encryption before unmounting");
   }
 }
 

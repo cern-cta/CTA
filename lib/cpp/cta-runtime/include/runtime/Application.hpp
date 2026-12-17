@@ -331,13 +331,13 @@ private:
     try {
       cta::telemetry::cleanupOpenTelemetry(lc);
     } catch (const std::exception& ex) {
-      log(log::ERR,
+      log(log::ERROR,
           "OpenTelemetry cleanup failed",
           {
             {semconv::log::exceptionMessage, ex.what()}
       });
     } catch (...) {
-      log(log::ERR, "OpenTelemetry cleanup failed with an unknown exception", {});
+      log(log::ERROR, "OpenTelemetry cleanup failed with an unknown exception", {});
     }
   }
 
@@ -455,7 +455,7 @@ private:
       }
       cta::log::ScopedParamContainer params(lc);
       params.add(semconv::log::exceptionMessage, ex.getMessage().str());
-      lc.log(log::ERR, "OpenTelemetry initialization failed");
+      lc.log(log::ERROR, "OpenTelemetry initialization failed");
       cta::telemetry::cleanupOpenTelemetry(lc);
     }
   }

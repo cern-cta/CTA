@@ -11,20 +11,20 @@
 namespace cta::log {
 
 const std::map<int, std::string> PriorityMaps::c_priorityToTextMap = {
-  {CRIT,    "CRIT" },
-  {ERR,     "ERROR"},
-  {WARNING, "WARN" },
-  {INFO,    "INFO" },
-  {DEBUG,   "DEBUG"},
+  {CRITICAL, "CRITICAL"},
+  {ERROR,    "ERROR"   },
+  {WARNING,  "WARNING" },
+  {INFO,     "INFO"    },
+  {DEBUG,    "DEBUG"   },
 };
 
-const std::map<std::string, int> PriorityMaps::c_configTextToPriorityMap = {
-  {"CRIT",    CRIT   },
-  {"ERR",     ERR    },
-  {"WARNING", WARNING},
-  {"INFO",    INFO   },
-  {"DEBUG",   DEBUG  },
-};
+const std::map<std::string, int> PriorityMaps::c_configTextToPriorityMap = [] {
+  std::map<std::string, int> levels;
+  for (const auto& [priority, name] : c_priorityToTextMap) {
+    levels.emplace(name, priority);
+  }
+  return levels;
+}();
 
 std::string PriorityMaps::getPriorityText(const int priority) {
   std::string ret = "";

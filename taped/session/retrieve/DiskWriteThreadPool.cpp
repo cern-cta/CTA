@@ -151,7 +151,7 @@ void DiskWriteThreadPool::DiskWriteWorkerThread::run() {
         ++m_parentThreadPool.m_failedWriteCount;
         cta::log::ScopedParamContainer params(m_lc);
         params.add("errorCount", m_parentThreadPool.m_failedWriteCount);
-        m_lc.log(cta::log::ERR, "Task failed: counting another error for this session");
+        m_lc.log(cta::log::ERROR, "Task failed: counting another error for this session");
       }
       m_threadStat += task->getTaskStats();
     }  //end of task!=nullptr

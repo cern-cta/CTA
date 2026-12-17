@@ -405,7 +405,7 @@ void MigrationTaskInjector::WorkerThread::run() {
     cta::log::ScopedParamContainer container(m_parent.m_lc);
     container.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
     m_parent.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
-    m_parent.m_lc.log(cta::log::ERR,
+    m_parent.m_lc.log(cta::log::ERROR,
                       "In MigrationTaskInjector::WorkerThread::run(): "
                       "could not retrieve a list of file to migrate, indicating finish of run");
 

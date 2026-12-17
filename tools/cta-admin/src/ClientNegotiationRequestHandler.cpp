@@ -41,7 +41,7 @@ void cta::frontend::grpc::client::NegotiationRequestHandler::logGSSErrors(const 
     gss_release_buffer(&gssMinStat, &gssMsg);
   } while (gssMsgCtx);
 
-  lc.log(cta::log::ERR, strContext);
+  lc.log(cta::log::ERROR, strContext);
 }
 
 gss_name_t cta::frontend::grpc::client::NegotiationRequestHandler::gssSpn(const std::string& strSpn) {
@@ -83,7 +83,7 @@ bool cta::frontend::grpc::client::NegotiationRequestHandler::next(const bool bOk
       case StreamState::WRITE: {
         log::ScopedParamContainer params(lc);
         params.add("tag", m_tag);
-        lc.log(cta::log::ERR,
+        lc.log(cta::log::ERROR,
                "In grpc::client::NegotiationRequestHandler::next(): Server has been shut down before receiving a "
                "matching request.");
       } break;
@@ -100,7 +100,7 @@ bool cta::frontend::grpc::client::NegotiationRequestHandler::next(const bool bOk
       default: {
         log::ScopedParamContainer params(lc);
         params.add("tag", m_tag);
-        lc.log(cta::log::ERR,
+        lc.log(cta::log::ERROR,
                "In grpc::client::NegotiationRequestHandler::next(): Request processing aborted, call is cancelled or "
                "connection is dropped.");
       } break;
@@ -144,7 +144,7 @@ bool cta::frontend::grpc::client::NegotiationRequestHandler::next(const bool bOk
         if (m_response.challenge().empty() && m_gssRecvToken.value != GSS_C_NO_BUFFER) {
           log::ScopedParamContainer params(lc);
           params.add("tag", m_tag);
-          lc.log(cta::log::ERR,
+          lc.log(cta::log::ERROR,
                  "In grpc::client::NegotiationRequestHandler::next(): Request processing failed, challenge expected");
           m_streamState = StreamState::FINISH;
           m_uprwNegotiation->WritesDone(m_tag);
@@ -238,7 +238,7 @@ bool cta::frontend::grpc::client::NegotiationRequestHandler::next(const bool bOk
             nullptr           // time_req
           );
           if (m_gssMajStat != GSS_S_COMPLETE) {
-            lc.log(cta::log::ERR,
+            lc.log(cta::log::ERROR,
                    "In grpc::client::NegotiationRequestHandler::next(): Mutual authentication failed, client did not "
                    "authenticate the server, expected state to be GSS_S_COMPLETE!");
             // wipe the token contents so authentication of the following actual Admin call fails

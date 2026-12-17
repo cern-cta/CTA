@@ -77,7 +77,7 @@ std::vector<std::unique_ptr<postgres::ArchiveJobQueueRow>> ArchiveRequest::retur
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_lc.log(log::ERR, "In ArchiveRequest::returnRowsToInsert(): failed to create rows from request.");
+    m_lc.log(log::ERROR, "In ArchiveRequest::returnRowsToInsert(): failed to create rows from request.");
     throw;
   }
   return rows;
@@ -113,7 +113,7 @@ void ArchiveRequest::insert() {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_lc.log(log::ERR, "In ArchiveRequest::insert(): failed to queue job.");
+    m_lc.log(log::ERROR, "In ArchiveRequest::insert(): failed to queue job.");
     m_conn.rollback();  // Rollback on error
     throw;
   }

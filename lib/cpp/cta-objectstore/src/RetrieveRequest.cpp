@@ -226,7 +226,7 @@ queueForFailure:;
         // Generate the last failure for this job (tape unavailable).
         *j.mutable_failurelogs()->Add() = utils::getCurrentLocalTime() + " " + utils::getShortHostname() + logHead
                                           + "No VID available to requeue the request. Failing it.";
-        lc.log(log::ERR, logHead + "No VID available to requeue the request. Failing all jobs.");
+        lc.log(log::ERROR, logHead + "No VID available to requeue the request. Failing all jobs.");
       }
     }
     // Ok, the request is ready to be queued. We will queue it to the VID corresponding

@@ -107,7 +107,7 @@ void DiskReadTask::execute(cta::log::LogContext& lc,
         params.add("bytesInBlock", mb->m_payload.size())
           .add("BlockCapacity", mb->m_payload.totalCapacity())
           .add("BytesNotYetRead", migratingFileSize);
-        lc.log(cta::log::ERR,
+        lc.log(cta::log::ERROR,
                "Error while reading a file: memory block not filled up, but the file is not fully read yet");
         // Let the catch path record and hand off this block exactly once.
         throw cta::exception::Exception(erroMsg);
@@ -181,7 +181,7 @@ void DiskReadTask::execute(cta::log::LogContext& lc,
       spc.add("diskFileSize", *diskFileSize);
     }
     m_archiveJob->archiveFile.checksumBlob.addFirstChecksumToLog(spc);
-    lc.log(cta::log::ERR, "Exception while reading a file");
+    lc.log(cta::log::ERROR, "Exception while reading a file");
 
     //deal here the number of mem block
     circulateAllBlocks(blockId, mb);

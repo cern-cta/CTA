@@ -53,7 +53,7 @@ void retryWithBackoff(F&& fn, const BackoffPolicy& policy, cta::log::LogContext&
         cta::log::ScopedParamContainer(lc)
           .add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
           .add("attempts", attempt + 1)
-          .log(cta::log::ERR, description + ": all retry attempts exhausted, giving up.");
+          .log(cta::log::ERROR, description + ": all retry attempts exhausted, giving up.");
         throw;
       }
       cta::log::ScopedParamContainer(lc)

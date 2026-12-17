@@ -40,7 +40,7 @@ enum class DriveDownReason {
 /**
  * @brief Get the logging severity for a drive-down reason.
  * @param reason Reason category to classify.
- * @return INFO for startup, disabled startup recovery and shutdown; ERR for failures.
+ * @return INFO for startup, disabled startup recovery and shutdown; ERROR for failures.
  * @throws std::invalid_argument If the reason is unknown.
  */
 int driveDownReasonSeverity(DriveDownReason reason);

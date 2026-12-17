@@ -527,7 +527,7 @@ void ArchiveRequest::garbageCollect(const std::string& presumedOwner,
           params.add(semconv::log::exceptionType, "unknown");
         }
         commit();
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In ArchiveRequest::garbageCollect(): failed to requeue the job and failed it. Internal error: the job "
                "is now orphaned.");
       }

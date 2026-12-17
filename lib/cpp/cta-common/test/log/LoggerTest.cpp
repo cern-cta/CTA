@@ -32,7 +32,7 @@ TEST_F(cta_log_LoggerTest, testLogMsgEscaping) {
   staticParamMap["dummy_static\""] = R"(value_static")";
   str_logger.setStaticParams(staticParamMap);
 
-  str_logger(ERR, "Exception message with new lines:\nSomething went wrong\nin line -1\n");
+  str_logger(ERROR, "Exception message with new lines:\nSomething went wrong\nin line -1\n");
   // Validate message
   std::regex regex_pattern(
     R"(^\{"epoch_time":\d+\.\d+,"local_time":"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+\d{4}","cta_version":"[^"]+","log_schema_version":"\d+\.\d+\.\d+","hostname":"dummy\\"","program":"cta_log_\\"TEST\\"","source_location":"[^:]+:\d+","log_level":"ERROR","pid":\d+,"tid":\d+,"message":"Exception message with new lines:\\nSomething went wrong\\nin line -1\\n","dummy_static\\"":"value_static\\""\}\n$)");

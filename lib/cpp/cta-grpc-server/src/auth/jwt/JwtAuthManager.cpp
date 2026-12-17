@@ -66,7 +66,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
     auto header = decoded.get_header_json();
     if (!header.contains("kid")) {
       auto errorMessage = "Token header does not contain a 'kid' field";
-      params.log(cta::log::ERR, errorMessage);
+      params.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
     std::string kid = header["kid"].get<std::string>();
@@ -88,7 +88,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
       if (!entry.has_value()) {
         // unable to fetch the public key for validation, fail the request
         auto errorMessage = "Unable to find the public key for the token, authentication failed";
-        params.log(cta::log::ERR, errorMessage);
+        params.log(cta::log::ERROR, errorMessage);
         return {false, std::nullopt, errorMessage};
       }
     }
@@ -106,7 +106,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
 
     if (!decoded.has_payload_claim("jti")) {
       auto errorMessage = "Token does not contain a 'jti' claim";
-      lc.log(cta::log::ERR, errorMessage);
+      lc.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
 
@@ -115,14 +115,14 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
     params.add("jwt_jti", jti);
 
     if (isRevoked(jti)) {
-      lc.log(cta::log::ERR, "Token has been revoked");
+      lc.log(cta::log::ERROR, "Token has been revoked");
       return {false, std::nullopt, "Token has been revoked"};
     }
 
     // check that the token has a gen claim and that it's at least the same as `min_generation`
     if (!decoded.has_payload_claim("gen")) {
       auto errorMessage = "Token does not contain a 'gen' claim";
-      lc.log(cta::log::ERR, errorMessage);
+      lc.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
 
@@ -131,7 +131,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
 
     if (genClaim < static_cast<int64_t>(m_minGeneration)) {
       auto errorMessage = "Token generation is too old, minimum required is " + std::to_string(m_minGeneration);
-      lc.log(cta::log::ERR, errorMessage);
+      lc.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
 
@@ -150,7 +150,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
 
     if (!decoded.has_payload_claim("sub")) {
       auto errorMessage = "Token does not contain a 'sub' claim";
-      lc.log(cta::log::ERR, errorMessage);
+      lc.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
 
@@ -163,7 +163,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
     // but that will happily accept tokens with no expiration date
     if (!decoded.has_payload_claim("exp")) {
       auto errorMessage = "Token does not contain an 'exp' claim";
-      lc.log(cta::log::ERR, errorMessage);
+      lc.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
 
@@ -175,7 +175,7 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
     return {true, subjectClaim, std::nullopt};
   } catch (const std::exception& e) {
     params.add(semconv::log::exceptionMessage, e.what());
-    lc.log(cta::log::ERR, "Token validation failed due to an exception");
+    lc.log(cta::log::ERROR, "Token validation failed due to an exception");
     return {false, std::nullopt, "Token validation failed due to an unexpected error"};
   }
 }

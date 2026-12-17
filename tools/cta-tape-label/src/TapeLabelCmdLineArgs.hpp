@@ -38,7 +38,7 @@ struct TapeLabelCmdLineArgs {
 
   /**
    * The boolean variable to enable verbose output in the command line.
-   * By default it prints only ERR and WARNING messages.
+   * By default it prints only ERROR and WARNING messages.
    */
   bool m_debug = false;
 

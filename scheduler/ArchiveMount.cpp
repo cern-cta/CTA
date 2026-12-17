@@ -369,7 +369,7 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
         .add("reportURL", failedValidationJobReportURL);
     }
     const std::string msg_error = "In ArchiveMount::reportJobsBatchTransferred(): got an exception";
-    logContext.log(cta::log::ERR, msg_error);
+    logContext.log(cta::log::ERROR, msg_error);
     //If validatedSuccessfulArchiveJobs has still jobs in it, it means that
     //the validation job->validateAndGetTapeFileWritten() failed for one job and
     //threw an exception. We will then have to fail all the others.
@@ -398,7 +398,7 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
         .add("lastKnownDiskPath", job->archiveFile.diskFileInfo.path);
     }
     const std::string msg_error = "In ArchiveMount::reportJobsBatchTransferred(): got a standard exception";
-    logContext.log(cta::log::ERR, msg_error);
+    logContext.log(cta::log::ERROR, msg_error);
     for (auto& aj : validatedSuccessfulDBArchiveJobs) {
       if (aj) {
         failedToReportArchiveJobs.push(std::move(aj));

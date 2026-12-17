@@ -18,7 +18,7 @@ namespace cta::tape::daemon {
 [[noreturn]] inline void exitOnUnsafeWorkerFailure(log::LogContext& lc, std::string_view message) noexcept {
   // Even a failure inside a noexcept logger must bypass hardware cleanup and borrowed-state destruction.
   std::set_terminate([] { std::_Exit(EXIT_FAILURE); });
-  log::logCurrentExceptionNoThrow(lc, message, log::CRIT);
+  log::logCurrentExceptionNoThrow(lc, message, log::CRITICAL);
   std::_Exit(EXIT_FAILURE);
 }
 

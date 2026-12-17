@@ -355,7 +355,7 @@ void ArchiveQueue::addJobsAndCommit(std::list<JobToAdd>& jobsToAdd,
         params.add("archiveQueueObject", getAddressIfSet())
           .add("shardNumber", shardCount - 1)
           .add("shardObject", shardPointer.address());
-        lc.log(log::ERR, "In ArchiveQueue::addJobsAndCommit(): shard not present. Rebuilding queue.");
+        lc.log(log::ERROR, "In ArchiveQueue::addJobsAndCommit(): shard not present. Rebuilding queue.");
         rebuild();
         commit();
         continue;
@@ -372,7 +372,7 @@ void ArchiveQueue::addJobsAndCommit(std::list<JobToAdd>& jobsToAdd,
           .add("shardReportedJobs", shardSummary.jobs)
           .add("expectedBytes", shardPointer.shardbytescount())
           .add("expectedJobs", shardPointer.shardjobscount());
-        lc.log(log::ERR, "In ArchiveQueue::addJobsAndCommit(): mismatch found. Rebuilding the queue.");
+        lc.log(log::ERROR, "In ArchiveQueue::addJobsAndCommit(): mismatch found. Rebuilding the queue.");
         rebuild();
         commit();
         continue;
@@ -536,7 +536,7 @@ void ArchiveQueue::removeJobsAndCommit(const std::list<std::string>& jobsToRemov
       log::ScopedParamContainer params(lc);
       params.add("archiveQueueObject", getAddressIfSet());
       params.add("archiveQueueShardObject", shardPointer->address());
-      lc.log(log::ERR, "In ArchiveQueue::removeJobsAndCommit(): Shard object is missing. Rebuilding queue.");
+      lc.log(log::ERROR, "In ArchiveQueue::removeJobsAndCommit(): Shard object is missing. Rebuilding queue.");
       rebuild();
       commit();
       continue;
@@ -640,7 +640,7 @@ auto ArchiveQueue::getCandidateList(uint64_t maxBytes,
         log::ScopedParamContainer params(lc);
         params.add("archiveQueueObject", getAddressIfSet());
         params.add("archiveQueueShardObject", aqsp.address());
-        lc.log(log::ERR, "In ArchiveQueue::getCandidateList(): Shard object is missing. Ignoring shard.");
+        lc.log(log::ERROR, "In ArchiveQueue::getCandidateList(): Shard object is missing. Ignoring shard.");
         continue;
       }
       auto shardCandidates =

@@ -48,7 +48,7 @@ void CtaAdminGrpcCmd::setupKrb5AuthenticatedAdminCall(std::shared_ptr<grpc::Chan
      * log and stop the execution
      */
     cta::log::LogContext lc(log);
-    lc.log(cta::log::CRIT,
+    lc.log(cta::log::CRITICAL,
            "In cta::frontend::grpc::client::CtaAdminGrpcCmdDeprecated::exe(): Problem with the negotiation service.");
     throw;  // rethrow
   }

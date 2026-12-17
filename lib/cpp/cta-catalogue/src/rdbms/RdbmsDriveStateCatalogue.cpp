@@ -1125,7 +1125,7 @@ void RdbmsDriveStateCatalogue::reserveDiskSpace(const std::string& driveName,
         .add("diskSystem", diskSpaceReservation.begin()->first)
         .add("reservationBytes", diskSpaceReservation.begin()->second)
         .add("mountId", mountId);
-      lc.log(log::ERR, "In RetrieveMount::releaseDiskSpace(): failed to create disk reservation for new mount.");
+      lc.log(log::ERROR, "In RetrieveMount::releaseDiskSpace(): failed to create disk reservation for new mount.");
     }
   }
 }
@@ -1174,7 +1174,7 @@ void RdbmsDriveStateCatalogue::releaseDiskSpace(const std::string& driveName,
       .add("diskSystem", diskSpaceReservation.begin()->first)
       .add("reservationBytes", diskSpaceReservation.begin()->second)
       .add("mountId", mountId);
-    lc.log(log::ERR,
+    lc.log(log::ERROR,
            "In RetrieveMount::releaseDiskSpace(): reservation release request failed, driveName, diskSystem and "
            "mountId do not match.");
   }

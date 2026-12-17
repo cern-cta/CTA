@@ -18,16 +18,16 @@ protected:
   virtual void TearDown() {}
 };  // class cta_log_LogLevelTest
 
-TEST_F(cta_log_LogLevelTest, toLogLevel_CRIT) {
+TEST_F(cta_log_LogLevelTest, toLogLevel_CRITICAL) {
   using namespace cta::log;
 
-  ASSERT_EQ(CRIT, toLogLevel("CRIT"));
+  ASSERT_EQ(CRITICAL, toLogLevel("CRITICAL"));
 }
 
-TEST_F(cta_log_LogLevelTest, toLogLevel_ERR) {
+TEST_F(cta_log_LogLevelTest, toLogLevel_ERROR) {
   using namespace cta::log;
 
-  ASSERT_EQ(ERR, toLogLevel("ERR"));
+  ASSERT_EQ(ERROR, toLogLevel("ERROR"));
 }
 
 TEST_F(cta_log_LogLevelTest, toLogLevel_WARNING) {

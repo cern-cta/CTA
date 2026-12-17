@@ -8,6 +8,7 @@
 #include "FeatureConfig.hpp"
 #include "HealthTransport.hpp"
 #include "ValidationResult.hpp"
+#include "common/log/PriorityMaps.hpp"
 
 #include <algorithm>
 #include <array>
@@ -111,11 +112,10 @@ struct LoggingConfig final {
   static constexpr std::size_t memberCount() { return 3; }
 
   ValidationResult validate() const {
-    static constexpr std::array validLevels = {"CRIT", "ERR", "WARNING", "INFO", "DEBUG"};
     static constexpr std::array validFormats = {"kv", "json"};
 
     ValidationResult result;
-    if (std::ranges::find(validLevels, level) == validLevels.end()) {
+    if (!cta::log::PriorityMaps::c_configTextToPriorityMap.contains(level)) {
       result.addError("level", "has unsupported value '" + level + "'");
     }
     if (std::ranges::find(validFormats, format) == validFormats.end()) {

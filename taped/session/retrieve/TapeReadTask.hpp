@@ -218,7 +218,7 @@ public:
       {
         cta::log::LogContext::ScopedParam sp0(lc, Param("fileBlock", fileBlock));
         cta::log::LogContext::ScopedParam sp1(lc, Param(cta::semconv::log::exceptionMessage, ex.getMessageValue()));
-        lc.log(cta::log::ERR, "Error reading a file in TapeReadFileTask");
+        lc.log(cta::log::ERROR, "Error reading a file in TapeReadFileTask");
       }
       {
         cta::log::LogContext lc2(lc.logger());
@@ -281,7 +281,7 @@ private:
     } catch (cta::exception::Exception& ex) {
       // Log the error
       ScopedParam sp0(lc, Param(cta::semconv::log::exceptionMessage, ex.getMessageValue()));
-      lc.log(cta::log::ERR, "Failed to open tape file for reading");
+      lc.log(cta::log::ERROR, "Failed to open tape file for reading");
       throw;
     }
     return reader;

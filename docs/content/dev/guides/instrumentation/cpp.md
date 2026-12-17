@@ -19,7 +19,7 @@ Add operation-specific attributes with `ScopedParamContainer` and emit the messa
 void reportFailure(cta::log::LogContext& lc, const std::string& reason) {
   cta::log::ScopedParamContainer params(lc);
   params.add(cta::semconv::log::errorMessage, reason);
-  lc.log(cta::log::ERR, "Failed to complete the operation");
+  lc.log(cta::log::ERROR, "Failed to complete the operation");
 }
 ```
 
@@ -30,7 +30,7 @@ Use `lc.logEvent(level, message, eventName)` for a named event, reusing constant
 ### Severity and attribute constants
 
 Use the levels in `common/log/Constants.hpp` for [logging](logging.md#severity-and-frequency).
-Reserve `CRIT` for service-impacting conditions.
+Reserve `CRITICAL` for service-impacting conditions.
 
 Reuse log-attribute and event constants from `common/semconv/Logging.hpp`. These currently use underscore-separated field names; do not silently change existing keys to match dotted metric names.
 

@@ -71,7 +71,7 @@ void handle_connection(cta::log::LogContext& lc, int s, struct pollfd* pfd) {
     const int acceptErrno = errno;
     cta::log::ScopedParamContainer params(lc);
     params.add(cta::semconv::log::errorMessage, std::string(strerror(acceptErrno)));
-    lc.log(cta::log::ERR, "Failed to accept connection");
+    lc.log(cta::log::ERROR, "Failed to accept connection");
     return;
   }
 
@@ -121,7 +121,7 @@ int rmc_main(const std::string& robot,
     lc.log(cta::log::INFO, "Determined local host name");
   }
   if (robot.empty()) {
-    lc.log(cta::log::CRIT, "Media changer path cannot be empty");
+    lc.log(cta::log::CRITICAL, "Media changer path cannot be empty");
     return 1;
   }
 
@@ -133,7 +133,7 @@ int rmc_main(const std::string& robot,
       snprintf(g_extended_robot_info.smc_ldr, sizeof(g_extended_robot_info.smc_ldr), "/dev/%s", robot.c_str());
   }
   if (pathLength < 0 || static_cast<size_t>(pathLength) >= sizeof(g_extended_robot_info.smc_ldr)) {
-    lc.log(cta::log::CRIT, "Invalid media changer path: " + robot);
+    lc.log(cta::log::CRITICAL, "Invalid media changer path: " + robot);
     return 1;
   }
   g_extended_robot_info.smc_fd = -1;
@@ -157,7 +157,7 @@ int rmc_main(const std::string& robot,
 
       c = smc_lasterror(lc, &smc_status, &msgaddr);
       params.add(cta::semconv::log::errorMessage, std::string(msgaddr));
-      lc.log(cta::log::ERR, "Failed to get tape library geometry");
+      lc.log(cta::log::ERROR, "Failed to get tape library geometry");
 
       // If this was the last attempt
       if (max_nb_attempts == attempt_nb) {
@@ -180,7 +180,7 @@ int rmc_main(const std::string& robot,
   if ((s = socket(AF_INET, SOCK_STREAM | O_NONBLOCK, 0)) < 0) {
     cta::log::ScopedParamContainer params(lc);
     params.add(cta::semconv::log::errorMessage, std::string(neterror()));
-    lc.log(cta::log::CRIT, "Failed to create request socket");
+    lc.log(cta::log::CRITICAL, "Failed to create request socket");
     return 1;
   }
   memset(&sin, 0, sizeof(struct sockaddr_in));
@@ -205,12 +205,12 @@ int rmc_main(const std::string& robot,
   if (bind(s, reinterpret_cast<const struct sockaddr*>(&sin), sizeof(sin)) < 0) {
     cta::log::ScopedParamContainer params(lc);
     params.add(cta::semconv::log::errorMessage, std::string(neterror()));
-    lc.log(cta::log::CRIT, "Failed to bind request socket");
+    lc.log(cta::log::CRITICAL, "Failed to bind request socket");
     close(s);
     return 1;
   }
   if (listen(s, 5) < 0) {
-    lc.log(cta::log::CRIT, "Failed to listen on request socket");
+    lc.log(cta::log::CRITICAL, "Failed to listen on request socket");
     close(s);
     return EXIT_FAILURE;
   }
@@ -232,7 +232,7 @@ int rmc_main(const std::string& robot,
       const int pollErrno = errno;
       cta::log::ScopedParamContainer params(lc);
       params.add(cta::semconv::log::errorMessage, std::string(strerror(pollErrno)));
-      lc.log(cta::log::ERR, "Failed to poll request socket");
+      lc.log(cta::log::ERROR, "Failed to poll request socket");
       continue;
     } else if (ret == 0) {
       continue;  // timeout; no new connection
@@ -292,7 +292,7 @@ rmc_getreq(cta::log::LogContext& lc, const int s, int* const req_type, char* con
       cta::log::ScopedParamContainer params(lc);
       params.add("requestSize", msglen);
       params.add("maxRequestSize", RMC_REQBUFSZ);
-      lc.log(cta::log::ERR, "Request too large");
+      lc.log(cta::log::ERROR, "Request too large");
       return -1;
     }
     l = msglen - sizeof(req_hdr);
@@ -300,7 +300,7 @@ rmc_getreq(cta::log::LogContext& lc, const int s, int* const req_type, char* con
     if (getpeername(s, reinterpret_cast<struct sockaddr*>(&from), &fromlen) < 0) {
       cta::log::ScopedParamContainer params(lc);
       params.add(cta::semconv::log::errorMessage, std::string(neterror()));
-      lc.log(cta::log::ERR, "Failed to get client address");
+      lc.log(cta::log::ERROR, "Failed to get client address");
       return ERMCUNREC;
     }
     {
@@ -323,7 +323,7 @@ rmc_getreq(cta::log::LogContext& lc, const int s, int* const req_type, char* con
           const int inetNtopErrno = errno;
           cta::log::ScopedParamContainer params(lc);
           params.add(cta::semconv::log::errorMessage, std::string(strerror(inetNtopErrno)));
-          lc.log(cta::log::ERR, "Failed to convert client IP address to text");
+          lc.log(cta::log::ERROR, "Failed to convert client IP address to text");
           return ERMCUNREC;
         }
         // Duplicate the strings to prevent undefined behaviour after exiting function
@@ -338,11 +338,11 @@ rmc_getreq(cta::log::LogContext& lc, const int s, int* const req_type, char* con
       cta::log::ScopedParamContainer params(lc);
       params.add("bytesRead", l);
       params.add("expectedBytes", sizeof(req_hdr));
-      lc.log(cta::log::ERR, "Failed to read complete request header");
+      lc.log(cta::log::ERROR, "Failed to read complete request header");
     } else if (l < 0) {
       cta::log::ScopedParamContainer params(lc);
       params.add(cta::semconv::log::errorMessage, std::string(sstrerror(serrno)));
-      lc.log(cta::log::ERR, "Failed to read request header");
+      lc.log(cta::log::ERROR, "Failed to read request header");
     }
     return ERMCUNREC;
   }

@@ -9,10 +9,10 @@
 
 namespace cta::log {
 
-const int CRIT = 2;     // critical conditions
-const int ERR = 3;      // error conditions
-const int WARNING = 4;  // warning conditions
-const int INFO = 6;     // informational
-const int DEBUG = 7;    // debug-level messages
+const int CRITICAL = 2;  // critical conditions
+const int ERROR = 3;     // error conditions
+const int WARNING = 4;   // warning conditions
+const int INFO = 6;      // informational
+const int DEBUG = 7;     // debug-level messages
 
 }  // namespace cta::log

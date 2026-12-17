@@ -62,7 +62,7 @@ void RepackRequest::reportRetrieveCreationFailures(const uint64_t failedToRetrie
   } catch (cta::exception::Exception& e) {
     log::ScopedParamContainer(m_lc)
       .add(semconv::log::exceptionMessage, e.getMessageValue())
-      .log(log::ERR,
+      .log(log::ERROR,
            "In RepackRequest::reportRetrieveCreationFailures(): updateRRRetrieveCreationFailures() Exception thrown.");
     txn.abort();
   }
@@ -189,7 +189,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
             failedCreationStats.files++;
             failedCreationStats.bytes += rsr.archiveFile.fileSize;
             failedArchiveReq += rsr.copyNbsToRearchive.size();
-            lc.log(log::ERR, "Archive route not found for subrequest");
+            lc.log(log::ERROR, "Archive route not found for subrequest");
             ++subReqItor;
             ++nbSubReqProcessed;
             std::stringstream storageClassList;
@@ -204,7 +204,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
               .add("diskInstance", rsr.archiveFile.diskInstance)
               .add("storageClass", rsr.archiveFile.storageClass)
               .add("storageClassList", storageClassList.str())
-              .log(log::ERR, "In RepackRequest::addSubrequestsAndUpdateStats(): not such archive route.");
+              .log(log::ERROR, "In RepackRequest::addSubrequestsAndUpdateStats(): not such archive route.");
             continue;
           }
 
@@ -257,7 +257,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
               .add("fileId", rsr.archiveFile.archiveFileID)
               .add("repackVid", repackInfo.vid)
               .add("chosenVid", bestVid)
-              .log(log::ERR,
+              .log(log::ERROR,
                    "In RepackRequest::addSubrequestsAndUpdateStats(): could not find the copyNb "
                    "for the chosen VID. Subrequest failed.");
             failedCreationStats.files++;
@@ -290,7 +290,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
           failedArchiveReq += rsr.copyNbsToRearchive.size();
           cta::log::ScopedParamContainer params(lc);
           params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-          lc.log(log::ERR, "Failed to create subrequest.");
+          lc.log(log::ERROR, "Failed to create subrequest.");
         }
       }
       ++subReqItor;
@@ -310,7 +310,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
                "In RepackRequest::addSubrequestsAndUpdateStats(): inserted bunch of 'ToTransfer' retrieve jobs.");
       } catch (exception::Exception& ex) {
         params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In RepackRequest::addSubrequestsAndUpdateStats(): failed to insert 'ToTransfer' retrieve jobs.");
         conn.rollback();
         // all these failed rows should be counted as not created
@@ -336,7 +336,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
                "In RepackRequest::addSubrequestsAndUpdateStats(): inserted bunch of 'NoRecall' retrieve jobs.");
       } catch (exception::Exception& ex) {
         params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-        lc.log(log::ERR,
+        lc.log(log::ERROR,
                "In RepackRequest::addSubrequestsAndUpdateStats(): failed to insert 'NoRecall' retrieve jobs.");
         conn.rollback();
         for (auto& row : rrRowBatchNoRecall) {
@@ -375,7 +375,7 @@ RepackRequest::addSubrequestsAndUpdateStats(const std::list<Subrequest>& repackS
     log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, e.getMessageValue());
     lc.log(
-      log::ERR,
+      log::ERROR,
       "In RepackRequest::addSubrequestsAndUpdateStats(): updateRepackRequestWithExpansionStats() Exception thrown.");
     txn.abort();
   }
@@ -409,7 +409,7 @@ void RepackRequest::fail() {
       .add("repackInfo.repackReqId", repackInfo.repackReqId)
       .add("repackInfo.repackFinishedTime", repackInfo.repackFinishedTime)
       .add(semconv::log::exceptionMessage, e.getMessageValue())
-      .log(log::ERR, "Exception updating status.");
+      .log(log::ERROR, "Exception updating status.");
     txn.abort();
   }
 }
@@ -448,7 +448,7 @@ void RepackRequest::setExpandStartedAndChangeStatus() {
       .add("repackInfo.isExpandFinished", repackInfo.isExpandFinished)
       .add("repackInfo.repackFinishedTime", repackInfo.repackFinishedTime)
       .add(semconv::log::exceptionMessage, e.getMessageValue())
-      .log(log::ERR, "Exception updating status.");
+      .log(log::ERROR, "Exception updating status.");
     txn.abort();
   }
 }
@@ -551,7 +551,7 @@ void RepackRequest::insert() {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(m_lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In RepackRequest::insert(): failed to queue request.");
+      .log(log::ERROR, "In RepackRequest::insert(): failed to queue request.");
     throw;
   }
   m_lc.log(log::INFO, "In RepackRequest::insert(): added request to queue.");

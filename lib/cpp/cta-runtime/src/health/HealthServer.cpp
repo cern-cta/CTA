@@ -73,7 +73,7 @@ void HealthServer::start() {
                       res.set_content("not ready\n", "text/plain");
                     }
                   } catch (const std::exception& ex) {
-                    log(log::ERR,
+                    log(log::ERROR,
                         "Readiness check threw an exception",
                         {
                           {semconv::log::exceptionMessage, ex.what()}
@@ -81,7 +81,7 @@ void HealthServer::start() {
                     res.status = 503;
                     res.set_content("readiness check failed\n", "text/plain");
                   } catch (...) {
-                    log(log::ERR, "Readiness check threw an unknown exception", {});
+                    log(log::ERROR, "Readiness check threw an unknown exception", {});
                     res.status = 503;
                     res.set_content("readiness check failed\n", "text/plain");
                   }
@@ -96,14 +96,14 @@ void HealthServer::start() {
                     } else {
                       res.status = 503;
                       res.set_content("not live\n", "text/plain");
-                      log(log::ERR,
+                      log(log::ERROR,
                           "Liveness probe failed",
                           {
                             {semconv::log::eventName, semconv::log::EventNameValues::kLivenessProbeFailed}
                       });
                     }
                   } catch (const std::exception& ex) {
-                    log(log::ERR,
+                    log(log::ERROR,
                         "Liveness check threw an exception",
                         {
                           {semconv::log::eventName,        semconv::log::EventNameValues::kLivenessProbeFailed},
@@ -112,7 +112,7 @@ void HealthServer::start() {
                     res.status = 503;
                     res.set_content("liveness check failed\n", "text/plain");
                   } catch (...) {
-                    log(log::ERR,
+                    log(log::ERROR,
                         "Liveness check threw an unknown exception",
                         {
                           {semconv::log::eventName, semconv::log::EventNameValues::kLivenessProbeFailed}
@@ -139,7 +139,7 @@ void HealthServer::start() {
     // Small check interval to ensure we can start quickly
     utils::waitForCondition([this]() { return isRunning(); }, m_listenTimeoutMsec, 10);
   } catch (const cta::exception::TimeOut&) {
-    m_log(log::ERR, "Health server failed to start");
+    m_log(log::ERROR, "Health server failed to start");
     stop();
   }
 }
@@ -156,7 +156,7 @@ void HealthServer::stop() noexcept {
     try {
       m_thread.join();
     } catch (std::system_error& e) {
-      m_log(log::ERR,
+      m_log(log::ERROR,
             "Failed to join health server thread",
             {
               {semconv::log::exceptionMessage, e.what()}
@@ -195,15 +195,15 @@ void HealthServer::run(httplib::Server& server, std::string host, int port, cta:
       log::ScopedParamContainer params(lc);
       params.add("host", host);
       params.add("port", port);
-      lc.log(log::ERR, "Health server failed to listen; address may already be in use");
+      lc.log(log::ERROR, "Health server failed to listen; address may already be in use");
       return;
     }
   } catch (std::exception& ex) {
     log::ScopedParamContainer exParams(lc);
     exParams.add(semconv::log::exceptionMessage, ex.what());
-    lc.log(log::ERR, "Health server encountered an exception");
+    lc.log(log::ERROR, "Health server encountered an exception");
   } catch (...) {
-    lc.log(log::ERR, "Health server encountered an unknown exception");
+    lc.log(log::ERROR, "Health server encountered an unknown exception");
   }
   lc.log(log::INFO, "Health server stopped");
 }

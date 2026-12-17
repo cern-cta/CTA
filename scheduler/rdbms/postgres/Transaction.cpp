@@ -30,7 +30,7 @@ Transaction::~Transaction() {
       m_conn->reset();
     } catch (const cta::exception::Exception& e) {
       log::ScopedParamContainer(m_lc).add(semconv::log::exceptionMessage, e.getMessageValue());
-      m_lc.log(cta::log::ERR, "In Transaction::~Transaction(): Failed to rollback.");
+      m_lc.log(cta::log::ERROR, "In Transaction::~Transaction(): Failed to rollback.");
     }
   }
 }
@@ -47,7 +47,7 @@ void Transaction::lockGlobal() {
   } catch (const cta::exception::Exception& e) {
     log::ScopedParamContainer errorParams(m_lc);
     errorParams.add(semconv::log::exceptionMessage, e.getMessageValue());
-    m_lc.log(cta::log::ERR, "In Transaction::lockGlobal(): Failed to take a global advisory lock.");
+    m_lc.log(cta::log::ERROR, "In Transaction::lockGlobal(): Failed to take a global advisory lock.");
   }
 }
 
@@ -68,7 +68,7 @@ void Transaction::takeNamedLock(std::string_view tapePoolString) {
     log::ScopedParamContainer errorParams(m_lc);
     errorParams.add(semconv::log::exceptionMessage, e.getMessageValue());
     errorParams.add("pgLockString", tapePoolString);
-    m_lc.log(cta::log::ERR, "In Transaction::takeNamedLock(): Failed to take an advisory lock.");
+    m_lc.log(cta::log::ERROR, "In Transaction::takeNamedLock(): Failed to take an advisory lock.");
   }
 }
 
@@ -91,7 +91,7 @@ void Transaction::startWithRetry(cta::rdbms::ConnPool& connPool) {
       params.add("maxAttempts", MAX_TXN_START_RETRIES);
       params.add(semconv::log::exceptionMessage, e.getMessageValue());
 
-      m_lc.log(cta::log::ERR, "Transaction::startWithRetry(): Failed to start DB transaction, retrying.");
+      m_lc.log(cta::log::ERROR, "Transaction::startWithRetry(): Failed to start DB transaction, retrying.");
 
       // Cleanup before retry
       m_conn.reset();
@@ -124,7 +124,7 @@ void Transaction::abort() {
   } catch (const cta::exception::Exception& e) {
     log::ScopedParamContainer errorParams(m_lc);
     errorParams.add(semconv::log::exceptionMessage, e.getMessageValue());
-    m_lc.log(cta::log::ERR, "Transaction::abort(): Failed to abort rollback.");
+    m_lc.log(cta::log::ERROR, "Transaction::abort(): Failed to abort rollback.");
   }
 }
 

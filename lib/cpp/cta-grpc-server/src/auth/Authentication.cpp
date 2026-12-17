@@ -77,7 +77,7 @@ AuthResult validateBearerHeader(const std::string& authHeader,
 
 /// @brief Logs the unsupported scheme and builds the UNAUTHENTICATED result; "expected" names the accepted scheme
 AuthResult unexpectedScheme(const char* expected, cta::log::LogContext& lc) {
-  lc.log(cta::log::ERR, std::string("Unexpected authorization scheme (expected ") + expected + ")");
+  lc.log(cta::log::ERROR, std::string("Unexpected authorization scheme (expected ") + expected + ")");
   return {Status(StatusCode::UNAUTHENTICATED, "Unexpected authorization scheme"), std::nullopt};
 }
 
@@ -109,7 +109,7 @@ authenticateMtls(::grpc::ServerContext* context,
   std::ranges::set_intersection(certIdentities, acceptedIdentities, std::inserter(intersection, intersection.begin()));
 
   if (intersection.empty()) {
-    lc.log(cta::log::ERR, "Name " + clientHost + " doesn't match any of the certificate identities.");
+    lc.log(cta::log::ERROR, "Name " + clientHost + " doesn't match any of the certificate identities.");
     return {Status(StatusCode::UNAUTHENTICATED, "Certificate doesn't match identity"), std::nullopt};
   }
 

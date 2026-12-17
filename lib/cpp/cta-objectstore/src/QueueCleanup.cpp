@@ -43,7 +43,7 @@ void QueueCleanup::cleanupQueues() {
     } catch (const exception::UserError& ex) {
       log::ScopedParamContainer params(m_lc);
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      m_lc.log(log::ERR,
+      m_lc.log(log::ERROR,
                "In QueueCleanup::cleanupQueues(): failed to read set of tapes from the database. Aborting cleanup.");
       return;  // Unable to proceed from here...
     }
@@ -52,7 +52,7 @@ void QueueCleanup::cleanupQueues() {
       if (vidToTapesMap.count(vid) == 0) {
         log::ScopedParamContainer params(m_lc);
         params.add("tapeVid", vid);
-        m_lc.log(log::ERR,
+        m_lc.log(log::ERROR,
                  "In QueueCleanup::cleanupQueues(): failed to find the tape " + vid + " in the database. Skipping it.");
       }
     }
@@ -216,7 +216,7 @@ void QueueCleanup::cleanupQueues() {
                    "In QueueCleanup::cleanupQueues(): Tape already moved into it's final state, probably by "
                    "another agent.");
         } else {
-          m_lc.log(log::ERR,
+          m_lc.log(log::ERROR,
                    "In QueueCleanup::cleanupQueues(): Tape moved into an unexpected final state, probably by "
                    "another agent.");
         }

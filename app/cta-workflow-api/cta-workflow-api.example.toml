@@ -156,7 +156,7 @@ enabled_experimental_features = ["telemetry"]
 [logging]
   # Lowest severity to log. DEBUG produces the most output.
   # Type: string; default: "INFO".
-  # Allowed: "CRIT", "ERR", "WARNING", "INFO", "DEBUG".
+  # Allowed: "CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG".
   level = "INFO"
 
   # Log format: structured JSON or key-value pairs.

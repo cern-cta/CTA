@@ -62,14 +62,14 @@ TEST_F(WorkerFailureHandlingDeathTest, PartialStartupExitsBeforeResourceDestruct
       std::_Exit(firstWorkerStarted ? 82 : 83);
     },
     testing::ExitedWithCode(EXIT_FAILURE),
-    "CRIT.*Tape session worker termination could not be established.*second worker startup "
+    "CRITICAL.*Tape session worker termination could not be established.*second worker startup "
     "failed.*mountId.*123.*tapeDrive.*drive.*tapeVid.*V00001");
 }
 
 TEST_F(WorkerFailureHandlingDeathTest, NonStandardFailureExitsWithDiagnostic) {
   ASSERT_EXIT(runOrExitOnWorkerFailure(lc, [] { throw 42; }),
               testing::ExitedWithCode(EXIT_FAILURE),
-              "CRIT.*Caught an unknown exception");
+              "CRITICAL.*Caught an unknown exception");
 }
 
 TEST_F(WorkerFailureHandlingDeathTest, LoggingFailureStillExitsWithoutCleanup) {

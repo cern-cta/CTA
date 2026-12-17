@@ -153,7 +153,7 @@ void ArchiveRdbJob::requeueJobToMount(cta::schedulerdb::Transaction& txn,
   } catch (const exception::Exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, log_msg + std::string(" failed. Aborting transaction."));
+      .log(log::ERROR, log_msg + std::string(" failed. Aborting transaction."));
     txn.abort();
   }
 }

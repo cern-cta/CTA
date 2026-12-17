@@ -104,7 +104,7 @@ void NegotiationService::startProcessing() {
       } catch (const cta::exception::Exception& e) {
         log::ScopedParamContainer errorParams(lc);
         errorParams.add(semconv::log::exceptionMessage, e.getMessageValue());
-        lc.log(cta::log::ERR, "Failed to initialize negotiation handler");
+        lc.log(cta::log::ERROR, "Failed to initialize negotiation handler");
         throw;
       }
     }
@@ -161,7 +161,7 @@ void NegotiationService::process(unsigned int threadId,
     if (!pTag) {
       log::ScopedParamContainer params(lc);
       params.add("thread", threadId);
-      lc.log(cta::log::ERR, "In NegotiationService::process(): Invalid tag delivered by notification queue.");
+      lc.log(cta::log::ERROR, "In NegotiationService::process(): Invalid tag delivered by notification queue.");
       break;
     }
 
@@ -180,7 +180,7 @@ void NegotiationService::process(unsigned int threadId,
       log::ScopedParamContainer params(lc);
       params.add("thread", threadId);
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR, "NegotiationService::process(): Got an exception.");
+      lc.log(log::ERROR, "NegotiationService::process(): Got an exception.");
     }
   }
 }
