@@ -51,3 +51,13 @@ flowchart
 ### Extensible by convention
 
 New command groups are picked up automatically: drop a new module in [cta.cli.commands](../../../api/python/cta-cli/reference/commands.md#cta.cli.commands) that exports a `click.Group`, and the next CLI invocation will load it via [load_commands](../../../api/python/cta-cli/reference/entrypoint.md#cta.cli.main.load_commands).
+
+## Command aliases and short options
+
+- Preserve familiar resource names and verbs such as `ta ls`, `tf ls` and `ta ch`. Check existing operator examples and scripts before changing a shortcut.
+- Base shortcuts on how often operators type an option interactively. Prefer long names for occasional tasks such as provisioning libraries, tuning policies and updating hardware metadata, even when scripts run those commands frequently.
+- Prefer established CTA abbreviations such as `--vo`, `--tp` and `--ll` to an arbitrary letter.
+- Reserve global option names and short flags across the command tree. Within a command, check both forms of boolean options for collisions, including the negative form.
+- Prefer one meaning per letter across commands. Reuse a letter only when the context is clear and a mistake has little impact, such as a read-only filter.
+- Spell out operations that write to tape or move media, options that override safeguards, and selectors that apply changes to multiple drives or libraries. For example, use `cta drive unmount --all`. Keep shortcuts such as `-a` for routine queries like `cta tape list -a`.
+- Make destructive actions clear in the verb. The established `rm` alias communicates deletion. Avoid adding opaque abbreviations for destructive actions.

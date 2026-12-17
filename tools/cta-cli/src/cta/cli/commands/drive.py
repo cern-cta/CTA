@@ -125,7 +125,7 @@ def get(obj: AppContext, name: str, local: bool | None = None):
 @drive.command()
 @click.argument("name", required=False)
 @click.option("-r", "--reason")
-@tapeserver_option("-l", "--local", is_flag=True)
+@tapeserver_option("--local", is_flag=True, help="Apply to all CTA drives on this host.")
 @click.pass_obj
 def up(obj: AppContext, name: str | None, reason: str | None, local: bool | None = None):
     """Put the CTA drive up."""
@@ -149,8 +149,8 @@ def up(obj: AppContext, name: str | None, reason: str | None, local: bool | None
 @drive.command()
 @click.argument("name", required=False)
 @click.option("-r", "--reason", required=True)
-@click.option("-f", "--force", is_flag=True)
-@tapeserver_option("-l", "--local", is_flag=True)
+@click.option("--force", is_flag=True)
+@tapeserver_option("--local", is_flag=True, help="Apply to all CTA drives on this host.")
 @click.pass_obj
 def down(obj: AppContext, name: str | None, reason: str, force: bool, local: bool | None = None):
     """Put the CTA drive down."""
@@ -184,7 +184,7 @@ def update(obj: AppContext, name: str, comment: str):
 
 @drive.command(aliases=["rm"])
 @click.argument("name")
-@click.option("-f", "--force", is_flag=True)
+@click.option("--force", is_flag=True)
 @click.pass_obj
 def delete(obj: AppContext, name: str, force: bool):
     """Remove a drive from CTA."""
@@ -256,7 +256,7 @@ if EXTRA_TPSRV:
             lines.extend(sample(metric, labels, value, prefix=prefix) for labels, value in samples)
         return "\n".join(lines) + "\n"
 
-    @drive.command(aliases=["m"])
+    @drive.command()
     @click.argument("drive_name")
     @click.option("--vid", "-v", required=True)
     @click.option("--read-vol1", is_flag=True)
@@ -275,9 +275,9 @@ if EXTRA_TPSRV:
         if read_vol1:
             print(f"Read vol1: {mounted_drive.get_VOL1()!r}")
 
-    @drive.command(aliases=["u"])
+    @drive.command()
     @click.argument("drive_name", required=False)
-    @click.option("--all", "-a", is_flag=True, help="Unmount all local drives (even no CTA ones !)")
+    @click.option("--all", is_flag=True, help="Unmount all local drives, including non-CTA drives.")
     @click.pass_obj
     def unmount(obj: AppContext, drive_name: str | None, all: bool):
         if not (bool(drive_name is not None) ^ all):
@@ -310,13 +310,14 @@ if EXTRA_TPSRV:
                 else:
                     LOGGER.warning("Skipping %s, unable to find mediachanger locally", drive)
 
-    @drive.command(aliases=["t"])
+    @drive.command()
     @click.argument("drive_name")
     @click.option("--vid", "-v", required=True)
     @click.option("--file-count", "-n", type=int, default=100, show_default=True)
     @click.option("--file-size", "-s", type=int, default=10 * 1024**3, show_default=True)
     @click.pass_obj
     def test(obj: AppContext, drive_name: str, vid: str, file_count: int, file_size: int):
+        """Write test files to the tape and verify the data."""
         cta_tape = obj.cta_client.tape.get(vid)
 
         if not cta_tape.tape_pool_name.startswith(("test_", "tolabel_", "erase_")):
@@ -393,7 +394,7 @@ if EXTRA_TPSRV:
                 "Average speed: %s", encode_table_field(file_count * file_size / r_time.total_seconds(), BytePerSecond)
             )
 
-    @drive.command("sensors", aliases=["s"])
+    @drive.command("sensors")
     @click.argument("drive_names", nargs=-1)
     @click.option("--all", "-a", is_flag=True, help="Read all local named drives. Mutually exclusive with drive names.")
     @click.option(

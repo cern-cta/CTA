@@ -331,7 +331,7 @@ def abort_prepare(obj: AppContext, file_info: WorkflowFileInfo, object_store_id:
         print_rich(f"WFE event [yellow]ABORT_PREPARE[/yellow] submitted for file {file_info.color_repr}")
 
 
-@workflow.command(aliases=["del"])
+@workflow.command()
 @file_info_options(required={"archive_id", "id", "path"})
 @click.pass_obj
 def delete(

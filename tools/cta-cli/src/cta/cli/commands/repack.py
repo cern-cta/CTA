@@ -26,8 +26,8 @@ def repack():
     callback=enum_choice(RepackOperation),
     show_default=True,
 )
-@click.option("--buffer-url", "--burl")
-@click.option("--max-files-to-select", "--mfts", type=click.INT)
+@click.option("--buffer-url")
+@click.option("--max-files-to-select", type=click.INT)
 @click.option("--no-recall", "--nr", is_flag=True)
 @click.pass_obj
 def create(

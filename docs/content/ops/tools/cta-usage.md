@@ -104,6 +104,11 @@ Most groups have a short alias. Use whichever is more convenient:
 !!! tip
     Group aliases also work with their own subcommands and aliases — e.g. `cta ta ls --all` is `cta tape list --all`.
 
+Spell out the action in `cta dr test` and `cta ta check`, even when using a resource alias.
+Both commands write data to tape.
+Use `--force` explicitly for forced operations and `--local` when bringing all local drives up or down.
+The `--all` option on `cta dr unmount` and `cta ta import` can include hardware outside CTA.
+
 ## Tape management
 
 ```bash

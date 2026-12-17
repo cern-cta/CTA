@@ -98,7 +98,7 @@ def create(
     ),
 )
 @click.option("--purchase-order", "-p")
-@click.option("--dirty/--clean", "-d/-c", default=None)
+@click.option("--dirty/--clean", default=None)
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(
@@ -270,7 +270,7 @@ if EXTRA_TPSRV:
         ScsiManagedLibraryControllerProvider,
     )
 
-    @tape.command(aliases=["m"])
+    @tape.command()
     @click.argument("vid")
     @click.option("--drive", "-d", required=True)
     @click.option("--read-vol1", is_flag=True)
@@ -289,7 +289,7 @@ if EXTRA_TPSRV:
         if read_vol1:
             print(f"Read vol1: {mounted_drive.get_VOL1()!r}")
 
-    @tape.command(aliases=["u"])
+    @tape.command()
     @click.argument("vid")
     @click.pass_obj
     def unmount(obj: AppContext, vid: str):
@@ -339,12 +339,14 @@ if EXTRA_TPSRV:
             raise click.ClickException(str(e)) from e
         print_dataclasses(tape_location, display_config=obj.config.display)
 
-    @tape.command(aliases=["c"])
+    @tape.command()
     @click.argument("vid")
     @click.option("--drive", "-d", required=True)
     @click.option("--file-size", "-s", type=click.IntRange(1000**3), default=10 * 1024**3, show_default=True)
     @click.pass_obj
     def check(obj: AppContext, vid: str, drive: str, file_size: int):
+        """Write test files until the end of the tape and verify the data."""
+
         def check_drive_input(drive: str) -> ManagedLibraryController:
             cta_drive = obj.cta_client.drive.get(drive)
 
@@ -473,14 +475,14 @@ if EXTRA_TPSRV:
 
         LOGGER.error("Failed to moved tape %s to %s tapeppol", vid, dstpool)
 
-    @tape.command(aliases=["la"])
+    @tape.command()
     @click.argument("vid", required=False)
     @click.option("--file", type=click.Path(exists=True, readable=True, path_type=Path))
     @click.option("--srcpool", "--sp")
     @click.option("--limit", "-l", type=click.IntRange(min=1))
     @click.option("--drive", "-d", required=True)
     @click.option("--old-label", "-o")
-    @click.option("--force", "-f", is_flag=True)
+    @click.option("--force", is_flag=True)
     @click.option("--dstpool", "--dp")
     @click.pass_obj
     def label(
@@ -566,12 +568,14 @@ if EXTRA_TPSRV:
         elif file:
             treat_file(library_controller, file, limit)
 
-    @tape.command("import", aliases=["im"])
+    @tape.command("import")
     @click.argument(
         "physical_library_name",
         required=False,
     )
-    @click.option("--all", "-a", is_flag=True, help="Import for all connected local libraries (even no CTA ones !)")
+    @click.option(
+        "--all", is_flag=True, help="Import tapes from all connected local libraries, including non-CTA libraries."
+    )
     @click.pass_obj
     def tape_import(obj: AppContext, physical_library_name: str | None, all: bool):
         if not (bool(physical_library_name is not None) ^ all):
@@ -596,7 +600,7 @@ if EXTRA_TPSRV:
                 except Exception:
                     LOGGER.exception("An exception occurred during unmounting %s", ll)
 
-    @tape.command("export", aliases=["ex"])
+    @tape.command("export")
     @click.argument("vid", required=False)
     @click.option("--physical-library", "--pl", required=True)
     @click.option("--file", type=click.Path(exists=True, readable=True, path_type=Path))

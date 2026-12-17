@@ -21,8 +21,8 @@ def physical_library():
 @click.option("--manufacturer", required=True)
 @click.option("--model", required=True)
 @click.option("--comment", "-c", required=True)
-@click.option("--nb-physical-cartridge-slots", "--npcs", required=True, type=click.INT)
-@click.option("--nb-physical-drive-slots", "--npds", required=True, type=click.INT)
+@click.option("--nb-physical-cartridge-slots", required=True, type=click.INT)
+@click.option("--nb-physical-drive-slots", required=True, type=click.INT)
 @click.pass_obj
 def create(
     obj: AppContext,
@@ -47,13 +47,12 @@ def create(
 
 @physical_library.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--gui-url", "--gurl")
-@click.option("--webcam-url", "--wurl")
+@click.option("--gui-url")
+@click.option("--webcam-url")
 @click.option("--location", "-l")
-@click.option("--nb-physical-cartridge-slots", "--npcs", type=click.INT)
-@click.option("--nb-available-cartridge-slots", "--nacs", type=click.INT)
-@click.option("--nb-physical-drive-slots", "--npds", type=click.INT)
-@click.option("--nb-available-drive-slots", "--nads", type=click.INT)
+@click.option("--nb-physical-cartridge-slots", type=click.INT)
+@click.option("--nb-available-cartridge-slots", type=click.INT)
+@click.option("--nb-physical-drive-slots", type=click.INT)
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(

@@ -18,8 +18,8 @@ def recycle_bin_tape_file():
 @click.option("--copy-number", type=click.INT, help="Only with another filter.")
 @click.option("--disk-file-id", "--dfid", "disk_file_ids", multiple=True, help="Repeat for several files.")
 @click.option("--disk-instance", "--di")
-@click.option("--min-deletion-time", "--lmint", type=click.INT)
-@click.option("--max-deletion-time", "--lmaxt", type=click.INT)
+@click.option("--min-deletion-time", type=click.INT)
+@click.option("--max-deletion-time", type=click.INT)
 @click.option("--virtual-organization", "--vo")
 @click.pass_obj
 def list_command(

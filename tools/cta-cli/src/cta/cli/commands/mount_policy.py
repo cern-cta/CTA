@@ -19,9 +19,9 @@ def mount_policy():
 @mount_policy.command(aliases=["add"])
 @click.argument("name")
 @click.option("--archive-priority", "--ap", required=True, type=click.INT)
-@click.option("--min-archive-request-age", "--mara", required=True, type=DurationType())
+@click.option("--min-archive-request-age", required=True, type=DurationType())
 @click.option("--retrieve-priority", "--rp", required=True, type=click.INT)
-@click.option("--min-retrieve-request-age", "--mrra", required=True, type=DurationType())
+@click.option("--min-retrieve-request-age", required=True, type=DurationType())
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
 def create(
@@ -48,9 +48,9 @@ def create(
 @mount_policy.command(aliases=["ch"])
 @click.argument("name")
 @click.option("--archive-priority", "--ap", type=click.INT)
-@click.option("--min-archive-request-age", "--mara", type=DurationType())
+@click.option("--min-archive-request-age", type=DurationType())
 @click.option("--retrieve-priority", "--rp", type=click.INT)
-@click.option("--min-retrieve-request-age", "--mrra", type=DurationType())
+@click.option("--min-retrieve-request-age", type=DurationType())
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(
