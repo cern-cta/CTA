@@ -20,10 +20,13 @@ namespace cta::maintd {
  * (archive/retrieve/repack_active/pending).
  *
  * The routine logic typically:
- *  - Identifies dead mounts using the scheduler DB and catalogue
- *  - Cleans up ACTIVE or PENDING queues for those mounts
- *  - Removes corresponding entries from the MOUNT_QUEUE_LAST_FETCH table
- *    if no more cleanup needs to be done
+ *  - Identifies dead mounts using the scheduler DB, once per execution
+ *  - Cleans up ACTIVE or PENDING queues for those mounts, in bounded batches, repeating while the
+ *    queue reports more work and soft_timeout_secs has not elapsed
+ *  - Removes the mounts' MOUNT_QUEUE_LAST_FETCH entries, but ONLY after a batch came back clean
+ *    and empty. That heartbeat is the only record by which a dead mount is ever rediscovered, so
+ *    retiring it on a failed batch, or on a batch cut short by the budget, would strand the
+ *    remaining jobs for good.
  */
 class InactiveMountQueueRoutineBase : public IRoutine {
 public:
@@ -90,13 +93,15 @@ protected:
                                 RelationalDB& pgs,
                                 size_t batchSize,
                                 const std::string& routineName,
-                                uint64_t inactiveTimeLimit);
+                                uint64_t inactiveTimeLimit,
+                                uint32_t softTimeoutSecs);
 
   cta::log::LogContext& m_lc;
   cta::RelationalDB& m_RelationalDB;
   size_t m_batchSize;
   std::string m_routineName;
   uint64_t m_inactiveTimeLimit;
+  const uint32_t m_softTimeoutSecs;
 };
 
 class ArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -104,7 +109,8 @@ public:
   ArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
                                          RelationalDB& pgs,
                                          size_t batchSize,
-                                         uint64_t inactiveTimeLimit);
+                                         uint64_t inactiveTimeLimit,
+                                         uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -114,7 +120,8 @@ public:
   RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
                                           RelationalDB& pgs,
                                           size_t batchSize,
-                                          uint64_t inactiveTimeLimit);
+                                          uint64_t inactiveTimeLimit,
+                                          uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -124,7 +131,8 @@ public:
   RepackRetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
                                                 RelationalDB& pgs,
                                                 size_t batchSize,
-                                                uint64_t inactiveTimeLimit);
+                                                uint64_t inactiveTimeLimit,
+                                                uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -134,7 +142,8 @@ public:
   RepackArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
                                                RelationalDB& pgs,
                                                size_t batchSize,
-                                               uint64_t inactiveTimeLimit);
+                                               uint64_t inactiveTimeLimit,
+                                               uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -144,7 +153,8 @@ public:
   ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
                                           RelationalDB& pgs,
                                           size_t batchSize,
-                                          uint64_t inactiveTimeLimit);
+                                          uint64_t inactiveTimeLimit,
+                                          uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -154,7 +164,8 @@ public:
   RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
                                            RelationalDB& pgs,
                                            size_t batchSize,
-                                           uint64_t inactiveTimeLimit);
+                                           uint64_t inactiveTimeLimit,
+                                           uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -164,7 +175,8 @@ public:
   RepackRetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
                                                  RelationalDB& pgs,
                                                  size_t batchSize,
-                                                 uint64_t inactiveTimeLimit);
+                                                 uint64_t inactiveTimeLimit,
+                                                 uint32_t softTimeoutSecs);
 
   void execute() final;
 };
@@ -174,7 +186,8 @@ public:
   RepackArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
                                                 RelationalDB& pgs,
                                                 size_t batchSize,
-                                                uint64_t inactiveTimeLimit);
+                                                uint64_t inactiveTimeLimit,
+                                                uint32_t softTimeoutSecs);
 
   void execute() final;
 };

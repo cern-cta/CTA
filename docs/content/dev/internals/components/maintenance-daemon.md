@@ -75,6 +75,12 @@ These routines are available with both scheduler backends.
 
 ### PostgreSQL routines
 
+Two principles apply to all of them.
+
+**One routine per table.** A cleanup group spanning several independent tables is registered as one routine per table, so a table whose transaction fails cannot hold up the others. The table is part of the routine name, which is what logs and the `cta.routine.name` metrics attribute are keyed on.
+
+**Each routine drains its own backlog.** A routine runs bounded batches until one comes back short or its `soft_timeout_secs` elapses, all within a single `execute()`. The runner is not involved: it runs each routine once per cycle regardless. Two outcomes of a batch are deliberately distinguished, because a batch that touched no rows is ambiguous: a clean empty check means the queue is drained, a failed or rolled-back batch means nothing of the sort. Only the first may retire a mount's `MOUNT_QUEUE_LAST_FETCH` heartbeat, which is the only record by which a dead mount is ever rediscovered.
+
 #### Inactive mounts
 
 Active-queue routines move jobs belonging to dead mounts back to the corresponding pending queues, provided reporting has not started. Pending-queue routines clear stale mount assignments so another mount can pick up the jobs. Once cleanup for a `(MOUNT_ID, QUEUE_TYPE)` pair is complete, its `MOUNT_QUEUE_LAST_FETCH` tracking entry is removed.
@@ -96,8 +102,8 @@ See [PostgreSQL Garbage Collection](../shared-state/scheduler-db/postgresql/garb
 
 | Routine | Purpose |
 | --- | --- |
-| `ResubmitInactiveReportingRoutine` | Resets stale `IS_REPORTING` flags so jobs can be picked up for reporting after a reporting process dies. Enabled with the user active-queue cleanup group. |
-| `DeleteOldFailedQueuesRoutine` | Deletes jobs from failed queues after the configured retention period. |
+| `ResubmitInactiveReportingRoutine:<table>` | Resets stale `IS_REPORTING` flags so jobs can be picked up for reporting after a reporting process dies. One instance per active queue table, archive and retrieve. Enabled with the user active-queue cleanup group. |
+| `DeleteOldFailedQueuesRoutine:<table>` | Deletes jobs from one failed queue table after the configured retention period. One instance per failed queue table, so a table whose delete fails does not throttle the others. |
 | `CleanMountLastFetchTimeRoutine` | Deletes old `MOUNT_QUEUE_LAST_FETCH` entries for inactive mounts. |
 | `DeleteExpiredDiskSystemSleepEntriesRoutine` | Deletes expired disk-system sleep entries. Mount decisions already ignore expired entries; this routine removes the leftover rows. |
 

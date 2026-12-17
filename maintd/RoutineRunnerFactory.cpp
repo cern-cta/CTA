@@ -118,17 +118,20 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     routines.push_back(std::make_unique<ArchiveInactiveMountActiveQueueRoutine>(m_lc,
                                                                                 m_resources.getSchedDb(),
                                                                                 config->batch_size,
-                                                                                config->age_for_collection_secs));
+                                                                                config->age_for_collection_secs,
+                                                                                config->soft_timeout_secs));
     routines.push_back(std::make_unique<RetrieveInactiveMountActiveQueueRoutine>(m_lc,
                                                                                  m_resources.getSchedDb(),
                                                                                  config->batch_size,
-                                                                                 config->age_for_collection_secs));
+                                                                                 config->age_for_collection_secs,
+                                                                                 config->soft_timeout_secs));
     // One routine per active queue table, so a failure on one table cannot hold up the other.
     for (const auto table : RelationalDB::allReportingQueueTables()) {
       routines.push_back(std::make_unique<ResubmitInactiveReportingRoutine>(m_lc,
                                                                             m_resources.getSchedDb(),
                                                                             config->batch_size,
                                                                             config->age_for_collection_secs,
+                                                                            config->soft_timeout_secs,
                                                                             table));
     }
   }
@@ -138,12 +141,13 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     routines.push_back(std::make_unique<RepackArchiveInactiveMountActiveQueueRoutine>(m_lc,
                                                                                       m_resources.getSchedDb(),
                                                                                       config->batch_size,
-                                                                                      config->age_for_collection_secs));
-    routines.push_back(
-      std::make_unique<RepackRetrieveInactiveMountActiveQueueRoutine>(m_lc,
-                                                                      m_resources.getSchedDb(),
-                                                                      config->batch_size,
-                                                                      config->age_for_collection_secs));
+                                                                                      config->age_for_collection_secs,
+                                                                                      config->soft_timeout_secs));
+    routines.push_back(std::make_unique<RepackRetrieveInactiveMountActiveQueueRoutine>(m_lc,
+                                                                                       m_resources.getSchedDb(),
+                                                                                       config->batch_size,
+                                                                                       config->age_for_collection_secs,
+                                                                                       config->soft_timeout_secs));
   }
   // Add User Archive and Repack Retrieve Pending Queue Cleanup
   if (routinesConfig.routineEnabled(Routine::UserPendingQueueCleanup)) {
@@ -151,25 +155,27 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
     routines.push_back(std::make_unique<ArchiveInactiveMountPendingQueueRoutine>(m_lc,
                                                                                  m_resources.getSchedDb(),
                                                                                  config->batch_size,
-                                                                                 config->age_for_collection_secs));
+                                                                                 config->age_for_collection_secs,
+                                                                                 config->soft_timeout_secs));
     routines.push_back(std::make_unique<RetrieveInactiveMountPendingQueueRoutine>(m_lc,
                                                                                   m_resources.getSchedDb(),
                                                                                   config->batch_size,
-                                                                                  config->age_for_collection_secs));
+                                                                                  config->age_for_collection_secs,
+                                                                                  config->soft_timeout_secs));
   }
   // Add Repack Archive and Repack Retrieve Pending Queue Cleanup
   if (routinesConfig.routineEnabled(Routine::RepackPendingQueueCleanup)) {
     const auto& config = routinesConfig.repack_pending_queue_cleanup;
-    routines.push_back(
-      std::make_unique<RepackArchiveInactiveMountPendingQueueRoutine>(m_lc,
-                                                                      m_resources.getSchedDb(),
-                                                                      config->batch_size,
-                                                                      config->age_for_collection_secs));
-    routines.push_back(
-      std::make_unique<RepackRetrieveInactiveMountPendingQueueRoutine>(m_lc,
-                                                                       m_resources.getSchedDb(),
-                                                                       config->batch_size,
-                                                                       config->age_for_collection_secs));
+    routines.push_back(std::make_unique<RepackArchiveInactiveMountPendingQueueRoutine>(m_lc,
+                                                                                       m_resources.getSchedDb(),
+                                                                                       config->batch_size,
+                                                                                       config->age_for_collection_secs,
+                                                                                       config->soft_timeout_secs));
+    routines.push_back(std::make_unique<RepackRetrieveInactiveMountPendingQueueRoutine>(m_lc,
+                                                                                        m_resources.getSchedDb(),
+                                                                                        config->batch_size,
+                                                                                        config->age_for_collection_secs,
+                                                                                        config->soft_timeout_secs));
   }
   // Add Scheduler Maintenance Cleanup
   if (routinesConfig.routineEnabled(Routine::SchedulerMaintenanceCleanup)) {
@@ -180,12 +186,14 @@ std::unique_ptr<RoutineRunner> RoutineRunnerFactory::create() {
                                                                         m_resources.getSchedDb(),
                                                                         config->batch_size,
                                                                         config->age_for_deletion_secs,
+                                                                        config->soft_timeout_secs,
                                                                         table));
     }
     routines.push_back(std::make_unique<CleanMountLastFetchTimeRoutine>(m_lc,
                                                                         m_resources.getSchedDb(),
                                                                         config->batch_size,
-                                                                        config->age_for_deletion_secs));
+                                                                        config->age_for_deletion_secs,
+                                                                        config->soft_timeout_secs));
     // Disk system sleep entry cleanup rides along with the rest of the scheduler maintenance
     // cleanup above rather than getting its own routine group and deployment. Mount decisions
     // already ignore an entry once its own SLEEP_TIME/LAST_UPDATE_TIME has elapsed, independently

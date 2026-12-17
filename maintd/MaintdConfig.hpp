@@ -85,13 +85,20 @@ struct QueueCleanupRoutineConfig final {
 
 #else
 
-/// Batch size and age threshold for collecting PostgreSQL active or pending queue entries.
+/// Batch size, age threshold and per-execution budget for collecting PostgreSQL active or pending
+/// queue entries.
 template<uint32_t DefaultCollectionAgeSecs>
 struct ActivePendingQueueCleanupRoutineConfig final {
   uint32_t batch_size = 2000;
   uint32_t age_for_collection_secs = DefaultCollectionAgeSecs;
+  /// Wall-clock budget for one execution. The routine keeps running bounded batches until a batch
+  /// comes back short or this elapses, so a backlog is worked off inside one execution instead of
+  /// one batch per cycle. It is never exceeded by more than the batch in flight when it expires.
+  /// The sum over the enabled routines must stay below routines.max_cycle_duration_secs, and below
+  /// the service file's stop timeout: a routine mid drain does not observe SIGTERM.
+  uint32_t soft_timeout_secs = 30;
 
-  static constexpr std::size_t memberCount() { return 2; }
+  static constexpr std::size_t memberCount() { return 3; }
 
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
@@ -101,16 +108,26 @@ struct ActivePendingQueueCleanupRoutineConfig final {
     if (age_for_collection_secs == 0) {
       result.addError("age_for_collection_secs", "must be greater than zero");
     }
+    if (soft_timeout_secs == 0) {
+      result.addError("soft_timeout_secs", "must be greater than zero");
+    }
     return result;
   }
 };
 
-/// Batch size and retention period for cleaning PostgreSQL scheduler maintenance entries.
+/// Batch size, retention period and per-execution budget for cleaning PostgreSQL scheduler
+/// maintenance entries.
 struct SchedulerMaintenanceCleanupRoutineConfig final {
   uint32_t batch_size = 2000;
   uint32_t age_for_deletion_secs = 604800;
+  /// Wall-clock budget for one execution. The routine keeps running bounded batches until a batch
+  /// comes back short or this elapses, so a backlog is worked off inside one execution instead of
+  /// one batch per cycle. It is never exceeded by more than the batch in flight when it expires.
+  /// The sum over the enabled routines must stay below routines.max_cycle_duration_secs, and below
+  /// the service file's stop timeout: a routine mid drain does not observe SIGTERM.
+  uint32_t soft_timeout_secs = 30;
 
-  static constexpr std::size_t memberCount() { return 2; }
+  static constexpr std::size_t memberCount() { return 3; }
 
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
@@ -119,6 +136,9 @@ struct SchedulerMaintenanceCleanupRoutineConfig final {
     }
     if (age_for_deletion_secs == 0) {
       result.addError("age_for_deletion_secs", "must be greater than zero");
+    }
+    if (soft_timeout_secs == 0) {
+      result.addError("soft_timeout_secs", "must be greater than zero");
     }
     return result;
   }

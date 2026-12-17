@@ -15,9 +15,11 @@ namespace cta::maintd {
  * @brief Periodic routine that reactivates stale reporting rows of ONE active queue table.
  *
  * Sets IS_REPORTING back to false so rows abandoned by a dead reporting process become eligible for
- * reporting again, one bounded batch per cycle. One instance per active queue table (archive,
- * retrieve), so a failure on one table does not hold up the other - the same reasoning as
- * DeleteOldFailedQueuesRoutine.
+ * reporting again. One instance per active queue table (archive, retrieve), so a failure on one
+ * table does not hold up the other, the same reasoning as DeleteOldFailedQueuesRoutine.
+ *
+ * One execution keeps running bounded batches until one comes back short, or until
+ * soft_timeout_secs elapses; whatever is left waits for the next cycle.
  */
 class ResubmitInactiveReportingRoutine : public IRoutine {
 public:
@@ -31,6 +33,7 @@ public:
                                    RelationalDB& pgs,
                                    size_t batchSize,
                                    uint64_t inactiveTimeLimit,
+                                   uint32_t softTimeoutSecs,
                                    RelationalDB::ReportingQueueTable table);
 
 private:
@@ -41,6 +44,7 @@ private:
   // The table is part of the name, so logs and the batch telemetry attribute it per table.
   const std::string m_routineName;
   const uint64_t m_inactiveTimeLimit;
+  const uint32_t m_softTimeoutSecs;
 };
 
 }  // namespace cta::maintd

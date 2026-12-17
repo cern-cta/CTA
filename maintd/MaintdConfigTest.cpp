@@ -142,9 +142,10 @@ soft_timeout_secs = 900
                            "repack_active_queue_cleanup",
                            "user_pending_queue_cleanup",
                            "repack_pending_queue_cleanup"}) {
-    text += "\n[" + std::string(name) + "]\nbatch_size = 500\nage_for_collection_secs = 900\n";
+    text += "\n[" + std::string(name) + "]\nbatch_size = 500\nage_for_collection_secs = 900\nsoft_timeout_secs = 30\n";
   }
-  text += "\n[scheduler_maintenance_cleanup]\nbatch_size = 500\nage_for_deletion_secs = 1209600\n";
+  text +=
+    "\n[scheduler_maintenance_cleanup]\nbatch_size = 500\nage_for_deletion_secs = 1209600\nsoft_timeout_secs = 30\n";
 #endif
   std::string selection = "enabled_routines = [";
   for (const auto& name : cta::maintd::RoutinesConfig {}.enabled_routines) {
