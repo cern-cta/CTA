@@ -1,8 +1,9 @@
 # Overview
 
 `cta-sdk` provides a typed Python interface for administering CTA resources.
-Its `CtaClient` exposes resource DAOs such as `TapeDao` and `DriveDao`, which return Python dataclasses.
-The CTA_ADMIN backend runs `cta-admin` and parses its output for the caller.
+Its `CtaClient` exposes resource DAOs such as `TapeDao` and `DriveDao`, which return typed models.
+The `CTA_ADMIN` backend runs `cta-admin` and parses its output for the caller.
+The `GRPC` backend connects to the admin API of the frontend through the Rust client of CTA.
 
 The SDK supports streaming results, XRootD SSS authentication through keytab files, and backend interfaces defined with Python protocols.
 
@@ -11,7 +12,7 @@ The SDK supports streaming results, XRootD SSS authentication through keytab fil
 flowchart
     subgraph PYTHON SDK
         cli[[Cli implementation]]
-        grpc[["Administrative gRPC backend (not implemented)"]]
+        grpc[["gRPC implementation (Rust client)"]]
         interface(Cta Client Interface)
     end
 
@@ -85,17 +86,22 @@ For the available resource DAOs, see [CtaClient Reference ](../../../../api/pyth
 
 ### Backends
 
-The SDK is designed to support multiple backends for communicating with CTA. Currently, only the **`CLI`** backend is fully implemented and a **`FILE`** backend for local development . You can select a backend using the `get_cta_client` factory function.
+Select a backend with the `get_cta_client` factory function:
+
+| Backend | Use |
+| --- | --- |
+| `CTA_ADMIN` | All resources, through the `cta-admin` command. |
+| `GRPC` | Tapes, tape pools and the CTA version, through the admin API. The other resources raise `NotImplementedError`. |
+| `MOCK` | Local development and tests, without a CTA instance. |
 
 !!! note "See also"
     [CtaClient reference](../../../../api/python/cta-sdk/reference/client.md)
 
 !!! info
-    **`FILE`** backend is only available when installing with dev extra `cta-sdk[dev]`
+    The `MOCK` backend needs the `cattrs` package.
 
 !!! info
-    The administrative factory supports `CLI` and `FILE`.
-    The separate [gRPC workflow client](../../../../api/python/cta-sdk/reference/workflow.md) handles archive and retrieve requests; it is not a `get_cta_client("GRPC")` backend.
+    The separate [gRPC workflow client](../../../../api/python/cta-sdk/reference/workflow.md) handles archive and retrieve requests; it is not part of the `GRPC` backend.
 
 ## Installation
 
@@ -141,6 +147,29 @@ The only configuration provided for now, is during the backend instantiation whe
 !!! note
     If `CTAXrdSecSSSKT` is set and the file is readable, it takes precedence over the `sss_keytab_file` parameter. If the keytab file is not available or not readable, the SDK does not set a keytab override.
 
+The `GRPC` backend authenticates with a JWT token, read from a file when the first command opens the connection:
+
+???+ Example
+    ```python
+    cta_client = get_cta_client(
+        "GRPC",
+        "https://cta-admin-api.example.org:17017",  # Admin API; http:// connects without TLS
+        jwt_token_file="/etc/cta/token.jwt",        # JWT token
+        ca_cert_file="/etc/cta/ca.pem",             # Optional CA certificates (default: those of the system)
+        timeout=60,                                 # Seconds to wait for the frontend (default: 60)
+    )
+    ```
+
+The timeout applies to the connection, to the answer to a command, and to each record of a listing rather than to the whole listing.
+
+## Native module
+
+The `GRPC` backend and part of the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.
+Building `cta-sdk` from a checkout therefore needs a Rust toolchain and `protoc`; installing a wheel does not.
+The wheels work with the Python version required by the package and the later ones, on the platforms with at least the glibc of EL9.
+
+The models defined in Rust support the same operations as dataclasses, such as `dataclasses.replace`, and raise a `TypeError` when an attribute is given a value of another type.
+Their type stubs are generated: after changing a native class, run `uv sync` then `lib/python/cta-sdk/scripts/gen_native_stubs.py`.
 
 ## Usage
 

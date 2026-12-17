@@ -58,6 +58,8 @@ uv sync --locked --all-packages --all-extras --no-default-groups --group unit-te
 uv run --no-sync pytest
 ```
 
+The tests of the `GRPC` backend of `cta-sdk` run against `cta-test-frontend`, which they build with Cargo.
+
 Root test discovery covers CI tooling, Python libraries, and CLI/udev tests, excluding system tests and documentation publication tests.
 The `build-docs` job runs publication tests separately in the documentation environment prepared by `ci/docs/prepare-environment.sh`.
 

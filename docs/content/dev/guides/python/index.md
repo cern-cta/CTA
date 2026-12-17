@@ -21,7 +21,7 @@ uv sync --locked --all-packages --all-extras --group dev
 uv run --no-sync cta --help
 ```
 
-Dependencies and tool configuration are managed by the root `pyproject.toml` and `uv.lock`. Package versions come from CTA Git tags; SDK builds generate protobuf bindings from the submodule.
+Dependencies and tool configuration are managed by the root `pyproject.toml` and `uv.lock`. Package versions come from CTA Git tags; SDK builds generate protobuf bindings from the submodule and compile a [native module](cta-sdk/index.md#native-module), which needs a Rust toolchain and `protoc`.
 
 ## Checks and packaging
 
@@ -30,7 +30,7 @@ uv run --no-sync pytest
 uv run --no-sync ruff check .
 uv run --no-sync ruff format . --check
 uv run --no-sync pyright --pythonpath .venv/bin/python
-uv build --all-packages --out-dir build/python
+uv build --wheel --all-packages --out-dir build/python
 ```
 
 Use Google-style docstrings for API documentation.

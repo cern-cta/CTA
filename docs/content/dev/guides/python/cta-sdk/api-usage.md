@@ -115,7 +115,7 @@ except ResourceConflictError as e:
 except UserError as e:
     print(f"Command rejected by CTA: {e}")
 except BackendError as e:
-    print(f"Backend error (likely cta-admin command failure): {e}")
+    print(f"Backend error (cta-admin failure, unreachable frontend, timeout...): {e}")
 except CtaSdkError as e:
     print(f"Unexpected SDK error: {e}")
 ```

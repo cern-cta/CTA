@@ -10,22 +10,26 @@ CtaClient implementation based on the requested backend.
 from importlib import import_module
 from typing import Any, Literal
 
+from cta.sdk.client.admin_grpc import CtaClientGrpc
 from cta.sdk.client.cta_admin import CtaClientCtaAdmin
 from cta.sdk.client.protocol import CtaClient
 
 
-def get_cta_client(backend: Literal["CTA_ADMIN", "MOCK"], *args: Any, **kwargs: Any) -> CtaClient:
+def get_cta_client(backend: Literal["CTA_ADMIN", "GRPC", "MOCK"], *args: Any, **kwargs: Any) -> CtaClient:
     """Return a concrete CtaClient instance for the given backend.
 
     Factory function that selects and instantiates the appropriate
     CtaClient subclass based on the `backend` identifier.
 
     Args:
-        backend: Name of the backend to use. `"CTA_ADMIN"` and `"MOCK"` are supported.
+        backend: Name of the backend to use. `"CTA_ADMIN"`, `"GRPC"` and `"MOCK"` are supported.
         *args: Positional arguments forwarded to the client constructor.
         **kwargs: Keyword arguments forwarded to the client constructor.
             For `"CTA_ADMIN"` backend, see
             [CtaClientCtaAdmin][cta.sdk.client.cta_admin.CtaClientCtaAdmin] for accepted
+            parameters.
+            For `"GRPC"` backend, see
+            [CtaClientGrpc][cta.sdk.client.admin_grpc.CtaClientGrpc] for accepted
             parameters.
             For `"MOCK"` backend, see
             [CtaClientMock][cta.sdk.client.mock.CtaClientMock] for accepted
@@ -50,6 +54,8 @@ def get_cta_client(backend: Literal["CTA_ADMIN", "MOCK"], *args: Any, **kwargs: 
     """
     if backend == "CTA_ADMIN":
         return CtaClientCtaAdmin(*args, **kwargs)
+    elif backend == "GRPC":
+        return CtaClientGrpc(*args, **kwargs)
     elif backend == "MOCK":
         try:
             import_module("cattrs")
