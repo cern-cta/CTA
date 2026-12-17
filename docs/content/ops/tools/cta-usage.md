@@ -18,28 +18,35 @@ cta tape list --help
 
 ## Global options
 
-Global options go between `cta` and the command name:
+You can put `--output`, `--log-level`, `--debug` and `--config-file` before the command, between the command and subcommand, or after the subcommand and its arguments.
+If you repeat an option, the last value wins.
+Use `--version` directly after `cta`.
 
 ```bash
 # Switch the output format
 cta --output json tape list --all
-cta -o json tape list --all
+cta tape -o json list --all
+cta tape list --all -o json
 
 # Crank the log level for one invocation
-cta --log-level DEBUG tape list --all
+cta tape list --all --log-level info
+cta tape list --all --debug
 
 # Use a non-default config file
 cta --config-file /path/to/custom.toml tape list --all
-cta -C /path/to/custom.toml tape list --all
+cta tape list --all -C /path/to/custom.toml
 ```
 
 | Flag | Effect |
 | --- | --- |
 | `--output` / `-o` | Override `[display].format`. One of `table`, `json`, `raw`. |
-| `--log-level` | Override `[logging].level` for this invocation. |
+| `--log-level` | Override `[logging].level` with `debug`, `info`, `warning`, `error` or `critical` (case-insensitive). |
+| `--debug` | Enable debug logging. Takes precedence over `--log-level`. |
 | `--config-file` / `-C` | Use a different TOML config file. |
 | `--version` | Print the `cta-cli` version and exit. |
 | `--help` / `-h` | Show help (recursively available on every group / command). |
+
+Use `-v` for `--vid` where available, and `-B` for `--capacity` on `cta media-type create`.
 
 ## Output formats
 
@@ -236,7 +243,7 @@ cta tp list             # ok (alias for tape-pool)
 
 ### Configuration file not found
 
-The CLI walks the precedence list above; if none of the locations exist it falls back to the built-in defaults and emits a warning. To verify which file was loaded, run with `--log-level DEBUG`.
+The CLI walks the precedence list above; if none of the locations exist it falls back to the built-in defaults and emits a warning. To verify which file was loaded, run with `--debug`.
 
 ### Authentication errors
 
@@ -263,7 +270,7 @@ timeout = 120  # seconds, default 60
 
 ```bash
 # Drop a verbose trace into /tmp without touching your normal config
-cta --log-level DEBUG --config-file <(cat <<'EOF'
+cta --debug --config-file <(cat <<'EOF'
 [logging]
 file_path = "/tmp/cta-debug.log"
 level = "DEBUG"

@@ -88,6 +88,9 @@ class TableColumnsConfig:
     exclude_fields: list[str] = field(default_factory=list)
 
 
+OutputFormat = Literal["table", "json", "raw"]
+
+
 @dataclass
 class DisplayConfig:
     """Display output configuration.
@@ -97,7 +100,7 @@ class DisplayConfig:
             or "raw" for raw object representation.
     """
 
-    format: Literal["table", "json", "raw"] = "table"
+    format: OutputFormat = "table"
     chunk_size: int = 1000  # Number of objects to include in each chunk for display
     pretty_table: bool = True
     pretty_json: bool = True

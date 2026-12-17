@@ -4,5 +4,5 @@
 """Click extensions used by `cta-cli`.
 
 Currently provides `ClickAliasedGroup`, a `click.Group` subclass that adds
-support for command/group aliases.
+support for command/group aliases and global options at every level.
 """

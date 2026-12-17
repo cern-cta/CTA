@@ -11,80 +11,29 @@ CTA client initialization. It also manages dynamic loading of command modules.
 import importlib
 import pkgutil
 import sys
-from dataclasses import asdict
-from pathlib import Path
 
 import click
 from cta.cli.display.printers import print_dataclasses
-from cta.common.config import CtaConfigLoader
-from cta.common.logging import configure_logging
-from cta.sdk import get_cta_client
 from cta.sdk.client.grpc.exceptions import WorkflowConfigError, WorkflowRpcError
 from cta.sdk.exceptions import CtaSdkError
 from rich.console import Console
 from rich.panel import Panel
 
 from .click_extension.aliases import ClickAliasedGroup
-from .config import AppConfig
+from .click_extension.options import GlobalOptions
 from .context import AppContext, __version__
 
 
 @click.group("cta", context_settings={"help_option_names": ["-h", "--help"]}, cls=ClickAliasedGroup)
 @click.version_option(__version__, prog_name="cta")
-@click.option(
-    "--output",
-    "-o",
-    "format",
-    type=click.Choice(["json", "raw", "table"]),
-    help="Override output format from the config file.",
-)
-@click.option(
-    "--verbose",
-    "-v",
-    count=True,
-    help="Increase log verbosity (-v: INFO, -vv: DEBUG). Overrides the config file.",
-)
-@click.option(
-    "--config-file",
-    "-C",
-    type=click.Path(path_type=Path),
-    default=CtaConfigLoader.find_default_config_file(project_name="cta", file_name="cta-cli.toml"),
-    help="Path to valid yaml config file",
-    show_default=True,
-)
 @click.pass_context
-def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None):
+def cta(ctx: click.Context) -> None:
     """Manage CERN Tape Archive (CTA) operations from the command line.
 
     This is the main entry point for the CTA operations Cli. Use subcommands to
     manage tapes, drives, storage classes, and other CTA resources.
     """
-    log_level = {0: None, 1: "INFO"}.get(verbose, "DEBUG")
-
-    config = (
-        CtaConfigLoader(AppConfig)
-        .load_from_toml(config_file, file_exist_error="ignore")
-        .set("display", "format", value=format)
-        .set("logging", "level", value=log_level)
-        .get_safe_config()
-    )
-
-    configure_logging(config.logging)
-
-    cta_client = get_cta_client(config.backend, **asdict(getattr(config.backends, config.backend)))
-    workflow_client = None
-
-    # if a workflow endpoint has been configured, attempt to initialize the ProtobufRpcClient
-    if config.workflow.frontend_endpoint:
-        try:
-            from cta.sdk.client.grpc.workflow import WorkflowRpcClient
-        except ModuleNotFoundError as exc:
-            raise click.ClickException(
-                "Workflow support requires optional dependencies. Install with: pip install 'cta-cli[workflow]'"
-            ) from exc
-        workflow_client = WorkflowRpcClient(config.workflow)
-
-    ctx.obj = AppContext(config, cta_client, workflow_client=workflow_client)
+    ctx.ensure_object(GlobalOptions)
 
 
 @cta.command(aliases=["v"])
@@ -114,31 +63,6 @@ def load_commands(package_name: str):
                 cta.add_command(attr)
 
 
-def _infer_output_format(argv: list[str] | None = None) -> str | None:
-    """Infer the output format from command-line arguments or config file."""
-    # Unfortunately, the only way to do this seems to be creating a temporary Click
-    # context and parsing the arguments.
-    args = argv if argv is not None else sys.argv[1:]
-    try:
-        ctx = cta.make_context("cta", args, allow_extra_args=True)
-    except Exception:
-        return None
-
-    explicit_format = ctx.params.get("format")
-    config_file = ctx.params.get("config_file") or Path("/etc/cta/cta-cli.toml")
-
-    # there is a format set via the CLI
-    if explicit_format:
-        return explicit_format
-
-    try:
-        config = CtaConfigLoader(AppConfig).load_from_toml(config_file, "ignore").get_safe_config()
-        # there is a format set via the config file
-        return getattr(getattr(config, "display", None), "format", None)
-    except Exception:
-        return None
-
-
 class WorkflowRpcCliError(click.ClickException):
     """Workflow gRPC call failed at the transport level (exit code 2)."""
 
@@ -156,9 +80,10 @@ class WorkflowConfigCliError(click.ClickException):
 def run(argv: list[str] | None = None) -> None:
     """Run the Cli application and map exceptions to standard exit codes."""
     load_commands("cta.cli.commands")
+    options = GlobalOptions()
     try:
         try:
-            cta.main(args=argv, standalone_mode=False)
+            cta.main(args=argv, standalone_mode=False, obj=options)
         except WorkflowRpcError as exc:
             raise WorkflowRpcCliError(str(exc)) from exc
         except WorkflowConfigError as exc:
@@ -166,8 +91,7 @@ def run(argv: list[str] | None = None) -> None:
         except CtaSdkError as exc:
             raise click.ClickException(str(exc)) from exc
     except click.ClickException as exc:
-        output_format = _infer_output_format(argv)
-        if output_format in {"raw", "json"}:
+        if options.output in {"raw", "json"}:
             exc.show(file=sys.stderr)
         else:
             console = Console(file=sys.stderr)

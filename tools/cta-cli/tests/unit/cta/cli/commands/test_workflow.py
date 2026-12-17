@@ -398,7 +398,7 @@ def test_exit_code_server_error(monkeypatch: pytest.MonkeyPatch):
     """Verify workflow server errors map to exit code 1."""
     import cta.cli.main as main_mod
 
-    def fake_main(args: list[str] | None = None, standalone_mode: bool = False):
+    def fake_main(args: list[str] | None = None, standalone_mode: bool = False, obj: object = None):
         raise WorkflowServerError("server rejected request")
 
     monkeypatch.setattr(main_mod.cta, "main", fake_main)
@@ -413,7 +413,7 @@ def test_exit_code_rpc_failure(monkeypatch: pytest.MonkeyPatch):
     """Verify workflow RPC failures map to exit code 2."""
     import cta.cli.main as main_mod
 
-    def fake_main(args: list[str] | None = None, standalone_mode: bool = False):
+    def fake_main(args: list[str] | None = None, standalone_mode: bool = False, obj: object = None):
         raise WorkflowRpcError("rpc failure")
 
     monkeypatch.setattr(main_mod.cta, "main", fake_main)

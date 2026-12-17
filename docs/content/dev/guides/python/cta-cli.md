@@ -43,8 +43,8 @@ flowchart
 ### Command resolution
 
 1. Operator types e.g. `cta tape list --all`.
-2. Click's root group (`cta`) parses the global options and builds the [AppContext](../../../api/python/cta-cli/reference/entrypoint.md#cta.cli.context.AppContext).
-3. The root group resolves `tape` (or its alias `ta`) using the custom [ClickAliasedGroup](../../../api/python/cta-cli/reference/entrypoint.md#cta.cli.click_extension.aliases.ClickAliasedGroup).
+2. [ClickAliasedGroup](../../../api/python/cta-cli/reference/entrypoint.md#cta.cli.click_extension.aliases.ClickAliasedGroup) resolves `tape` (or its alias `ta`) and `list`. Click collects global options at each level.
+3. Once parsing is complete, `CtaCommand` loads configuration, sets up logging and creates the clients in the [AppContext](../../../api/python/cta-cli/reference/entrypoint.md#cta.cli.context.AppContext).
 4. The `list` subcommand executes against the [CtaClient](../../../api/python/cta-sdk/reference/client.md#cta.sdk.client.protocol.CtaClient) held in the context.
 5. The result is formatted by the [display layer](../../../api/python/cta-cli/reference/display.md#cta.cli.display.printers) according to the selected format (`table` / `json` / `raw`).
 

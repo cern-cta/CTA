@@ -10,6 +10,7 @@ from pathlib import Path
 
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
+from cta.cli.click_extension.options import GlobalOptions
 from cta.cli.context import AppContext
 from cta.common.dataclasses import load_data
 from cta.common.typing import unwrap_optional_type
@@ -173,7 +174,7 @@ def file_info_options(required: set[str] | frozenset[str] = frozenset()):
 @click.option("--show-request", is_flag=True, help="Show outgoing workflow request (for debugging).")
 @click.pass_obj
 def workflow(
-    obj: AppContext,
+    options: GlobalOptions,
     user: str,
     group: str,
     disk_buffer_mode: t.Literal["eos-test"] | None,
@@ -188,27 +189,31 @@ def workflow(
     show_request: bool,
 ):
     """Manage CTA workflow RPC operations."""
-    if obj.workflow_client is None:
-        raise click.ClickException("CTA Workflow integration is not configured. Check [workflow] in cta-cli.toml.")
 
-    cfg = obj.workflow_client.workflow_cfg
-    for attr, value in {
-        "disk_buffer_mode": disk_buffer_mode,
-        "jwt_token_file": jwt_file,
-        "frontend_endpoint": frontend_endpoint,
-        "disk_endpoint": disk_endpoint,
-        "disk_instance": disk_instance,
-        "timeout": timeout,
-        "verify_cert": verify_cert,
-        "ca_cert_file": ca_cert_file,
-        "server_name_override": server_name_override,
-    }.items():
-        if value is not None:
-            setattr(cfg, attr, value)
+    def configure(obj: AppContext) -> None:
+        if obj.workflow_client is None:
+            raise click.ClickException("CTA Workflow integration is not configured. Check [workflow] in cta-cli.toml.")
 
-    obj.workflow_cmd_opts = {"user": user, "group": group}
-    if show_request:
-        obj.workflow_cmd_opts["show_request"] = True
+        cfg = obj.workflow_client.workflow_cfg
+        for attr, value in {
+            "disk_buffer_mode": disk_buffer_mode,
+            "jwt_token_file": jwt_file,
+            "frontend_endpoint": frontend_endpoint,
+            "disk_endpoint": disk_endpoint,
+            "disk_instance": disk_instance,
+            "timeout": timeout,
+            "verify_cert": verify_cert,
+            "ca_cert_file": ca_cert_file,
+            "server_name_override": server_name_override,
+        }.items():
+            if value is not None:
+                setattr(cfg, attr, value)
+
+        obj.workflow_cmd_opts = {"user": user, "group": group}
+        if show_request:
+            obj.workflow_cmd_opts["show_request"] = True
+
+    options.configure_workflow = configure
 
 
 @contextmanager

@@ -13,13 +13,15 @@ from typing import Any, Protocol, cast, override
 
 import click
 
+from .options import GLOBAL_OPTIONS, CtaCommand
+
 
 class _HasAliases(Protocol):
     aliases: list[str]
 
 
 class ClickAliasedGroup(click.Group):
-    """Click Group with support for command and group aliases.
+    """Click group with aliases and shared global options at every command level.
 
     This custom Click Group class manages both commands/groups and their
     associated aliases, allowing users to invoke commands using shortened
@@ -31,6 +33,8 @@ class ClickAliasedGroup(click.Group):
         aliases: List of aliases for the group itself.
     """
 
+    command_class = CtaCommand
+
     def __init__(self, *args: Any, aliases: list[str] | None = None, **kwargs: Any) -> None:
         """Initialize the ClickAliasedGroup.
 
@@ -40,6 +44,7 @@ class ClickAliasedGroup(click.Group):
             **kwargs: Keyword arguments passed to parent Click Group.
         """
         super().__init__(*args, **kwargs)
+        self.params.extend(GLOBAL_OPTIONS)
         self._commands: dict[str, list[str]] = {}
         self._aliases: dict[str, str] = {}
         self.aliases = aliases or []
@@ -57,7 +62,9 @@ class ClickAliasedGroup(click.Group):
         if aliases is None and hasattr(cmd, "aliases"):
             aliases = cast(_HasAliases, cmd).aliases
 
-        # Call parent's add_command with proper arguments
+        if not isinstance(cmd, click.Group):
+            cmd.params.extend(option for option in GLOBAL_OPTIONS if option not in cmd.params)
+
         super().add_command(cmd, name=name)
 
         # Get the actual command name that was registered
