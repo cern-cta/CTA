@@ -4,6 +4,9 @@
 #![forbid(unsafe_code)]
 #![doc = include_str!("../README.md")]
 
+#[cfg(feature = "kerberos")]
+mod kerberos;
+
 use std::{
     fs::{self, OpenOptions},
     io::Write,
@@ -69,6 +72,10 @@ struct Args {
     /// PEM file with a certificate and its private key, to serve https
     #[arg(long)]
     tls: Option<PathBuf>,
+    /// Only accept the admin commands authenticated with Kerberos, for this service principal of the keytab
+    #[cfg(feature = "kerberos")]
+    #[arg(long)]
+    kerberos: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -85,6 +92,9 @@ enum Scenario {
     Hang,
     /// Answer the health checks as not serving
     NotServing,
+    /// Complete the Kerberos negotiation without proving the identity of the frontend
+    #[cfg(feature = "kerberos")]
+    Impostor,
     /// Pause between the records of a listing
     SlowStream,
     /// Never send anything after the first record of a listing
@@ -98,6 +108,8 @@ const PAUSE: Duration = Duration::from_millis(300);
 
 struct Frontend {
     args: Args,
+    #[cfg(feature = "kerberos")]
+    kerberos: Option<Arc<kerberos::Kerberos>>,
 }
 
 type Frames = Pin<Box<dyn Stream<Item = Result<StreamResponse, Status>> + Send>>;
@@ -117,14 +129,32 @@ async fn main() -> anyhow::Result<()> {
     println!("{scheme}://{}", listener.local_addr()?);
     std::io::stdout().flush()?;
 
-    let frontend = Arc::new(Frontend { args });
-    server
+    #[cfg(feature = "kerberos")]
+    let kerberos = args
+        .kerberos
+        .clone()
+        .map(|principal| kerberos::Kerberos::new(principal, args.scenario == Scenario::Impostor));
+    #[cfg(feature = "kerberos")]
+    let negotiation = kerberos.clone().map(|kerberos| {
+        cta_protobuf::cta::xrd::negotiation_server::NegotiationServer::new(
+            kerberos::NegotiationService(kerberos),
+        )
+    });
+    let frontend = Arc::new(Frontend {
+        args,
+        #[cfg(feature = "kerberos")]
+        kerberos,
+    });
+    let router = server
         .add_service(CtaRpcServer::from_arc(frontend.clone()))
         .add_service(CtaRpcStreamServer::from_arc(frontend.clone()))
         .add_service(RecordAuthority {
             service: HealthServer::from_arc(frontend.clone()),
             frontend,
-        })
+        });
+    #[cfg(feature = "kerberos")]
+    let router = router.add_optional_service(negotiation);
+    router
         .serve_with_incoming(TcpListenerStream::new(listener))
         .await?;
     Ok(())
@@ -138,6 +168,10 @@ impl Frontend {
         request: tonic::Request<Request>,
     ) -> Result<AdminCmd, Status> {
         let authorization = header(&request, "authorization");
+        #[cfg(feature = "kerberos")]
+        if let Some(kerberos) = &self.kerberos {
+            kerberos.check(authorization.as_deref())?;
+        }
         let Some(RequestType::Admincmd(cmd)) = request.into_inner().request else {
             return Err(Status::invalid_argument("not an admin command"));
         };

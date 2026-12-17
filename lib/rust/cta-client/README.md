@@ -12,6 +12,11 @@ let pool = client.tape_pools().get("my_pool").await?;
 client.drives().down("my_drive").reason("maintenance").call().await?;
 ```
 
+## Authentication
+
+With the `kerberos` feature, `AdminClient::connect_with_kerberos` authenticates with the Kerberos ticket of the user.
+It links the GSSAPI library of the system, and needs its headers (`krb5-devel`) and `clang` to be built.
+
 ## How it is organized
 
 One module per frontend service: `admin` (`cta-admin-api`) and `workflow` (`cta-workflow-api`).

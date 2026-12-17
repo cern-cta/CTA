@@ -15,7 +15,7 @@ ARG TAPLO_VERSION="=0.10.0"
 RUN dnf install -y epel-release dnf-plugins-core && \
     dnf config-manager --set-enabled crb && \
     dnf install -y git curl jq python3 bat gcc gcc-c++ make \
-        openssl-devel pkgconf-pkg-config protobuf-compiler && \
+        openssl-devel pkgconf-pkg-config protobuf-compiler clang krb5-devel && \
     dnf clean all --enablerepo=\*
 
 # Match repository components explicitly; coverage additionally needs llvm-tools-preview.

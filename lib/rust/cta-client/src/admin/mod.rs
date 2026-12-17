@@ -40,6 +40,8 @@ mod client;
 pub mod commands;
 pub mod dao;
 mod error;
+#[cfg(feature = "kerberos")]
+mod kerberos;
 mod stream;
 #[cfg(test)]
 mod test_support;

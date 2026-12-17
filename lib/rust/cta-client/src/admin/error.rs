@@ -33,6 +33,10 @@ pub enum AdminError {
     /// The frontend API did not accept the credentials
     #[error("Unauthenticated: {}", .0.message())]
     Unauthenticated(#[source] tonic::Status),
+    /// The client could not authenticate with Kerberos: there is no valid ticket, or the negotiation with the frontend API
+    /// failed
+    #[error("Kerberos authentication failed: {0}")]
+    Kerberos(String),
     /// The call was canceled
     #[error("Cancelled: {}", .0.message())]
     Cancelled(#[source] tonic::Status),
@@ -81,7 +85,7 @@ impl AdminError {
             | Self::Cancelled(status)
             | Self::Transport(RpcError::Status(status)) => status.message().into(),
             Self::Transport(error) => error.to_string().into(),
-            Self::InvalidResponse { message, .. } => message.into(),
+            Self::Kerberos(message) | Self::InvalidResponse { message, .. } => message.into(),
             Self::NotFound { .. } | Self::MoreThanOne { .. } => self.to_string().into(),
         }
     }
@@ -98,6 +102,7 @@ impl AdminError {
             | Self::Cancelled(status)
             | Self::Transport(RpcError::Status(status)) => Some(status),
             Self::Transport(_)
+            | Self::Kerberos(_)
             | Self::InvalidResponse { .. }
             | Self::NotFound { .. }
             | Self::MoreThanOne { .. } => None,

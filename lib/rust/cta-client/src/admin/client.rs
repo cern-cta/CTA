@@ -7,8 +7,11 @@ use std::{pin::Pin, time::Duration};
 
 use cta_grpc_common::{AuthorizationInterceptor, EndpointConfig};
 use cta_model::ConversionError;
-use cta_protobuf::cta::xrd::{
-    Response, cta_rpc_client::CtaRpcClient, cta_rpc_stream_client::CtaRpcStreamClient,
+use cta_protobuf::cta::{
+    admin::AdminCmd,
+    xrd::{
+        Request, Response, cta_rpc_client::CtaRpcClient, cta_rpc_stream_client::CtaRpcStreamClient,
+    },
 };
 #[cfg(feature = "json")]
 use serde_json::Value;
@@ -37,6 +40,9 @@ pub struct AdminClient {
     unary: CtaRpcClient<Service>,
     streaming: CtaRpcStreamClient<Service>,
     timeout: Option<Duration>,
+    /// Where to negotiate the token of each command, when authenticating with Kerberos
+    #[cfg(feature = "kerberos")]
+    negotiation: Option<Channel>,
 }
 
 impl AdminClient {
@@ -49,14 +55,54 @@ impl AdminClient {
     pub async fn connect(config: &EndpointConfig) -> Result<Self, AdminError> {
         let channel = config.build_channel().await?;
         let interceptor = AuthorizationInterceptor::new(config.authentication.clone())?;
+        Ok(Self::new(channel, interceptor))
+    }
+
+    /// Same as [`Self::connect`], but authenticates with the Kerberos ticket of the user (the one of `kinit`) instead of
+    /// the token of `config`.
+    ///
+    /// Each command starts with a negotiation, as the frontend accepts the token it gives for one command only. The
+    /// timeout of the client includes it. Requires the `kerberos` feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AdminError::Transport`] if the channel cannot be configured or established. Without a valid ticket, it
+    /// is the commands which fail, with [`AdminError::Kerberos`].
+    #[cfg(feature = "kerberos")]
+    pub async fn connect_with_kerberos(config: &EndpointConfig) -> Result<Self, AdminError> {
+        let channel = config.build_channel().await?;
+        let client = Self::new(channel.clone(), AuthorizationInterceptor::new(None)?);
         Ok(Self {
+            negotiation: Some(channel),
+            ..client
+        })
+    }
+
+    fn new(channel: Channel, interceptor: AuthorizationInterceptor) -> Self {
+        Self {
             unary: CtaRpcClient::new(InterceptedService::new(
                 channel.clone(),
                 interceptor.clone(),
             )),
             streaming: CtaRpcStreamClient::new(InterceptedService::new(channel, interceptor)),
             timeout: None,
-        })
+            #[cfg(feature = "kerberos")]
+            negotiation: None,
+        }
+    }
+
+    /// The request of `cmd`, with its Kerberos token if there is one.
+    // Without the `kerberos` feature, there is nothing to wait for
+    #[cfg_attr(not(feature = "kerberos"), expect(clippy::unused_async))]
+    async fn request(&self, cmd: AdminCmd) -> Result<tonic::Request<Request>, AdminError> {
+        #[cfg_attr(not(feature = "kerberos"), expect(unused_mut))]
+        let mut request = tonic::Request::new(request(cmd));
+        #[cfg(feature = "kerberos")]
+        if let Some(channel) = &self.negotiation {
+            let token = super::kerberos::negotiate(channel.clone()).await?;
+            request.metadata_mut().insert("authorization", token);
+        }
+        Ok(request)
     }
 
     /// Limits how long the commands wait for the frontend, after which they fail with an [`AdminError::Transport`].
@@ -79,7 +125,8 @@ impl AdminClient {
     pub async fn unary<C: UnaryAdminCmd>(&self, cmd: C) -> Result<Response, AdminError> {
         let mut client = self.unary.clone();
         let response = within(self.timeout, async {
-            Ok(client.admin(request(cmd.into())).await?.into_inner())
+            let request = self.request(cmd.into()).await?;
+            Ok(client.admin(request).await?.into_inner())
         })
         .await?;
         check_response_type(response.r#type(), &response.message_txt)?;
@@ -112,10 +159,8 @@ impl AdminClient {
     ) -> Result<AdminStream<C::Item>, AdminError> {
         let mut client = self.streaming.clone();
         let stream = within(self.timeout, async {
-            let mut stream = client
-                .generic_admin_stream(request(cmd.into()))
-                .await?
-                .into_inner();
+            let request = self.request(cmd.into()).await?;
+            let mut stream = client.generic_admin_stream(request).await?.into_inner();
             check_header(&mut stream).await?;
             Ok(stream)
         })
