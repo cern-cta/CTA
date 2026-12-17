@@ -7,8 +7,10 @@
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
+#include "common/log/StringLogger.hpp"
 #include "common/simulation/VirtualLibraryConfig.hpp"
 #include "mediachanger-client/LibrarySlotParser.hpp"
+#include "mediachanger-client/MediaChangerFactory.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "tests/support/TempFile.hpp"
 
@@ -124,6 +126,34 @@ TEST_F(VirtualMediaChangerTest, FixedMountDurationKeepsCartridgeAndLockInChanger
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0002")));
 
   EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
+}
+
+TEST_F(VirtualMediaChangerTest, FactoryCanSkipMountDelayWithoutSkippingRobotLock) {
+  writeConfiguration(5000, 5000);
+  cta::log::StringLogger log("test", "test", cta::log::DEBUG);
+  const cta::common::dataStructures::DriveInfo driveInfo(m_drive,
+                                                         "localhost",
+                                                         m_lib,
+                                                         "virtual://" + m_baseDir.string(),
+                                                         "smc0");
+  auto changer =
+    cta::mediachanger::createMediaChanger(driveInfo, "localhost", 0, 1, 1, log, /*simulateMountDelay=*/false);
+  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  std::ofstream(slotsDir() / "ST0001.tape");
+
+  std::ofstream(layout.changerLockPath());
+  EXPECT_THROW(changer->mountTapeReadWrite("ST0001", slot), cta::exception::Exception);
+  EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
+  fs::remove(layout.changerLockPath());
+
+  const auto start = std::chrono::steady_clock::now();
+  changer->mountTapeReadWrite("ST0001", slot);
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));
+  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
+  EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
+  changer->dismountTape("ST0001", slot);
+  EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
 }
 
 TEST_F(VirtualMediaChangerTest, RejectsInvalidMountDuration) {
