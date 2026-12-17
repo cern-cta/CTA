@@ -9,7 +9,7 @@ use cta_protobuf::cta::common;
 use jiff::Timestamp;
 use serde::Serialize;
 
-use crate::{ConversionError, convert::timestamp};
+use crate::{ConversionError, PyModel, convert::timestamp};
 
 /// A resource of the catalogue or of the scheduler, identified by a (possibly composite) key.
 ///
@@ -34,7 +34,8 @@ pub trait Keyed {
 }
 
 /// Who did something, from where and when (the `EntryLog` of the catalogue).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(frozen)]
 pub struct EntryLog {
     /// User name
     pub user_name: String,
@@ -59,13 +60,14 @@ impl EntryLog {
 }
 
 /// The creation and modification logs of a resource, and its comment.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct Metadata {
     /// Who created the resource, from where and when
     pub creation: EntryLog,
     /// Who last modified the resource, from where and when
     pub update: EntryLog,
     /// Free-text comment of the operators
+    #[model(unit = FreeText)]
     pub comment: String,
 }
 

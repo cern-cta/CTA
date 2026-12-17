@@ -8,11 +8,15 @@ use cta_protobuf::cta::{
     common,
 };
 use jiff::Timestamp;
+#[cfg(feature = "python")]
+use pyo3::{exceptions::PyValueError, prelude::*, types::PyType};
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumString, IntoStaticStr};
 
+#[cfg(feature = "python")]
+use crate::python::PyField;
 use crate::{
-    ConversionError, EntryLog, Keyed, Metadata,
+    ConversionError, EntryLog, Keyed, Metadata, PyModel,
     convert::{non_empty, required, timestamp},
 };
 
@@ -22,11 +26,13 @@ mod pool;
 mod tests;
 
 pub use media_type::MediaType;
+#[cfg(feature = "python")]
+pub use pool::{PyTapePool, PyTapePoolStatistics};
 pub use pool::{TapePool, TapePoolStatistics};
 
 /// The state of a tape, deciding whether it can be mounted.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -39,15 +45,15 @@ pub enum TapeState {
     Broken,
     /// The tape was removed from the library
     Exported,
-    /// The tape is being, or about to be, repacked
+    /// The tape is being repacked, or ready for it: set it before submitting a repack request
     Repacking,
-    /// Like [`TapeState::Disabled`], for a tape being repacked
+    /// The tape is disabled while being repacked; it cannot leave the repacking states meanwhile
     RepackingDisabled,
 }
 
 /// The format of the labels and headers written on a tape.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr,
+    Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Display, EnumString, IntoStaticStr, PyModel,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -74,7 +80,8 @@ impl From<ProtoLabelFormat> for LabelFormat {
 }
 
 /// Which drive did something to a tape, and when (the `TapeLog` of the catalogue).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(frozen)]
 pub struct TapeLog {
     /// Drive name
     pub drive_name: String,
@@ -101,7 +108,7 @@ impl TapeLog {
 /// The result of the last verification of a tape, as set by the operators (`tape ch --verificationstatus`).
 ///
 /// The catalogue stores it as JSON (`{"date": ..., "status": ..., "files_submitted": ..., ...}`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct VerificationStatus {
     /// When the verification took place
     pub date: Timestamp,
@@ -166,11 +173,13 @@ impl VerificationStatus {
 }
 
 /// Usage statistics of a tape.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct TapeStatistics {
     /// Bytes written on the tape, including the files since deleted
+    #[model(unit = Byte)]
     pub physical_usage: u64,
     /// Bytes of the files currently on the tape
+    #[model(unit = Byte)]
     pub logical_usage: u64,
     /// Whether the tape holds deleted files (and would gain space from a repack)
     pub is_dirty: bool,
@@ -182,15 +191,42 @@ pub struct TapeStatistics {
     pub file_count: u64,
 }
 
-/// The logs of a tape: who created and modified it, which drives labeled, wrote and read it last, who changed its
-/// state.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg(feature = "python")]
+#[::pyo3::pymethods]
+impl PyVerificationStatus {
+    /// Parse the JSON the catalogue stores (`{"date": <epoch>, "status": ..., "files_submitted": ...}`).
+    ///
+    /// Returns:
+    ///     The status, or None for an empty string (no verification).
+    ///
+    /// Raises:
+    ///     ValueError: If `raw` is not that JSON object, with its date and counts as non-negative integers.
+    #[classmethod]
+    #[allow(clippy::doc_markdown, reason = "a Python docstring")]
+    fn from_json(class: &Bound<'_, PyType>, raw: &str) -> PyResult<Option<Py<Self>>> {
+        VerificationStatus::from_json(raw)
+            .map_err(|error| PyValueError::new_err(error.to_string()))?
+            .map(|status| status.store(class.py()))
+            .transpose()
+    }
+
+    /// Return the JSON the catalogue stores, as `tape ch --verificationstatus` expects it.
+    fn to_json(slf: &Bound<'_, Self>) -> PyResult<String> {
+        Ok(VerificationStatus::load(slf.as_any())?.to_json())
+    }
+}
+
+/// The logs of a tape.
+///
+/// Who created and modified it, which drives labeled, wrote and read it last, who changed its state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
 pub struct TapeMetadata {
     /// Who created the tape, from where and when
     pub creation: EntryLog,
     /// Who last modified the tape, from where and when
     pub update: EntryLog,
     /// Free-text comment of the operators
+    #[model(unit = FreeText)]
     pub comment: String,
     /// Which drive labeled the tape and when, if it was labeled
     pub label: Option<TapeLog>,
@@ -221,8 +257,18 @@ impl TapeMetadata {
 }
 
 /// A tape cartridge (`tape ls`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(vid)]
+#[model(
+    property(
+        /// The used fraction of the tape, between 0 and 1.
+        usage_ratio: f64, unit = Percentage
+    ),
+    property(
+        /// Whether nothing was ever written on the tape.
+        is_empty: bool
+    ),
+)]
 pub struct Tape {
     /// Volume identifier
     pub vid: String,
@@ -243,6 +289,7 @@ pub struct Tape {
     /// Name of the key the tape is encrypted with (`None`: not encrypted)
     pub encryption_key_name: Option<String>,
     /// Capacity, in bytes
+    #[model(unit = Byte)]
     pub capacity: u64,
     /// Format of the labels and headers
     pub format: LabelFormat,

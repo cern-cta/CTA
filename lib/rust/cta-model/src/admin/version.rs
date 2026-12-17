@@ -7,12 +7,13 @@ use cta_protobuf::cta::admin::{Version, VersionItem};
 use serde::Serialize;
 
 use crate::{
-    ConversionError,
+    ConversionError, PyModel,
     convert::{non_empty, required},
 };
 
 /// The version of one side of the connection.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(frozen)]
 pub struct ComponentVersion {
     /// Component version
     pub version: String,
@@ -30,7 +31,8 @@ impl From<Version> for ComponentVersion {
 }
 
 /// The versions of the client and of the frontend, and the deployment the frontend serves.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(frozen)]
 pub struct CtaVersion {
     /// This client, as echoed by the frontend
     pub cli_version: ComponentVersion,

@@ -13,3 +13,9 @@
     "--html-before-content",
     "docs/rust/header.html",
   ]
+
+[env]
+  # PyO3 is only used for cta-sdk-native, and behind the `python` features it enables. As an extension module for the
+  # stable ABI, it needs neither a Python interpreter at build time nor to be linked with libpython.
+  PYO3_BUILD_EXTENSION_MODULE = "1"
+  PYO3_NO_PYTHON              = "1"

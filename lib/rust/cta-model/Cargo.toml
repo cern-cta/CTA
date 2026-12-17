@@ -19,6 +19,8 @@
   workspace = true
 
 [features]
+  # The Python classes of the models, for `cta-sdk-native`: what is linked with it only works as a Python extension module
+  python = ["dep:pyo3"]
   # The `cta-admin --jsonl` fixtures, for the tests of `cta-client`
   test-support = []
 
@@ -27,6 +29,7 @@
   cta-model-macros = { workspace = true }
   cta-protobuf     = { workspace = true }
   jiff             = { workspace = true, features = ["serde"] }
+  pyo3             = { workspace = true, optional = true }
   serde            = { workspace = true, features = ["derive"] }
   serde_json       = { workspace = true }
   strum            = { workspace = true, features = ["derive"] }

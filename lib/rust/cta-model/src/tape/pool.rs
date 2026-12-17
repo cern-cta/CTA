@@ -6,18 +6,24 @@
 use cta_protobuf::cta::admin::TapePoolLsItem;
 use serde::Serialize;
 
-use crate::{ConversionError, Keyed, Metadata, convert::non_empty};
+use crate::{ConversionError, Keyed, Metadata, PyModel, convert::non_empty};
 
 /// Usage statistics of a tape pool.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, PyModel)]
+#[model(property(
+    /// The used fraction of the capacity, between 0 and 1.
+    usage_percent: f64, unit = Percentage
+))]
 pub struct TapePoolStatistics {
     /// Number of tapes in the pool
     pub tape_count: u64,
     /// Number of files in the pool
     pub file_count: u64,
     /// Capacity of the pool, in bytes
+    #[model(unit = Byte)]
     pub capacity: u64,
     /// Bytes stored in the pool
+    #[model(unit = Byte)]
     pub usage: u64,
 }
 
@@ -30,7 +36,7 @@ impl TapePoolStatistics {
 }
 
 /// A group of tapes written together.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Keyed, PyModel)]
 #[key(name)]
 pub struct TapePool {
     /// Name of the tape pool

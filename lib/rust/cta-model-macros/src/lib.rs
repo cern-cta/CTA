@@ -10,6 +10,7 @@
 //! `extern crate self as cta_model`).
 
 mod keyed;
+mod py_model;
 
 use proc_macro::TokenStream;
 use syn::{DeriveInput, parse_macro_input};
@@ -44,6 +45,28 @@ use syn::{DeriveInput, parse_macro_input};
 pub fn derive_keyed(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
     keyed::expand(&input)
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
+}
+
+/// Generate the Python class of a model, with the `python` feature of `cta-model`.
+///
+/// `#[derive(PyModel)]` on `struct Tape` generates `PyTape`, the class named `Tape` in Python, and the conversions from
+/// and to it (`cta_model::python::PyField`). Without the feature, it generates nothing. It only works within
+/// `cta-model`, whose `python` module has the traits and functions the generated code uses.
+///
+/// On an enum without fields, it implements `cta_model::python::PyEnum`, which makes an `enum.Enum`. The enum must
+/// convert to and from the names of its variants (`strum::IntoStaticStr` and `strum::EnumString`).
+///
+/// The `#[model(...)]` attributes of a struct describe what the Rust definition does not tell:
+///
+/// * `#[model(frozen)]`: the instances are immutable;
+/// * `#[model(property(usage_ratio: f64, unit = Percentage))]`: a method without arguments computing a value;
+/// * `#[model(unit = Byte)]`, on a field: the unit of the value, one of the classes of `cta.sdk.units`.
+#[proc_macro_derive(PyModel, attributes(key, model))]
+pub fn derive_py_model(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+    py_model::expand(&input)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
 }

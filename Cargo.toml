@@ -59,6 +59,12 @@
     proc-macro2 = "^1.0"
     quote       = "^1.0"
     syn         = "^2.0"
+    # Python bindings. The stable ABI of the Python version cta-sdk requires: one build works with the later ones.
+    pyo3 = { version = "^0.30", features = [
+      "abi3-py315",
+      "jiff-02",
+      "multiple-pymethods",
+    ] }
     # error handling, logging, misc
     anyhow        = "^1.0"
     bon           = "^3.10"

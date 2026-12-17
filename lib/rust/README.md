@@ -11,5 +11,5 @@ The library crates of the CTA Rust workspace. The command-line tools live under
 | [`cta-client`](cta-client/README.md) | High-level client for the CTA frontend gRPC API. |
 | [`cta-client-macros`](cta-client-macros/README.md) | Procedural macros of `cta-client`, defining the typed admin commands and the data access objects. |
 | [`cta-model`](cta-model/README.md) | Business objects of CTA (catalogue and scheduler resources, workflow events) and their protobuf mapping. |
-| [`cta-model-macros`](cta-model-macros/README.md) | Procedural macros of `cta-model`, deriving the keys of the resources. |
+| [`cta-model-macros`](cta-model-macros/README.md) | Procedural macros of `cta-model`, deriving the keys of the resources and generating their Python classes. |
 | [`eos-client`](eos-client/README.md) | Client for the subset of the EOS namespace gRPC API used by CTA. |
