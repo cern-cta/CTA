@@ -49,7 +49,7 @@ def create(
 @click.argument("name")
 @click.option("--gui-url")
 @click.option("--webcam-url")
-@click.option("--location", "-l")
+@click.option("--location")
 @click.option("--nb-physical-cartridge-slots", type=click.INT)
 @click.option("--nb-available-cartridge-slots", type=click.INT)
 @click.option("--nb-physical-drive-slots", type=click.INT)

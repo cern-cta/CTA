@@ -16,7 +16,7 @@ def storage_class():
 
 @storage_class.command(aliases=["add"])
 @click.argument("name")
-@click.option("--number-of-copies", "--noc", required=True, type=click.INT)
+@click.option("--number-of-copies", required=True, type=click.INT)
 @click.option("--virtual-organization", "--vo", required=True)
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
@@ -30,7 +30,7 @@ def create(obj: AppContext, name: str, number_of_copies: int, virtual_organizati
 
 @storage_class.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--number-of-copies", "--noc", type=click.INT)
+@click.option("--number-of-copies", type=click.INT)
 @click.option("--virtual-organization", "--vo")
 @click.option("--comment", "-c")
 @click.pass_obj

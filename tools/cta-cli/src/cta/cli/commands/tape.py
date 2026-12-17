@@ -48,7 +48,7 @@ def tape():
 @tape.command(aliases=["add"])
 @click.argument("vid")
 @click.option("--media-type", "--mt", required=True)
-@click.option("--vendor", "-v", required=True)
+@click.option("--vendor", required=True)
 @click.option("--logical-library", "--ll", required=True)
 @click.option("--tape-pool", "--tp", required=True)
 @click.option("--comment", "-c", required=True)
@@ -80,12 +80,12 @@ def create(
 @tape.command(aliases=["ch"])
 @click.argument("vid")
 @click.option("--media-type", "--mt")
-@click.option("--vendor", "-v")
+@click.option("--vendor")
 @click.option("--logical-library", "--ll")
 @click.option("--tape-pool", "--tp")
 @click.option("--encryption-key")
 @click.option("--full/--not-full", "-f/", default=None)
-@click.option("--verification-status", "--vs")
+@click.option("--verification-status")
 @click.option(
     "--state",
     "-s",
@@ -97,7 +97,7 @@ def create(
         "A reason is required except for ACTIVE."
     ),
 )
-@click.option("--purchase-order", "-p")
+@click.option("--purchase-order")
 @click.option("--dirty/--clean", default=None)
 @click.option("--comment", "-c")
 @click.pass_obj
@@ -151,18 +151,18 @@ def update(
 @tape.command("list", aliases=["ls"])
 @click.option("--all", "-a", is_flag=True)
 @click.option("--media-type", "--mt")
-@click.option("--vendor", "-v")
+@click.option("--vendor")
 @click.option("--logical-library", "--ll")
 @click.option("--tape-pool", "--tp")
 @click.option("--virtual-organization", "--vo")
-@click.option("--full/--not-full", "-f/--nf", default=None)
+@click.option("--full/--not-full", "-f/", default=None)
 @click.option(
     "--state",
     "-s",
     type=click.Choice([f.name for f in TapeState], case_sensitive=False),
     callback=enum_choice(TapeState),
 )
-@click.option("--purchase-order", "-p")
+@click.option("--purchase-order")
 @click.option("--physical-library", "--pl")
 @click.option("--missing-file-copies", "--mfc", is_flag=True)
 @click.pass_obj
@@ -342,7 +342,7 @@ if EXTRA_TPSRV:
     @tape.command()
     @click.argument("vid")
     @click.option("--drive", "-d", required=True)
-    @click.option("--file-size", "-s", type=click.IntRange(1000**3), default=10 * 1024**3, show_default=True)
+    @click.option("--file-size", type=click.IntRange(1000**3), default=10 * 1024**3, show_default=True)
     @click.pass_obj
     def check(obj: AppContext, vid: str, drive: str, file_size: int):
         """Write test files until the end of the tape and verify the data."""
@@ -478,12 +478,12 @@ if EXTRA_TPSRV:
     @tape.command()
     @click.argument("vid", required=False)
     @click.option("--file", type=click.Path(exists=True, readable=True, path_type=Path))
-    @click.option("--srcpool", "--sp")
+    @click.option("--srcpool")
     @click.option("--limit", "-l", type=click.IntRange(min=1))
     @click.option("--drive", "-d", required=True)
-    @click.option("--old-label", "-o")
+    @click.option("--old-label")
     @click.option("--force", is_flag=True)
-    @click.option("--dstpool", "--dp")
+    @click.option("--dstpool")
     @click.pass_obj
     def label(
         obj: AppContext,
@@ -604,8 +604,8 @@ if EXTRA_TPSRV:
     @click.argument("vid", required=False)
     @click.option("--physical-library", "--pl", required=True)
     @click.option("--file", type=click.Path(exists=True, readable=True, path_type=Path))
-    @click.option("--srcpool", "--sp")
-    @click.option("--ioport-capacity", "-c", type=click.IntRange(min=1))
+    @click.option("--srcpool")
+    @click.option("--ioport-capacity", type=click.IntRange(min=1))
     @click.option("--limit", "-l", type=click.IntRange(min=1))
     @click.pass_obj
     def tape_export(

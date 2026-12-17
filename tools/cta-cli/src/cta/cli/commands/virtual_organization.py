@@ -42,7 +42,7 @@ def create(
 @click.option("--disk-instance", "--di")
 @click.option("--read-max-drives", "--rmd", type=click.INT)
 @click.option("--write-max-drives", "--wmd", type=click.INT)
-@click.option("--max-file-size", "--mfs", type=click.INT)
+@click.option("--max-file-size", type=click.INT)
 @click.option("--type", "-t", type=click.Choice(["DEFAULT", "REPACK"]))
 @click.option("--comment", "-c")
 @click.pass_obj

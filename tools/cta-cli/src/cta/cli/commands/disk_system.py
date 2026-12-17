@@ -18,11 +18,11 @@ def disk_system():
 
 @disk_system.command(aliases=["add"])
 @click.argument("name")
-@click.option("--file-regex", "--fr", required=True)
+@click.option("--file-regex", required=True)
 @click.option("--disk-instance", "--di", required=True)
 @click.option("--disk-instance-space", "--dis", required=True)
 @click.option("--targeted-free-space", type=BytesType(), required=True)
-@click.option("--sleep-time", "--st", type=DurationType(), required=True)
+@click.option("--sleep-time", type=DurationType(), required=True)
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
 def create(
@@ -50,9 +50,9 @@ def create(
 
 @disk_system.command(aliases=["ch"])
 @click.argument("name")
-@click.option("--file-regex", "--fr")
+@click.option("--file-regex")
 @click.option("--targeted-free-space", type=BytesType())
-@click.option("--sleep-time", "--st", type=DurationType())
+@click.option("--sleep-time", type=DurationType())
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(

@@ -314,7 +314,7 @@ if EXTRA_TPSRV:
     @click.argument("drive_name")
     @click.option("--vid", "-v", required=True)
     @click.option("--file-count", "-n", type=int, default=100, show_default=True)
-    @click.option("--file-size", "-s", type=int, default=10 * 1024**3, show_default=True)
+    @click.option("--file-size", type=int, default=10 * 1024**3, show_default=True)
     @click.pass_obj
     def test(obj: AppContext, drive_name: str, vid: str, file_count: int, file_size: int):
         """Write test files to the tape and verify the data."""
@@ -401,16 +401,13 @@ if EXTRA_TPSRV:
         "-j", "--jobs", type=click.IntRange(min=1), default=8, show_default=True, help="Number of parallel reads."
     )
     @click.option(
-        "-c",
         "--output-content",
         type=click.Choice(["sensors", "prom-metrics"]),
         default="sensors",
         show_default=True,
         help="Choose the content of the output",
     )
-    @click.option(
-        "-o", "--prom-output-file", type=click.Path(dir_okay=False), help="Write metrics to this file atomically"
-    )
+    @click.option("--prom-output-file", type=click.Path(dir_okay=False), help="Write metrics to this file atomically")
     @click.pass_obj
     def sensors_command(
         obj: AppContext,
@@ -424,7 +421,7 @@ if EXTRA_TPSRV:
         if not (bool(drive_names) ^ all):
             raise click.UsageError("Provide either drive names or --all flag")
         if prom_output_file is not None and output_content != "prom-metrics":
-            raise click.UsageError("You can't use --prom-output-file if --output-content/-c is not 'prom-metrics'")
+            raise click.UsageError("--prom-output-file requires --output-content prom-metrics")
 
         drive_name_key = obj.config.tape_server.udev_properties_map.drive_name_key
         context = Context()

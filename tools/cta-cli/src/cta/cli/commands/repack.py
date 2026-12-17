@@ -20,7 +20,6 @@ def repack():
 @click.option("--mount-policy", "--mp", required=True)
 @click.option(
     "--operation",
-    "--action",
     type=click.Choice([o.name for o in RepackOperation], case_sensitive=False),
     default=RepackOperation.BOTH.name,
     callback=enum_choice(RepackOperation),
@@ -28,7 +27,7 @@ def repack():
 )
 @click.option("--buffer-url")
 @click.option("--max-files-to-select", type=click.INT)
-@click.option("--no-recall", "--nr", is_flag=True)
+@click.option("--no-recall", is_flag=True)
 @click.pass_obj
 def create(
     obj: AppContext,

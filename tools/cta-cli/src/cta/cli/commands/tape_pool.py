@@ -17,7 +17,7 @@ def tape_pool():
 @tape_pool.command(aliases=["add"])
 @click.argument("name")
 @click.option("--virtual-organization", "--vo", required=True)
-@click.option("--partial-tape-number", "--ptn", required=True, type=click.INT)
+@click.option("--partial-tape-number", required=True, type=click.INT)
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
 def create(obj: AppContext, name: str, virtual_organization: str, partial_tape_number: int, comment: str):
@@ -34,9 +34,9 @@ def create(obj: AppContext, name: str, virtual_organization: str, partial_tape_n
 @tape_pool.command(aliases=["ch"])
 @click.argument("name")
 @click.option("--virtual-organization", "--vo")
-@click.option("--partial-tape-number", "--ptn", type=click.INT)
-@click.option("--encryption-key", "--ek")
-@click.option("--supply", "-s")
+@click.option("--partial-tape-number", type=click.INT)
+@click.option("--encryption-key")
+@click.option("--supply")
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(
@@ -64,7 +64,7 @@ def update(
 
 @tape_pool.command("list", aliases=["ls"])
 @click.option("--virtual-organization", "--vo")
-@click.option("--encrypted/--not-encrypted", "-e/--ne", default=None)
+@click.option("--encrypted/--not-encrypted", "-e/", default=None)
 @click.pass_obj
 def list_command(obj: AppContext, virtual_organization: str | None, encrypted: bool | None):
     """List CTA tape pools."""

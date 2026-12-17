@@ -99,7 +99,6 @@ def token():
 )
 @click.option(
     "--generation",
-    "--gen",
     type=int,
     help="Generation (version) of the token. Can be used for mass-revocation of tokens by the server.",
     required=True,
@@ -112,7 +111,7 @@ def token():
 )
 @click.option("--password", help="Private key password", type=bytes)
 @click.option("--issuer", default="cta-cli", help="Issuer claim to set in the generated JWT")
-@click.option("--audience", "--aud", help="Audience claim to set in the generated JWT")
+@click.option("--audience", help="Audience claim to set in the generated JWT")
 @click.option("--lifetime", type=int, default=60 * 60 * 24 * 90, help="Token lifetime in seconds", show_default=True)
 @click.option("--jti", help="Set a custom JTI (useful for testing)")
 @click.option(

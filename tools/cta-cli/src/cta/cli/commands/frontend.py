@@ -165,7 +165,6 @@ def frontend():
     help="CA bundle to verify server certificates.",
 )
 @click.option(
-    "-t",
     "--timeout",
     type=click.FloatRange(0, min_open=True),
     default=3.0,
@@ -176,14 +175,13 @@ def frontend():
     "-j", "--jobs", type=click.IntRange(min=1), default=8, show_default=True, help="Number of parallel checks."
 )
 @click.option(
-    "-c",
     "--output-content",
     type=click.Choice(["prom-metrics", "availability", "probe"]),
     default="availability",
     show_default=True,
     help="Choose the content of the output",
 )
-@click.option("-o", "--prom-output-file", type=click.Path(dir_okay=False), help="Write metrics to this file atomically")
+@click.option("--prom-output-file", type=click.Path(dir_okay=False), help="Write metrics to this file atomically")
 @click.pass_obj
 def health_check(
     obj: AppContext,
@@ -198,7 +196,7 @@ def health_check(
 ) -> None:
     """List CTA failed requests."""
     if prom_output_file is not None and output_content != "prom-metrics":
-        raise click.UsageError("You can't use --prom-output-file if --output-content/-c is not 'prometheus'")
+        raise click.UsageError("--prom-output-file requires --output-content prom-metrics")
 
     try:
         services = [Service.parse(s, port) for s in service]

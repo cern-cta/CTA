@@ -57,14 +57,12 @@ def list_command(obj: AppContext, request_type: RequestType | None):
 )
 @click.option(
     "--group-by",
-    "-g",
     type=click.Choice(GROUP_BY_CHOICES),
     callback=normalize_group_by,
     default="tape_pool_name",
 )
 @click.option(
     "--order-by",
-    "-o",
     type=click.Choice(get_args(OrderBy)),
     default="queued_byte_count",
 )

@@ -18,7 +18,7 @@ def media_type():
 @media_type.command(aliases=["add"])
 @click.argument("name")
 @click.option("--cartridge", required=True)
-@click.option("--capacity", "-C", required=True, type=BytesType())
+@click.option("--capacity", required=True, type=BytesType())
 @click.option("--comment", "-c", required=True)
 @click.pass_obj
 def create(obj: AppContext, name: str, cartridge: str, capacity: int, comment: str):
@@ -30,8 +30,8 @@ def create(obj: AppContext, name: str, cartridge: str, capacity: int, comment: s
 @media_type.command(aliases=["ch"])
 @click.argument("name")
 @click.option("--cartridge")
-@click.option("--primary-density-code", "--pdc", type=click.INT)
-@click.option("--secondary-density-code", "--sdc", type=click.INT)
+@click.option("--primary-density-code", type=click.INT)
+@click.option("--secondary-density-code", type=click.INT)
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(

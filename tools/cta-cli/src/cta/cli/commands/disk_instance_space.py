@@ -19,10 +19,9 @@ def disk_instance_space():
 @disk_instance_space.command(aliases=["add"])
 @click.argument("name")
 @click.argument("disk_instance_name")
-@click.option("--free-space-query-url", "--url", required=True)
+@click.option("--free-space-query-url", required=True)
 @click.option(
     "--refresh-interval",
-    "--ri",
     required=True,
     type=DurationType(),
 )
@@ -50,8 +49,8 @@ def create(
 @disk_instance_space.command(aliases=["ch"])
 @click.argument("name")
 @click.argument("disk_instance_name")
-@click.option("--free-space-query-url", "--url")
-@click.option("--refresh-interval", "--ri", type=DurationType())
+@click.option("--free-space-query-url")
+@click.option("--refresh-interval", type=DurationType())
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(
