@@ -79,6 +79,9 @@ spec:
         - name: cta-conf-volume
           mountPath: /etc/cta/cta-cli.conf
           subPath: cta-cli.conf
+        - name: cta-conf-volume
+          mountPath: /etc/cta/cta-cli.toml
+          subPath: cta-cli.toml
         - name: ctaadmin1-jwt
           mountPath: /etc/cta/ctaadmin1.jwt
           subPath: ctaadmin1.jwt

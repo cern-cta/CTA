@@ -397,6 +397,13 @@ def test_fork(frontend: Frontend):
     assert len(list(listing)) > 1
 
 
+def test_endpoint_without_scheme_uses_tls(tmp_path: Path):
+    (tmp_path / "token").write_text("token")
+    client = CtaClientGrpc("127.0.0.1:1", jwt_token_file=str(tmp_path / "token"))
+    with pytest.raises(BackendError, match=r"cannot connect to https://127\.0\.0\.1:1"):
+        client.tape.list()
+
+
 def test_connection_is_lazy_and_reports_why_it_fails(tmp_path: Path):
     token = tmp_path / "token"
     client = CtaClientGrpc("http://127.0.0.1:1", jwt_token_file=str(token))
@@ -413,6 +420,7 @@ def test_connection_is_lazy_and_reports_why_it_fails(tmp_path: Path):
     [
         ("not a url", {}),
         ("ftp://host", {}),
+        ("", {}),
         ("http://host", {"timeout": 0}),
         ("http://host", {"timeout": float("nan")}),
         ("http://host", {"auth_method": "krb5"}),

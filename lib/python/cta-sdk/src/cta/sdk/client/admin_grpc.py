@@ -62,7 +62,7 @@ class CtaClientGrpc(CtaClient):
         The connection is opened by the first command.
 
         Args:
-            endpoint: URL of the admin API (`https://host:port`, or `http://host:port` without TLS).
+            endpoint: The admin API: `host:port` or `https://host:port`, or `http://host:port` to connect without TLS.
             auth_method: How to authenticate: with a token (`"jwt"`, the default), or with the Kerberos ticket of the
                 user (`"kerberos"`), as given by `kinit`.
             jwt_token_file: Path to the file with the JWT token. Only for the `"jwt"` method, which needs it.
@@ -80,7 +80,7 @@ class CtaClientGrpc(CtaClient):
         if (auth_method == "jwt") != (jwt_token_file is not None):
             raise ValueError("The jwt authentication method needs a jwt_token_file, and kerberos does not accept one")
         self._client = _native.AdminClient(
-            endpoint,
+            endpoint if "://" in endpoint else f"https://{endpoint}",
             jwt_token_file=jwt_token_file,
             ca_cert_file=ca_cert_file,
             server_name_override=server_name_override,

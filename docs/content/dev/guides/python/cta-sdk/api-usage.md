@@ -9,8 +9,10 @@ The `get_cta_client` function is the entry point for creating a client. You must
 ```python
 from cta.sdk import CtaClient, get_cta_client
 
-# Initialize the client with the "CTA_ADMIN" backend
-cta_client: CtaClient = get_cta_client("CTA_ADMIN")
+# Initialize the client with the "GRPC" backend
+cta_client: CtaClient = get_cta_client(
+    "GRPC", "cta-admin-api.example.org:17017", jwt_token_file="/etc/cta/token.jwt"
+)
 ```
 
 ## Retrieving Resources
@@ -103,7 +105,7 @@ from cta.sdk.exceptions import (
     BackendError
 )
 
-cta_client = get_cta_client("CTA_ADMIN")
+cta_client = get_cta_client("GRPC", "cta-admin-api.example.org:17017", auth_method="kerberos")
 
 # Handle specific exceptions
 try:

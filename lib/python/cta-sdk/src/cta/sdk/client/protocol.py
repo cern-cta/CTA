@@ -64,7 +64,7 @@ class CtaClient(Protocol):
     Example:
         ```python
         from cta.sdk import get_cta_client
-        client = get_cta_client("CTA_ADMIN")
+        client = get_cta_client("GRPC", "cta-admin-api.example.org:17017", auth_method="kerberos")
         tape = client.tape.get("L12345")
         drives = client.drive.list()
         ```

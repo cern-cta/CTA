@@ -11,17 +11,16 @@ CTA client initialization. It also manages dynamic loading of command modules.
 import importlib
 import pkgutil
 import sys
-from dataclasses import asdict
 from pathlib import Path
 
 import click
 from cta.cli.display.printers import print_models
 from cta.common.config import CtaConfigLoader
 from cta.common.logging import configure_logging
-from cta.sdk import get_cta_client
 from cta.sdk.exceptions import CtaSdkError, WorkflowConfigError, WorkflowRpcError
 from rich.console import Console
 from rich.panel import Panel
+from rich.text import Text
 
 from .click_extension.aliases import ClickAliasedGroup
 from .config import AppConfig
@@ -69,8 +68,7 @@ def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None)
 
     configure_logging(config.logging)
 
-    cta_client = get_cta_client(config.backend, **asdict(getattr(config.backends, config.backend)))
-    ctx.obj = AppContext(config, cta_client)
+    ctx.obj = AppContext(config)
 
 
 @cta.command(aliases=["v"])
@@ -157,7 +155,8 @@ def run(argv: list[str] | None = None) -> None:
             exc.show(file=sys.stderr)
         else:
             console = Console(file=sys.stderr)
-            console.print(Panel(str(exc), title="[red]Error[/red]", title_align="left"))
+            # as text, for the names of sections such as [backends.GRPC] not to be taken as markup
+            console.print(Panel(Text(str(exc)), title="[red]Error[/red]", title_align="left"))
         raise SystemExit(exc.exit_code) from exc
 
 

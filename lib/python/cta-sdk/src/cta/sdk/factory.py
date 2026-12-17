@@ -7,6 +7,7 @@ This module provides a factory function for instantiating the appropriate
 CtaClient implementation based on the requested backend.
 """
 
+import warnings
 from importlib import import_module
 from typing import Any, Literal
 
@@ -22,7 +23,7 @@ def get_cta_client(backend: Literal["CTA_ADMIN", "GRPC", "MOCK"], *args: Any, **
     CtaClient subclass based on the `backend` identifier.
 
     Args:
-        backend: Name of the backend to use. `"CTA_ADMIN"`, `"GRPC"` and `"MOCK"` are supported.
+        backend: Name of the backend to use: `"GRPC"`, `"MOCK"`, or `"CTA_ADMIN"`, which is deprecated.
         *args: Positional arguments forwarded to the client constructor.
         **kwargs: Keyword arguments forwarded to the client constructor.
             For `"CTA_ADMIN"` backend, see
@@ -49,10 +50,11 @@ def get_cta_client(backend: Literal["CTA_ADMIN", "GRPC", "MOCK"], *args: Any, **
         ```python
         from cta.sdk import get_cta_client
 
-        client = get_cta_client("CTA_ADMIN", timeout=120)
+        client = get_cta_client("GRPC", "cta-admin-api.example.org:17017", jwt_token_file="/etc/cta/token.jwt")
         ```
     """
     if backend == "CTA_ADMIN":
+        warnings.warn("The CTA_ADMIN backend is deprecated, use GRPC instead", DeprecationWarning, stacklevel=2)
         return CtaClientCtaAdmin(*args, **kwargs)
     elif backend == "GRPC":
         return CtaClientGrpc(*args, **kwargs)

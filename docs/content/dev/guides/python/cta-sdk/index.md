@@ -2,10 +2,10 @@
 
 `cta-sdk` provides a typed Python interface for administering CTA resources.
 Its `CtaClient` exposes resource DAOs such as `TapeDao` and `DriveDao`, which return typed models.
-The `CTA_ADMIN` backend runs `cta-admin` and parses its output for the caller.
 The `GRPC` backend connects to the admin API of the frontend through the Rust client of CTA.
+The `CTA_ADMIN` backend, which is deprecated, runs `cta-admin` and parses its output for the caller.
 
-The SDK supports streaming results, XRootD SSS authentication through keytab files, and backend interfaces defined with Python protocols.
+The SDK supports streaming results, authentication with JWT tokens or Kerberos, and backend interfaces defined with Python protocols.
 
 ## Architecture
 ```mermaid
@@ -90,8 +90,8 @@ Select a backend with the `get_cta_client` factory function:
 
 | Backend | Use |
 | --- | --- |
-| `CTA_ADMIN` | All resources, through the `cta-admin` command, which cannot restore the files of the recycle bin. |
 | `GRPC` | All resources, through the admin API. |
+| `CTA_ADMIN` | Deprecated. All resources, through the `cta-admin` command, which cannot restore the files of the recycle bin. |
 | `MOCK` | Local development and tests, without a CTA instance. |
 
 !!! note "See also"
@@ -114,7 +114,39 @@ Select a backend with the `get_cta_client` factory function:
 
 The only configuration provided for now, is during the backend instantiation when getting a CtaClient object. The backend can be configured by passing parameters to the `get_cta_client()` function, or directly by using the corresponding CtaClient implementation as `CtaClientCtaAdmin`.
 
+The `GRPC` backend authenticates with a JWT token, read from a file when the first command opens the connection:
+
 ???+ Example
+    ```python
+    from cta.sdk import get_cta_client
+
+    cta_client = get_cta_client(
+        "GRPC",
+        "cta-admin-api.example.org:17017",          # Admin API; http://host:port connects without TLS
+        jwt_token_file="/etc/cta/token.jwt",        # JWT token
+        ca_cert_file="/etc/cta/ca.pem",             # Optional CA certificates (default: those of the system)
+        timeout=60,                                 # Seconds to wait for the frontend (default: 60)
+    )
+    ```
+
+It can authenticate with the Kerberos ticket of the user instead, such as the one given by `kinit`:
+
+???+ Example
+    ```python
+    cta_client = get_cta_client(
+        "GRPC",
+        "cta-admin-api.example.org:17017",
+        auth_method="kerberos",
+    )
+    ```
+
+Each command then starts with a negotiation, as the frontend accepts a Kerberos token for one command only. A long-running program only needs to keep its ticket valid.
+
+The timeout applies to the connection, to the answer to a command, and to each record of a listing rather than to the whole listing.
+
+The deprecated `CTA_ADMIN` backend has its own settings. The SSS keytab is only used by the `cta-admin` of the CTA versions before 6: the later ones authenticate with JWT or Kerberos, as set in `cta_conf_file`.
+
+??? Example
     ```python
     from cta.sdk import get_cta_client
 
@@ -123,7 +155,7 @@ The only configuration provided for now, is during the backend instantiation whe
         "CTA_ADMIN",
         exec_path="/usr/bin/cta-admin",        # Path to cta-admin executable
         timeout=60,                             # Command timeout in seconds (default: 60)
-        sss_keytab_file="/etc/cta/tape-local.sss.keytab",  # Path to XRootD SSS keytab
+        sss_keytab_file="/etc/cta/tape-local.sss.keytab",  # XRootD SSS keytab, before CTA 6
         cta_conf_file="/etc/cta/cta-cli.conf"  # Optional CTA configuration file to specify the frontend to talk too
     )
     ```
@@ -146,34 +178,6 @@ The only configuration provided for now, is during the backend instantiation whe
 
 !!! note
     If `CTAXrdSecSSSKT` is set and the file is readable, it takes precedence over the `sss_keytab_file` parameter. If the keytab file is not available or not readable, the SDK does not set a keytab override.
-
-The `GRPC` backend authenticates with a JWT token, read from a file when the first command opens the connection:
-
-???+ Example
-    ```python
-    cta_client = get_cta_client(
-        "GRPC",
-        "https://cta-admin-api.example.org:17017",  # Admin API; http:// connects without TLS
-        jwt_token_file="/etc/cta/token.jwt",        # JWT token
-        ca_cert_file="/etc/cta/ca.pem",             # Optional CA certificates (default: those of the system)
-        timeout=60,                                 # Seconds to wait for the frontend (default: 60)
-    )
-    ```
-
-It can authenticate with the Kerberos ticket of the user instead, such as the one given by `kinit`:
-
-???+ Example
-    ```python
-    cta_client = get_cta_client(
-        "GRPC",
-        "https://cta-admin-api.example.org:17017",
-        auth_method="kerberos",
-    )
-    ```
-
-Each command then starts with a negotiation, as the frontend accepts a Kerberos token for one command only. A long-running program only needs to keep its ticket valid.
-
-The timeout applies to the connection, to the answer to a command, and to each record of a listing rather than to the whole listing.
 
 ## Native module
 

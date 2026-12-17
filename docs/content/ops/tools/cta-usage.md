@@ -241,13 +241,12 @@ The CLI walks the precedence list above; if none of the locations exist it falls
 ### Authentication errors
 
 ```bash
-# Verify the keytab exists and is readable
-ls -l /etc/cta/tape-local.sss.keytab
-test -r /etc/cta/tape-local.sss.keytab && echo OK || echo NOT-READABLE
+# JWT: verify that the token file is readable
+test -r /etc/cta/admin-jwt-token && echo OK || echo NOT-READABLE
 
-# Override the keytab for a single shell
-export CTAXrdSecSSSKT=/path/to/custom.keytab
-cta tape list --all
+# Kerberos: verify that there is a valid ticket, or get one
+klist
+kinit
 ```
 
 ### Command timeouts
@@ -255,7 +254,7 @@ cta tape list --all
 Bump the backend timeout in your config file:
 
 ```toml
-[backends.CTA_ADMIN]
+[backends.GRPC]
 timeout = 120  # seconds, default 60
 ```
 

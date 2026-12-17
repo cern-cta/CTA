@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {{- if .Values.cli.enabled }}
 {{- $conf := .Values.cli.conf.cta }}
+{{- $jwtTokenPath := "/etc/cta/ctaadmin1.jwt" }}
 
 apiVersion: v1
 kind: ConfigMap
@@ -18,6 +19,18 @@ data:
 
     grpc.tls.chain_cert_path {{ $conf.grpc.tls.chain_cert_path }}
     grpc.cta_admin_auth_method {{ $conf.grpc.cta_admin_auth_method }}
-    grpc.jwt_token_path /etc/cta/ctaadmin1.jwt
+    grpc.jwt_token_path {{ $jwtTokenPath }}
+
+  # Configuration of the cta command; cta-cli.conf is the one of cta-admin.
+  cta-cli.toml: |-
+    [backends.GRPC]
+      endpoint = {{ $conf.endpoint | quote }}
+      ca_cert_file = {{ $conf.grpc.tls.chain_cert_path | quote }}
+      {{- if eq $conf.grpc.cta_admin_auth_method "krb5" }}
+      auth_method = "kerberos"
+      {{- else }}
+      auth_method = "jwt"
+      jwt_token_file = {{ $jwtTokenPath | quote }}
+      {{- end }}
 
 {{- end }}

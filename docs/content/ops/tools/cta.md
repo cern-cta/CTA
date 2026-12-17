@@ -25,18 +25,46 @@ See the [system requirements](../../dev/guides/python/cta-tapeserver-sdk/index.m
 ### Prerequisites
 
 - Python 3.15 or later, in a virtual environment.
-- A reachable CTA frontend, plus the `cta-admin` binary on the host running the CLI.
-- An XRootD SSS keytab for authentication (typically `/etc/cta/tape-local.sss.keytab`).
-- A CTA configuration file (typically `/etc/cta/cta-cli.conf`).
+- The Kerberos library of the system (`krb5-libs`, or `libgssapi-krb5-2` on Debian).
+- A reachable [admin API](../deploy-and-configure/configuration/admin-frontend.md), and either a JWT token or a Kerberos ticket of a CTA administrator.
+  The commands for the local tape hardware do not need it.
 
 ## Configuration
 
 `cta-cli` reads configuration from the following sources, in order of decreasing precedence:
 
 1. Command-line flags (e.g. `--format`, `--log-level`).
-2. Environment variables (e.g. `CTAXrdSecSSSKT` to override the keytab path).
-3. The TOML file pointed at by `--config-file` / `-C`, defaulting to `/etc/cta/cta-cli.toml`.
-4. Built-in defaults (see [AppConfig](../../api/python/cta-cli/reference/config.md#cta.cli.config.AppConfig)).
+2. The TOML file pointed at by `--config-file` / `-C`, defaulting to `/etc/cta/cta-cli.toml`.
+3. Built-in defaults (see [AppConfig](../../api/python/cta-cli/reference/config.md#cta.cli.config.AppConfig)).
+
+### Admin API
+
+The commands managing CTA resources connect to the admin API, which has no default address: set it in `[backends.GRPC]`.
+
+=== "JWT"
+
+    ```toml
+    [backends.GRPC]
+      endpoint       = "cta-admin-api.example.org:17017"
+      jwt_token_file = "/etc/cta/admin-jwt-token"
+    ```
+
+=== "Kerberos"
+
+    ```toml
+    [backends.GRPC]
+      endpoint    = "cta-admin-api.example.org:17017"
+      auth_method = "kerberos"
+    ```
+
+    The commands use the ticket of the user running them, as given by `kinit`.
+
+The connection uses TLS, and trusts the certificate authorities of the system unless `ca_cert_file` is set.
+See [Authentication Configuration](../deploy-and-configure/configuration/authentication.md) for the settings of the API.
+
+!!! warning "Deprecated"
+    `backend = "CTA_ADMIN"` runs the `cta-admin` command instead, with the settings in `[backends.CTA_ADMIN]`. It will be removed.
+    `cta-admin` then authenticates with JWT or Kerberos too, as set in its own [configuration](../deploy-and-configure/configuration/admin-frontend.md#client-side-configuration): SSS keytabs only work with the `cta-admin` of the CTA versions before 6.
 
 ### Reference configuration file
 
@@ -52,11 +80,12 @@ An example file is shipped with the package; you can dump it from the install di
 --8<-- "tools/cta-cli/src/cta/cli/cta-cli.example.toml"
 ```
 
-### Environment overrides
+### Environment variables
 
 | Variable | Effect |
 | --- | --- |
-| `CTAXrdSecSSSKT` | Overrides the SSS keytab path used by the `cta-admin` backend. Takes precedence over `[backends.CTA_ADMIN].sss_keytab_file` when set and readable. |
+| `KRB5CCNAME` | Credential cache with the Kerberos ticket, if it is not the default one of the system. |
+| `CTAXrdSecSSSKT` | Only with the deprecated `CTA_ADMIN` backend and the `cta-admin` of the CTA versions before 6: overrides the SSS keytab path. Takes precedence over `[backends.CTA_ADMIN].sss_keytab_file` when set and readable. |
 
 ## Usage
 

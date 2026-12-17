@@ -47,8 +47,8 @@ class CtaClientCtaAdmin(CtaClient):
             exec_path: Path to the cta-admin executable
                 (default: ``/usr/bin/cta-admin``).
             timeout: Command execution timeout in seconds (default: ``60``).
-            sss_keytab_file: Path to the Kerberos SSS keytab file used for
-                authentication (default: ``/etc/cta/tape-local.sss.keytab``).
+            sss_keytab_file: Path to the XRootD SSS keytab file, only used by
+                the `cta-admin` of the CTA versions before 6 (default: ``/etc/cta/tape-local.sss.keytab``).
                 Overridden by the ``CTAXrdSecSSSKT`` environment variable if
                 set and readable.
             cta_conf_file: Optional path to a CTA configuration file passed
