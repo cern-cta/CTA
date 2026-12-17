@@ -16,9 +16,8 @@ namespace cta::schedulerdb::postgres {
 
 namespace {
 
-// Locks every row of each ARCHIVE_REQUEST_ID group, in one round trip and in sorted order. Taking a
-// group whole, and always in the same order, is what lets concurrent settlements of overlapping
-// groups serialise instead of deadlocking.
+// Locks each ARCHIVE_REQUEST_ID group whole, in one round trip and always in the same order, so
+// concurrent settlements of overlapping groups serialise instead of deadlocking.
 void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& requestIds) {
   if (requestIds.empty()) {
     return;
@@ -44,7 +43,7 @@ void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& req
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
   auto rset = stmt.executeQuery();
   while (rset.next()) {
-    // Draining the result is the point; the rows themselves are not used.
+    // Draining the result is the point; the rows are not used.
   }
 }
 
@@ -213,9 +212,8 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
     jobids_sqlpart += piece;
   }
 
-  // Lock every row of each touched request group, sorted, BEFORE reading completion state.
-  // Otherwise two mounts finishing the last two copies of one request can each read the other as
-  // "not settled yet" and both park their copy, stranding the group.
+  // Before reading completion state: otherwise two mounts finishing the last two copies each read
+  // the other as unsettled and both park, stranding the group.
   std::set<uint64_t> requestIds;
   {
     std::string sql =
@@ -232,13 +230,9 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
   }
   lockArchiveRequestGroupRows(txn, requestIds);
 
-  /* How this one statement settles the group:
-   * - sibling_settlement counts siblings at a wait status, or terminally failed, toward
-   *   REQUEST_JOB_COUNT;
-   * - an incomplete group parks only the target rows; a complete one widens the UPDATE to the
-   *   whole ARCHIVE_REQUEST_ID, so the group settles exactly once and the reporter needs no
-   *   completeness check of its own (docs: pgsched failure-handling.md, "Who fails together");
-   * - the STATUS exclusions skip rows a replay already decided (see the bind below).
+  /* One statement, so the group settles exactly once and the reporter needs no completeness check:
+   * siblings at a wait status or terminally failed count toward REQUEST_JOB_COUNT; an incomplete
+   * group parks only the target rows, a complete one widens the UPDATE to the whole request.
    */
   std::string sql = R"SQL(
       WITH target_success_multicopy AS (
@@ -295,10 +289,9 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
         AND aj2.STATUS <> :STATUS_FAILED4::ARCHIVE_JOB_STATUS
         AND aj2.STATUS <> :STATUS_ALREADY_SUCCESS::ARCHIVE_JOB_STATUS;
   )SQL";
-  // :STATUS_ALREADY_SUCCESS keeps the transition monotonic: a retryWithBackoff() replay of a
-  // committed-but-unacked write must not demote an already-settled row back to the wait status.
-  // Distinct placeholder names binding the same value are required, the statement parser
-  // (ParamNameToIdx) rejects a repeated :name.
+  // Keeps the transition monotonic: a replay of a committed-but-unacked write must not demote an
+  // already-settled row back to the wait status. The names repeat because the parser rejects a
+  // reused :name, not because the values differ.
   auto stmt = txn.getConn().createStmt(sql);
   stmt.bindString(":STATUS_READY_FOR_REPORTING", to_string(newStatus));
   stmt.bindString(":STATUS_ALREADY_SUCCESS", to_string(newStatus));
@@ -771,9 +764,8 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   } else {
     return 0;
   }
-  // Guarded on STATUS still being the active-transfer status: a sibling in the same batch, or a
-  // concurrent mount, can have terminally settled this row's whole ARCHIVE_REQUEST_ID already, and
-  // an unguarded DELETE by JOB_ID would silently undo that settlement.
+  // Guarded on the row still being at the active-transfer status: a sibling or a concurrent mount
+  // may have settled the whole request already, and requeueing would silently undo that.
   sql += " AND STATUS = :ACTIVE_STATUS::ARCHIVE_JOB_STATUS";
   sql += R"SQL(
         RETURNING *
@@ -873,8 +865,7 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
   stmt.bindString(":STATUS", to_string(newStatus));
-  // Same value as :STATUS; bound separately because this file names one placeholder per textual
-  // occurrence rather than reusing a name within a statement.
+  // Same value as :STATUS; a separate name because the parser rejects a reused one.
   stmt.bindString(":ACTIVE_STATUS", to_string(newStatus));
   stmt.bindString(":FAILURE_LOG", "UNPROCESSED_TASK_QUEUE_JOB_REQUEUED");
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveArchiveBackToPending);
