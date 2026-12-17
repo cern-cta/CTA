@@ -3044,6 +3044,108 @@ TEST_P(cta_catalogue_ArchiveFileTest, DISABLED_concurrent_filesWrittenToTape_man
   }
 }
 
+TEST_P(cta_catalogue_ArchiveFileTest, getArchiveFileByIds_returns_existing_in_bunch) {
+  const bool logicalLibraryIsDisabled = false;
+  const uint64_t nbPartialTapes = 2;
+  const std::string encryptionKeyName = "encryption_key_name";
+  const std::vector<std::string> supply;
+  const std::string diskInstance = m_diskInstance.name;
+  std::optional<std::string> physicalLibraryName;
+
+  m_catalogue->MediaType()->createMediaType(m_admin, m_mediaType);
+  m_catalogue->LogicalLibrary()->createLogicalLibrary(m_admin,
+                                                      m_tape1.logicalLibraryName,
+                                                      logicalLibraryIsDisabled,
+                                                      physicalLibraryName,
+                                                      "Create logical library");
+  m_catalogue->DiskInstance()->createDiskInstance(m_admin, m_diskInstance.name, m_diskInstance.comment);
+  m_catalogue->VO()->createVirtualOrganization(m_admin, m_vo);
+  m_catalogue->TapePool()->createTapePool(m_admin,
+                                          m_tape1.tapePoolName,
+                                          m_vo.name,
+                                          nbPartialTapes,
+                                          encryptionKeyName,
+                                          supply,
+                                          "Create tape pool");
+  m_catalogue->Tape()->createTape(m_admin, m_tape1);
+  m_catalogue->StorageClass()->createStorageClass(m_admin, m_storageClassSingleCopy);
+
+  auto writeFile = [&](uint64_t archiveFileId, const std::string& diskFileId, uint64_t fSeq) {
+    auto writtenUP = std::make_unique<cta::catalogue::TapeFileWritten>();
+    auto& written = *writtenUP;
+    std::set<cta::catalogue::TapeItemWrittenPointer> writtenSet;
+    writtenSet.insert(writtenUP.release());
+    written.archiveFileId = archiveFileId;
+    written.diskInstance = diskInstance;
+    written.diskFileId = diskFileId;
+    written.diskFileOwnerUid = PUBLIC_DISK_USER;
+    written.diskFileGid = PUBLIC_DISK_GROUP;
+    written.size = 1;
+    written.checksumBlob.insert(cta::checksum::ADLER32, "1234");
+    written.storageClassName = m_storageClassSingleCopy.name;
+    written.vid = m_tape1.vid;
+    written.fSeq = fSeq;
+    written.blockId = 4321 + fSeq;
+    written.copyNb = 1;
+    written.tapeDrive = "tape_drive";
+    m_catalogue->TapeFile()->filesWrittenToTape(writtenSet);
+  };
+  writeFile(1111, "d1111", 1);
+  writeFile(2222, "d2222", 2);
+
+  // A dual-copy file: each copy is written in its own tape session (one tape each), and the batched
+  // read must GROUP both tape files under ONE ArchiveFile.
+  m_catalogue->Tape()->createTape(m_admin, m_tape2);  // same pool/library as tape1, VID "VIDTWO"
+  m_catalogue->StorageClass()->createStorageClass(m_admin, m_storageClassDualCopy);
+  auto writeCopy = [&](const std::string& vid, uint64_t fSeq, uint8_t copyNb) {
+    auto writtenUP = std::make_unique<cta::catalogue::TapeFileWritten>();
+    auto& written = *writtenUP;
+    written.archiveFileId = 3333;
+    written.diskInstance = diskInstance;
+    written.diskFileId = "d3333";
+    written.diskFileOwnerUid = PUBLIC_DISK_USER;
+    written.diskFileGid = PUBLIC_DISK_GROUP;
+    written.size = 1;
+    written.checksumBlob.insert(cta::checksum::ADLER32, "1234");
+    written.storageClassName = m_storageClassDualCopy.name;
+    written.vid = vid;
+    written.fSeq = fSeq;
+    written.blockId = 5000 + fSeq;
+    written.copyNb = copyNb;
+    written.tapeDrive = "tape_drive";
+    std::set<cta::catalogue::TapeItemWrittenPointer> writtenSet;
+    writtenSet.insert(writtenUP.release());
+    m_catalogue->TapeFile()->filesWrittenToTape(writtenSet);
+  };
+  writeCopy(m_tape1.vid, 3, 1);
+  writeCopy(m_tape2.vid, 1, 2);
+
+  // One batched query returns exactly the ids that exist; a nonexistent id is silently absent (no
+  // exception, unlike getArchiveFileById()).
+  const std::set<uint64_t> ids {1111, 2222, 3333, 9999};
+  const auto files = m_catalogue->ArchiveFile()->getArchiveFileByIds(ids);
+  ASSERT_EQ(3U, files.size());
+  std::map<uint64_t, cta::common::dataStructures::ArchiveFile> byId;
+  for (const auto& f : files) {
+    byId[f.archiveFileID] = f;
+  }
+  ASSERT_EQ(1U, byId.count(1111));
+  ASSERT_EQ(1U, byId.count(2222));
+  ASSERT_EQ(1U, byId.count(3333));
+  ASSERT_EQ(0U, byId.count(9999));
+  ASSERT_EQ(1U, byId[1111].tapeFiles.size());
+  const auto tapeFileItor = byId[1111].tapeFiles.find(1);
+  ASSERT_NE(tapeFileItor, byId[1111].tapeFiles.end());
+  ASSERT_EQ(m_tape1.vid, tapeFileItor->vid);
+  // The dual-copy file's two tape files are grouped under one archive file.
+  ASSERT_EQ(2U, byId[3333].tapeFiles.size());
+  ASSERT_NE(byId[3333].tapeFiles.find(1), byId[3333].tapeFiles.end());
+  ASSERT_NE(byId[3333].tapeFiles.find(2), byId[3333].tapeFiles.end());
+
+  // An empty request short-circuits to an empty result.
+  ASSERT_TRUE(m_catalogue->ArchiveFile()->getArchiveFileByIds(std::set<uint64_t> {}).empty());
+}
+
 TEST_P(cta_catalogue_ArchiveFileTest, filesWrittenToTape_1_archive_file_1_tape_copy) {
   const bool logicalLibraryIsDisabled = false;
   const uint64_t nbPartialTapes = 2;
