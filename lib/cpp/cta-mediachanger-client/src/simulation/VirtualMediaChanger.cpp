@@ -73,14 +73,17 @@ namespace cta::mediachanger {
 
 VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
                                          std::string logicalLibrary,
-                                         std::filesystem::path baseDir)
+                                         std::filesystem::path baseDir,
+                                         bool simulateMountDelay)
     : m_driveName(std::move(driveName)),
       m_layout(std::move(baseDir), std::move(logicalLibrary)) {
   const auto config =
     runtime::loadFromToml<common::simulation::VirtualLibraryFileConfig>(m_layout.configFile().string());
   m_changerTimeoutMs = config.library.changer_timeout_ms;
-  m_mountDurationMinMs = config.library.mount_duration_min_ms;
-  m_mountDurationMaxMs = config.library.mount_duration_max_ms;
+  if (simulateMountDelay) {
+    m_mountDurationMinMs = config.library.mount_duration_min_ms;
+    m_mountDurationMaxMs = config.library.mount_duration_max_ms;
+  }
 
   std::filesystem::create_directories(m_layout.driveDirectory(m_driveName));
   std::filesystem::create_directories(m_layout.changerDirectory());

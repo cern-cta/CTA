@@ -401,12 +401,14 @@ void TapeLabelCmd::readAndSetConfiguration(const std::string& userName,
                                                          m_logicalLibrary,
                                                          m_devFilename,
                                                          m_rawLibrarySlot);
+  // Labeling initializes virtual media without simulating robot transport time.
   m_mc = cta::mediachanger::createMediaChanger(driveInfo,
                                                tapedConfig.rmcd.host,
                                                tapedConfig.rmcd.port,
                                                tapedConfig.rmcd.request_timeout_secs,
                                                tapedConfig.rmcd.request_attempts,
-                                               m_log);
+                                               m_log,
+                                               /*simulateMountDelay=*/false);
 
   // Configure catalogue
   m_catalogue = cta::catalogue::createCatalogue(CATALOGUE_CONFIG_PATH, {.listingConnections = 0}, m_log);

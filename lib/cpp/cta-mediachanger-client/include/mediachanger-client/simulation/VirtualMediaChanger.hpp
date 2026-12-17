@@ -18,7 +18,10 @@ namespace cta::mediachanger {
 /// A shared lock serializes moves through the library's changer directory.
 class VirtualMediaChanger : public MediaChangerProxy {
 public:
-  VirtualMediaChanger(std::string driveName, std::string logicalLibrary, std::filesystem::path baseDir);
+  VirtualMediaChanger(std::string driveName,
+                      std::string logicalLibrary,
+                      std::filesystem::path baseDir,
+                      bool simulateMountDelay = true);
 
   void mountTapeReadOnly(const std::string& vid, const LibrarySlot& slot) override;
   void mountTapeReadWrite(const std::string& vid, const LibrarySlot& slot) override;

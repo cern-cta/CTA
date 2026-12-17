@@ -17,11 +17,13 @@ std::unique_ptr<MediaChangerProxy> createMediaChanger(const common::dataStructur
                                                       uint16_t rmcPort,
                                                       uint32_t netTimeout,
                                                       uint32_t maxRqstAttempts,
-                                                      log::Logger& log) {
+                                                      log::Logger& log,
+                                                      bool simulateMountDelay) {
   if (driveInfo.isVirtual()) {
     return std::make_unique<VirtualMediaChanger>(driveInfo.driveName,
                                                  driveInfo.logicalLibrary,
-                                                 driveInfo.virtualBaseDirectory());
+                                                 driveInfo.virtualBaseDirectory(),
+                                                 simulateMountDelay);
   }
   if (LibrarySlotParser::parse(driveInfo.rawLibrarySlot).isDummy()) {
     return std::make_unique<DmcProxy>(log);
