@@ -21,7 +21,7 @@
   keywords = ["CTA", "tape", "CERN"]
 
   dynamic      = ["version"]
-  dependencies = ["cta-common", "cta-sdk", "click", "psycopg>=3.2"]
+  dependencies = ["cta-common", "cta-sdk", "click", "psycopg[binary]>=3.2"]
 
   [project.urls]
     Source              = "https://gitlab.cern.ch/cta/CTA/"
