@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <time.h>
+#include <vector>
 
 namespace cta::schedulerdb {
 
@@ -86,6 +87,20 @@ public:
    * @return number of jobs re-queued in the DB
    */
   uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, cta::log::LogContext& logContext) const override;
+  void failTransferBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
+
+  /**
+   * Batch-fail reporting for jobs whose catalogue write succeeded but whose scheduler-DB
+   * state update failed (FailedReportMoveToQueue path).  prepareFailReport() must have
+   * been called on each job before this method to update in-memory retry counters.
+   * User jobs that have exhausted report retries are moved to ARCHIVE_FAILED_QUEUE; the
+   * rest have IS_REPORTING reset so they will be retried. Repack jobs always take the
+   * exhausted-retries branch regardless of counters - see the .cpp for why.
+   */
+  void failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
+
+  void releaseSameMountRequeues(log::LogContext& lc) override;
+
   void setIsRepack(log::LogContext& logContext);
 
 private:
@@ -95,28 +110,14 @@ private:
   common::dataStructures::JobQueueType m_queueType;
   std::shared_ptr<schedulerdb::JobPool<schedulerdb::ArchiveRdbJob>> m_jobPool;
   bool m_isRepack = false;
+  /// Set by failTransferBatch() when a requeued row kept its mount pin (per pending table), so
+  /// releaseSameMountRequeues() only touches tables that can hold one.
+  bool m_pinnedUserRequeues = false;
+  bool m_pinnedRepackRequeues = false;
 
   void recycleTransferredJobs(std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>>& jobsBatch,
                               log::LogContext& lc);
 
-  /*
-   * Refreshes MOUNT_QUEUE_LAST_FETCH for this mount so the dead-mount reclaim routine never
-   * mistakes it for inactive while still fetching OR reporting. Called from getNextJobBatch()
-   * after fetch, and from setJobBatchTransferred()/setRepackJobBatchTransferred() after a
-   * successful report. Runs in its own transaction: piggybacking onto the caller's transaction
-   * would overwrite its query-summary/row-count telemetry (see updateMountQueueLastFetch()).
-   * Non-fatal on failure.
-   *
-   * Skips the round-trip if called again within 5s (tracked by m_lastHeartbeatRefreshEpoch) -
-   * the UPSERT's own WHERE clause already makes that call a server-side no-op, but finding that
-   * out still costs a full round-trip. Matters at scale: small flushMaxFiles/fetchMaxFiles make
-   * a fetch and its following report land close together often enough for this to add up.
-   */
-  void refreshMountLivenessHeartbeat(log::LogContext& lc);
-
-  // Epoch-second of this mount's last heartbeat attempt (0 = never), set BEFORE the attempt so
-  // near-simultaneous callers from different threads only ever race to skip, never to double-call.
-  std::atomic<std::time_t> m_lastHeartbeatRefreshEpoch {0};
   /*
    * Setting a batch of REPACK mount jobs to state which informs
    * the Scheduler that they are ready for reporting

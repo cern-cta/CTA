@@ -530,6 +530,346 @@ uint64_t RetrieveJobQueueRow::requeueFailedJob(Transaction& txn,
   return nrows;
 };
 
+// The SQL below selects d.failure_log with a plain reference, no SQL-side concatenation:
+// d.failure_log (bound from row->failureLogs.value_or("")) already contains m.FAILURE_LOG's old
+// text plus the new entry, since updateJobRowFailureLog() appends onto a field that was itself
+// loaded from this same column - concatenating again here would duplicate the old text.
+uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
+                                                       const std::vector<RetrieveJobQueueRow*>& jobs,
+                                                       bool isRepack) {
+  if (jobs.empty()) {
+    return 0;
+  }
+  const std::string repack_prefix = isRepack ? "REPACK_" : "";
+  const std::string queue_type = isRepack ? "REPACK_RETRIEVE_PENDING" : "RETRIEVE_PENDING";
+
+  std::string values_rows;
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    if (i > 0) {
+      values_rows += ",\n    ";
+    }
+    const std::string s = std::to_string(i);
+    values_rows += "(:JID" + s + "::BIGINT" + ", :TR" + s + "::INTEGER" + ", :RWM" + s + "::INTEGER" + ", :LMWF" + s
+                   + "::BIGINT" + ", :FL" + s + "::TEXT" + ", :VID" + s + "::TEXT" + ", :FSEQ" + s + "::BIGINT"
+                   + ", :CNB" + s + "::SMALLINT" + ", :BID" + s + "::BIGINT)";
+  }
+
+  // Repack only: pre-lock the batch's rows in the canonical order, keeping every blocking
+  // multi-row writer of this table on the same acquisition order (a racing repack cancellation is
+  // unordered by design and tolerated; see cancelRepack()). The user flavour needs none: user
+  // retrieve rows are owned by exactly one mount, concurrent writers' row sets are disjoint, and
+  // the remaining lockers use SKIP LOCKED.
+  if (isRepack && jobs.size() > 1) {
+    std::string ids;
+    for (const auto* row : jobs) {
+      if (!ids.empty()) {
+        ids += ",";
+      }
+      ids += std::to_string(row->jobId);  // decimal, generated from uint64 - safe to inline
+    }
+    const std::string lockSql = "SELECT JOB_ID FROM REPACK_RETRIEVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + ids
+                                + ") ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+    auto lockRset = lockStmt.executeQuery();
+    while (lockRset.next()) {
+      // Draining is the point - see ArchiveJobQueueRow::lockRepackGroupRows()'s comment.
+    }
+  }
+
+  // MOUNT_ID records which mount a within-mount retry belongs to (retries_within_mount > 0;
+  // prepareFailTransfer() sets it to 0 when rotating to a new mount). It is ownership bookkeeping
+  // for operators and the dead-mount pending cleanup, never a claim filter: retrieve claims and
+  // summaries go by VID alone, so a retry left behind at end of session is claimable by the next
+  // mount of the tape immediately.
+  std::string sql2 = R"SQL(
+  WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure,
+               failure_log, vid, fseq, copy_nb, block_id) AS (
+    VALUES )SQL";
+  sql2 += values_rows;
+  sql2 += R"SQL(
+  ),
+  MOVED_ROWS AS (
+    DELETE FROM )SQL";
+  // No status qual, unlike the archive equivalent: that one needs it because archive terminal
+  // failures match whole multi-copy requests by ARCHIVE_REQUEST_ID, so a sibling in the same batch
+  // can move a row this DELETE would otherwise requeue. Retrieve's terminal path matches JOB_ID
+  // only, so the two buckets of one batch never overlap.
+  sql2 += repack_prefix + R"SQL(RETRIEVE_ACTIVE_QUEUE a
+    WHERE a.JOB_ID IN (SELECT d.job_id FROM per_job d)
+    RETURNING a.*
+  ),
+  updated_last_fetch AS (
+    INSERT INTO MOUNT_QUEUE_LAST_FETCH (MOUNT_ID, LAST_UPDATE_TIME, QUEUE_TYPE)
+      SELECT DISTINCT m.MOUNT_ID,
+                      EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT,
+                      :QUEUE_TYPE
+      FROM per_job d
+      JOIN MOVED_ROWS m ON m.JOB_ID = d.job_id
+      WHERE d.retries_within_mount > 0 AND m.MOUNT_ID IS NOT NULL
+    ON CONFLICT (MOUNT_ID, QUEUE_TYPE)
+      DO UPDATE SET
+        LAST_UPDATE_TIME = EXCLUDED.LAST_UPDATE_TIME,
+        QUEUE_TYPE = EXCLUDED.QUEUE_TYPE
+          WHERE MOUNT_QUEUE_LAST_FETCH.LAST_UPDATE_TIME
+            < EXCLUDED.LAST_UPDATE_TIME - 5
+  )
+  INSERT INTO )SQL";
+  sql2 += repack_prefix + "RETRIEVE_PENDING_QUEUE (";
+  if (isRepack) {
+    sql2 += " REPACK_REQUEST_ID, REPACK_REARCHIVE_COPY_NBS, REPACK_REARCHIVE_TAPE_POOLS,";
+  }
+  sql2 += R"SQL(
+    JOB_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, TAPE_POOL, MOUNT_POLICY, PRIORITY,
+    MIN_RETRIEVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME, CHECKSUMBLOB,
+    FSEQ, BLOCK_ID, CREATION_TIME, DISK_INSTANCE, DISK_FILE_ID, DISK_FILE_OWNER_UID, DISK_FILE_GID,
+    DISK_FILE_PATH, RETRIEVE_REPORT_URL, RETRIEVE_ERROR_REPORT_URL, REQUESTER_NAME, REQUESTER_GROUP,
+    DST_URL, STORAGE_CLASS, MAX_TOTAL_RETRIES, MAX_RETRIES_WITHIN_MOUNT, TOTAL_REPORT_RETRIES,
+    MAX_REPORT_RETRIES, VID, ALTERNATE_FSEQS, ALTERNATE_BLOCK_IDS, ALTERNATE_VIDS, ALTERNATE_COPY_NBS,
+    DRIVE, HOST, LOGICAL_LIBRARY, ACTIVITY, DISK_SYSTEM_NAME, FAILURE_LOG,
+    RETRIES_WITHIN_MOUNT, TOTAL_RETRIES, LAST_MOUNT_WITH_FAILURE, STATUS, MOUNT_ID
+  )
+  SELECT )SQL";
+  if (isRepack) {
+    sql2 += " m.REPACK_REQUEST_ID, m.REPACK_REARCHIVE_COPY_NBS, m.REPACK_REARCHIVE_TAPE_POOLS,";
+  }
+  sql2 += R"SQL(
+    m.JOB_ID, m.RETRIEVE_REQUEST_ID, m.REQUEST_JOB_COUNT, m.TAPE_POOL, m.MOUNT_POLICY, m.PRIORITY,
+    m.MIN_RETRIEVE_REQUEST_AGE, m.ARCHIVE_FILE_ID, m.SIZE_IN_BYTES,
+    d.copy_nb, m.START_TIME, m.CHECKSUMBLOB,
+    d.fseq, d.block_id,
+    m.CREATION_TIME, m.DISK_INSTANCE, m.DISK_FILE_ID, m.DISK_FILE_OWNER_UID, m.DISK_FILE_GID,
+    m.DISK_FILE_PATH, m.RETRIEVE_REPORT_URL, m.RETRIEVE_ERROR_REPORT_URL,
+    m.REQUESTER_NAME, m.REQUESTER_GROUP, m.DST_URL, m.STORAGE_CLASS,
+    m.MAX_TOTAL_RETRIES, m.MAX_RETRIES_WITHIN_MOUNT, m.TOTAL_REPORT_RETRIES, m.MAX_REPORT_RETRIES,
+    d.vid, m.ALTERNATE_FSEQS, m.ALTERNATE_BLOCK_IDS, m.ALTERNATE_VIDS, m.ALTERNATE_COPY_NBS,
+    m.DRIVE, m.HOST, m.LOGICAL_LIBRARY, m.ACTIVITY, m.DISK_SYSTEM_NAME,
+    d.failure_log,
+    d.retries_within_mount, d.total_retries, d.last_mount_with_failure,
+    :STATUS,
+    CASE WHEN d.retries_within_mount > 0 THEN m.MOUNT_ID ELSE NULL END
+  FROM MOVED_ROWS m
+  JOIN per_job d ON d.job_id = m.JOB_ID
+  )SQL";
+
+  auto stmt2 = txn.getConn().createStmt(sql2);
+  stmt2.bindString(":STATUS", to_string(RetrieveJobStatus::RJS_ToTransfer));
+  stmt2.bindString(":QUEUE_TYPE", queue_type);
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    const auto* row = jobs[i];
+    const std::string s = std::to_string(i);
+    stmt2.bindUint64(":JID" + s, row->jobId);
+    stmt2.bindUint32(":TR" + s, row->totalRetries);
+    stmt2.bindUint32(":RWM" + s, row->retriesWithinMount);
+    stmt2.bindUint64(":LMWF" + s, row->lastMountWithFailure);
+    stmt2.bindString(":FL" + s, row->failureLogs.value_or(""));
+    stmt2.bindString(":VID" + s, row->vid);
+    stmt2.bindUint64(":FSEQ" + s, row->fSeq);
+    stmt2.bindUint8(":CNB" + s, row->copyNb);
+    stmt2.bindUint64(":BID" + s, row->blockId);
+  }
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveRetrieveToPending);
+  stmt2.executeNonQuery();
+  auto nrows2 = stmt2.getNbAffectedRows();
+  txn.setRowCountForTelemetry(nrows2);
+  return nrows2;
+}
+
+// The SQL below sets FAILURE_LOG = d.failure_log with a plain assignment, no SQL-side
+// concatenation: d.failure_log (bound from row->failureLogs.value_or("")) already has
+// a.FAILURE_LOG's old text plus the new entry appended in memory (updateJobRowFailureLog()) -
+// concatenating again here would duplicate the old text.
+uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
+                                                             const std::vector<RetrieveJobQueueRow*>& jobs,
+                                                             bool isRepack) {
+  if (jobs.empty()) {
+    return 0;
+  }
+  const std::string repack_prefix = isRepack ? "REPACK_" : "";
+  const RetrieveJobStatus newStatus =
+    isRepack ? RetrieveJobStatus::RJS_ToReportToRepackForFailure : RetrieveJobStatus::RJS_ToReportToUserForFailure;
+
+  if (isRepack) {
+    // Pre-lock the batch rows in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order
+    // before the UPDATE below, which would otherwise lock its targets in VALUES order: every
+    // blocking multi-row writer of this table follows this order, so none of them can hold a
+    // later-sorting row while waiting for an earlier one (40P01). A racing repack cancellation is
+    // unordered by design and tolerated; see cancelRepack().
+    std::string ids;
+    for (const auto* row : jobs) {
+      if (!ids.empty()) {
+        ids += ",";
+      }
+      ids += std::to_string(row->jobId);
+    }
+    std::string lockSql = "SELECT JOB_ID FROM REPACK_RETRIEVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + ids
+                          + ") ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+    auto lockStmt = txn.getConn().createStmt(lockSql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+    auto lockRset = lockStmt.executeQuery();
+    while (lockRset.next()) {
+      // Draining is the point - see ArchiveJobQueueRow::lockRepackGroupRows()'s comment.
+    }
+  }
+
+  std::string values_rows;
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    if (i > 0) {
+      values_rows += ",\n    ";
+    }
+    const std::string s = std::to_string(i);
+    values_rows += "(:JID" + s + "::BIGINT, :TR" + s + "::INTEGER, :RWM" + s + "::INTEGER, :LMWF" + s + "::BIGINT, :FL"
+                   + s + "::TEXT)";
+  }
+
+  // JOB_ID alone is sufficient: this runs inside the live mount session owning these rows, and
+  // recovery only acts on a mount already classified dead, which means its session ended and its
+  // last write is committed (see RelationalDB::getDeadMounts()).
+  std::string sql = R"SQL(
+  WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure, failure_log) AS (
+    VALUES )SQL";
+  sql += values_rows;
+  sql += R"SQL(
+  )
+  UPDATE )SQL";
+  sql += repack_prefix + R"SQL(RETRIEVE_ACTIVE_QUEUE a
+  SET
+    STATUS = :STATUS,
+    TOTAL_RETRIES = d.total_retries,
+    RETRIES_WITHIN_MOUNT = d.retries_within_mount,
+    LAST_MOUNT_WITH_FAILURE = d.last_mount_with_failure,
+    FAILURE_LOG = d.failure_log,
+    LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
+  FROM per_job d
+  WHERE a.JOB_ID = d.job_id
+  )SQL";
+
+  auto stmt1 = txn.getConn().createStmt(sql);
+  stmt1.bindString(":STATUS", to_string(newStatus));
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    const auto* row = jobs[i];
+    const std::string s = std::to_string(i);
+    stmt1.bindUint64(":JID" + s, row->jobId);
+    stmt1.bindUint32(":TR" + s, row->totalRetries);
+    stmt1.bindUint32(":RWM" + s, row->retriesWithinMount);
+    stmt1.bindUint64(":LMWF" + s, row->lastMountWithFailure);
+    stmt1.bindString(":FL" + s, row->failureLogs.value_or(""));
+  }
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRetrieve);
+  stmt1.executeNonQuery();
+  auto nrows1 = stmt1.getNbAffectedRows();
+  txn.setRowCountForTelemetry(nrows1);
+  return nrows1;
+}
+
+uint64_t RetrieveJobQueueRow::failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs) {
+  if (jobs.empty()) {
+    return 0;
+  }
+
+  std::string values_rows;
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    if (i > 0) {
+      values_rows += ",\n    ";
+    }
+    const std::string s = std::to_string(i);
+    values_rows += "(:JID" + s + "::BIGINT, :TRR" + s + "::SMALLINT, :RFL" + s + "::TEXT)";
+  }
+
+  std::string sql = R"SQL(
+  WITH per_job(job_id, total_report_retries, report_failure_log) AS (
+    VALUES )SQL";
+  sql += values_rows;
+  sql += R"SQL(
+  )
+  UPDATE RETRIEVE_ACTIVE_QUEUE a
+  SET
+    TOTAL_REPORT_RETRIES = d.total_report_retries,
+    IS_REPORTING = FALSE,
+    REPORT_FAILURE_LOG = d.report_failure_log,
+    LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
+  FROM per_job d
+  WHERE a.JOB_ID = d.job_id
+  )SQL";
+
+  auto stmt = txn.getConn().createStmt(sql);
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    const auto* row = jobs[i];
+    const std::string s = std::to_string(i);
+    stmt.bindUint64(":JID" + s, row->jobId);
+    stmt.bindUint32(":TRR" + s, row->totalReportRetries);
+    stmt.bindString(":RFL" + s, row->reportFailureLogs.value_or(""));
+  }
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRetrieve);
+  stmt.executeNonQuery();
+  const auto nrows = stmt.getNbAffectedRows();
+  txn.setRowCountForTelemetry(nrows);
+  return nrows;
+}
+
+uint64_t RetrieveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
+                                                           const std::vector<RetrieveJobQueueRow*>& jobs) {
+  if (jobs.empty()) {
+    return 0;
+  }
+
+  std::string values_rows;
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    if (i > 0) {
+      values_rows += ",\n    ";
+    }
+    const std::string s = std::to_string(i);
+    values_rows += "(:JID" + s + "::BIGINT, :TRR" + s + "::SMALLINT, :RFL" + s + "::TEXT)";
+  }
+
+  // Step 1: write the terminal status and the counters, reset IS_REPORTING in the ACTIVE queue.
+  // STATUS = ReadyForDeletion lands in RETRIEVE_FAILED_QUEUE with that status - the column
+  // `cta-admin failedrequest ls` shows. Safe to set in step 1 here, unlike the archive user path
+  // in ArchiveJobQueue.cpp's failReportBatchExceedRetries(): the move below is a separate
+  // statement, so the row is modified once per statement and PostgreSQL does not discard the
+  // DELETE.
+  std::string sql = R"SQL(
+  WITH per_job(job_id, total_report_retries, report_failure_log) AS (
+    VALUES )SQL";
+  sql += values_rows;
+  sql += R"SQL(
+  )
+  UPDATE RETRIEVE_ACTIVE_QUEUE a
+  SET
+    STATUS = :STATUS::RETRIEVE_JOB_STATUS,
+    TOTAL_REPORT_RETRIES = d.total_report_retries,
+    IS_REPORTING = FALSE,
+    REPORT_FAILURE_LOG = d.report_failure_log,
+    LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
+  FROM per_job d
+  WHERE a.JOB_ID = d.job_id
+  )SQL";
+
+  auto stmt = txn.getConn().createStmt(sql);
+  stmt.bindString(":STATUS", to_string(RetrieveJobStatus::ReadyForDeletion));
+  for (size_t i = 0; i < jobs.size(); ++i) {
+    const auto* row = jobs[i];
+    const std::string s = std::to_string(i);
+    stmt.bindUint64(":JID" + s, row->jobId);
+    stmt.bindUint32(":TRR" + s, row->totalReportRetries);
+    stmt.bindString(":RFL" + s, row->reportFailureLogs.value_or(""));
+  }
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRetrieve);
+  stmt.executeNonQuery();
+  const auto nrows = stmt.getNbAffectedRows();
+  txn.setRowCountForTelemetry(nrows);
+
+  // Step 2: move updated rows to RETRIEVE_FAILED_QUEUE
+  std::vector<std::string> jobIds;
+  jobIds.reserve(jobs.size());
+  for (const auto* row : jobs) {
+    jobIds.push_back(std::to_string(row->jobId));
+  }
+  moveJobBatchToFailedQueueTable(txn, jobIds, false /* isRepack: never true here, see caller's comment */);
+
+  return nrows;
+}
+
 uint64_t RetrieveJobQueueRow::requeueJobBatch(Transaction& txn,
                                               RetrieveJobStatus newStatus,
                                               const std::list<std::string>& jobIDs,

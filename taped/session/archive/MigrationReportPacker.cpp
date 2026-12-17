@@ -37,6 +37,16 @@ MigrationReportPacker::MigrationReportPacker(cta::ArchiveMount* archiveMount,
 MigrationReportPacker::~MigrationReportPacker() {
   cta::threading::MutexLocker ml(m_producterProtection);
   try {
+#ifdef CTA_PGSCHED
+    // Anything still accumulated here was lost: the caller must waitThread() before destruction,
+    // and WorkerThread::run()'s exit path flushes m_failedArchiveJobs before returning. Logged
+    // only - flushing from here would need the join this destructor must not do.
+    if (!m_failedArchiveJobs.empty()) {
+      cta::log::ScopedParamContainer(m_lc)
+        .add("failedJobsLostInQueue", m_failedArchiveJobs.size())
+        .log(cta::log::WARNING, "In MigrationReportPacker::~MigrationReportPacker(): failed jobs lost in queue.");
+    }
+#endif
     cta::log::ScopedParamContainer params(m_lc);
     if (m_successfulArchiveJobs.size() > 0) {
       params.add("successfulJobsLostInQueue", m_successfulArchiveJobs.size());
@@ -187,6 +197,21 @@ void MigrationReportPacker::ReportFileNotArchived::execute(MigrationReportPacker
                           "In MigrationReportPacker::ReportFileNotArchived::execute(): "
                           "reporting file not archived after exception.");
   }
+
+#ifdef CTA_PGSCHED
+  // Tape catalogue record first: the accumulate below moves the job object.
+  reportPacker.m_skippedFiles.push(cta::catalogue::TapeItemWritten());
+  auto& tapeItem = reportPacker.m_skippedFiles.back();
+  tapeItem.fSeq = m_failedArchiveJob->tapeFile.fSeq;
+  tapeItem.tapeDrive = reportPacker.m_archiveMount->getDrive();
+  tapeItem.vid = m_failedArchiveJob->tapeFile.vid;
+  // Accumulate; the DB write happens in one batch via flushFailedJobs().
+  m_failedArchiveJob->prepareFailTransfer(m_failureLog);
+  reportPacker.m_failedArchiveJobs.push_back(std::move(m_failedArchiveJob));
+  if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::c_failedJobsBatchMax) {
+    reportPacker.flushFailedJobs(reportPacker.m_lc);
+  }
+#else
   try {
     m_failedArchiveJob->transferFailed(m_failureLog, reportPacker.m_lc);
   } catch (cta::exception::NoSuchObject& ex) {
@@ -212,6 +237,7 @@ void MigrationReportPacker::ReportFileNotArchived::execute(MigrationReportPacker
   tapeItem.fSeq = m_failedArchiveJob->tapeFile.fSeq;
   tapeItem.tapeDrive = reportPacker.m_archiveMount->getDrive();
   tapeItem.vid = m_failedArchiveJob->tapeFile.vid;
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -276,12 +302,42 @@ void MigrationReportPacker::ReportLastBatchError::execute(MigrationReportPacker&
       "In MigrationReportPacker::ReportLastBatchError::execute(): call to requeueJobBatch threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
+#ifdef CTA_PGSCHED
+  reportPacker.flushFailedJobs(reportPacker.m_lc);
+#endif
 }
 
 //------------------------------------------------------------------------------
 //ReportFlush::execute
 //------------------------------------------------------------------------------
 void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPacker) {
+#ifdef CTA_PGSCHED
+  if (!reportPacker.m_failedJobReported) {
+    // We can receive double flushes when the periodic flush happens
+    // right before the end of session (which triggers also a flush)
+    // We refrain from sending an empty report to the client in this case.
+    if (reportPacker.m_successfulArchiveJobs.empty() && reportPacker.m_skippedFiles.empty()) {
+      reportPacker.m_lc.log(cta::log::INFO,
+                            "Received a flush report from tape, but had no file to report to client. Doing nothing.");
+      return;
+    }
+    // A throw propagates: the worker loop ends and run()'s exit-path flush covers the accumulator.
+    reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
+  } else {
+    // Individual file failures are soft under pgsched - the session continues, so a flush after a
+    // failure is normal. Commit pending successes first; flushFailedJobs() below must always run.
+    try {
+      reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
+    } catch (const cta::exception::Exception& ex) {
+      cta::log::ScopedParamContainer params(reportPacker.m_lc);
+      params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
+      reportPacker.m_lc.log(cta::log::ERR,
+                            "In MigrationReportPacker::ReportFlush::execute(): failed to report successful jobs; "
+                            "proceeding to flush failed jobs.");
+    }
+  }
+  reportPacker.flushFailedJobs(reportPacker.m_lc);
+#else
   if (!reportPacker.m_failedJobReported) {
     // We can receive double flushes when the periodic flush happens
     // right before the end of session (which triggers also a flush)
@@ -363,6 +419,7 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
     // This is an abnormal situation: we should never flush after an error!
     reportPacker.m_lc.log(cta::log::ALERT, "Received a flush after an error: sending file errors to client");
   }
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -379,6 +436,9 @@ void MigrationReportPacker::ReportEndofSession::execute(MigrationReportPacker& r
   reportPacker.m_continue = false;
   reportPacker.m_lc.log(cta::log::DEBUG,
                         "In MigrationReportPacker::ReportEndofSession::execute(): reporting session complete.");
+#ifdef CTA_PGSCHED
+  reportPacker.flushFailedJobs(reportPacker.m_lc);
+#endif
   reportPacker.m_archiveMount->complete();
   const char* reason = "completed";
   switch (m_reason) {
@@ -409,6 +469,13 @@ void MigrationReportPacker::ReportError::execute(MigrationReportPacker& reportPa
     reportPacker.m_lc.log(cta::log::ERR,
                           "In MigrationReportPacker::ReportError::execute(): failing archive job after exception.");
   }
+#ifdef CTA_PGSCHED
+  m_failedArchiveJob->prepareFailTransfer(m_failureLog);
+  reportPacker.m_failedArchiveJobs.push_back(std::move(m_failedArchiveJob));
+  if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::c_failedJobsBatchMax) {
+    reportPacker.flushFailedJobs(reportPacker.m_lc);
+  }
+#else
   try {
     m_failedArchiveJob->transferFailed(m_failureLog, reportPacker.m_lc);
   } catch (cta::exception::NoSuchObject& ex) {
@@ -428,7 +495,62 @@ void MigrationReportPacker::ReportError::execute(MigrationReportPacker& reportPa
       "In MigrationReportPacker::ReportError::execute(): call to m_failedArchiveJob->failed() threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
+#endif
 }
+
+#ifdef CTA_PGSCHED
+//------------------------------------------------------------------------------
+// flushFailedJobs
+//------------------------------------------------------------------------------
+void MigrationReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
+  // Worker-thread only, like all this class's accumulators - no locking needed.
+  if (m_failedArchiveJobs.empty()) {
+    return;
+  }
+  cta::log::ScopedParamContainer params(lc);
+  params.add("failedBatchSize", m_failedArchiveJobs.size());
+  lc.log(cta::log::INFO, "In MigrationReportPacker::flushFailedJobs(): flushing batch of failed archive jobs.");
+  try {
+    m_archiveMount->failTransferBatch(m_failedArchiveJobs, lc);
+  } catch (const cta::exception::Exception& ex) {
+    cta::log::ScopedParamContainer p(lc);
+    p.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
+    m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
+    lc.log(cta::log::ERR,
+           "In MigrationReportPacker::flushFailedJobs(): failTransferBatch threw; jobs will be rescued by GC.");
+    lc.logBacktrace(cta::log::INFO, ex.backtrace());
+  }
+  m_failedArchiveJobs.clear();
+}
+
+//------------------------------------------------------------------------------
+// reportSuccessfulJobsBatch
+//------------------------------------------------------------------------------
+void MigrationReportPacker::reportSuccessfulJobsBatch(cta::log::LogContext& lc) {
+  if (m_successfulArchiveJobs.empty() && m_skippedFiles.empty()) {
+    return;
+  }
+  std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> failedToReportArchiveJobs;
+  try {
+    cta::utils::Timer t;
+    cta::log::ScopedParamContainer params(lc);
+    params.add("successfulBatchSize", m_successfulArchiveJobs.size());
+    m_archiveMount->reportJobsBatchTransferred(m_successfulArchiveJobs, m_skippedFiles, failedToReportArchiveJobs, lc);
+    params.add("reportJobsBatchTime", t.secs()).add("failedToReportBatchSize", failedToReportArchiveJobs.size());
+    lc.log(
+      cta::log::INFO,
+      "In MigrationReportPacker::reportSuccessfulJobsBatch(): successfully reported batch of archive jobs to disk.");
+  } catch (const cta::ArchiveMount::FailedReportCatalogueUpdate& ex) {
+    // Nothing reached the catalogue: plain transfer failures. Re-thrown for the caller.
+    m_archiveMount->failTransferBatch(failedToReportArchiveJobs, ex.getMessageValue(), lc);
+    throw;
+  } catch (const cta::ArchiveMount::FailedReportMoveToQueue& ex) {
+    // On tape and catalogued; only the scheduler-DB bookkeeping write failed. Re-thrown.
+    m_archiveMount->failReportBatch(failedToReportArchiveJobs, ex.getMessageValue(), lc);
+    throw;
+  }
+}
+#endif  // CTA_PGSCHED
 
 //------------------------------------------------------------------------------
 //WorkerThread::WorkerThread
@@ -492,6 +614,29 @@ void MigrationReportPacker::WorkerThread::run() {
            "results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   }
+#ifdef CTA_PGSCHED
+  // Exit-path flush: a no-op after the normal end-of-session (which already flushed), but an
+  // exception from rep->execute() breaks out of the loop without it - still on the worker thread
+  // with m_archiveMount valid, so the accumulator is not silently dropped.
+  try {
+    m_parent.flushFailedJobs(lc);
+  } catch (...) {
+    lc.log(cta::log::ERR,
+           "In MigrationReportPacker::WorkerThread::run(): exit-path flushFailedJobs() threw; failed "
+           "jobs will be rescued by GC.");
+  }
+
+  // This session fetches no more work, and a failure in its final batch always requeues after the
+  // mount's last fetch, so nothing would ever re-pop a still pinned retry: make the pins this mount
+  // left claimable by the next mount now, instead of after the dead-mount pending-queue cleanup.
+  try {
+    m_parent.m_archiveMount->releaseSameMountRequeues(lc);
+  } catch (...) {
+    lc.log(cta::log::ERR,
+           "In MigrationReportPacker::WorkerThread::run(): exit-path releaseSameMountRequeues() threw; "
+           "pins will be released by the dead-mount pending-queue cleanup.");
+  }
+#endif
   // Drain the FIFO if necessary. We know that m_continue will be
   // set by ReportEndofSession
   // TODO devise a more generic mechanism

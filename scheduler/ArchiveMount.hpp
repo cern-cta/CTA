@@ -17,6 +17,7 @@
 #include <queue>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace cta {
 
@@ -151,6 +152,40 @@ public:
   * @return number of jobs re-queued in the DB
   */
   virtual uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, cta::log::LogContext& logContext) const;
+
+#ifdef CTA_PGSCHED
+  /**
+   * Flush accumulated failed jobs (prepareFailTransfer() already called on each) to the
+   * scheduler DB in one batch. Used by MigrationReportPacker::flushFailedJobs().
+   */
+  virtual void failTransferBatch(std::vector<std::unique_ptr<cta::ArchiveJob>>& failedJobs, cta::log::LogContext& lc);
+
+  /**
+   * Batch-fail the DB-level jobs handed back by reportJobsBatchTransferred() on
+   * FailedReportCatalogueUpdate: nothing reached the catalogue, so they are plain transfer
+   * failures. Calls prepareFailTransfer() on each, then the DB-level batch. Drains the queue.
+   */
+  void failTransferBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                         const std::string& failureReason,
+                         cta::log::LogContext& lc);
+
+  /**
+   * Batch-fail reporting for the DB-level jobs handed back by reportJobsBatchTransferred() on
+   * FailedReportMoveToQueue, once retryWithBackoff() has exhausted its in-place retries: the
+   * tape write and catalogue update succeeded, only the scheduler-DB bookkeeping write failed.
+   * Calls prepareFailReport() on each, then the DB-level failReportBatch(), which buckets on
+   * isRepack / report-retry budget (see failure-handling.md, Note 1). Drains the queue.
+   */
+  void failReportBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
+                       const std::string& failureReason,
+                       cta::log::LogContext& lc);
+
+  /**
+   * Makes retries failTransferBatch() requeued pinned to this mount claimable by any mount.
+   * Called by the report packer when the session's reporting ends.
+   */
+  virtual void releaseSameMountRequeues(cta::log::LogContext& lc);
+#endif
   /**
    * Returns the tape pool of the tape to be mounted.
    *

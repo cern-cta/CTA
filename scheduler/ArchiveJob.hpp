@@ -103,6 +103,13 @@ public:
    */
   virtual void transferFailed(const std::string& failureReason, log::LogContext& lc);
 
+#ifdef CTA_PGSCHED
+  /** In-memory accumulate (failure log + retry counters); the DB write happens in a later batch. */
+  virtual void prepareFailTransfer(const std::string& failureReason);
+  /** In-memory accumulate (report-failure log + report-retry counter) for a later batch call. */
+  virtual void prepareFailReport(const std::string& failureReason);
+#endif
+
   /**
    * Get the URL used for reporting
    * @return The URL used to report to the disk system.

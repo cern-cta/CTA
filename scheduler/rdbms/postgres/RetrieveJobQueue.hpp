@@ -754,32 +754,6 @@ public:
   updateJobStatus(Transaction& txn, RetrieveJobStatus newStatus, const std::vector<std::string>& jobIDs, bool isRepack);
 
   /**
-  * Update failed job status
-  *
-  * @param txn                  Transaction to use for this query
-  * @param newStatus            Retrieve Job Status to select on
-  * @return                     Number of updated rows
-  */
-  uint64_t updateFailedJobStatus(Transaction& txn, bool isRepack);
-
-  /**
-  * Move a failed job from RETRIEVE_ACTIVE_QUEUE
-  * to RETRIEVE_PENDING_QUEUE so that it can be picked up
-  * by a different drive process again.
-  * This method updates also the retry statistics
-  *
-  * @param txn                  Transaction to use for this query
-  * @param newStatus            Retrieve Job Status to select on
-  * @param keepMountId          true or false
-  * @return                     Number of updated rows
-  */
-  uint64_t requeueFailedJob(Transaction& txn,
-                            RetrieveJobStatus newStatus,
-                            bool keepMountId,
-                            bool isRepack,
-                            std::optional<std::list<std::string>> jobIDs = std::nullopt);
-
-  /**
   * @brief Remove all pending retrieve jobs for the given VID from RETRIEVE_PENDING_QUEUE.
   * Jobs that have an alternate copy (ALTERNATE_VIDS) are re-queued to RETRIEVE_PENDING_QUEUE
   * with the next available copy's VID/FSEQ/BLOCK_ID/COPY_NB (same rotation as requeueJobToMount).
@@ -833,26 +807,7 @@ public:
   static rdbms::Rset transformJobBatchToArchive(Transaction& txn, const size_t limit);
 
   /**
-  * Update job status when job report failed
-  *
-  * @param txn                  Transaction to use for this query
-  * @param newStatus            Retrieve Job Status to select on
-  * @return                     Number of updated rows
-  */
-  uint64_t updateJobStatusForFailedReport(Transaction& txn, RetrieveJobStatus newStatus);
-
-  /**
-  * Move the job row to the ARCHIVE FAILED JOB TABLE
-  *
-  * @param txn                  Transaction to use for this query
-  * @return nrows               The number of rows moved.
-  */
-  uint64_t moveJobToFailedQueueTable(Transaction& txn);
-
-  /**
   * Move the job rows to the ARCHIVE FAILED JOB TABLE (static alternate for multiple jobs)
-  * (unused at the moment but shall be used for
-  * batched failed reports to disk)
   *
   * @param txn                  Transaction to use for this query
   * @param jobIDs               The jobIDs to be moved
@@ -892,5 +847,48 @@ public:
    * Increments the number of retries and updates the last failed mount accordingly.
    */
   void updateRetryCounts(uint64_t mountId);
+
+#ifdef CTA_PGSCHED
+  /**
+   * Batch-updates jobs that have exceeded their total retry limit.
+   * Sets their status to the appropriate ToReport status (user or repack) in the active queue.
+   *
+   * @param txn      Active transaction
+   * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
+   * @param isRepack true if these are repack jobs
+   * @return         Number of rows updated
+   */
+  static uint64_t
+  failTransferBatchExceedRetries(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs, bool isRepack);
+
+  /**
+   * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
+   * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
+   * MOUNT_ID records the within-mount-retry owner (retriesWithinMount > 0; set to 0 by
+   * prepareFailTransfer for new-mount cases) as bookkeeping for operators and the dead-mount
+   * pending cleanup. Claims never filter on it: retrieve claims go by VID, so the next mount of
+   * the tape picks up whatever a finished session left behind.
+   *
+   * @param txn      Active transaction
+   * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
+   * @param isRepack true if these are repack jobs
+   * @return         Number of rows inserted into pending queue
+   */
+  static uint64_t
+  failTransferBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs, bool isRepack);
+
+  // failReportBatchRequeue: batch UPDATE for jobs where report retries are not exhausted.
+  // Resets IS_REPORTING=FALSE, updates TOTAL_REPORT_RETRIES and REPORT_FAILURE_LOG.
+  // No table move — job stays in RETRIEVE_ACTIVE_QUEUE for retry.
+  // No isRepack parameter: this disk/EOS report-failure path never receives a repack job -
+  // see RelationalDB::failRetrieveJobBatchReport()'s comment for why.
+  static uint64_t failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
+
+  // failReportBatchExceedRetries: batch UPDATE for jobs that have exhausted report retries or have
+  // NoReportRequired - writes STATUS=ReadyForDeletion plus the counters, then batch-moves them to
+  // RETRIEVE_FAILED_QUEUE.
+  // No isRepack parameter - see failReportBatchRequeue() above.
+  static uint64_t failReportBatchExceedRetries(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
+#endif
 };
 };  // namespace cta::schedulerdb::postgres

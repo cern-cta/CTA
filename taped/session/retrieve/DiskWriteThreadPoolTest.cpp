@@ -64,6 +64,12 @@ class TestingDatabaseRetrieveMount : public cta::SchedulerDatabase::RetrieveMoun
                        cta::log::LogContext& logContext) override {
     throw cta::exception::NotImplementedException();
   }
+
+#ifdef CTA_PGSCHED
+  void failTransferBatch(std::vector<cta::SchedulerDatabase::RetrieveJob*>& batch, cta::log::LogContext& lc) override {
+    throw cta::exception::NotImplementedException();
+  }
+#endif  // CTA_PGSCHED
 };
 
 class TestingRetrieveMount : public cta::RetrieveMount {
