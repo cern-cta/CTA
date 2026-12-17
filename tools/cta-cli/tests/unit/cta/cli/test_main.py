@@ -13,7 +13,7 @@ from cta.cli.main import cta, load_commands, run
 @pytest.fixture
 def configure_logging(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     logger = MagicMock()
-    monkeypatch.setattr("cta.cli.click_extension.options.configure_logging", logger)
+    monkeypatch.setattr("cta.cli.context.configure_logging", logger)
     return logger
 
 
@@ -77,7 +77,9 @@ def test_global_options_before_initialization(
     assert config["logging"]["level"] == level
 
 
-def test_workflow_options_with_trailing_config(mock_config: list[str]) -> None:
+def test_workflow_options_with_trailing_config(mock_config: list[str], tmp_path: Path) -> None:
+    jwt_file = tmp_path / "token"
+    jwt_file.touch()
     with patch("cta.sdk.client.grpc.workflow.WorkflowRpcClient") as factory:
         client = factory.return_value
         client.last_response = None
@@ -88,6 +90,9 @@ def test_workflow_options_with_trailing_config(mock_config: list[str]) -> None:
                 "alice",
                 "-g",
                 "users",
+                "--jwt-file",
+                str(jwt_file),
+                "--no-verify-cert",
                 "--timeout",
                 "42",
                 "crt",
@@ -108,6 +113,8 @@ def test_workflow_options_with_trailing_config(mock_config: list[str]) -> None:
         )
     factory.assert_called_once()
     assert client.workflow_cfg.timeout == 42
+    assert client.workflow_cfg.jwt_token_file == jwt_file
+    assert client.workflow_cfg.verify_cert is False
     client.send_create_event.assert_called_once()
     assert client.send_create_event.call_args.args[2] == ("alice", "users")
 

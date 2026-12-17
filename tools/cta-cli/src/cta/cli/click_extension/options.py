@@ -3,8 +3,7 @@
 
 """Collect global options across Click contexts before initializing the application."""
 
-from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, get_args, override
 
@@ -12,8 +11,6 @@ import click
 from cta.cli.config import AppConfig, OutputFormat
 from cta.cli.context import AppContext
 from cta.common.config import CtaConfigLoader
-from cta.common.logging import configure_logging
-from cta.sdk import get_cta_client
 
 DEFAULT_CONFIG = CtaConfigLoader.find_default_config_file(project_name="cta", file_name="cta-cli.toml")
 
@@ -26,9 +23,8 @@ class GlobalOptions:
     log_level: str | None = None
     debug: bool = False
     config_file: Path | None = DEFAULT_CONFIG
-    configure_workflow: Callable[[AppContext], None] | None = None
 
-    def initialize(self) -> AppContext:
+    def load_config(self) -> AppConfig:
         log_level = "DEBUG" if self.debug else self.log_level
 
         config = (
@@ -39,40 +35,16 @@ class GlobalOptions:
             .get_safe_config()
         )
 
+        # Keep the resolved format for error reporting after Click closes the command context.
         self.output = config.display.format
-        configure_logging(config.logging)
-
-        cta_client = get_cta_client(config.backend, **asdict(getattr(config.backends, config.backend)))
-        workflow_client = None
-
-        # if a workflow endpoint has been configured, attempt to initialize the ProtobufRpcClient
-        if config.workflow.frontend_endpoint:
-            try:
-                from cta.sdk.client.grpc.workflow import WorkflowRpcClient
-            except ModuleNotFoundError as exc:
-                raise click.ClickException(
-                    "Workflow support requires optional dependencies. Install with: pip install 'cta-cli[workflow]'"
-                ) from exc
-            workflow_client = WorkflowRpcClient(config.workflow)
-
-        app = AppContext(config, cta_client, workflow_client=workflow_client)
-        if self.configure_workflow:
-            self.configure_workflow(app)
-        return app
+        return config
 
 
 def _collect(ctx: click.Context, param: click.Parameter, value: Any) -> None:
-    if ctx.resilient_parsing or ctx.get_parameter_source(param.name or "") != click.core.ParameterSource.COMMANDLINE:
+    if ctx.resilient_parsing or param.name is None:
         return
-    options = ctx.ensure_object(GlobalOptions)
-    if param.name == "log_level":
-        options.log_level = value
-    elif param.name == "debug":
-        options.debug = value
-    elif param.name == "output":
-        options.output = value
-    elif param.name == "config_file":
-        options.config_file = value
+    if ctx.get_parameter_source(param.name) == click.core.ParameterSource.COMMANDLINE:
+        setattr(ctx.ensure_object(GlobalOptions), param.name, value)
 
 
 GLOBAL_OPTIONS = (
@@ -115,5 +87,5 @@ class CtaCommand(click.Command):
     @override
     def invoke(self, ctx: click.Context) -> Any:
         if isinstance(ctx.obj, GlobalOptions):
-            ctx.obj = ctx.obj.initialize()
+            ctx.obj = AppContext.from_config(ctx.obj.load_config())
         return super().invoke(ctx)

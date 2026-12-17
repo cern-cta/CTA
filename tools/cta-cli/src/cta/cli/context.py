@@ -10,12 +10,14 @@ It also manages version detection for the Cli package.
 
 import importlib.util
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import TYPE_CHECKING, Any, Self, TypeVar
 
 import click
 from cta.cli.config import AppConfig
+from cta.common.logging import configure_logging
+from cta.sdk import get_cta_client
 from cta.sdk.client.protocol import CtaClient
 
 if TYPE_CHECKING:
@@ -46,7 +48,25 @@ class AppContext:
     config: AppConfig
     cta_client: CtaClient
     workflow_client: WorkflowRpcClient | None = None
-    workflow_cmd_opts: dict[str, Any] | None = None
+
+    @classmethod
+    def from_config(cls, config: AppConfig) -> Self:
+        """Initialize logging and clients using the resolved configuration."""
+        configure_logging(config.logging)
+
+        cta_client = get_cta_client(config.backend, **asdict(getattr(config.backends, config.backend)))
+        workflow_client = None
+
+        if config.workflow.frontend_endpoint:
+            try:
+                from cta.sdk.client.grpc.workflow import WorkflowRpcClient
+            except ModuleNotFoundError as exc:
+                raise click.ClickException(
+                    "Workflow support requires optional dependencies. Install with: pip install 'cta-cli[workflow]'"
+                ) from exc
+            workflow_client = WorkflowRpcClient(config.workflow)
+
+        return cls(config, cta_client, workflow_client=workflow_client)
 
 
 F = TypeVar("F", bound=Callable[..., Any])

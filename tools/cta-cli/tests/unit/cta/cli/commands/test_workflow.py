@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from click.testing import CliRunner
 from cta.cli.commands.workflow import WorkflowFileInfo, WorkflowServerError, proto_to_dict
-from cta.cli.config import AppConfig
+from cta.cli.config import AppConfig, OutputFormat
 from cta.cli.context import AppContext
 from cta.cli.main import run as cli_run
 from cta.sdk.client.grpc import workflow as workflow_api
@@ -302,9 +302,8 @@ def test_timeout_configuration(monkeypatch: pytest.MonkeyPatch):
     assert captured_call_args["timeout"] == custom_timeout
 
 
-def test_create_suppresses_submission_message_raw(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Verify create does not print submission messages when format is raw."""
-
+@pytest.mark.parametrize("output", ["raw", "json"])
+def test_create_suppresses_submission_message(output: OutputFormat) -> None:
     class FakeClient(WorkflowRpcClient):
         def __init__(self):
             self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
@@ -318,62 +317,20 @@ def test_create_suppresses_submission_message_raw(monkeypatch: pytest.MonkeyPatc
         config=AppConfig(),
         cta_client=MagicMock(spec=CtaClient),
         workflow_client=FakeClient(),
-        workflow_cmd_opts={"user": "user", "group": "group"},
     )
-    obj.config.display.format = "raw"
+    obj.config.display.format = output
 
-    from cta.cli.commands.workflow import create
+    from cta.cli.commands.workflow import workflow
 
     runner = CliRunner()
     result = runner.invoke(
-        create,
+        workflow,
         [
-            "--storage-class",
-            "SC",
-            "--archive-id",
-            "123",
-            "--id",
-            "1",
-            "--path",
-            "/test",
-            "--uid",
-            "1000",
-            "--gid",
-            "1001",
-        ],
-        obj=obj,
-    )
-
-    assert result.exit_code == 0
-    assert "WFE event CREATE submitted" not in result.output
-
-
-def test_create_suppresses_submission_message_json(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Verify create does not print submission messages when format is json."""
-
-    class FakeClient(WorkflowRpcClient):
-        def __init__(self):
-            self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
-
-        @override
-        def send_create_event(self, *args: Any, **kwargs: Any):
-            self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
-            return ("RSP_SUCCESS", "OK")
-
-    obj = AppContext(
-        config=AppConfig(),
-        cta_client=MagicMock(spec=CtaClient),
-        workflow_client=FakeClient(),
-        workflow_cmd_opts={"user": "user", "group": "group"},
-    )
-    obj.config.display.format = "json"
-
-    from cta.cli.commands.workflow import create
-
-    runner = CliRunner()
-    result = runner.invoke(
-        create,
-        [
+            "--user",
+            "user",
+            "--group",
+            "group",
+            "create",
             "--storage-class",
             "SC",
             "--archive-id",

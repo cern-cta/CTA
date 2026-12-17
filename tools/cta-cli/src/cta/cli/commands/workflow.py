@@ -10,7 +10,6 @@ from pathlib import Path
 
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
-from cta.cli.click_extension.options import GlobalOptions
 from cta.cli.context import AppContext
 from cta.common.dataclasses import load_data
 from cta.common.typing import unwrap_optional_type
@@ -157,6 +156,7 @@ def file_info_options(required: set[str] | frozenset[str] = frozenset()):
 )
 @click.option(
     "--jwt-file",
+    "jwt_token_file",
     type=click.Path(exists=True, dir_okay=False, path_type=Path),
     help="JWT token for authentication with the workflow service.",
 )
@@ -172,67 +172,39 @@ def file_info_options(required: set[str] | frozenset[str] = frozenset()):
 )
 @click.option("--server-name-override", help="Optional TLS server name override for hostname mismatch testing.")
 @click.option("--show-request", is_flag=True, help="Show outgoing workflow request (for debugging).")
-@click.pass_obj
-def workflow(
-    options: GlobalOptions,
-    user: str,
-    group: str,
-    disk_buffer_mode: t.Literal["eos-test"] | None,
-    jwt_file: Path | None,
-    frontend_endpoint: str | None,
-    disk_endpoint: str | None,
-    disk_instance: str | None,
-    timeout: int | None,
-    verify_cert: bool | None,
-    ca_cert_file: Path | None,
-    server_name_override: str | None,
-    show_request: bool,
-):
+@click.pass_context
+def workflow(ctx: click.Context, user: str, group: str, show_request: bool, **overrides: t.Any) -> None:
     """Manage CTA workflow RPC operations."""
+    ctx.meta["workflow"] = WorkflowOptions((user, group), show_request, overrides)
 
-    def configure(obj: AppContext) -> None:
-        if obj.workflow_client is None:
-            raise click.ClickException("CTA Workflow integration is not configured. Check [workflow] in cta-cli.toml.")
 
-        cfg = obj.workflow_client.workflow_cfg
-        for attr, value in {
-            "disk_buffer_mode": disk_buffer_mode,
-            "jwt_token_file": jwt_file,
-            "frontend_endpoint": frontend_endpoint,
-            "disk_endpoint": disk_endpoint,
-            "disk_instance": disk_instance,
-            "timeout": timeout,
-            "verify_cert": verify_cert,
-            "ca_cert_file": ca_cert_file,
-            "server_name_override": server_name_override,
-        }.items():
-            if value is not None:
-                setattr(cfg, attr, value)
-
-        obj.workflow_cmd_opts = {"user": user, "group": group}
-        if show_request:
-            obj.workflow_cmd_opts["show_request"] = True
-
-    options.configure_workflow = configure
+@dataclass
+class WorkflowOptions:
+    identity: tuple[str, str]
+    show_request: bool
+    overrides: dict[str, t.Any]
 
 
 @contextmanager
-def _workflow_client(obj: AppContext) -> t.Generator[tuple[WorkflowRpcClient, dict[str, t.Any]]]:
-    """Context manager to handle the workflow client and its options. Does error handling."""
+def _workflow_client(obj: AppContext) -> t.Generator[tuple[WorkflowRpcClient, tuple[str, str]]]:
+    """Apply workflow group options once the command has initialized the client."""
     from cta.sdk.client.grpc.protobuf_generated import cta_frontend_pb2
 
     if obj.workflow_client is None:
         raise click.ClickException("CTA Workflow integration is not configured. Check [workflow] in cta-cli.toml.")
 
-    assert obj.workflow_cmd_opts
+    options: WorkflowOptions = click.get_current_context().meta["workflow"]
+    for name, value in options.overrides.items():
+        if value is not None:
+            setattr(obj.workflow_client.workflow_cfg, name, value)
 
     try:
-        yield obj.workflow_client, obj.workflow_cmd_opts
+        yield obj.workflow_client, options.identity
 
     finally:
         # Optionally display the outgoing request before printing the response
         last_request = getattr(obj.workflow_client, "last_request", None)
-        if obj.workflow_cmd_opts.get("show_request") and last_request:
+        if options.show_request and last_request:
             if obj.config.display.format == "json":
                 print(json.dumps(proto_to_dict(last_request), indent=2, default=str))
             elif obj.config.display.format == "raw":
@@ -263,11 +235,11 @@ def create(
     if not storage_class:
         raise click.UsageError("Storage class must be provided with --storage-class")
 
-    with _workflow_client(obj) as (client, options):
+    with _workflow_client(obj) as (client, identity):
         client.send_create_event(
             file_info,
             storage_class,
-            (options["user"], options["group"]),
+            identity,
         )
 
     if obj.config.display.format not in ("raw", "json"):
@@ -288,11 +260,11 @@ def archive(
     if not storage_class:
         raise click.UsageError("Storage class must be provided with --storage-class")
 
-    with _workflow_client(obj) as (client, options):
+    with _workflow_client(obj) as (client, identity):
         client.send_archive_event(
             file_info,
             storage_class,
-            (options["user"], options["group"]),
+            identity,
             service_url=service_url,
         )
 
@@ -307,12 +279,12 @@ def archive(
 @file_info_options(required={"archive_id", "id", "path"})
 @click.pass_obj
 def prepare(obj: AppContext, file_info: WorkflowFileInfo, service_url: str | None, verify_only: bool, vid: str | None):
-    with _workflow_client(obj) as (client, options):
+    with _workflow_client(obj) as (client, identity):
         client.send_prepare_event(
             file_info,
             vid,
             verify_only,
-            (options["user"], options["group"]),
+            identity,
             service_url=service_url,
         )
 
@@ -325,11 +297,11 @@ def prepare(obj: AppContext, file_info: WorkflowFileInfo, service_url: str | Non
 @file_info_options(required={"archive_id"})
 @click.pass_obj
 def abort_prepare(obj: AppContext, file_info: WorkflowFileInfo, object_store_id: str):
-    with _workflow_client(obj) as (client, options):
+    with _workflow_client(obj) as (client, identity):
         client.send_abort_prepare_event(
             file_info,
             object_store_id,
-            (options["user"], options["group"]),
+            identity,
         )
 
     if obj.config.display.format not in ("raw", "json"):
@@ -343,10 +315,10 @@ def delete(
     obj: AppContext,
     file_info: WorkflowFileInfo,
 ):
-    with _workflow_client(obj) as (client, options):
+    with _workflow_client(obj) as (client, identity):
         client.send_delete_event(
             file_info,
-            (options["user"], options["group"]),
+            identity,
         )
 
     if obj.config.display.format not in ("raw", "json"):
