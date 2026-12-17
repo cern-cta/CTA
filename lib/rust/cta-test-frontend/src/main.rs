@@ -9,6 +9,8 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     pin::Pin,
+    sync::Arc,
+    task::{self, Poll},
     time::Duration,
 };
 
@@ -42,7 +44,15 @@ use serde_json::json;
 use tokio_stream::{Stream, StreamExt, wrappers::TcpListenerStream};
 use tonic::{
     Status,
+    body::Body,
+    codegen::{Service, http},
+    server::NamedService,
     transport::{Identity, Server, ServerTlsConfig},
+};
+use tonic_health::pb::{
+    HealthCheckRequest, HealthCheckResponse,
+    health_check_response::ServingStatus,
+    health_server::{Health, HealthServer},
 };
 
 #[derive(Parser)]
@@ -73,6 +83,8 @@ enum Scenario {
     ApiError,
     /// Never answer
     Hang,
+    /// Answer the health checks as not serving
+    NotServing,
     /// Pause between the records of a listing
     SlowStream,
     /// Never send anything after the first record of a listing
@@ -105,10 +117,14 @@ async fn main() -> anyhow::Result<()> {
     println!("{scheme}://{}", listener.local_addr()?);
     std::io::stdout().flush()?;
 
-    let frontend = std::sync::Arc::new(Frontend { args });
+    let frontend = Arc::new(Frontend { args });
     server
         .add_service(CtaRpcServer::from_arc(frontend.clone()))
-        .add_service(CtaRpcStreamServer::from_arc(frontend))
+        .add_service(CtaRpcStreamServer::from_arc(frontend.clone()))
+        .add_service(RecordAuthority {
+            service: HealthServer::from_arc(frontend.clone()),
+            frontend,
+        })
         .serve_with_incoming(TcpListenerStream::new(listener))
         .await?;
     Ok(())
@@ -505,5 +521,60 @@ impl CtaRpcStream for Frontend {
 fn frame(contents: Contents) -> StreamResponse {
     StreamResponse {
         contents: Some(contents),
+    }
+}
+
+/// Records the authority of the requests, which the gRPC services do not see.
+#[derive(Clone)]
+struct RecordAuthority<S> {
+    service: S,
+    frontend: Arc<Frontend>,
+}
+
+impl<S: NamedService> NamedService for RecordAuthority<S> {
+    const NAME: &'static str = S::NAME;
+}
+
+impl<S: Service<http::Request<Body>>> Service<http::Request<Body>> for RecordAuthority<S> {
+    type Response = S::Response;
+    type Error = S::Error;
+    type Future = S::Future;
+
+    fn poll_ready(&mut self, cx: &mut task::Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.service.poll_ready(cx)
+    }
+
+    fn call(&mut self, request: http::Request<Body>) -> Self::Future {
+        let authority = request.uri().authority().map(ToString::to_string);
+        self.frontend
+            .record(&json!({ "rpc": request.uri().path(), "authority": authority }))
+            .expect("the request should be recorded");
+        self.service.call(request)
+    }
+}
+
+#[tonic::async_trait]
+impl Health for Frontend {
+    type WatchStream = Pin<Box<dyn Stream<Item = Result<HealthCheckResponse, Status>> + Send>>;
+
+    async fn check(
+        &self,
+        _: tonic::Request<HealthCheckRequest>,
+    ) -> Result<tonic::Response<HealthCheckResponse>, Status> {
+        self.fail(Status::invalid_argument).await?;
+        let status = match self.args.scenario {
+            Scenario::NotServing => ServingStatus::NotServing,
+            _ => ServingStatus::Serving,
+        };
+        Ok(tonic::Response::new(HealthCheckResponse {
+            status: status.into(),
+        }))
+    }
+
+    async fn watch(
+        &self,
+        _: tonic::Request<HealthCheckRequest>,
+    ) -> Result<tonic::Response<Self::WatchStream>, Status> {
+        Err(Status::unimplemented("Watch is not implemented"))
     }
 }

@@ -19,7 +19,7 @@ mod _native {
             PyStorageClassDao, PyTapeDao, PyTapeFileDao, PyTapePoolDao, PyUserMountRuleDao,
             PyVirtualOrganizationDao,
         },
-        python::{PyAdminClient, PyWorkflowClient},
+        python::{PyAdminClient, PyWorkflowClient, check_health},
     };
     #[pymodule_export]
     use cta_model::{

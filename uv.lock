@@ -522,7 +522,6 @@ dependencies = [
     { name = "cryptography" },
     { name = "cta-common" },
     { name = "cta-sdk" },
-    { name = "grpcio-health-checking" },
     { name = "pyjwt" },
     { name = "rich" },
 ]
@@ -543,7 +542,6 @@ requires-dist = [
     { name = "cta-sdk", editable = "lib/python/cta-sdk" },
     { name = "cta-sdk", marker = "extra == 'workflow'", editable = "lib/python/cta-sdk" },
     { name = "cta-tapeserver-sdk", marker = "extra == 'tapeserver'", editable = "lib/python/cta-tapeserver-sdk" },
-    { name = "grpcio-health-checking", specifier = ">=1.85.3" },
     { name = "pyjwt", specifier = ">=2.14.0" },
     { name = "rich" },
 ]
@@ -711,19 +709,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/49/a1/3fcd7edce1e828d7bee4a830f7f7982884b26ca0da140473443977f9f2b1/grpcio-1.85.3-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:0aa95286ed10b23c71f3179bad4a52c7ba92a6624c306511876d530f92c951a0", size = 8345782, upload-time = "2026-11-18T04:27:55.432Z" },
     { url = "https://files.pythonhosted.org/packages/ea/a4/6ef6fc206a3ab51f30186d882034216e4fa3af6aebc10fbeb2d8a7caab4b/grpcio-1.85.3-cp315-cp315-win32.whl", hash = "sha256:df6de234f7ee8b65177ef731decc88495dbed42446c4cf007a411280ffbda86c", size = 4854418, upload-time = "2026-11-18T04:27:56.957Z" },
     { url = "https://files.pythonhosted.org/packages/2e/59/e55fc8322982b0dd54dabfc7660d56e5dd1bf6c5ecfbe84c556b4d826365/grpcio-1.85.3-cp315-cp315-win_amd64.whl", hash = "sha256:db5a410f61d4030a1d605e482095c216e3ff107571d37f2de5005c23d336b7ef", size = 5758673, upload-time = "2026-11-18T04:27:58.474Z" },
-]
-
-[[package]]
-name = "grpcio-health-checking"
-version = "1.85.3"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "grpcio" },
-    { name = "protobuf" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/57/c5/aeded48912d506d9c837d1ad1d587d9b8822a43f9d735cca15b2cd838687/grpcio_health_checking-1.85.3.tar.gz", hash = "sha256:9fe2af9f923fd4fa0a7f8d3bf5f21d2107e99b4b7fb767a39eb713a0c00f3bbe", size = 17985, upload-time = "2026-11-18T04:33:23.521Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c3/4e/de49ef4b0bd348be4d5a21e0a57bc2c4df123c6d3460bd2adf10926f678f/grpcio_health_checking-1.85.3-py3-none-any.whl", hash = "sha256:48dc60b04143282cf3321259a04ea0b1c0b0a91d58558144d4e299f30152c806", size = 20013, upload-time = "2026-11-18T04:32:12.319Z" },
 ]
 
 [[package]]

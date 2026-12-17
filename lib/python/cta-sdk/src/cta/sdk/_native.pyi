@@ -12,6 +12,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
+from ipaddress import IPv4Address, IPv6Address
 from typing import Annotated, Any, Final, Self, final, overload
 
 from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
@@ -2145,3 +2146,16 @@ class WorkflowClient:
         The response has the attributes to set on the file, such as `archiveFileId` for a `Create` or
         `requestObjectstoreId` for a `Retrieve`.
         """
+
+def check_health(
+    service: str, address: IPv4Address | IPv6Address | str, /, *, ca_cert_file: str | None = None, timeout: float = 3.0
+) -> bool:
+    """Return whether the server of `service` at `address` is serving, according to the standard gRPC health check.
+
+    `service` is the URL of the service, and `address` the IP address of one of its servers. The check connects to the
+    address, but presents the name of the service, which is the one in the certificate of the server. The timeout is in
+    seconds, for the connection and the answer together.
+
+    A server which cannot be reached or does not answer raises a `BackendError`, and an invalid URL or timeout a
+    `ValueError`.
+    """

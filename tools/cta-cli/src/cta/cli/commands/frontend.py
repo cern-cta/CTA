@@ -10,7 +10,6 @@ from logging import getLogger
 from typing import Literal
 
 import click
-import grpc
 from cta.cli.click_extension.aliases import ClickAliasedGroup
 from cta.cli.context import AppContext
 from cta.cli.display.printers import print_models
@@ -25,7 +24,8 @@ from cta.cli.models.frontend import (
     Service,
 )
 from cta.common.prometheus import Labels, Value, sample, write_atomic
-from grpc_health.v1 import health_pb2, health_pb2_grpc
+from cta.sdk.exceptions import BackendError
+from cta.sdk.health import check_health
 
 LOGGER = getLogger("cta.cli")
 FAMILIES: dict[Family, socket.AddressFamily] = {"ipv4": socket.AF_INET, "ipv6": socket.AF_INET6}
@@ -43,19 +43,12 @@ def dns_reverse_lookup(ip: IPAddress) -> str:
         return ""
 
 
-def probe_backend(backend: Backend, ca_credentials: grpc.ChannelCredentials, timeout: float) -> ProbeResult:
-    # Connect to the IP but present the server name, both as :authority (gRPC requires them to match) and for TLS
-    options = [
-        ("grpc.default_authority", f"{backend.service.name}:{backend.service.port}"),
-        ("grpc.ssl_target_name_override", backend.service.name),
-    ]
+def probe_backend(backend: Backend, ca_cert_file: str, timeout: float) -> ProbeResult:
+    service = f"https://{backend.service.name}:{backend.service.port}"
     start = time.monotonic()
     try:
-        with grpc.secure_channel(backend.target, ca_credentials, options=options) as channel:
-            # The generated gRPC stub defines Check dynamically in its constructor.
-            response = health_pb2_grpc.HealthStub(channel).Check(health_pb2.HealthCheckRequest(), timeout=timeout)  # pyright: ignore[reportAttributeAccessIssue]
-        serving = response.status == health_pb2.HealthCheckResponse.SERVING
-    except (OSError, grpc.RpcError) as e:  # OSError covers certificate fetch failures, including ssl.SSLError
+        serving = check_health(service, backend.address, ca_cert_file=ca_cert_file, timeout=timeout)
+    except BackendError as e:
         LOGGER.debug("Health check failed for %s: %s", backend.target, e)
         serving = False
     duration = time.monotonic() - start
@@ -159,7 +152,7 @@ def frontend():
 )
 @click.option(
     "--tls-ca-cert",
-    type=click.Path(dir_okay=False),
+    type=click.Path(exists=True, dir_okay=False),
     default="/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
     show_default=True,
     help="CA bundle to verify server certificates.",
@@ -205,16 +198,10 @@ def health_check(
     except ValueError as e:
         raise click.UsageError(str(e)) from e
 
-    try:
-        with open(tls_ca_cert, "rb") as f:
-            ca_credentials = grpc.ssl_channel_credentials(root_certificates=f.read())
-    except OSError as e:
-        raise click.BadParameter(str(e), param_hint="--tls-ca-cert") from e
-
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         resolved_services = list(pool.map(partial(resolve_dns, families=families), services))
         backends = [b for rs in resolved_services for b in rs.backends]
-        results = list(pool.map(partial(probe_backend, ca_credentials=ca_credentials, timeout=timeout), backends))
+        results = list(pool.map(partial(probe_backend, ca_cert_file=tls_ca_cert, timeout=timeout), backends))
 
     availabilities = generate_availabilities(resolved_services, results, families)
     if output_content == "prom-metrics":

@@ -34,24 +34,12 @@ impl Endpoint {
         timeout: f64,
         error: fn(&str) -> PyErr,
     ) -> PyResult<Self> {
-        let invalid =
-            |reason: String| PyValueError::new_err(format!("Invalid endpoint {url:?}: {reason}"));
-        let url = Url::parse(url).map_err(|e| invalid(e.to_string()))?;
-        validate_scheme(&url).map_err(|e| invalid(e.to_string()))?;
-        let timeout = Duration::try_from_secs_f64(timeout)
-            .ok()
-            .filter(|timeout| !timeout.is_zero())
-            .ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "Invalid timeout, not a positive number of seconds: {timeout}"
-                ))
-            })?;
         Ok(Self {
-            url,
+            url: parse_url(url)?,
             jwt_token_file,
             ca_cert_file,
             server_name_override,
-            timeout,
+            timeout: parse_timeout(timeout)?,
             error,
         })
     }
@@ -112,6 +100,27 @@ impl Endpoint {
             .map(Some)
             .map_err(|e| (self.error)(&format!("invalid JWT token file {path}: {e}")))
     }
+}
+
+/// Fails with a `ValueError` if the clients cannot connect to `url`.
+pub(crate) fn parse_url(url: &str) -> PyResult<Url> {
+    let invalid =
+        |reason: String| PyValueError::new_err(format!("Invalid endpoint {url:?}: {reason}"));
+    let parsed = Url::parse(url).map_err(|e| invalid(e.to_string()))?;
+    validate_scheme(&parsed).map_err(|e| invalid(e.to_string()))?;
+    Ok(parsed)
+}
+
+/// Fails with a `ValueError` if `seconds` is not a positive duration.
+pub(crate) fn parse_timeout(seconds: f64) -> PyResult<Duration> {
+    Duration::try_from_secs_f64(seconds)
+        .ok()
+        .filter(|timeout| !timeout.is_zero())
+        .ok_or_else(|| {
+            PyValueError::new_err(format!(
+                "Invalid timeout, not a positive number of seconds: {seconds}"
+            ))
+        })
 }
 
 /// Logs a warning with the `logging` module of Python.

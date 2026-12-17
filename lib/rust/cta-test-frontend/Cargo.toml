@@ -3,7 +3,7 @@
 
 [package]
   name                    = "cta-test-frontend"
-  description             = "Frontend serving canned answers of the admin and workflow APIs, for the Python tests of cta-sdk"
+  description             = "Frontend serving canned answers of the admin and workflow APIs and to the health checks, for the Python tests of cta-sdk"
   version.workspace       = true
   edition.workspace       = true
   authors.workspace       = true
@@ -27,3 +27,4 @@
   tokio        = { workspace = true, features = ["macros", "net", "rt", "time"] }
   tokio-stream = { workspace = true, features = ["net", "time"] }
   tonic        = { workspace = true, features = ["tls-ring"] }
+  tonic-health = { workspace = true }

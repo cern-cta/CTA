@@ -21,9 +21,10 @@
   log            = { workspace = true }
   prost          = { workspace = true }
   thiserror      = { workspace = true }
-  tokio          = { workspace = true, features = ["fs"] }
+  tokio          = { workspace = true, features = ["fs", "time"] }
   tokio-stream   = { workspace = true }
   tonic          = { workspace = true, features = ["tls-native-roots", "tls-ring"] }
+  tonic-health   = { workspace = true }
   tonic-prost    = { workspace = true }
   url            = { workspace = true }
 

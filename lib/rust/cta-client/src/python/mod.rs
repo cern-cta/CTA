@@ -8,12 +8,14 @@
 //! [`Tapes`](crate::admin::dao::Tapes). The unit tests of `cta-sdk` check that the arguments have the names and the
 //! defaults of the protocols.
 //!
-//! [`PyWorkflowClient`] sends the events of [`cta_model::events`].
+//! [`PyWorkflowClient`] sends the events of [`cta_model::events`], and [`check_health`] tells whether a server is
+//! serving.
 
 mod client;
 mod dao;
 mod endpoint;
 mod error;
+mod health;
 mod runtime;
 mod workflow;
 
@@ -21,4 +23,5 @@ pub(crate) use client::Connection;
 pub use client::PyAdminClient;
 pub use dao::{Argument, PyRecords};
 pub(crate) use dao::{file_id, run};
+pub use health::check_health;
 pub use workflow::PyWorkflowClient;

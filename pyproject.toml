@@ -184,6 +184,12 @@
       'PLR0917', # Very noisy
     ]
 
+    # Python code only accesses gRPC through the Rust client, which cta-sdk provides.
+    [tool.ruff.lint.flake8-tidy-imports.banned-api]
+      "google.protobuf".msg = "Use the Rust client through cta-sdk instead."
+      "grpc".msg            = "Use the Rust client through cta-sdk instead."
+      "grpc_health".msg     = "Use the Rust client through cta-sdk instead."
+
     [tool.ruff.lint.pydocstyle]
       convention = 'pep257'
 

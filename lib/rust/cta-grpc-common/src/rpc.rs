@@ -15,7 +15,7 @@ use std::{path::PathBuf, string::FromUtf8Error};
 use tonic::{
     metadata::MetadataValue,
     service::Interceptor,
-    transport::{Certificate, Channel, ClientTlsConfig},
+    transport::{Certificate, Channel, ClientTlsConfig, Endpoint},
 };
 use url::Url;
 
@@ -84,7 +84,7 @@ impl EndpointConfig {
         }
     }
 
-    /// Connects to [`Self::endpoint`] and returns the resulting channel.
+    /// Connects to [`endpoint`](field@Self::endpoint) and returns the resulting channel.
     ///
     /// # Errors
     ///
@@ -93,6 +93,12 @@ impl EndpointConfig {
     /// be used as a gRPC URI, [`Error::IO`] if the CA bundle cannot be read and
     /// [`Error::Transport`] if TLS setup or the connection itself fails.
     pub async fn build_channel(&self) -> Result<Channel, Error> {
+        let endpoint = self.endpoint().await?;
+        endpoint.connect().await.map_err(Error::Transport)
+    }
+
+    /// The endpoint to connect to, with its TLS settings.
+    pub(crate) async fn endpoint(&self) -> Result<Endpoint, Error> {
         // Only `http` is plaintext; every other supported scheme gets TLS.
         validate_scheme(&self.endpoint)?;
         let insecure = self.endpoint.scheme() == "http";
@@ -100,8 +106,8 @@ impl EndpointConfig {
         let endpoint = Channel::from_shared(self.endpoint.to_string())
             .map_err(|_| Error::InvalidURI(self.endpoint.clone().into()))?;
 
-        let endpoint = if insecure {
-            endpoint
+        if insecure {
+            Ok(endpoint)
         } else {
             let mut tls: ClientTlsConfig = ClientTlsConfig::new();
 
@@ -117,12 +123,8 @@ impl EndpointConfig {
                 tls = tls.domain_name(hostname);
             }
 
-            endpoint.tls_config(tls).map_err(Error::Transport)?
-        };
-
-        let channel = endpoint.connect().await.map_err(Error::Transport)?;
-
-        Ok(channel)
+            endpoint.tls_config(tls).map_err(Error::Transport)
+        }
     }
 }
 

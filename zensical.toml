@@ -369,6 +369,7 @@
           "api/python/cta-sdk/reference/daos.md",
           "api/python/cta-sdk/reference/exceptions.md",
           "api/python/cta-sdk/reference/factory.md",
+          "api/python/cta-sdk/reference/health.md",
           "api/python/cta-sdk/reference/models.md",
           "api/python/cta-sdk/reference/units.md",
           "api/python/cta-sdk/reference/workflow.md",

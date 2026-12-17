@@ -5,6 +5,7 @@
 
 use std::{error::Error, fmt::Write};
 
+use cta_grpc_common::Error as RpcError;
 use pyo3::{
     prelude::*,
     sync::PyOnceLock,
@@ -72,6 +73,22 @@ pub(crate) fn workflow_error(error: &WorkflowError) -> PyErr {
             _ => WORKFLOW_RPC_ERROR
                 .get(py)?
                 .call((describe(error),), Some(&grpc_status(py, error.status())?)),
+        };
+        exception().map_or_else(|error| error, PyErr::from_value)
+    })
+}
+
+/// The [`BackendError`](BACKEND_ERROR) of a call which is not a command.
+pub(crate) fn rpc_error(error: &RpcError) -> PyErr {
+    let status = match error {
+        RpcError::Status(status) => Some(status),
+        _ => None,
+    };
+    Python::attach(|py| {
+        let exception = || {
+            BACKEND_ERROR
+                .get(py)?
+                .call((describe(error),), Some(&grpc_status(py, status)?))
         };
         exception().map_or_else(|error| error, PyErr::from_value)
     })

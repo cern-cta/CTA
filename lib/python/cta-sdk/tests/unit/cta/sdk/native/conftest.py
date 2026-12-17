@@ -6,14 +6,21 @@
 import json
 import subprocess
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from cta.sdk.client.admin_grpc import CtaClientGrpc
 
 _REPOSITORY = Path(__file__).parents[8]
 DATA = Path(__file__).parents[1] / "daos" / "cta_admin" / "data"
+
+# The name in the certificate of the test frontend
+HOST = "frontend.example.org"
 
 
 class Frontend:
@@ -85,3 +92,35 @@ def start_frontend(frontend_binary: str, tmp_path: Path) -> Iterator[Callable[..
 @pytest.fixture
 def frontend(start_frontend: Callable[..., Frontend]) -> Frontend:
     return start_frontend()
+
+
+@pytest.fixture
+def ca_file(tmp_path: Path) -> Path:
+    """Create a CA, and the certificate it signed for the test frontend in `server.pem`."""
+
+    def certificate(
+        name: str, key: ec.EllipticCurvePrivateKey, ca_key: ec.EllipticCurvePrivateKey, *, is_ca: bool
+    ) -> bytes:
+        now = datetime.now(UTC)
+        return (
+            x509.CertificateBuilder()
+            .subject_name(x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, name)]))
+            .issuer_name(x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "test CA")]))
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now - timedelta(days=1))
+            .not_valid_after(now + timedelta(days=1))
+            .add_extension(x509.BasicConstraints(ca=is_ca, path_length=None), critical=True)
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(HOST)]), critical=False)
+            .sign(ca_key, hashes.SHA256())
+            .public_bytes(serialization.Encoding.PEM)
+        )
+
+    ca_key, server_key = (ec.generate_private_key(ec.SECP256R1()) for _ in range(2))
+    ca_file = tmp_path / "ca.pem"
+    ca_file.write_bytes(certificate("test CA", ca_key, ca_key, is_ca=True))
+    private_key = server_key.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    (tmp_path / "server.pem").write_bytes(certificate(HOST, server_key, ca_key, is_ca=False) + private_key)
+    return ca_file

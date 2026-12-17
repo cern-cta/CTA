@@ -1,6 +1,6 @@
 # cta-test-frontend
 
-A frontend answering the admin commands and the workflow events with canned records, for the Python tests of the native binding in `cta-sdk`.
+A frontend answering the admin commands, the workflow events and the health checks with canned records, for the Python tests of the native binding in `cta-sdk`.
 It is never installed nor packaged.
 
 ```shell

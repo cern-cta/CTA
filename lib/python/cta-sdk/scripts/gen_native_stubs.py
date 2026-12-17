@@ -42,6 +42,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
+from ipaddress import IPv4Address, IPv6Address
 from typing import Annotated, Any, Final, Self, final, overload
 
 from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
@@ -103,6 +104,14 @@ class WorkflowClient:
 """
 
 
+_HEALTH_CHECK = """
+def check_health(
+    service: str, address: IPv4Address | IPv6Address | str, /, *, ca_cert_file: str | None = None, timeout: float = 3.0
+) -> bool:
+{doc}
+"""
+
+
 def _type_name(hint: Any) -> str:
     origin, args = get_origin(hint), get_args(hint)
     if hint is ...:
@@ -119,7 +128,8 @@ def _type_name(hint: Any) -> str:
 
 
 def _docstring(doc: str | None) -> list[str]:
-    lines = inspect.cleandoc(doc or "").splitlines()
+    # The heading is a convention of the Rust documentation
+    lines = inspect.cleandoc(doc or "").replace("# Errors\n\n", "").splitlines()
     if not lines:
         return []
     if len(lines) == 1:
@@ -220,16 +230,14 @@ def _client() -> str:
     return _CLIENT + "\n".join(_indented(properties)) + "\n"
 
 
+def _documentation(item: Any, indent: int) -> str:
+    return textwrap.indent("\n".join(_docstring(item.__doc__)), " " * indent)
+
+
 def _workflow_client() -> str:
     cls = _native.WorkflowClient
-
-    def documentation(item: Any, indent: str) -> str:
-        return textwrap.indent("\n".join(_docstring(item.__doc__)), indent)
-
     return _WORKFLOW_CLIENT.format(
-        doc=documentation(cls, " " * 4),
-        request=documentation(cls.request, " " * 8),
-        send=documentation(cls.send, " " * 8),
+        doc=_documentation(cls, 4), request=_documentation(cls.request, 8), send=_documentation(cls.send, 8)
     )
 
 
@@ -242,6 +250,7 @@ def stubs() -> str:
         "\n".join([_HEADER, *map(_enum, enums), *map(_model, models), *(_dao(*dao) for dao in _DAOS.items())])
         + _client()
         + _workflow_client()
+        + _HEALTH_CHECK.format(doc=_documentation(_native.check_health, 4))
     )
 
 

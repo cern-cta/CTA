@@ -56,6 +56,7 @@
     # gRPC / protobuf
     prost             = "^0.14"
     tonic             = "^0.14"
+    tonic-health      = "^0.14"
     tonic-prost       = "^0.14"
     tonic-prost-build = "^0.14"
     # proto3 JSON mapping (serde impls) for the prost types
