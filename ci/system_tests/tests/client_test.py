@@ -1591,28 +1591,37 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
         for field in eos_mgm.exec_with_output(f"eos file info '{file_path}' -m").split()
         if "=" in field
     )
-    eos_mgm.exec(
-        "eos-ns-inspect change-fid --no-dry-run "
-        '--members "$(awk \'$1 == "mgmofs.qdbcluster" {print $2}\' /etc/xrd.cf.mgm)" '
-        '--password-file "$(awk \'$1 == "mgmofs.qdbpassword_file" {print $2}\' /etc/xrd.cf.mgm)" '
-        f"--fid {file_metadata['fid']} --new-checksum 00000000"
-    )
-    eos_mgm.exec("eos ns cache drop -f && eos ns cache drop -d")
-    corrupted_checksum = eos_mgm.exec_with_output(f"eos file info '{file_path}' -m")
-    assert "xs=00000000" in corrupted_checksum.split(), f"EOS checksum was not changed: {corrupted_checksum}"
 
-    eos_client.retrieve_file(disk_instance_name, file_path, wait=False)
+    def set_checksum(checksum: str) -> None:
+        eos_mgm.exec(
+            "eos-ns-inspect change-fid --no-dry-run "
+            '--members "$(awk \'$1 == "mgmofs.qdbcluster" {print $2}\' /etc/xrd.cf.mgm)" '
+            '--password-file "$(awk \'$1 == "mgmofs.qdbpassword_file" {print $2}\' /etc/xrd.cf.mgm)" '
+            f"--fid {file_metadata['fid']} --new-checksum {shlex.quote(checksum)}"
+        )
+        eos_mgm.exec("eos ns cache drop -f && eos ns cache drop -d")
+        metadata = eos_mgm.exec_with_output(f"eos file info '{file_path}' -m")
+        assert f"xs={checksum}" in metadata.split(), f"EOS checksum was not updated: {metadata}"
 
-    # A non-empty sys.retrieve.error shows that CTA reported the failed retrieve back to EOS
-    retrieve_error = ""
-    with Timeout(failure_timeout_secs) as t:
-        while not t.expired:
-            attributes = eos_mgm.exec_with_output(f"eos attr ls '{file_path}'")
-            match = re.search(r'^sys\.retrieve\.error="(.+)"$', attributes, re.MULTILINE)
-            if match:
-                retrieve_error = match.group(1)
-                break
-            time.sleep(5)
+    original_checksum = file_metadata["xs"]
+    try:
+        set_checksum("00000000")
+        eos_client.retrieve_file(disk_instance_name, file_path, wait=False)
+
+        # A non-empty sys.retrieve.error shows that CTA reported the failed retrieve back to EOS
+        retrieve_error = ""
+        with Timeout(failure_timeout_secs) as t:
+            while not t.expired:
+                attributes = eos_mgm.exec_with_output(f"eos attr ls '{file_path}'")
+                match = re.search(r'^sys\.retrieve\.error="(.+)"$', attributes, re.MULTILINE)
+                if match:
+                    retrieve_error = match.group(1)
+                    break
+                time.sleep(5)
+    finally:
+        # CTA checks the EOS checksum against the archived copy before accepting deletion.
+        set_checksum(original_checksum)
+
     drives = json.loads(cta_cli.exec_with_output("cta-admin --json drive ls"))
     drive_states = {drive["driveName"]: drive["driveStatus"] for drive in drives}
     assert retrieve_error, (
