@@ -78,9 +78,8 @@ ArchiveInactiveMountActiveQueueRoutine::ArchiveInactiveMountActiveQueueRoutine(l
                                     "ArchiveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome ArchiveInactiveMountActiveQueueRoutine::execute() {
+void ArchiveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(true /* isArchive */, false /* isRepack */);
-  return Outcome::kDone;
 };
 
 RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
@@ -95,9 +94,8 @@ RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine
                                     "RetrieveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome RetrieveInactiveMountActiveQueueRoutine::execute() {
+void RetrieveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(false /* isArchive */, false /* isRepack */);
-  return Outcome::kDone;
 };
 
 RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActiveQueueRoutine(
@@ -113,9 +111,8 @@ RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActive
                                     "RepackRetrieveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome RepackRetrieveInactiveMountActiveQueueRoutine::execute() {
+void RepackRetrieveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(false /* isArchive */, true /* isRepack */);
-  return Outcome::kDone;
 };
 
 RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQueueRoutine(
@@ -131,9 +128,8 @@ RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQu
                                     "RepackArchiveInactiveMountActiveQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome RepackArchiveInactiveMountActiveQueueRoutine::execute() {
+void RepackArchiveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(true /* isArchive */, true /* isRepack */);
-  return Outcome::kDone;
 };
 
 ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
@@ -148,9 +144,8 @@ ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine
                                     "ArchiveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome ArchiveInactiveMountPendingQueueRoutine::execute() {
+void ArchiveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */);
-  return Outcome::kDone;
 };
 
 RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
@@ -165,9 +160,8 @@ RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRouti
                                     "RetrieveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome RetrieveInactiveMountPendingQueueRoutine::execute() {
+void RetrieveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */);
-  return Outcome::kDone;
 };
 
 RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendingQueueRoutine(
@@ -183,9 +177,8 @@ RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendi
                                     "RepackRetrieveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome RepackRetrieveInactiveMountPendingQueueRoutine::execute() {
+void RepackRetrieveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */);
-  return Outcome::kDone;
 };
 
 RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(
@@ -201,9 +194,8 @@ RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPending
                                     "RepackArchiveInactiveMountPendingQueueRoutine",
                                     inactiveTimeLimit) {}
 
-IRoutine::Outcome RepackArchiveInactiveMountPendingQueueRoutine::execute() {
+void RepackArchiveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */);
-  return Outcome::kDone;
 };
 
 }  // namespace cta::maintd

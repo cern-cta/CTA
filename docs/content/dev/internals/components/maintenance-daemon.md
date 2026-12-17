@@ -8,24 +8,25 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs every enabled routine once per cycle, in declaration order, then sleeps for `routines.cycle_sleep_interval_secs`. The sleep is skipped when a routine reported remaining backlog (`IRoutine::Outcome::kMoreWork`), so a backlog is worked off at back-to-back cycles. Each cycle stays bounded by one execution per routine, so the liveness ceiling (`routines.max_cycle_duration_secs`) keeps its plain per-cycle meaning.
+`maintd/RoutineRunner.cpp` runs every enabled routine once per cycle, in declaration order, then sleeps for `routines.cycle_sleep_interval_secs`. The runner is told nothing about what a routine did: how much work one execution does is the routine's own business, so no routine can change the cadence.
 
 ```mermaid
 graph LR
-  CYCLE["one cycle:<br/>RoutineA → RoutineB → RoutineC<br/>(one execution each)"] --> GATE{"any routine<br/>reported kMoreWork?"}
-  GATE -- "no" --> SLEEP["sleep cycle_sleep_interval_secs"]
-  GATE -- "yes: skip the sleep" --> CYCLE
+  CYCLE["one cycle:<br/>RoutineA → RoutineB → RoutineC<br/>(one execution each)"] --> SLEEP["sleep cycle_sleep_interval_secs"]
   SLEEP --> CYCLE
 ```
 
+A routine facing more work than one batch drains it **inside its own execution**, under its own time budget, rather than asking for a faster cycle. `DiskReportArchiveRoutine` and `DiskReportRetrieveRoutine` do this with `soft_timeout_secs`, looping over batches until one comes back short; the PostgreSQL cleanup routines do the same with their own budgets. The pattern is always: run a bounded batch, look at how many rows it touched, and decide whether to run another.
+
 | | |
 | --- | --- |
-| No backlog reported | One execution per cycle at the configured cadence. A routine that does not measure its work returns `kDone` and can never shorten the sleep. |
-| Failures | An execution that throws never reads as backlog, so a failing routine cannot pin the daemon at full speed; it is retried at the configured cadence. |
-| Logging and metrics | Every execution logs start and finish at INFO with routine name and cycle, and records `cta.maintd.routine.duration` with the outcome. A cycle that ends with backlog logs one line before skipping the sleep. |
-| `SIGTERM` | Observed between executions, and interrupts the inter-cycle sleep. |
+| Cadence | Exactly one execution per routine per cycle, then the full sleep interval. Nothing a routine reports can shorten it, because it reports nothing. |
+| Backlog | Worked off within one execution, bounded by that routine's own budget. What is left over waits for the next cycle. |
+| Failures | An execution that throws is contained: the cycle continues with the next routine, and the failing one is retried at the configured cadence. |
+| Logging and metrics | Every execution logs start and finish at INFO with the routine name, and records `cta.maintd.routine.duration`. An execution that threw is recorded too, carrying `error.type`. |
+| `SIGTERM` | Observed between executions, and interrupts the inter-cycle sleep. A routine mid drain is not interrupted, which is why each budget must fit the service file's stop timeout. |
 
-A routine opts in by returning `kMoreWork` from `execute()` when it made progress and knows more of the same work is waiting. No routine does yet, so every cycle currently sleeps; the PostgreSQL cleanup and recovery routines are the intended adopters, their work being bounded per execution. The cost of a fast pass is that routines with no backlog still run once in every one of its cycles.
+Because a cycle lasts as long as its routines' budgets allow, the liveness ceiling `routines.max_cycle_duration_secs` must exceed the sum of the budgets of the enabled routines. `IRoutine::execute()` carries this contract.
 
 For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 

@@ -150,8 +150,8 @@ static constexpr const char* unitCtaTapedDriveStatus = "1";
 
 static constexpr const char* kMetricCtaMaintdRoutineDuration = "cta.maintd.routine.duration";
 static constexpr const char* descrCtaMaintdRoutineDuration =
-  "Duration of one routine execution, by routine and outcome; thrown executions are recorded with outcome exception, "
-  "so the histogram count is also the complete run count";
+  "Duration of one routine execution; an execution that threw is recorded too, carrying error.type, so the histogram "
+  "count is also the complete run count";
 static constexpr const char* unitCtaMaintdRoutineDuration = "ms";
 
 // -------------------- RMCD --------------------

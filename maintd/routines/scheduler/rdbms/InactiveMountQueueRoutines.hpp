@@ -113,7 +113,7 @@ public:
                                          size_t batchSize,
                                          uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class RetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -124,7 +124,7 @@ public:
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class RepackRetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -135,7 +135,7 @@ public:
                                                 size_t batchSize,
                                                 uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class RepackArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -146,7 +146,7 @@ public:
                                                size_t batchSize,
                                                uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class ArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -157,7 +157,7 @@ public:
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class RetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -168,7 +168,7 @@ public:
                                            size_t batchSize,
                                            uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class RepackRetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -179,7 +179,7 @@ public:
                                                  size_t batchSize,
                                                  uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 class RepackArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
@@ -190,7 +190,7 @@ public:
                                                 size_t batchSize,
                                                 uint64_t inactiveTimeLimit);
 
-  Outcome execute();
+  void execute();
 };
 
 }  // namespace cta::maintd

@@ -27,7 +27,7 @@ class DeleteExpiredDiskSystemSleepEntriesRoutine final : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  Outcome execute();
+  void execute();
 
   virtual ~DeleteExpiredDiskSystemSleepEntriesRoutine() = default;
 

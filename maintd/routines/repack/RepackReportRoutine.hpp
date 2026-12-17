@@ -17,7 +17,7 @@ class RepackReportRoutine final : public IRoutine {
 public:
   RepackReportRoutine(cta::log::LogContext& lc, cta::Scheduler& scheduler, int timeout);
 
-  Outcome execute() final;
+  void execute() final;
   std::string getName() const final;
 
 private:

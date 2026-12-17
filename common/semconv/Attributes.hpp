@@ -49,7 +49,6 @@ static constexpr const char* kTapeDriveName = "tape.drive.name";
 static constexpr const char* kTapeLibraryLogicalName = "tape.library.logical.name";
 static constexpr const char* kCtaRoutineName = "cta.routine.name";
 static constexpr const char* kCtaRepackReportType = "cta.repack.report.type";
-static constexpr const char* kCtaRunOutcome = "cta.run.outcome";
 
 // -------------------- Attribute Values --------------------
 
@@ -94,14 +93,6 @@ static constexpr const char* kArchiveFailed = "ArchiveFailed";
 static constexpr const char* kRetrieveSuccess = "RetrieveSuccess";
 static constexpr const char* kRetrieveFailed = "RetrieveFailed";
 }  // namespace CtaRepackReportTypeValues
-
-// Outcome of one maintenance-routine execution, as the runner sees it (IRoutine::Outcome).
-namespace CtaRunOutcomeValues {
-static constexpr const char* kIdle = "idle";            // found nothing to do
-static constexpr const char* kDone = "done";            // did the work there was
-static constexpr const char* kMoreWork = "more_work";   // made progress, more work is waiting
-static constexpr const char* kException = "exception";  // the execution threw
-}  // namespace CtaRunOutcomeValues
 
 namespace ErrorTypeValues {
 static constexpr const char* kUserError = "user_error";

@@ -19,7 +19,7 @@ RepackExpandRoutine::RepackExpandRoutine(cta::log::LogContext& lc, cta::Schedule
   m_lc.log(cta::log::INFO, "In RepackExpandRoutine: Created RepackExpandRoutine");
 }
 
-IRoutine::Outcome RepackExpandRoutine::execute() {
+void RepackExpandRoutine::execute() {
   utils::Timer t;
   log::TimingList timingList;
   // First expand any request to expand
@@ -33,7 +33,7 @@ IRoutine::Outcome RepackExpandRoutine::execute() {
 
   if (repackRequest == nullptr) {
     // Nothing to do
-    return Outcome::kDone;
+    return;
   }
   //We have a RepackRequest that has the status ToExpand, expand it
   try {
@@ -56,7 +56,6 @@ IRoutine::Outcome RepackExpandRoutine::execute() {
     //In case the repack request is deleted during expansion, avoid a segmentation fault
     m_lc.log(log::WARNING, "In RepackExpandRoutine::execute(), RepackRequest object does not exist in the objectstore");
   }
-  return Outcome::kDone;
 }
 
 std::string RepackExpandRoutine::getName() const {

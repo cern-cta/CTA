@@ -10,7 +10,6 @@
 #include "common/exception/Exception.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "common/log/LogContext.hpp"
-#include "common/log/StringLogger.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -35,25 +34,16 @@ struct RunTrace {
   std::atomic<bool> sawExecution {false};
 };
 
-// Routine whose per-execution outcome is scripted, so the sleep-skip decision can be exercised
-// with no scheduler or catalogue. Each call records its name and returns the next scripted outcome,
-// then afterScript once the script is exhausted.
+// Routine that only records that it ran. How much work one execution does is the routine's own
+// business (IRoutine::execute()), so there is nothing here for the runner to react to: these tests
+// cover the cycle loop and shutdown, never any routine's internal pacing.
 class StubRoutine : public IRoutine {
 public:
-  StubRoutine(std::string name, RunTrace& trace, std::vector<Outcome> script, Outcome afterScript)
-      : m_name(std::move(name)),
-        m_trace(trace),
-        m_script(std::move(script)),
-        m_afterScript(afterScript) {}
+  StubRoutine(std::string name, RunTrace& trace) : m_name(std::move(name)), m_trace(trace) {}
 
   std::string getName() const override { return m_name; }
 
-  Outcome execute() override {
-    recordCall();
-    const Outcome outcome = m_callIndex < m_script.size() ? m_script[m_callIndex] : m_afterScript;
-    ++m_callIndex;
-    return outcome;
-  }
+  void execute() override { recordCall(); }
 
 protected:
   void recordCall() {
@@ -67,89 +57,58 @@ protected:
 
   std::string m_name;
   RunTrace& m_trace;
-
-private:
-  std::vector<Outcome> m_script;
-  Outcome m_afterScript;
-  size_t m_callIndex = 0;
 };
 
-// A routine whose execution always throws, to pin that safeRunRoutine() contains the failure and
-// that an exception never reads as backlog.
+// A routine whose execution always throws, to pin that safeRunRoutine() contains the failure.
 class ThrowingRoutine : public StubRoutine {
 public:
-  ThrowingRoutine(std::string name, RunTrace& trace) : StubRoutine(std::move(name), trace, {}, Outcome::kDone) {}
+  ThrowingRoutine(std::string name, RunTrace& trace) : StubRoutine(std::move(name), trace) {}
 
-  Outcome execute() override {
+  void execute() override {
     recordCall();
     throw cta::exception::Exception("execution failed on purpose");
   }
 };
 
-// Reports backlog once, then blocks inside the given execution until released, so a test can
-// inspect the runner while a cycle is in progress.
+// Blocks inside its execution until released, so a test can inspect the runner while a cycle is in
+// progress. This is what a routine draining its own backlog looks like from the runner's side.
 class BlockingRoutine : public StubRoutine {
 public:
-  BlockingRoutine(std::string name, RunTrace& trace, int blockOnCall)
-      : StubRoutine(std::move(name), trace, {Outcome::kMoreWork}, Outcome::kDone),
-        m_blockOnCall(blockOnCall) {}
+  BlockingRoutine(std::string name, RunTrace& trace) : StubRoutine(std::move(name), trace) {}
 
-  Outcome execute() override {
-    const Outcome outcome = StubRoutine::execute();
-    if (++m_calls == m_blockOnCall) {
-      blocking = true;
-      while (!release) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
-      }
+  void execute() override {
+    StubRoutine::execute();
+    blocking = true;
+    while (!release) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    return outcome;
   }
 
   std::atomic<bool> blocking {false};
   std::atomic<bool> release {false};
-
-private:
-  const int m_blockOnCall;
-  int m_calls = 0;
 };
-
-constexpr const char* kSkipLogLine = "backlog remains; starting the next cycle without sleeping";
-
-size_t countOccurrences(const std::string& haystack, const std::string& needle) {
-  size_t count = 0;
-  for (size_t pos = haystack.find(needle); pos != std::string::npos; pos = haystack.find(needle, pos + 1)) {
-    ++count;
-  }
-  return count;
-}
 
 RoutinesConfig shortSleepConfig() {
   RoutinesConfig config;
-  // Tests that let the runner reach a sleep keep it short; whether a sleep was skipped is asserted
-  // from the runner's own log line, never from timing.
   config.cycle_sleep_interval_secs = 1;
   return config;
 }
 
 }  // namespace
 
-// A routine with backlog (kMoreWork) gets one execution per cycle, with the sleep skipped between
-// cycles until its backlog is gone; a drained sibling still runs exactly once in every one of those
-// cycles, in declaration order.
-TEST(RoutineRunner, BacklogSkipsTheSleepUntilDrained) {
-  cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
-  cta::log::LogContext lc(sl);
+// Every cycle runs every routine exactly once, in declaration order, whatever the routines did.
+// The runner is told nothing about a routine's work, so nothing a routine does can change the
+// cadence. This is what keeps every backend on precisely its configured interval.
+TEST(RoutineRunner, EveryCycleRunsEveryRoutineOnceInOrder) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
 
   RunTrace trace;
-  trace.stopAfter = 6;  // three cycles of A,B; the sixth execution stops the runner before any sleep
+  trace.stopAfter = 6;  // three cycles of A,B
 
-  using Outcome = IRoutine::Outcome;
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A",
-                                                   trace,
-                                                   std::vector<Outcome> {Outcome::kMoreWork, Outcome::kMoreWork},
-                                                   Outcome::kDone));
-  routines.push_back(std::make_unique<StubRoutine>("B", trace, std::vector<Outcome> {}, Outcome::kDone));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace));
+  routines.push_back(std::make_unique<StubRoutine>("B", trace));
 
   RoutinesConfig config = shortSleepConfig();
   RoutineRunner runner(config, std::move(routines));
@@ -157,37 +116,32 @@ TEST(RoutineRunner, BacklogSkipsTheSleepUntilDrained) {
   runner.run(lc);
 
   EXPECT_EQ((std::vector<std::string> {"A", "B", "A", "B", "A", "B"}), trace.calls);
-  // Cycles one and two ended with A's backlog outstanding, so exactly those two skipped the sleep.
-  EXPECT_EQ(2u, countOccurrences(sl.getLog(), kSkipLogLine));
 }
 
-// kIdle and kDone never shorten the sleep: the next cycle comes at the configured cadence. This is
-// the guarantee the unmeasured routines rely on; with only such routines enabled the cadence is
-// exactly main's one-pass-then-sleep.
-TEST(RoutineRunner, IdleAndDoneDoNotSkipTheSleep) {
-  using Outcome = IRoutine::Outcome;
-  for (const Outcome single : {Outcome::kIdle, Outcome::kDone}) {
-    cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
-    cta::log::LogContext lc(sl);
+// A throwing execution is contained by safeRunRoutine(): the cycle carries on to the next routine,
+// the exception never escapes run(), and the failing routine keeps getting its one execution per
+// cycle rather than being dropped from the rotation.
+TEST(RoutineRunner, AThrowingExecutionDoesNotStopTheRunner) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
 
-    RunTrace trace;
-    trace.stopAfter = 2;  // one execution in each of two cycles, with one real sleep between them
+  RunTrace trace;
+  trace.stopAfter = 4;  // two cycles of T,S
 
-    std::vector<std::unique_ptr<IRoutine>> routines;
-    routines.push_back(std::make_unique<StubRoutine>("X", trace, std::vector<Outcome> {}, single));
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::make_unique<ThrowingRoutine>("T", trace));
+  routines.push_back(std::make_unique<StubRoutine>("S", trace));
 
-    RoutinesConfig config = shortSleepConfig();
-    RoutineRunner runner(config, std::move(routines));
-    trace.runner = &runner;
-    runner.run(lc);
+  RoutinesConfig config = shortSleepConfig();
+  RoutineRunner runner(config, std::move(routines));
+  trace.runner = &runner;
+  ASSERT_NO_THROW(runner.run(lc));
 
-    EXPECT_EQ(2, trace.total);
-    EXPECT_EQ(0u, countOccurrences(sl.getLog(), kSkipLogLine));
-  }
+  EXPECT_EQ((std::vector<std::string> {"T", "S", "T", "S"}), trace.calls);
 }
 
-// A stop() observed between executions ends run() immediately, without ever reaching the sleep,
-// even for a routine that would otherwise report an endless backlog.
+// A stop() observed between executions ends run() immediately, without reaching the sleep and
+// without running the routines that come after it in the cycle.
 TEST(RoutineRunner, StopsPromptlyBetweenExecutions) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
@@ -195,75 +149,16 @@ TEST(RoutineRunner, StopsPromptlyBetweenExecutions) {
   RunTrace trace;
   trace.stopAfter = 1;
 
-  using Outcome = IRoutine::Outcome;
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<Outcome> {}, Outcome::kMoreWork));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace));
+  routines.push_back(std::make_unique<StubRoutine>("B", trace));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
   trace.runner = &runner;
   runner.run(lc);
 
-  EXPECT_EQ(1u, trace.calls.size());
-}
-
-// A throwing execution is contained by safeRunRoutine() and never reads as backlog, so it cannot
-// skip the sleep; a sibling's backlog still does, and the throwing routine keeps getting its one
-// execution in every cycle of the fast pass.
-TEST(RoutineRunner, AThrowingExecutionDoesNotStopTheRunnerOrReadAsBacklog) {
-  cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
-  cta::log::LogContext lc(sl);
-
-  RunTrace trace;
-  trace.stopAfter = 4;  // two cycles of T,S
-
-  using Outcome = IRoutine::Outcome;
-  std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<ThrowingRoutine>("T", trace));
-  routines.push_back(
-    std::make_unique<StubRoutine>("S", trace, std::vector<Outcome> {Outcome::kMoreWork}, Outcome::kDone));
-
-  RoutinesConfig config = shortSleepConfig();
-  RoutineRunner runner(config, std::move(routines));
-  trace.runner = &runner;
-  // The exception must not escape run().
-  ASSERT_NO_THROW(runner.run(lc));
-
-  EXPECT_EQ((std::vector<std::string> {"T", "S", "T", "S"}), trace.calls);
-  // Only cycle one, whose S execution reported backlog, skipped the sleep; T's exceptions never did.
-  EXPECT_EQ(1u, countOccurrences(sl.getLog(), kSkipLogLine));
-}
-
-// A backlog larger than one execution is worked off over back-to-back cycles. The skip log line is
-// what the end-to-end retention test on the dead-mount GC branch asserts against maintd's log once
-// the pgsched routines opt in, so its content is pinned here, where the backlog can be scripted.
-TEST(RoutineRunner, MultiCycleBacklogClearsOverBackToBackCycles) {
-  cta::log::StringLogger sl("dummy", "RoutineRunnerTest", cta::log::DEBUG);
-  cta::log::LogContext lc(sl);
-
-  RunTrace trace;
-  // Five executions empty the backlog over cycles one to five (four sleep skips); cycle five
-  // sleeps, and cycle six's execution stops the runner.
-  trace.stopAfter = 6;
-
-  using Outcome = IRoutine::Outcome;
-  std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("Retention",
-                                                   trace,
-                                                   std::vector<Outcome> {Outcome::kMoreWork,
-                                                                         Outcome::kMoreWork,
-                                                                         Outcome::kMoreWork,
-                                                                         Outcome::kMoreWork,
-                                                                         Outcome::kDone},
-                                                   Outcome::kDone));
-
-  RoutinesConfig config = shortSleepConfig();
-  RoutineRunner runner(config, std::move(routines));
-  trace.runner = &runner;
-  runner.run(lc);
-
-  EXPECT_EQ(6u, trace.calls.size());
-  EXPECT_EQ(4u, countOccurrences(sl.getLog(), kSkipLogLine));
+  EXPECT_EQ((std::vector<std::string> {"A"}), trace.calls);
 }
 
 // stop() must interrupt the inter-cycle sleep, not just be noticed after it. The maintenance
@@ -275,16 +170,15 @@ TEST(RoutineRunner, StopInterruptsTheInterCycleSleep) {
 
   RunTrace trace;  // no stopAfter: the runner is stopped from this thread, during the sleep
 
-  using Outcome = IRoutine::Outcome;
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<Outcome> {}, Outcome::kDone));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace));
 
   RoutinesConfig config;
   config.cycle_sleep_interval_secs = 10;
   RoutineRunner runner(config, std::move(routines));
 
   std::thread runnerThread([&runner, &lc] { runner.run(lc); });
-  // The single execution reports no backlog, so the runner is in its sleep moments later.
+  // The single execution returns at once, so the runner is in its sleep moments later.
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (!trace.sawExecution && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -313,9 +207,8 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
 
   RunTrace trace;  // no stopAfter: nothing should ever run to trigger it
 
-  using Outcome = IRoutine::Outcome;
   std::vector<std::unique_ptr<IRoutine>> routines;
-  routines.push_back(std::make_unique<StubRoutine>("A", trace, std::vector<Outcome> {}, Outcome::kDone));
+  routines.push_back(std::make_unique<StubRoutine>("A", trace));
 
   RoutinesConfig config;
   RoutineRunner runner(config, std::move(routines));
@@ -328,17 +221,17 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
   EXPECT_TRUE(runner.isLive());
 }
 
-// A cycle that follows a skipped sleep is still judged against max_cycle_duration_secs, not
-// against the sleep interval. A long recovery cycle is exactly when a false "not live" would have
-// the liveness probe restart maintd, so the sleep timestamp must only be stamped when a sleep
-// really follows.
-TEST(RoutineRunner, LivenessDuringAFastCycleUsesTheCycleCeiling) {
+// A routine draining its own backlog holds the cycle for as long as its own budget allows, and
+// that cycle must be judged against max_cycle_duration_secs, never against the sleep interval.
+// This is the liveness contract the whole internal-drain design rests on: a long recovery
+// execution is exactly when a false "not live" would have the probe restart maintd mid recovery.
+TEST(RoutineRunner, LivenessDuringALongExecutionUsesTheCycleCeiling) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
 
   RunTrace trace;  // no stopAfter: the runner is stopped from this thread
 
-  auto blocker = std::make_unique<BlockingRoutine>("A", trace, 2);
+  auto blocker = std::make_unique<BlockingRoutine>("A", trace);
   BlockingRoutine* blockerPtr = blocker.get();
   std::vector<std::unique_ptr<IRoutine>> routines;
   routines.push_back(std::move(blocker));
@@ -349,14 +242,13 @@ TEST(RoutineRunner, LivenessDuringAFastCycleUsesTheCycleCeiling) {
   RoutineRunner runner(config, std::move(routines));
 
   std::thread runnerThread([&runner, &lc] { runner.run(lc); });
-  // Cycle one reports backlog and skips the sleep, then cycle two blocks inside its execution.
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (!blockerPtr->blocking && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  const bool reachedSecondExecution = blockerPtr->blocking;
-  // Hold cycle two past cycle_sleep_interval_secs + 5, the ceiling isLive() applies to a sleep. The
-  // wait is real time: isLive() reads a whole-second clock and the margin is a constant.
+  const bool reachedExecution = blockerPtr->blocking;
+  // Hold the execution past cycle_sleep_interval_secs + 5, the ceiling isLive() applies to a sleep.
+  // The wait is real time: isLive() reads a whole-second clock and the margin is a constant.
   std::this_thread::sleep_for(std::chrono::milliseconds(6500));
   const bool liveMidCycle = runner.isLive();
 
@@ -365,7 +257,7 @@ TEST(RoutineRunner, LivenessDuringAFastCycleUsesTheCycleCeiling) {
   runner.stop();
   runnerThread.join();
 
-  EXPECT_TRUE(reachedSecondExecution);
+  EXPECT_TRUE(reachedExecution);
   EXPECT_TRUE(liveMidCycle);
 }
 

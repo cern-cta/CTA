@@ -17,14 +17,16 @@ namespace cta::maintd {
 
 /**
  * Runs the enabled routines in cycles: every cycle executes each routine once, synchronously and
- * in declaration order, then sleeps cycle_sleep_interval_secs. The sleep is skipped when a routine
- * reported IRoutine::Outcome::kMoreWork, so a known backlog is worked off at back-to-back cycles
- * instead of one execution per sleep interval. A routine that never reports kMoreWork can never
- * shorten the sleep.
+ * in declaration order, then sleeps cycle_sleep_interval_secs.
  *
- * Every cycle stays bounded by one execution per routine, so the liveness ceiling
- * (max_cycle_duration_secs) keeps its plain per-cycle meaning. stop() is honoured between
- * executions and interrupts the inter-cycle sleep (cta::utils::interruptibleSleep).
+ * How much work one execution does is entirely the routine's business (see IRoutine::execute()):
+ * a routine with a backlog works it off within its own execution, under its own time budget, and
+ * the runner is told nothing about it. Every cycle is therefore bounded by one execution per
+ * routine, and the liveness ceiling (max_cycle_duration_secs) must exceed the sum of the enabled
+ * routines' own budgets.
+ *
+ * stop() is honoured between executions and interrupts the inter-cycle sleep
+ * (cta::utils::interruptibleSleep).
  *
  * See docs maintenance-daemon.md.
  */
@@ -47,7 +49,7 @@ public:
   bool isReady() const;
 
 private:
-  IRoutine::Outcome safeRunRoutine(IRoutine& routine, uint64_t cycleSeq, cta::log::LogContext& lc) const;
+  void safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) const;
 
   const RoutinesConfig& m_config;
   const std::vector<std::unique_ptr<IRoutine>> m_routines;

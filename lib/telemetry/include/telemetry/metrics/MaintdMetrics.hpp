@@ -10,9 +10,10 @@
 namespace cta::telemetry::metrics {
 
 /**
- * Duration of one routine execution, by routine and outcome (idle | done | more_work | exception).
- * Recorded for thrown executions too, so the histogram count doubles as the complete run count,
- * and runs with outcome more_work are the cycles the runner works backlog off without sleeping.
+ * Duration of one routine execution, by routine. An execution that threw is recorded too, carrying
+ * error.type, so the histogram count doubles as the complete run count. How much work one execution
+ * does is the routine's own business, so a long duration means a routine drained a backlog, not that
+ * the runner changed pace.
  */
 extern std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaMaintdRoutineDuration;
 

@@ -19,7 +19,7 @@ public:
                             int batchSize,
                             int softTimeout,
                             int iterSleepMs = 0);
-  Outcome execute() final;
+  void execute() final;
   std::string getName() const final;
 
 private:

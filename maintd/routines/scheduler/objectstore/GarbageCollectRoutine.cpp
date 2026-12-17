@@ -16,9 +16,8 @@ GarbageCollectRoutine::GarbageCollectRoutine(cta::log::LogContext& lc,
   m_lc.log(cta::log::INFO, "In GarbageCollectRoutine: Created GarbageCollectRoutine");
 }
 
-IRoutine::Outcome GarbageCollectRoutine::execute() {
+void GarbageCollectRoutine::execute() {
   m_garbageCollector.runOnePass();
-  return Outcome::kDone;
 }
 
 std::string GarbageCollectRoutine::getName() const {

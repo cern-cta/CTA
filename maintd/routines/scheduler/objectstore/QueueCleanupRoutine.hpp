@@ -33,7 +33,7 @@ public:
 
   std::string getName() const final;
 
-  Outcome execute() final;
+  void execute() final;
 
 private:
   cta::log::LogContext& m_lc;

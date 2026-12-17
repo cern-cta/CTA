@@ -5,38 +5,29 @@
 
 #pragma once
 
-#include <string>
+#include "common/log/LogContext.hpp"
 
 namespace cta::maintd {
 
 class IRoutine {
 public:
-  /// What one execution achieved. The runner uses it for exactly one decision: whether to sleep
-  /// between cycles.
-  enum class Outcome {
-    kIdle,      ///< Found nothing to do.
-    kDone,      ///< Did the work there was; nothing known to be waiting.
-    kMoreWork,  ///< Made progress and knows more work is waiting; the runner skips the sleep.
-  };
-
   virtual ~IRoutine() = default;
 
   virtual std::string getName() const = 0;
 
   /**
-   * Execute the main logic of a routine, and report the outcome.
+   * Execute the main logic of a routine.
    *
-   * How a routine bounds one execution, a full pass or one page of a larger backlog, is its own
-   * business; the runner consumes only the returned Outcome. A routine that does not measure what
-   * it left behind returns kDone, which keeps it at one execution per cycle at the configured
-   * cadence.
+   * Different routines can freely implement the work logic and looping (if necessary).
+   * The only compromise from this interface is that the total amount of work
+   * carried out by an execution of the routine should be completed within a fixed
+   * amount of time dictated by the contents of the cta-maintd service file.
+   * This allows for a graceful termination when SIGTERM is received.
    *
-   * The total amount of work carried out by one execution should complete within the time budget
-   * dictated by the cta-maintd service file, to allow graceful termination on SIGTERM. If a new
-   * timeout is put in place that is bigger than any other routine's timeout, the service file
-   * should be updated with the new value.
+   * If a new timeout is put in place that is bigger than any other routine's
+   * timeout, the service file should be updated with the new value.
    */
-  virtual Outcome execute() = 0;
+  virtual void execute() = 0;
 };
 
 }  // namespace cta::maintd
