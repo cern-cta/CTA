@@ -8,11 +8,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
 
 usage() {
   echo
-  echo "Usage: $0 [options] -t|--tag <image_tag> -s|--package-src <package source>"
+  echo "Usage: $0 [options] -t|--tag <image_tag> -s|--package-src <package source> --python-src <python source>"
   echo
-  echo "Builds CTA images from locally built packages."
+  echo "Builds CTA images from prepared native packages and Python wheels."
   echo "  -t, --tag <image_tag>:          Container image tag. For example \"-t dev\""
   echo "  -s, --package-src <path>:       Path to the packages to install. Can be absolute or relative to the current directory."
+  echo "      --python-src <path>:        Path to the Python artifact bundle. Can be absolute or relative to the current directory."
   echo
   echo "options:"
   echo "  -h, --help:                         Shows help output."
@@ -27,6 +28,7 @@ project_root=$(git rev-parse --show-toplevel)
 
 # Default values
 package_src=""
+python_src=""
 image_tag=""
 default_platform=$(jq -r .dev.defaultPlatform "${project_root}/project.json")
 dockerfile_path="ci/docker/cta/${default_platform}/prod.Dockerfile"
@@ -43,6 +45,14 @@ while [[ "$#" -gt 0 ]]; do
       shift
     else
       error_usage "-s|--package-src requires an argument"
+    fi
+    ;;
+  --python-src)
+    if [[ $# -gt 1 ]]; then
+      python_src=$(realpath "$2")
+      shift
+    else
+      error_usage "--python-src requires an argument"
     fi
     ;;
   -t | --tag)
@@ -209,6 +219,7 @@ build_target() {
   "${build_command[@]}" . -f "${dockerfile}" \
     -t "${image_ref}" \
     --build-context package_context="${package_src}" \
+    --build-context python_context="${python_src}" \
     --build-arg ENABLE_INTERNAL_REPOS=${enable_internal_repos} \
     --build-arg ENABLE_ORACLE_SUPPORT=${enable_oracle_support} \
     --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=true \

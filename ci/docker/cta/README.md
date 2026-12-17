@@ -22,7 +22,7 @@ The CTA container images are multi-stage images. The Dockerfile defines several 
 - `cta-workflow-api`
 - `cta-tools`
 
-The build requires a directory containing the CTA binary packages.
+The build requires prepared CTA binary packages and a Python artifact bundle.
 
 ### Using the build script (recommended)
 
@@ -33,7 +33,8 @@ Example:
 ```bash
 ./ci/build/build_images.sh \
   --tag dev \
-  --rpm-src build/el9/RPM/RPMS/x86_64
+  --rpm-src build/el9/RPM/RPMS/x86_64 \
+  --python-src build/python
 ```
 
 This creates:
@@ -55,6 +56,7 @@ To enable internal CERN repositories:
 ./ci/build/build_images.sh \
   --tag dev \
   --rpm-src build/el9/RPM/RPMS/x86_64 \
+  --python-src build/python \
   --enable-internal-repos
 ```
 
@@ -93,12 +95,15 @@ Repeat the build with a different `--target` for the other images:
 --target cta-tools
 ```
 
+For `cta-tools`, also supply the Python artifact bundle as the `python_context` build context.
+
 Example:
 
 ```bash
 podman build \
   -f prod.Dockerfile \
   --build-context package_context=/path/to/RPMS/x86_64 \
+  --build-context python_context=/path/to/CTA/build/python \
   --target cta-tools \
   -t cta/ctageneric/cta-tools:dev \
   .

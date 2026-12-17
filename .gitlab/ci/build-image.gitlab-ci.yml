@@ -103,6 +103,8 @@ spec:
       artifacts: true
     - job: check-merge-train-duplicate
       optional: true
+    - job: build-python
+      artifacts: true
     - job: build-cta
       optional: true  # The job is not included in UPDATE_PIPELINE_IMAGES pipelines.
     - job: modify-project-json
@@ -143,6 +145,7 @@ spec:
           ;;
       esac
     - PACKAGE_CONTEXT="${CI_PROJECT_DIR}/build/$[[ inputs.platform ]]/${PACKAGE_DIRECTORY}"
+    - PYTHON_CONTEXT="${CI_PROJECT_DIR}/build/python"
     - |
       BUILDAH_ARGS=(
         --jobs=4
@@ -150,6 +153,7 @@ spec:
         --file "${DOCKERFILE_NAME}"
         --tag "${IMAGE_REF}"
         --build-context package_context="${PACKAGE_CONTEXT}"
+        --build-context python_context="${PYTHON_CONTEXT}"
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]"
         --build-arg ENABLE_ORACLE_SUPPORT="${ENABLE_ORACLE_SUPPORT}"
         --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=false
@@ -163,7 +167,7 @@ spec:
         mkdir -p "$(dirname "$SBOM_RAW_PATH")"
         BUILDAH_ARGS+=(
           --sbom-scanner-image "$IMAGE_TRIVY"
-          --sbom-scanner-command 'trivy filesystem --pkg-types os --format cyclonedx --disable-telemetry --output {OUTPUT} {ROOTFS}'
+          --sbom-scanner-command 'trivy filesystem --pkg-types os,library --format cyclonedx --disable-telemetry --output {OUTPUT} {ROOTFS}'
           --sbom-merge-strategy merge-cyclonedx-by-component-name-and-version
           --sbom-output "$SBOM_RAW_PATH"
         )
