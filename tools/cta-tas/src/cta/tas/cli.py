@@ -102,7 +102,10 @@ def main(config_file: Path | None, rolling_window_hours: int | None, dry_run: bo
 
     apis = None
     if not dry_run and any(a.perform_cta_action for a in config.alerts):
-        apis = CtaAdminAPIs.from_config(config.cta_admin_apis)
+        try:
+            apis = CtaAdminAPIs.from_config(config.cta_admin_apis)
+        except ValueError as exc:
+            raise click.ClickException(f"Invalid configuration {config_file}: {exc}") from exc
 
     try:
         with TasDatabase(config.database, config.instance_filter) as store:

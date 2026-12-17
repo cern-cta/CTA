@@ -32,11 +32,13 @@ class CtaAdminAPIs:
     def from_config(cls, config: CtaAdminAPIsConfig) -> CtaAdminAPIs:
         def client(api: CtaAdminAPIConfig) -> CtaClient:
             return get_cta_client(
-                "CTA_ADMIN",
-                exec_path=config.exec_path,
+                "GRPC",
+                api.endpoint,
+                auth_method=api.auth_method,
+                jwt_token_file=api.jwt_token_file,
+                ca_cert_file=api.ca_cert_file,
+                server_name_override=api.server_name_override,
                 timeout=config.timeout,
-                sss_keytab_file=api.sss_keytab_file,
-                cta_conf_file=api.cta_conf_file,
             )
 
         if not config.repack.is_configured:
@@ -79,7 +81,7 @@ def _disable_tape(alert: Alert, apis: CtaAdminAPIs, reason: str) -> None:
 def _put_drive_down(alert: Alert, apis: CtaAdminAPIs, reason: str) -> None:
     namespace = alert.scheduler_namespace
     if (client := apis.for_scheduler_namespace(namespace)) is None:
-        alert.action_error = f"no cta-admin API configured for scheduler namespace {namespace!r}"
+        alert.action_error = f"no admin API configured for scheduler namespace {namespace!r}"
         logger.error("Cannot put drive %s down: %s", alert.resource_id, alert.action_error)
         return
     client.drive.down(alert.resource_id, reason=reason)

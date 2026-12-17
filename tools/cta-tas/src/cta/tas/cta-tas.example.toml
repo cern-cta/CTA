@@ -27,24 +27,27 @@ rolling_window_hours = 24
 
 # Used only by alerts with `perform_cta_action = true`. The APIs must reach frontends serving every instance
 # selected by instance_filter.
-# Every key but sss_keytab_file of [cta_admin_apis.user], and of [cta_admin_apis.repack] when present, is required.
+# scheduler_namespace and endpoint are required in [cta_admin_apis.user], and in [cta_admin_apis.repack] when present.
 # Without [cta_admin_apis.repack], the user API handles every action.
 # With it, repacking tapes are disabled through the repack API, and a drive is put down through the API
 # whose scheduler_namespace matches the sched_backend of its newest alerted session.
 [cta_admin_apis]
-  exec_path = "/usr/bin/cta-admin"
-  timeout   = 60
+  timeout = 60
 
   [cta_admin_apis.user]
     scheduler_namespace = "ceph"
-    cta_conf_file       = "/etc/cta/cta-cli.conf"
-    sss_keytab_file     = "/etc/cta/tape-local.sss.keytab" # optional
+    endpoint            = "cta-admin-api.example.org:17017" # always with TLS, unless given as "http://..."
+    auth_method         = "jwt"                             # jwt, or kerberos to use the ticket of the user (kinit)
+    jwt_token_file      = "/etc/cta/tas-jwt-token"          # only with JWT
+    # ca_cert_file         = "/etc/cta/admin-ca.pem"        # instead of the CAs of the system
+    # server_name_override = "cta-admin-api.example.org"    # if the certificate has another name than the endpoint
 
   # Optional: only for setups with a separate repack API.
   [cta_admin_apis.repack]
     scheduler_namespace = "cephRepack"
-    cta_conf_file       = "/etc/cta/cta-cli-repack.conf"
-    sss_keytab_file     = "/etc/cta/tape-local.sss.keytab" # optional
+    endpoint            = "cta-admin-api-repack.example.org:17017"
+    auth_method         = "jwt"
+    jwt_token_file      = "/etc/cta/tas-jwt-token"
 
 
 # name: unique alert name, stored with every alert raised. Renaming an alert forgets its already raised alerts.
@@ -52,7 +55,7 @@ rolling_window_hours = 24
 # resource_type: tape | drive
 # min_matching_sessions: minimum number of sessions matching the alert type.
 # min_distinct_counterparts: minimum distinct drives (for a tape) or tapes (for a drive) among them.
-# perform_cta_action: disable the tape or put the drive down through cta-admin when the alert is raised.
+# perform_cta_action: disable the tape or put the drive down when the alert is raised.
 [[alerts]]
   name                      = "consecutive_session_failed_tape"
   type                      = "consecutive_failures"

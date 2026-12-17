@@ -3,12 +3,16 @@
 
 """Tests for the scan orchestration and the command line."""
 
+import importlib.resources
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 from click.testing import CliRunner
+from cta.common.config import CtaConfigLoader
+from cta.sdk.client.admin_grpc import CtaClientGrpc
 from cta.sdk.exceptions import BackendError
 from cta.sdk.models import TapeState
 from cta.tas.actions import CtaAdminAPIs
@@ -46,7 +50,8 @@ class FakeStore:
 def api_config(namespace: str) -> CtaAdminAPIConfig:
     return CtaAdminAPIConfig(
         scheduler_namespace=namespace,
-        cta_conf_file=f"/etc/cta/cta-cli-{namespace}.conf",
+        endpoint=f"{namespace}.example.org:17017",
+        jwt_token_file="/etc/cta/token",  # noqa: S106 - a path
     )
 
 
@@ -168,14 +173,14 @@ def test_single_api_handles_every_action():
 
 def test_cta_actions_require_complete_api_sections():
     alert = AlertConfig(name="a", type="session_count", resource_type="tape", perform_cta_action=True)
-    with pytest.raises(ValueError, match=r"'cta_admin_apis\.user' must set scheduler_namespace, cta_conf_file$"):
+    with pytest.raises(ValueError, match=r"'cta_admin_apis\.user' must set scheduler_namespace, endpoint$"):
         TasConfig(database=DATABASE, alerts=[alert]).validate()
 
     # The repack API is optional, but must be complete when present.
     assert TasConfig(
         database=DATABASE, cta_admin_apis=CtaAdminAPIsConfig(user=api_config("user")), alerts=[alert]
     ).validate()
-    partial_repack = CtaAdminAPIConfig(cta_conf_file="/etc/cta/cta-cli-repack.conf")
+    partial_repack = CtaAdminAPIConfig(endpoint="repack.example.org:17017")
     cta_admin_apis = CtaAdminAPIsConfig(user=api_config("user"), repack=partial_repack)
     with pytest.raises(ValueError, match=r"'cta_admin_apis\.repack' must set scheduler_namespace$"):
         TasConfig(database=DATABASE, cta_admin_apis=cta_admin_apis, alerts=[alert]).validate()
@@ -188,6 +193,22 @@ def test_cta_actions_require_complete_api_sections():
     assert TasConfig(
         database=DATABASE, alerts=[AlertConfig(name="a", type="session_count", resource_type="tape")]
     ).validate()
+
+
+def test_api_authentication_is_validated():
+    for settings in ({"jwt_token_file": None}, {"auth_method": "kerberos"}, {"auth_method": "SSS"}):
+        with pytest.raises(ValueError, match=r"'cta_admin_apis\.user'.*(jwt_token_file|auth_method)"):
+            replace(api_config("user"), **settings).validate("user")
+    kerberos = replace(api_config("user"), auth_method="kerberos", jwt_token_file=None)
+    assert kerberos.validate("user") is kerberos
+
+
+def test_example_configuration():
+    with importlib.resources.path("cta.tas", "cta-tas.example.toml") as file:
+        example = CtaConfigLoader(TasConfig).load_from_toml(file).get_safe_config()
+    apis = CtaAdminAPIs.from_config(example.cta_admin_apis)
+    assert isinstance(apis.user, CtaClientGrpc)
+    assert isinstance(apis.repack, CtaClientGrpc)
 
 
 def test_run_scan_skips_already_raised():

@@ -27,7 +27,7 @@ class AlertConfig:
         min_distinct_counterparts: Minimum number of distinct counterpart resources (drives for a tape
             alert, tapes for a drive alert) among the matching sessions.
         error_names: ``Error_*`` session counters matched by the ``session_errors`` alert type.
-        perform_cta_action: Disable the tape or put the drive down through cta-admin when the alert is raised.
+        perform_cta_action: Disable the tape or put the drive down when the alert is raised.
     """
 
     name: str
@@ -87,44 +87,55 @@ class DatabaseConfig:
 
 @dataclass
 class CtaAdminAPIConfig:
-    """cta-admin settings reaching the frontend of one scheduler backend; every field but the keytab is required.
+    """The admin API of one scheduler backend; `scheduler_namespace` and `endpoint` are required.
 
     Attributes:
         scheduler_namespace: Scheduler namespace served by this backend, as reported by ``cta-admin drive ls`` and
             recorded in the ``sched_backend`` column of the sessions.
-        cta_conf_file: CTA CLI configuration file pointing at the frontend of this backend.
-        sss_keytab_file: Optional SSS keytab used to authenticate to that frontend. When unset, cta-admin uses the
-            ``CTAXrdSecSSSKT`` environment variable or its own default.
+        endpoint: ``host:port`` of the admin API, or a URL (``http://host:port`` connects without TLS).
+        auth_method: How to authenticate: with the token in ``jwt_token_file``, or with the Kerberos ticket of the user.
+        jwt_token_file: File with the JWT token, required by the ``jwt`` method.
+        ca_cert_file: PEM file with the CA certificates to trust, instead of those of the system.
+        server_name_override: Name expected in the certificate of the server, if it is not the one of the endpoint.
     """
 
     scheduler_namespace: str = NOT_SET
-    cta_conf_file: str = NOT_SET
-    sss_keytab_file: str | None = None
+    endpoint: str = NOT_SET
+    auth_method: Literal["jwt", "kerberos"] = "jwt"
+    jwt_token_file: str | None = None
+    ca_cert_file: str | None = None
+    server_name_override: str | None = None
 
     @property
     def is_configured(self) -> bool:
         """Whether any field is set, i.e. whether the section appears in the configuration."""
-        return any(getattr(self, f.name) not in (NOT_SET, None) for f in fields(self))
+        return self != CtaAdminAPIConfig()
 
     def validate(self, key: str) -> CtaAdminAPIConfig:
         if missing := [f.name for f in fields(self) if getattr(self, f.name) is NOT_SET]:
             raise ValueError(f"'cta_admin_apis.{key}' must set {', '.join(missing)}")
+        if self.auth_method not in ("jwt", "kerberos"):
+            raise ValueError(
+                f"'cta_admin_apis.{key}': unknown auth_method {self.auth_method!r}, expected jwt or kerberos"
+            )
+        if (self.auth_method == "jwt") != (self.jwt_token_file is not None):
+            raise ValueError(f"'cta_admin_apis.{key}' must set jwt_token_file with the jwt auth_method, and only then")
         return self
 
 
 @dataclass
 class CtaAdminAPIsConfig:
-    """Settings of the cta-admin clients used to disable tapes and put drives down.
+    """Settings of the admin API clients used to disable tapes and put drives down.
 
     Attributes:
+        timeout: How many seconds to wait for the connection and for the answer to a command.
         user: API of the user scheduler backend, required when an alert performs CTA actions. Without a repack API
             it handles every action.
         repack: Optional API of a separate repack scheduler backend, used for repacking tapes and for drives in
             its namespace. When set, drives are routed by scheduler namespace between the two apis.
     """
 
-    exec_path: str = "/usr/bin/cta-admin"
-    timeout: int = 60
+    timeout: float = 60
     user: CtaAdminAPIConfig = field(default_factory=CtaAdminAPIConfig)
     repack: CtaAdminAPIConfig = field(default_factory=CtaAdminAPIConfig)
 
