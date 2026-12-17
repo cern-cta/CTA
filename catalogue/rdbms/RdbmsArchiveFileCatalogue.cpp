@@ -522,9 +522,8 @@ RdbmsArchiveFileCatalogue::getArchiveFileByIds(const std::set<uint64_t>& archive
     return result;
   }
   auto conn = m_connPool->getConn();
-  // Chunk the ids to stay within every backend's bind/IN-list limit (Oracle 1000, older SQLite 999).
-  // Each archive file id is unique, so an archive file appears in exactly one chunk; rows are grouped
-  // per id within a chunk by the ORDER BY.
+  // Chunked to stay within every backend's bind/IN-list limit (Oracle 1000, older SQLite 999). Ids
+  // are unique, so an archive file falls in exactly one chunk.
   constexpr size_t c_maxIdsPerQuery = 500;
   const std::vector<uint64_t> ids(archiveFileIds.begin(), archiveFileIds.end());
   for (size_t offset = 0; offset < ids.size(); offset += c_maxIdsPerQuery) {

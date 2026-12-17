@@ -147,13 +147,9 @@ public:
   virtual common::dataStructures::ArchiveFile getArchiveFileById(const uint64_t id) const = 0;
 
   /**
-   * Returns the archive file (with its tape files) for each of the given archive file ids that
-   * exists, fetched in a single batched query. Ids with no catalogue entry are simply absent from
-   * the result: no exception for a missing id (unlike getArchiveFileById()). Ids whose archive file
-   * exists but has no tape files (e.g. after a copy deletion) are also absent, matching the
-   * getArchiveFileById() semantics. Keyed on the immutable ARCHIVE_FILE_ID (not the mutable
-   * DISK_FILE_ID), this lets the PostgreSQL scheduler's dead-mount reconciliation decide which
-   * orphaned copies are already on tape without one query per job.
+   * getArchiveFileById() for many ids in one query, for callers that would otherwise issue one per
+   * file. An id missing from the catalogue is absent from the result rather than throwing, as is
+   * one whose archive file has no tape files.
    *
    * @param archiveFileIds The archive file ids to look up.
    * @return The archive files that exist, in no particular order.

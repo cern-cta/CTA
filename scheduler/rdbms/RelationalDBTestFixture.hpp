@@ -22,11 +22,9 @@
 #include <memory>
 #include <string>
 
-// Shared RelationalDBTest fixture and queueing helpers, used by every RelationalDB*Test.cpp
-// translation unit. Split out so the test suite can live in several files by topic instead of one
-// ever-growing RelationalDBTest.cpp: each file includes this header, defines its own
-// TEST_P(RelationalDBTest, ...) cases, and exactly one of them (RelationalDBTest.cpp) carries the
-// single INSTANTIATE_TEST_CASE_P for the suite.
+// Shared fixture and queueing helpers, so the suite can be split into topic files rather than one
+// ever-growing RelationalDBTest.cpp. Every such file includes this header and defines its own
+// TEST_P(RelationalDBTest, ...) cases; RelationalDBTest.cpp alone carries the INSTANTIATE_TEST_CASE_P.
 
 namespace unitTests {
 

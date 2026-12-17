@@ -301,12 +301,11 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // Reporting to client will be queued if needed and done in another process.
     uint64_t njobs = validatedSuccessfulDBArchiveJobs.size();
 #ifdef CTA_PGSCHED
-    // The catalogue write above succeeded; only this scheduler-DB bookkeeping write can still
-    // fail. Retry it in place to ride out a transient DB blip; the delays stay short because the
-    // report worker waits while the session still publishes Unmounting under
-    // mounts.unmount_timeout_secs, and giving up costs bookkeeping, never the file.
+    // The catalogue write above already succeeded, so only bookkeeping is at stake here: retrying
+    // in place rides out a transient DB blip, and giving up costs bookkeeping, never the file. The
+    // delays stay short because the report worker is waiting on this.
     //
-    // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
+    // pgsched only: objectstore's setJobBatchTransferred() has not been reviewed for safe retry.
     cta::utils::retryWithBackoff(
       [&] { m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext); },
       {.maxRetries = 2,
