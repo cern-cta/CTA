@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 [build-system]
-  requires      = ["maturin>=1.16,<2", "grpcio-tools==1.85.3"]
+  requires      = ["maturin>=1.16,<2"]
   build-backend = "build_backend"
   backend-path  = ["."]
 
@@ -21,7 +21,7 @@
   keywords = ["CTA", "tape", "CERN"]
 
   dynamic      = ["version"]
-  dependencies = ["grpcio>=1.85.3", "protobuf>=7.36.2,<8"]
+  dependencies = []
 
   [project.urls]
     Source              = "https://gitlab.cern.ch/cta/CTA/"
@@ -29,7 +29,7 @@
     "CTA Documentation" = "https://cta.docs.cern.ch/"
 
 [dependency-groups]
-  dev = ["cattrs", "grpcio-tools==1.85.3"]
+  dev = ["cattrs"]
 
 # Build editable install again when the Rust sources change.
 [tool.uv]
@@ -53,7 +53,3 @@
   profile          = "release"
   editable-profile = "dev"
   locked           = true
-  # generated, and so ignored by Git
-  include = [
-    { path = "cta/sdk/client/grpc/protobuf_generated/*", format = "wheel" },
-  ]

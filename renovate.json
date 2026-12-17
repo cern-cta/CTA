@@ -123,17 +123,6 @@
     },
     {
       "customType": "regex",
-      "description": "Keep the isolated protobuf build constraint aligned with workspace gRPC updates.",
-      "managerFilePatterns": [
-        "pyproject.toml"
-      ],
-      "matchStrings": [
-        "\"(?<depName>grpcio-tools)==(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)\""
-      ],
-      "datasourceTemplate": "pypi"
-    },
-    {
-      "customType": "regex",
       "description": "Keep the devcontainer uv installer on the same release as the pipeline images' uv image.",
       "managerFilePatterns": [
         ".devcontainer/devcontainer.json"
@@ -262,19 +251,6 @@
         "requires-python"
       ],
       "enabled": false
-    },
-    {
-      "description": "Keep protobuf generation and runtime dependencies in one update.",
-      "matchManagers": [
-        "pep621",
-        "custom.regex"
-      ],
-      "matchPackageNames": [
-        "grpcio",
-        "grpcio-tools",
-        "protobuf"
-      ],
-      "rangeStrategy": "bump"
     },
     {
       "description": "The uv installer URL uses the Docker tag for version updates and has no image digest.",

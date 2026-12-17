@@ -59,13 +59,6 @@ def _project(*, editable: bool) -> Generator[str]:
             yield version
 
 
-def _generate_protobuf() -> None:
-    """Generate the modules the workflow client uses."""
-    script = runpy.run_path(str(_ROOT / "scripts" / "gen_proto.py"))
-    script["ensure_submodule"]()
-    script["generate"]()
-
-
 def prepare_metadata_for_build_wheel(metadata_directory: str, config_settings: Mapping[str, Any] | None = None) -> str:
     """Write the metadata `uv lock` needs. Unlike the hook of maturin, it works without Rust, as Renovate runs it."""
     with _project(editable=True) as version:
@@ -99,7 +92,6 @@ def build_wheel(
     wheel_directory: str, config_settings: Mapping[str, Any] | None = None, metadata_directory: str | None = None
 ) -> str:
     """Build a wheel, whose platform tag is the oldest one the native module works with."""
-    _generate_protobuf()
     with _project(editable=False) as version:
         # the version the client sends to the frontend
         os.environ.setdefault("CTA_VERSION", version)
@@ -112,6 +104,5 @@ def build_editable(
     wheel_directory: str, config_settings: Mapping[str, Any] | None = None, metadata_directory: str | None = None
 ) -> str:
     """Build the native module in the source tree, and a wheel referring to the source tree."""
-    _generate_protobuf()
     with _project(editable=True):
         return maturin.build_editable(wheel_directory, config_settings)

@@ -8,9 +8,6 @@
 [tool.uv]
   # Cooldown period of 14 days
   exclude-newer = "14 days"
-  # Build-time requirements are not covered by uv.lock. Pin the protobuf generator to the locked runtime
-  # version so that the generated gRPC stubs never require a newer grpcio than the one installed.
-  build-constraint-dependencies = ["grpcio-tools==1.85.3"]
 
   [tool.uv.dependency-groups]
     docs = { requires-python = ">=3.12" }
@@ -45,7 +42,6 @@
     "pytest>=8",
     "pytest-cov",
     "cattrs",
-    "grpcio-tools==1.85.3",
   ]
   # These scripts also run independently in existing pipeline environments.
   scripts = ["PyYAML", "jsonschema", "packaging>=24", "pyjwt", "cryptography"]
@@ -94,7 +90,6 @@
     "*/test_*.py",
     "*/*_test.py",
     "*/conftest.py",
-    "*/protobuf_generated/*",
     "build/*",
     "tmp/*",
     ".venv/*",
@@ -120,7 +115,6 @@
   include = ["*.py", "*.pyi", "*.ipynb", "**/pyproject.toml"]
   extend-exclude = [
     "tmp",
-    "**/protobuf_generated",
     "lib/protobuf/external",
     "catalogue/cta-catalogue-schema",
     "common/jwt-cpp",
@@ -257,7 +251,6 @@
     "**/venv",
     "build",
     "tmp",
-    "**/protobuf_generated",
     "lib/protobuf/external",
     "catalogue/cta-catalogue-schema",
     "common/jwt-cpp",
