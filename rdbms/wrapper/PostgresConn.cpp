@@ -132,10 +132,14 @@ void PostgresConn::commit() {
     // Postgres logs a warning if we commit without a transaction. To avoid
     // this a check is made, using client side server status tracking information:
     // if we're not in a transaction return, otherwise attempt the commit.
+    deallocateDeferredStmtsAssumeLocked();
     return;
   }
   Postgres::Result res(PQexec(m_pgsqlConn, "COMMIT"));
   throwDBIfNotStatus(res.get(), PGRES_COMMAND_OK, "Problem committing the DB transaction");
+  // The transaction just ended and the checks above hold, so this is a safe point to release
+  // server-side prepared statements whose wrappers were destroyed at unsafe moments.
+  deallocateDeferredStmtsAssumeLocked();
 }
 
 //------------------------------------------------------------------------------
@@ -454,6 +458,8 @@ void PostgresConn::rollback() {
 
   Postgres::Result res(PQexec(m_pgsqlConn, "ROLLBACK"));
   throwDBIfNotStatus(res.get(), PGRES_COMMAND_OK, "Problem rolling back the DB transaction");
+  // Same safe point as commit(): the transaction is over, the connection is ours and idle.
+  deallocateDeferredStmtsAssumeLocked();
 }
 
 //------------------------------------------------------------------------------
@@ -476,19 +482,35 @@ void PostgresConn::closeAssumeLocked() {
     PQfinish(m_pgsqlConn);
     m_pgsqlConn = nullptr;
   }
+  // The session is gone and released every prepared statement with it.
+  m_stmtsToDeallocate.clear();
 }
 
 //------------------------------------------------------------------------------
-// decallocateStmt
+// deferDeallocateStmt
 //------------------------------------------------------------------------------
-void PostgresConn::deallocateStmt(const std::string& stmt) {
+void PostgresConn::deferDeallocateStmt(const std::string& stmt) {
   // assumes connection lock is held
+  m_stmtsToDeallocate.push_back(stmt);
+}
 
-  std::ostringstream s;
-  s << "DEALLOCATE " << stmt;
-
-  Postgres::Result res(PQexec(m_pgsqlConn, s.str().c_str()));
-  throwDBIfNotStatus(res.get(), PGRES_COMMAND_OK, "Failed to DEALLOCATE statement " + stmt);
+//------------------------------------------------------------------------------
+// deallocateDeferredStmtsAssumeLocked
+//------------------------------------------------------------------------------
+void PostgresConn::deallocateDeferredStmtsAssumeLocked() {
+  // assumes connection wr lock held, connection open, no async in progress, PQTRANS_IDLE -
+  // see the header for why those preconditions are the caller's to guarantee.
+  if (m_stmtsToDeallocate.empty()) {
+    return;
+  }
+  std::ostringstream sql;
+  for (const auto& stmt : m_stmtsToDeallocate) {
+    sql << "DEALLOCATE " << stmt << ";";
+  }
+  // Outside a transaction a failure here cannot disturb any caller; the names are dropped either
+  // way, since the server releases an orphaned prepared statement at session end at the latest.
+  Postgres::Result res(PQexec(m_pgsqlConn, sql.str().c_str()));
+  m_stmtsToDeallocate.clear();
 }
 
 //------------------------------------------------------------------------------

@@ -444,7 +444,11 @@ void PostgresStmt::closeAssumeLocked() {
     clearAssumeLocked();
     const std::string stmt = m_stmt;
     m_stmt.clear();
-    m_conn.deallocateStmt(stmt);
+    // Never DEALLOCATE inline: a statement wrapper can be destroyed while its connection is inside
+    // an open transaction or an async command (e.g. when the statement cache evicts it), where a
+    // synchronous DEALLOCATE would abort or interrupt the caller. The connection releases the name
+    // at its next safe point instead.
+    m_conn.deferDeallocateStmt(stmt);
 
   } catch (exception::Exception& ex) {
     throw exception::Exception("Failed for SQL statement " + getSqlForException() + ": " + ex.getMessage().str());

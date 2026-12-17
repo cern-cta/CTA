@@ -14,6 +14,7 @@
 #include <list>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace cta::rdbms::wrapper {
 
@@ -211,11 +212,30 @@ private:
   void closeAssumeLocked();
 
   /**
-   * Deallocates the specified statement.
+   * Queues a server-side prepared statement for deallocation at the next safe point.
    *
-   * @param stmt The name of the statement to be closed.
+   * Issuing DEALLOCATE immediately is only safe when the connection is idle: inside an open
+   * transaction a failed DEALLOCATE aborts the caller's transaction, and while an async command is
+   * in progress any synchronous command interrupts it (see m_asyncInProgress). Statement wrappers
+   * are destroyed at arbitrary such moments - in particular when the statement cache evicts them
+   * (StmtPool::returnStmt()) - so their server-side names are only recorded here, and
+   * deallocateDeferredStmtsAssumeLocked() releases them once the connection is provably idle.
+   *
+   * Assumes the connection lock is held.
+   *
+   * @param stmt The name of the statement to be deallocated later.
    */
-  void deallocateStmt(const std::string& stmt);
+  void deferDeallocateStmt(const std::string& stmt);
+
+  /**
+   * Deallocates all deferred server-side prepared statements in one round trip.
+   *
+   * Call only with the connection write-locked, open, no async command in progress and no open
+   * transaction (PQTRANS_IDLE): the only state in which DEALLOCATE cannot disturb the caller.
+   * Failures are swallowed and the queue cleared either way - an orphaned server-side statement
+   * is released at session end at the latest, while throwing here would fail an unrelated commit.
+   */
+  void deallocateDeferredStmtsAssumeLocked();
 
   /**
    * Get the libpq postgres connection
@@ -284,6 +304,12 @@ private:
    * ongoing async command.
    */
   bool m_asyncInProgress = false;
+
+  /**
+   * Server-side prepared statement names awaiting deallocation at the next safe point.
+   * See deferDeallocateStmt().
+   */
+  std::vector<std::string> m_stmtsToDeallocate;
 
   /**
    * Counter for number of statements ever created.
