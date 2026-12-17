@@ -23,9 +23,9 @@
 namespace cta::maintd {
 namespace {
 
-// Shared record of what the runner did, plus a deterministic stop hook so run() returns before the
-// next sleep decision: when the configured number of executions has run, the current one stops the
-// runner and the between-executions shutdown check ends run() immediately.
+// Shared record of what the runner did, plus a stop hook that ends run() deterministically: the
+// execution that reaches stopAfter calls stop(), and the runner's check between executions returns
+// from run() at once.
 struct RunTrace {
   std::vector<std::string> calls;
   int total = 0;
@@ -35,9 +35,9 @@ struct RunTrace {
   std::atomic<bool> sawExecution {false};
 };
 
-// Minimal routine whose per-execution outcome is scripted, so the runner's sleep-skip decision can
-// be exercised with no scheduler or catalogue. Each call records its name; outcomes come from the
-// script, then from afterScript once the script is exhausted.
+// Routine whose per-execution outcome is scripted, so the sleep-skip decision can be exercised
+// with no scheduler or catalogue. Each call records its name and returns the next scripted outcome,
+// then afterScript once the script is exhausted.
 class StubRoutine : public IRoutine {
 public:
   StubRoutine(std::string name, RunTrace& trace, std::vector<Outcome> script, Outcome afterScript)
@@ -84,6 +84,33 @@ public:
     recordCall();
     throw cta::exception::Exception("execution failed on purpose");
   }
+};
+
+// Reports backlog once, then blocks inside the given execution until released, so a test can
+// inspect the runner while a cycle is in progress.
+class BlockingRoutine : public StubRoutine {
+public:
+  BlockingRoutine(std::string name, RunTrace& trace, int blockOnCall)
+      : StubRoutine(std::move(name), trace, {Outcome::kMoreWork}, Outcome::kDone),
+        m_blockOnCall(blockOnCall) {}
+
+  Outcome execute() override {
+    const Outcome outcome = StubRoutine::execute();
+    if (++m_calls == m_blockOnCall) {
+      blocking = true;
+      while (!release) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+    }
+    return outcome;
+  }
+
+  std::atomic<bool> blocking {false};
+  std::atomic<bool> release {false};
+
+private:
+  const int m_blockOnCall;
+  int m_calls = 0;
 };
 
 constexpr const char* kSkipLogLine = "backlog remains; starting the next cycle without sleeping";
@@ -299,6 +326,47 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
   EXPECT_FALSE(runner.isReady());
   // Never having started, the runner must not report itself unhealthy either.
   EXPECT_TRUE(runner.isLive());
+}
+
+// A cycle that follows a skipped sleep is still judged against max_cycle_duration_secs, not
+// against the sleep interval. A long recovery cycle is exactly when a false "not live" would have
+// the liveness probe restart maintd, so the sleep timestamp must only be stamped when a sleep
+// really follows.
+TEST(RoutineRunner, LivenessDuringAFastCycleUsesTheCycleCeiling) {
+  cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
+  cta::log::LogContext lc(dl);
+
+  RunTrace trace;  // no stopAfter: the runner is stopped from this thread
+
+  auto blocker = std::make_unique<BlockingRoutine>("A", trace, 2);
+  BlockingRoutine* blockerPtr = blocker.get();
+  std::vector<std::unique_ptr<IRoutine>> routines;
+  routines.push_back(std::move(blocker));
+
+  RoutinesConfig config;
+  config.cycle_sleep_interval_secs = 1;
+  config.max_cycle_duration_secs = 600;
+  RoutineRunner runner(config, std::move(routines));
+
+  std::thread runnerThread([&runner, &lc] { runner.run(lc); });
+  // Cycle one reports backlog and skips the sleep, then cycle two blocks inside its execution.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (!blockerPtr->blocking && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  const bool reachedSecondExecution = blockerPtr->blocking;
+  // Hold cycle two past cycle_sleep_interval_secs + 5, the ceiling isLive() applies to a sleep. The
+  // wait is real time: isLive() reads a whole-second clock and the margin is a constant.
+  std::this_thread::sleep_for(std::chrono::milliseconds(6500));
+  const bool liveMidCycle = runner.isLive();
+
+  // Release and join before asserting: see StopInterruptsTheInterCycleSleep.
+  blockerPtr->release = true;
+  runner.stop();
+  runnerThread.join();
+
+  EXPECT_TRUE(reachedSecondExecution);
+  EXPECT_TRUE(liveMidCycle);
 }
 
 }  // namespace cta::maintd

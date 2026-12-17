@@ -74,8 +74,7 @@ IRoutine::Outcome RoutineRunner::safeRunRoutine(IRoutine& routine, uint64_t cycl
   } catch (...) {
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
-  // Recorded on every path, thrown executions included, so the histogram count is also the
-  // complete run count per routine and outcome.
+  // Recorded on every path, exceptions included, so the histogram count is also the run count.
   cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(t.msecs(),
                                                             {
                                                               {cta::semconv::attr::kCtaRoutineName, routine.getName()},
@@ -106,17 +105,13 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  // Number of the current cycle, for the logs: starts at 1 and only ever grows for the lifetime
-  // of this run.
-  uint64_t cycleSeq = 0;
+  uint64_t cycleSeq = 0;  // for the logs; starts at 1
   while (!stopToken.stop_requested()) {
     ++cycleSeq;
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
-    // One execution per routine per cycle. A routine reporting kMoreWork has backlog: the runner
-    // then skips the inter-cycle sleep, so the backlog is worked off at back-to-back cycles.
-    // Every cycle still runs every routine exactly once, in declaration order, and stays bounded,
-    // so the liveness ceiling (max_cycle_duration_secs) keeps its plain per-cycle meaning.
+    // kMoreWork from any routine means work is known to be waiting, and the inter-cycle sleep is
+    // skipped so the next cycle starts at once.
     bool backlogRemains = false;
     for (const auto& routine : m_routines) {
       const IRoutine::Outcome outcome = safeRunRoutine(*routine, cycleSeq, lc);
@@ -127,13 +122,15 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
       }
       backlogRemains = backlogRemains || outcome == IRoutine::Outcome::kMoreWork;
     }
-    m_sleepStartTime = nowSecs();
     if (backlogRemains) {
       log::ScopedParamContainer(lc)
         .add("cycle", cycleSeq)
         .log(log::INFO, "In RoutineRunner::run(): backlog remains; starting the next cycle without sleeping.");
       continue;
     }
+    // Stamped only when a sleep really follows: isLive() tells executing from sleeping by which of
+    // the two timestamps is the more recent one.
+    m_sleepStartTime = nowSecs();
     cta::utils::interruptibleSleep(stopToken, std::chrono::seconds(m_config.cycle_sleep_interval_secs));
   }
   m_running = false;
