@@ -8,11 +8,11 @@ display settings, backend selection, and logging configuration.
 """
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Literal
 
 from cta.common.config import NOT_SET
 from cta.common.logging import LoggingConfiguration
-from cta.sdk.client.grpc.models import WorkflowConfig
 
 
 @dataclass
@@ -68,6 +68,34 @@ class BackendsConfig:
 
     CTA_ADMIN: AdminBackendConfig = field(default_factory=AdminBackendConfig)
     MOCK: MockBackendConfig = field(default_factory=MockBackendConfig)
+
+
+@dataclass
+class WorkflowConfig:
+    """Configuration of the `workflow` commands.
+
+    Attributes:
+        disk_buffer_mode: Predefined disk buffer URLs, for testing and troubleshooting.
+        frontend_endpoint: Endpoint of the workflow API: `host:port`, or a URL.
+        disk_endpoint: Disk buffer endpoint (e.g. EOS instance).
+        disk_instance: Name of the disk instance sending the events.
+        jwt_token_file: Optional path to a file containing the JWT used to authenticate.
+        timeout: Timeout in seconds.
+        verify_cert: Whether to verify the TLS certificate of the server against the CAs of the system. If not,
+            `ca_cert_file` is required.
+        ca_cert_file: Path to a PEM file with the CA or server certificate to trust when `verify_cert` is false.
+        server_name_override: Name expected in the certificate of the server, if it is not the one of the endpoint.
+    """
+
+    disk_buffer_mode: Literal["eos-test"] | None = None
+    frontend_endpoint: str | None = "localhost:10956"
+    disk_endpoint: str = "localhost:10955"
+    disk_instance: str = "ctaeos"
+    jwt_token_file: Path | None = None
+    timeout: int = 30
+    verify_cert: bool = True
+    ca_cert_file: Path | None = None
+    server_name_override: str | None = None
 
 
 @dataclass

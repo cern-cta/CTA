@@ -3,7 +3,7 @@
 
 [package]
   name                    = "cta-test-frontend"
-  description             = "Frontend serving canned admin API answers, for the Python tests of cta-sdk"
+  description             = "Frontend serving canned answers of the admin and workflow APIs, for the Python tests of cta-sdk"
   version.workspace       = true
   edition.workspace       = true
   authors.workspace       = true

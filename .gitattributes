@@ -1,1 +1,2 @@
 .secrets.baseline merge=detect-secrets
+lib/python/cta-sdk/src/cta/sdk/_native.pyi gitlab-generated

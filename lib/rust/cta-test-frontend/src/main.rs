@@ -121,22 +121,47 @@ impl Frontend {
         rpc: &str,
         request: tonic::Request<Request>,
     ) -> Result<AdminCmd, Status> {
-        let authorization = request
-            .metadata()
-            .get("authorization")
-            .and_then(|value| value.to_str().ok())
-            .map(ToOwned::to_owned);
+        let authorization = header(&request, "authorization");
         let Some(RequestType::Admincmd(cmd)) = request.into_inner().request else {
             return Err(Status::invalid_argument("not an admin command"));
         };
         self.record(&json!({ "rpc": rpc, "authorization": authorization, "command": cmd }))
             .map_err(|e| Status::internal(format!("{e:#}")))?;
+        self.fail(Status::invalid_argument).await?;
+        Ok(*cmd)
+    }
+
+    /// Fails or hangs if the scenario says so. `user_error` is the status the API uses for the errors of the user.
+    async fn fail(&self, user_error: fn(&'static str) -> Status) -> Result<(), Status> {
         match self.args.scenario {
-            Scenario::UserError => Err(Status::invalid_argument("rejected by the test frontend")),
+            Scenario::UserError => Err(user_error("rejected by the test frontend")),
             Scenario::ApiError => Err(Status::unknown("failure of the test frontend")),
             Scenario::Hang => std::future::pending().await,
-            _ => Ok(*cmd),
+            _ => Ok(()),
         }
+    }
+
+    /// Records a workflow event, and answers with `response`.
+    async fn event(
+        &self,
+        rpc: &str,
+        request: tonic::Request<Request>,
+        response: Response,
+    ) -> Result<tonic::Response<Response>, Status> {
+        let authorization = header(&request, "authorization");
+        let timeout = header(&request, "grpc-timeout");
+        let Some(RequestType::Notification(event)) = request.into_inner().request else {
+            return Err(Status::invalid_argument("not a workflow event"));
+        };
+        self.record(&json!({
+            "rpc": rpc,
+            "authorization": authorization,
+            "timeout": timeout,
+            "notification": event,
+        }))
+        .map_err(|e| Status::internal(format!("{e:#}")))?;
+        self.fail(Status::aborted).await?;
+        Ok(tonic::Response::new(response))
     }
 
     fn record(&self, call: &serde_json::Value) -> anyhow::Result<()> {
@@ -375,8 +400,17 @@ fn response() -> Response {
     }
 }
 
-fn not_an_admin_rpc() -> Result<tonic::Response<Response>, Status> {
-    Err(Status::unimplemented("not an admin RPC"))
+fn header(request: &tonic::Request<Request>, name: &str) -> Option<String> {
+    let value = request.metadata().get(name)?;
+    value.to_str().ok().map(ToOwned::to_owned)
+}
+
+/// The answer to the events which queue a request
+fn queued() -> Response {
+    Response {
+        request_objectstore_id: "test-request".to_owned(),
+        ..response()
+    }
 }
 
 #[tonic::async_trait]
@@ -385,37 +419,41 @@ impl CtaRpc for Frontend {
         &self,
         _: tonic::Request<Request>,
     ) -> Result<tonic::Response<Response>, Status> {
-        not_an_admin_rpc()
+        Err(Status::unimplemented("GenericRequest is not implemented"))
     }
     async fn create(
         &self,
-        _: tonic::Request<Request>,
+        request: tonic::Request<Request>,
     ) -> Result<tonic::Response<Response>, Status> {
-        not_an_admin_rpc()
+        let response = Response {
+            archive_file_id: "4242".to_owned(),
+            ..response()
+        };
+        self.event("Create", request, response).await
     }
     async fn archive(
         &self,
-        _: tonic::Request<Request>,
+        request: tonic::Request<Request>,
     ) -> Result<tonic::Response<Response>, Status> {
-        not_an_admin_rpc()
+        self.event("Archive", request, queued()).await
     }
     async fn retrieve(
         &self,
-        _: tonic::Request<Request>,
+        request: tonic::Request<Request>,
     ) -> Result<tonic::Response<Response>, Status> {
-        not_an_admin_rpc()
+        self.event("Retrieve", request, queued()).await
     }
     async fn delete(
         &self,
-        _: tonic::Request<Request>,
+        request: tonic::Request<Request>,
     ) -> Result<tonic::Response<Response>, Status> {
-        not_an_admin_rpc()
+        self.event("Delete", request, response()).await
     }
     async fn cancel_retrieve(
         &self,
-        _: tonic::Request<Request>,
+        request: tonic::Request<Request>,
     ) -> Result<tonic::Response<Response>, Status> {
-        not_an_admin_rpc()
+        self.event("CancelRetrieve", request, response()).await
     }
 
     async fn admin(

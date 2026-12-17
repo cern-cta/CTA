@@ -19,13 +19,16 @@ mod _native {
             PyStorageClassDao, PyTapeDao, PyTapeFileDao, PyTapePoolDao, PyUserMountRuleDao,
             PyVirtualOrganizationDao,
         },
-        python::PyAdminClient,
+        python::{PyAdminClient, PyWorkflowClient},
     };
     #[pymodule_export]
     use cta_model::{
         PyEntryLog, PyMetadata,
         admin::{PyAdminUser, PyComponentVersion, PyCtaVersion, PyVirtualOrganization},
         disk::{PyDiskInstance, PyDiskInstanceSpace, PyDiskSystem},
+        events::{
+            PyArchive, PyCancelRetrieve, PyCreate, PyDelete, PyFileInfo, PyRequester, PyRetrieve,
+        },
         file::{
             PyArchiveFile, PyChecksum, PyDiskFile, PyFile, PyOwner, PyRecycleBinTapeFile,
             PyTapeFile,

@@ -35,7 +35,7 @@ cta_catalogue_conn_file = "/etc/cta/cta-catalogue.conf"
   root_dir = "lib/python/cta-sdk/tests/unit/cta/sdk/daos/mock/data"
 
 [workflow]
-  frontend_endpoint = "localhost:10956"
+  frontend_endpoint = "localhost:10956"             # always with TLS, unless given as "http://..."
   disk_endpoint     = "ctaeos"
   jwt_token_file    = "/etc/cta/workflow-jwt-token"
   timeout           = 20

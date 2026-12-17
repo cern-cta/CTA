@@ -1,424 +1,217 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Any, override
+import json
+from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
-from click.testing import CliRunner
-from cta.cli.commands.workflow import WorkflowFileInfo, WorkflowServerError, proto_to_dict
-from cta.cli.config import AppConfig
+from click.testing import CliRunner, Result
+from cta.cli.commands import workflow as workflow_module
+from cta.cli.config import AppConfig, WorkflowConfig
 from cta.cli.context import AppContext
 from cta.cli.main import run as cli_run
-from cta.sdk.client.grpc import workflow as workflow_api
-from cta.sdk.client.grpc.exceptions import WorkflowConfigError, WorkflowRpcError
-from cta.sdk.client.grpc.models import WorkflowConfig
-from cta.sdk.client.grpc.protobuf_api import file_info_to_pb_options
-from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_eos_pb2, cta_frontend_pb2
-from cta.sdk.client.grpc.workflow import WorkflowRpcClient
 from cta.sdk.client.protocol import CtaClient
-from google.protobuf.descriptor_pb2 import DescriptorProto, FileDescriptorProto
+from cta.sdk.exceptions import WorkflowConfigError, WorkflowRpcError
+from cta.sdk.models import Checksum, ChecksumAlgorithm, Owner
+from cta.sdk.models.workflow import Archive, CancelRetrieve, Create, Delete, FileInfo, Requester, Retrieve
+from cta.sdk.workflow import WorkflowClient, eos_test_urls
+
+_REQUESTER = Requester("someuser", "somegroup")
+_FILE = ["--archive-id", "777", "--id", "99", "--path", "/to/file", "--size", "42"]
+_FILE_INFO = FileInfo(archive_id=777, disk_file_id="99", path="/to/file", size=42)
 
 
-def test_proto_to_dict_repeated_fields() -> None:
-    # Exercise both repeated scalar and nested message descriptors with the installed protobuf runtime.
-    message = FileDescriptorProto(
-        name="test.proto", dependency=["base.proto"], message_type=[DescriptorProto(name="Item")]
-    )
+class _FakeClient:
+    """Keeps the events instead of sending them."""
 
-    result = proto_to_dict(message)
+    def __init__(self) -> None:
+        self.events: list[Any] = []
+        self.error: Exception | None = None
+        self._client = WorkflowClient("http://host", disk_instance="ctaeos")
 
-    assert result["name"] == "test.proto"
-    assert result["dependency"] == ["base.proto"]
-    assert result["message_type"][0]["name"] == "Item"
-    assert result["message_type"][0]["field"] == []
+    def request(self, event: Any) -> dict[str, Any]:
+        return self._client.request(event)
 
-
-class _FakeResponse:
-    type = cta_frontend_pb2.Response.RSP_SUCCESS
-    message_txt = "OK"
+    def send(self, event: Any) -> dict[str, Any]:
+        self.events.append(event)
+        if self.error:
+            raise self.error
+        return {"type": "RSP_SUCCESS", "archiveFileId": "4242"}
 
 
 @pytest.fixture
-def mock_send_wf_event(monkeypatch: pytest.MonkeyPatch):
-    """Fixture to mock WorkflowRpcClient._send_wf_event and capture call arguments."""
-    captured = {}
+def client(monkeypatch: pytest.MonkeyPatch) -> _FakeClient:
+    client = _FakeClient()
 
-    def fake_send_wf_event(
-        self: WorkflowRpcClient,
-        event_type: cta_eos_pb2.Workflow.EventType,
-        user_group: tuple[str, str],
-        instance: cta_common_pb2.Service,
-        transport: cta_eos_pb2.Transport,
-        file_metadata: cta_eos_pb2.Metadata,
-        workflow_options: dict[str, Any] | None = None,
-    ):
-        captured["event_type"] = event_type
-        captured["transport"] = transport
-        captured["instance"] = instance
-        captured["file_metadata"] = file_metadata
-        captured["user_group"] = user_group
-        captured["workflow_options"] = workflow_options
-        captured["metadata"] = file_metadata
-        return ("RSP_SUCCESS", "OK")
+    def connect(_: WorkflowConfig) -> _FakeClient:
+        return client
 
-    monkeypatch.setattr(WorkflowRpcClient, "_send_wf_event", fake_send_wf_event)
-    return captured
+    monkeypatch.setattr(workflow_module, "_client", connect)
+    return client
 
 
-def test_info_pb_opts():
-    """The metadata dictionary should expand to owner and checksum-aware protobuf fields."""
-    file_info = WorkflowFileInfo(
-        archive_id="123",
-        id=42,
-        path="/dummy/path",
-        uid="1000",
-        gid="1001",
+def _run(*args: str, options: tuple[str, ...] = (), **config: Any) -> Result:
+    app_config = AppConfig(workflow=WorkflowConfig(disk_endpoint="eos.example"))
+    for key, value in config.items():
+        setattr(app_config.display, key, value)
+    obj = AppContext(config=app_config, cta_client=MagicMock(spec=CtaClient))
+    command = ["--user", "someuser", "--group", "somegroup", *options, *args]
+    return CliRunner().invoke(workflow_module.workflow, command, obj=obj)
+
+
+def test_create(client: _FakeClient):
+    result = _run("create", "--storage-class", "SC", *_FILE, "--uid", "1000", "--checksum", "0a0b0c0d")
+    assert result.exit_code == 0, result.output
+    assert "WFE event CREATE submitted for /to/file (777)" in result.output
+    assert "4242" in result.output
+    file = FileInfo(
+        archive_id=777,
+        disk_file_id="99",
+        path="/to/file",
+        size=42,
+        owner=Owner(1000, 0),
+        checksums=[Checksum(ChecksumAlgorithm.ADLER32, "0a0b0c0d")],
+    )
+    assert client.events == [Create(file, "SC", _REQUESTER)]
+
+
+def test_file_info_from_eos(client: _FakeClient, tmp_path: Path):
+    description = {
+        "id": 42,
+        "path": "/eos/file",
+        "uid": 1000,
+        "gid": 1001,
+        "size": 4096,
+        "checksumtype": "adler",
+        "checksumvalue": "0a0b0c0d",
+        "xattr": {"sys.archive.file_id": "123"},
+        "unknown": 1,
+    }
+    file = tmp_path / "file.json"
+    file.write_text(json.dumps(description))
+    result = _run("delete", "--file-info", str(file))
+    assert result.exit_code == 0, result.output
+    expected = FileInfo(
+        archive_id=123,
+        disk_file_id="42",
+        path="/eos/file",
+        owner=Owner(1000, 1001),
         size=4096,
-        checksum="00000000",
-        xattr={"key": "value"},
+        checksums=[Checksum(ChecksumAlgorithm.ADLER32, "0a0b0c0d")],
+        xattr={"sys.archive.file_id": "123"},
     )
-
-    options = file_info_to_pb_options(file_info)
-
-    assert "archive_file_id" in options
-    assert "size" in options
-    assert "csb" in options
-    assert "lpath" in options
-    assert "xattr" in options
-    assert "disk_file_id" in options
-    assert "owner" in options
-
-    metadata = cta_eos_pb2.Metadata(storage_class="SC", **options)
-    assert metadata.storage_class == "SC"
-    assert metadata.archive_file_id == 123
-    assert metadata.size == 4096
-    assert metadata.lpath == "/dummy/path"
-    assert metadata.disk_file_id == "42"
-    assert metadata.owner.uid == 1000
-    assert metadata.owner.gid == 1001
+    assert client.events == [Delete(expected, _REQUESTER)]
 
 
-def test_archive_explicit(mock_send_wf_event: dict[str, Any]):
-    """Archive RPC payloads should carry the explicit transport URLs through to the protobuf request."""
-    cfg = WorkflowConfig(disk_buffer_mode="eos-test", disk_endpoint="eos.example", frontend_endpoint="frontend:10956")
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-    captured = mock_send_wf_event
-
-    file_info = WorkflowFileInfo(archive_id="777", id=99, path="/to/file", size=42, uid="1001", gid="1002")
-    outcome = client.send_archive_event(
-        file_info,
-        "SC",
-        ("someuser", "somegroup"),
-        service_url="http://disk-service",
-        report_url="root://archive-success",
-        error_report_url="root://archive-error",
-    )
-
-    assert outcome == ("RSP_SUCCESS", "OK")
-    assert captured["event_type"] == cta_eos_pb2.Workflow.CLOSEW
-    assert captured["instance"].name == "ctaeos"
-    assert captured["instance"].url == "http://disk-service"
-    assert captured["transport"].report_url == "root://archive-success"
-    assert captured["transport"].error_report_url == "root://archive-error"
-    assert captured["file_metadata"].storage_class == "SC"
-    assert captured["file_metadata"].archive_file_id == 777
+def test_archive(client: _FakeClient):
+    assert _run("archive", "--storage-class", "SC", "--service-url", "root://service", *_FILE).exit_code == 0
+    assert client.events == [Archive(_FILE_INFO, "SC", _REQUESTER, service_url="root://service")]
 
 
-def test_archive_lookup(mock_send_wf_event: dict[str, Any], monkeypatch: pytest.MonkeyPatch):
-    """Archive transport URLs should fallback to the default when explicit values are not supplied."""
-    cfg = WorkflowConfig(disk_buffer_mode="eos-test", disk_endpoint="eos.example", frontend_endpoint="frontend:10956")
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-    captured = mock_send_wf_event
-
-    def fake_disk_buffer_config_lookup(key: str, workflow_cfg: WorkflowConfig, file_info: WorkflowFileInfo):
-        return {
-            "service_url": "http://disk-service",
-            "archive_report_url": "root://archive-success",
-            "archive_error_report_url": "root://archive-error",
-        }[key]
-
-    monkeypatch.setattr(workflow_api, "get_disk_buffer_mode_url", fake_disk_buffer_config_lookup)
-
-    file_info = WorkflowFileInfo(archive_id="777", id=99, path="/to/file", size=42, uid="1001", gid="1002")
-    outcome = client.send_archive_event(
-        file_info,
-        "SC",
-        ("someuser", "somegroup"),
-    )
-
-    assert outcome == ("RSP_SUCCESS", "OK")
-    assert captured["instance"].url == "http://disk-service"
-    assert captured["transport"].report_url == "root://archive-success"
-    assert captured["transport"].error_report_url == "root://archive-error"
-
-
-def test_prepare_missing_dst(monkeypatch: pytest.MonkeyPatch):
-    """Prepare should raise when it cannot derive a destination URL for the transport."""
-    cfg = WorkflowConfig(disk_buffer_mode=None, disk_endpoint="eos.example", frontend_endpoint="frontend:10956")
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-
-    def fake_disk_buffer_config_lookup(_key: str, _workflow_cfg: WorkflowConfig, _file_info: WorkflowFileInfo):
-        return None
-
-    monkeypatch.setattr(workflow_api, "get_disk_buffer_mode_url", fake_disk_buffer_config_lookup)
-
-    file_info = WorkflowFileInfo(archive_id="555", id=11, path="/data/file")
-
-    with pytest.raises(WorkflowConfigError, match="Destination URL for prepare event"):
-        client.send_prepare_event(
-            file_info,
-            None,
-            False,
-            ("someuser", "group"),
-            service_url="http://svc",
+def test_archive_with_the_urls_of_the_disk_buffer(client: _FakeClient):
+    options = ("--disk-buffer-mode", "eos-test")
+    assert _run("archive", "--storage-class", "SC", *_FILE, options=options).exit_code == 0
+    urls = eos_test_urls("eos.example", _FILE_INFO)
+    assert client.events == [
+        Archive(
+            _FILE_INFO,
+            "SC",
+            _REQUESTER,
+            service_url=urls.service_url,
+            report_url=urls.archive_report_url,
+            error_report_url=urls.archive_error_report_url,
         )
+    ]
 
 
-def test_prepare_flags(mock_send_wf_event: dict[str, Any], monkeypatch: pytest.MonkeyPatch):
-    """Prepare-only options should be forwarded into the workflow options dict."""
-    cfg = WorkflowConfig(disk_buffer_mode=None, disk_endpoint="eos.example", frontend_endpoint="frontend:10956")
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-    captured = mock_send_wf_event
-
-    def fake_lookup(key: str, workflow_cfg: WorkflowConfig, file_info: WorkflowFileInfo):
-        return {
-            "service_url": "http://svc",
-            "prepare_dest_url": "root://prepare-dest",
-            "prepare_error_report_url": "root://prepare-error",
-        }[key]
-
-    monkeypatch.setattr(workflow_api, "get_disk_buffer_mode_url", fake_lookup)
-
-    file_info = WorkflowFileInfo(archive_id="555", id=11, path="/data/file")
-    outcome = client.send_prepare_event(
-        file_info,
-        "volume-001",
-        True,
-        ("someuser", "somegroup"),
-        service_url="http://svc",
-    )
-
-    assert outcome == ("RSP_SUCCESS", "OK")
-    assert captured["event_type"] == cta_eos_pb2.Workflow.PREPARE
-    assert captured["workflow_options"] == {"verify_only": True, "vid": "volume-001"}
-    assert captured["transport"].dst_url == "root://prepare-dest"
-    assert captured["transport"].error_report_url == "root://prepare-error"
+def test_prepare(client: _FakeClient):
+    arguments = ("--vid", "volume-001", "--verify-only", "--service-url", "root://service", *_FILE)
+    result = _run("prepare", *arguments, options=("--disk-buffer-mode", "eos-test"))
+    assert result.exit_code == 0, result.output
+    urls = eos_test_urls("eos.example", _FILE_INFO)
+    assert client.events == [
+        Retrieve(
+            _FILE_INFO,
+            _REQUESTER,
+            urls.retrieve_dst_url,
+            vid="volume-001",
+            verify_only=True,
+            service_url="root://service",
+            error_report_url=urls.retrieve_error_report_url,
+        )
+    ]
 
 
-def test_abort_contract(mock_send_wf_event: dict[str, Any]):
-    """Abort requests should keep the object-store id inside the metadata payload."""
-    cfg = WorkflowConfig(disk_buffer_mode=None, disk_endpoint="eos.example", frontend_endpoint="frontend:10956")
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-    captured = mock_send_wf_event
-
-    file_info = WorkflowFileInfo(archive_id="901")
-    client.send_abort_prepare_event(file_info, "store-abc", ("u", "g"))
-
-    assert captured["event_type"] == cta_eos_pb2.Workflow.ABORT_PREPARE
-    assert captured["metadata"].request_objectstore_id == "store-abc"
-    assert captured["metadata"].archive_file_id == 901
+def test_prepare_missing_dst(client: _FakeClient):
+    result = _run("prepare", *_FILE)
+    assert isinstance(result.exception, WorkflowConfigError)
+    assert "Destination URL for prepare event" in str(result.exception)
+    assert client.events == []
 
 
-def test_disk_buffer_mode_eos_test(mock_send_wf_event: dict[str, Any], monkeypatch: pytest.MonkeyPatch):
-    """Disk buffer mode 'eos-test' should resolve URLs correctly."""
-    cfg = WorkflowConfig(
-        disk_buffer_mode="eos-test",
-        disk_endpoint="eos.example.com",
-        frontend_endpoint="frontend:10956",
-    )
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-    captured = mock_send_wf_event
-
-    file_info = WorkflowFileInfo(archive_id="555", id=42, path="/data/file.txt")
-    outcome = client.send_archive_event(
-        file_info,
-        "SC",
-        ("someuser", "group"),
-    )
-
-    assert outcome == ("RSP_SUCCESS", "OK")
-    # Verify that the transport URLs were resolved from the eos-test mode
-    assert captured["transport"].report_url.startswith("eosQuery://eos.example.com")
-    assert "mgm.event=sync::archived" in captured["transport"].report_url
-    assert "cta_archive_file_id=555" in captured["transport"].report_url
-    assert captured["transport"].error_report_url.startswith("eosQuery://eos.example.com")
-    assert "mgm.event=sync::archive_failed" in captured["transport"].error_report_url
+def test_abort_prepare(client: _FakeClient):
+    assert _run("abort-prepare", "--archive-id", "901", "--object-store-id", "store-abc").exit_code == 0
+    assert client.events == [CancelRetrieve(FileInfo(archive_id=901), _REQUESTER, "store-abc")]
 
 
-def test_timeout_configuration(monkeypatch: pytest.MonkeyPatch):
-    """Timeout should be correctly passed to the gRPC with_call method."""
-    custom_timeout = 42
-    cfg = WorkflowConfig(
-        disk_buffer_mode=None,
-        disk_endpoint="eos.example",
-        frontend_endpoint="frontend:10956",
-        timeout=custom_timeout,
-    )
-    client = WorkflowRpcClient(workflow_cfg=cfg)
-
-    captured_call_args = {}
-
-    # Mock the gRPC stub with all RPC methods
-    class FakeRpcMethod:
-        def with_call(
-            self,
-            request: cta_frontend_pb2.Request,
-            metadata: list[tuple[str, str]] | None = None,
-            timeout: float | None = None,
-        ):
-            captured_call_args["timeout"] = timeout
-            return (_FakeResponse(), None)
-
-    class FakeStub:
-        Create = FakeRpcMethod()
-        Archive = FakeRpcMethod()
-        Retrieve = FakeRpcMethod()
-        CancelRetrieve = FakeRpcMethod()
-        Delete = FakeRpcMethod()
-
-    def fake_build_channel(workflow_cfg: WorkflowConfig):
-        class FakeChannel:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *args: Any):
-                pass
-
-        return FakeChannel()
-
-    def fake_grpc_stub(channel: object):
-        return FakeStub()
-
-    monkeypatch.setattr("cta.sdk.client.grpc.protobuf_api.build_channel", fake_build_channel)
-    monkeypatch.setattr(
-        "cta.sdk.client.grpc.workflow.cta_frontend_pb2_grpc.CtaRpcStub",
-        fake_grpc_stub,
-    )
-
-    file_info = WorkflowFileInfo(archive_id="123", id=1, path="/test")
-    client.send_delete_event(file_info, ("u", "g"))
-
-    assert captured_call_args["timeout"] == custom_timeout
+def test_json_output(client: _FakeClient):
+    result = _run("delete", *_FILE, format="json")
+    assert json.loads(result.output) == {"type": "RSP_SUCCESS", "archiveFileId": "4242"}
 
 
-def test_create_suppresses_submission_message_raw(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Verify create does not print submission messages when format is raw."""
-
-    class FakeClient(WorkflowRpcClient):
-        def __init__(self):
-            self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
-
-        @override
-        def send_create_event(self, *args: Any, **kwargs: Any):
-            self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
-            return ("RSP_SUCCESS", "OK")
-
-    obj = AppContext(
-        config=AppConfig(),
-        cta_client=MagicMock(spec=CtaClient),
-        workflow_client=FakeClient(),
-        workflow_cmd_opts={"user": "user", "group": "group"},
-    )
-    obj.config.display.format = "raw"
-
-    from cta.cli.commands.workflow import create
-
-    runner = CliRunner()
-    result = runner.invoke(
-        create,
-        [
-            "--storage-class",
-            "SC",
-            "--archive-id",
-            "123",
-            "--id",
-            "1",
-            "--path",
-            "/test",
-            "--uid",
-            "1000",
-            "--gid",
-            "1001",
-        ],
-        obj=obj,
-    )
-
-    assert result.exit_code == 0
-    assert "WFE event CREATE submitted" not in result.output
+def test_raw_output(client: _FakeClient):
+    assert _run("delete", *_FILE, format="raw").output == "{'type': 'RSP_SUCCESS', 'archiveFileId': '4242'}\n"
 
 
-def test_create_suppresses_submission_message_json(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
-    """Verify create does not print submission messages when format is json."""
-
-    class FakeClient(WorkflowRpcClient):
-        def __init__(self):
-            self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
-
-        @override
-        def send_create_event(self, *args: Any, **kwargs: Any):
-            self.last_response = cta_frontend_pb2.Response(type=cta_frontend_pb2.Response.RSP_SUCCESS, message_txt="OK")
-            return ("RSP_SUCCESS", "OK")
-
-    obj = AppContext(
-        config=AppConfig(),
-        cta_client=MagicMock(spec=CtaClient),
-        workflow_client=FakeClient(),
-        workflow_cmd_opts={"user": "user", "group": "group"},
-    )
-    obj.config.display.format = "json"
-
-    from cta.cli.commands.workflow import create
-
-    runner = CliRunner()
-    result = runner.invoke(
-        create,
-        [
-            "--storage-class",
-            "SC",
-            "--archive-id",
-            "123",
-            "--id",
-            "1",
-            "--path",
-            "/test",
-            "--uid",
-            "1000",
-            "--gid",
-            "1001",
-        ],
-        obj=obj,
-    )
-
-    assert result.exit_code == 0
-    assert "WFE event CREATE submitted" not in result.output
+def test_request_is_shown_even_if_it_fails(client: _FakeClient):
+    client.error = WorkflowRpcError("rpc failure")
+    result = _run("delete", *_FILE, options=("--show-request",), format="json")
+    assert result.exception is client.error
+    assert json.loads(result.output)["notification"]["wf"]["event"] == "DELETE"
 
 
-def test_exit_code_server_error(monkeypatch: pytest.MonkeyPatch):
-    """Verify workflow server errors map to exit code 1."""
+def test_client_settings(monkeypatch: pytest.MonkeyPatch):
+    native = MagicMock()
+    monkeypatch.setattr(workflow_module, "WorkflowClient", native)
+    settings: dict[str, Any] = {"jwt_token_file": Path("/token"), "ca_cert_file": Path("/ca.pem"), "timeout": 42}
+    expected = {
+        "disk_instance": "ctaeos",
+        "jwt_token_file": "/token",
+        "ca_cert_file": None,
+        "server_name_override": None,
+        "timeout": 42,
+    }
+
+    workflow_module._client(WorkflowConfig(**settings))  # pyright: ignore[reportPrivateUsage]
+    native.assert_called_once_with("https://localhost:10956", **expected)
+
+    native.reset_mock()
+    config = WorkflowConfig(frontend_endpoint="http://host:1", verify_cert=False, **settings)
+    workflow_module._client(config)  # pyright: ignore[reportPrivateUsage]
+    native.assert_called_once_with("http://host:1", **{**expected, "ca_cert_file": "/ca.pem"})
+
+
+@pytest.mark.parametrize(
+    "config",
+    [WorkflowConfig(verify_cert=False), WorkflowConfig(timeout=0), WorkflowConfig(frontend_endpoint="ftp://h")],
+)
+def test_invalid_settings(config: WorkflowConfig):
+    with pytest.raises(WorkflowConfigError):
+        workflow_module._client(config)  # pyright: ignore[reportPrivateUsage]
+
+
+@pytest.mark.parametrize(("error", "code"), [(WorkflowRpcError("failure"), 2), (WorkflowConfigError("failure"), 3)])
+def test_exit_codes(monkeypatch: pytest.MonkeyPatch, error: Exception, code: int):
     import cta.cli.main as main_mod
 
     def fake_main(args: list[str] | None = None, standalone_mode: bool = False):
-        raise WorkflowServerError("server rejected request")
+        raise error
 
     monkeypatch.setattr(main_mod.cta, "main", fake_main)
 
     with pytest.raises(SystemExit) as excinfo:
         cli_run(["--help"])
 
-    assert excinfo.value.code == 1
-
-
-def test_exit_code_rpc_failure(monkeypatch: pytest.MonkeyPatch):
-    """Verify workflow RPC failures map to exit code 2."""
-    import cta.cli.main as main_mod
-
-    def fake_main(args: list[str] | None = None, standalone_mode: bool = False):
-        raise WorkflowRpcError("rpc failure")
-
-    monkeypatch.setattr(main_mod.cta, "main", fake_main)
-
-    with pytest.raises(SystemExit) as excinfo:
-        cli_run(["--help"])
-
-    assert excinfo.value.code == 2
+    assert excinfo.value.code == code

@@ -5,14 +5,14 @@
 # The documentation is the one of the Rust code, which does not use the imperative mood.
 # ruff: noqa: D401
 
-"""Native implementation of the CTA SDK: the models, and the client of the admin API."""
+"""Native implementation of the CTA SDK: the models, and the clients of the admin and workflow APIs."""
 
 import builtins
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Annotated, Final, Self, final, overload
+from typing import Annotated, Any, Final, Self, final, overload
 
 from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
 
@@ -216,6 +216,23 @@ class AdminUser:
         """Return the identity of the resource."""
 
 @dataclass
+class Archive:
+    """A file has been written and closed (EOS: `CLOSEW`): CTA queues its archival."""
+
+    file: FileInfo
+    """The file"""
+    storage_class_name: str
+    """Storage class of the file (required)"""
+    requester: Requester
+    """The user archiving the file"""
+    service_url: str | None = ...
+    """URL of the disk instance to read the file from"""
+    report_url: str | None = ...
+    """URL to report the archival to"""
+    error_report_url: str | None = ...
+    """URL to report a failed archival to"""
+
+@dataclass
 class ArchiveFile:
     """An archived (tape-resident) file entry."""
 
@@ -252,6 +269,17 @@ class ArchiveRoute:
     def key(self) -> tuple[str, int, ArchiveRouteType]:
         """Return the identity of the resource."""
 
+@dataclass
+class CancelRetrieve:
+    """A queued retrieval is canceled (EOS: `ABORT_PREPARE`)."""
+
+    file: FileInfo
+    """The file (`archive_id` required)"""
+    requester: Requester
+    """The user canceling the retrieval"""
+    request_objectstore_id: str
+    """Identifier of the queued retrieve request, as returned when the `Retrieve` was sent"""
+
 @dataclass(frozen=True)
 class Checksum:
     """An enum-based, unambiguous, representation of a checksum.
@@ -274,6 +302,17 @@ class ComponentVersion:
     proto_version: str | None
     """Version of the protobuf interface (`xrootd-ssi-protobuf-interface`), if reported"""
 
+@dataclass
+class Create:
+    """A file is being created (EOS: `CREATE`): CTA allocates its archive file ID."""
+
+    file: FileInfo
+    """The file"""
+    storage_class_name: str
+    """Storage class of the file"""
+    requester: Requester
+    """The user creating the file"""
+
 @dataclass(frozen=True)
 class CtaVersion:
     """The versions of the client and of the frontend, and the deployment the frontend serves."""
@@ -292,6 +331,15 @@ class CtaVersion:
     """Scheduler backend of the frontend"""
     instance_name: str
     """Name of the CTA instance"""
+
+@dataclass
+class Delete:
+    """A file has been deleted (EOS: `DELETE`)."""
+
+    file: FileInfo
+    """The file (`archive_id` required)"""
+    requester: Requester
+    """The user deleting the file"""
 
 @dataclass
 class DiskFile:
@@ -486,6 +534,25 @@ class File:
     """The disk-side file metadata"""
     def key(self) -> tuple[int, str, int]:
         """Return the identity of the resource."""
+
+@dataclass
+class FileInfo:
+    """What the events say about the file they are about."""
+
+    archive_id: int | None = ...
+    """CTA archive file ID"""
+    disk_file_id: str | None = ...
+    """Disk file ID (for EOS, the file ID in decimal)"""
+    path: str | None = ...
+    """Logical path of the file"""
+    owner: Owner | None = ...
+    """Owner of the file"""
+    size: int | None = ...
+    """Size in bytes"""
+    checksums: list[Checksum] = ...
+    """Checksums of the file, with their value most significant byte first"""
+    xattr: dict[str, str] = ...
+    """Extended attributes"""
 
 @dataclass
 class GroupMountRule:
@@ -755,6 +822,34 @@ class RepackStatistics:
     @property
     def remaining_byte_count(self) -> int:
         """Bytes left to transfer."""
+
+@dataclass
+class Requester:
+    """The user on whose behalf an event is sent."""
+
+    user_name: str
+    """User name"""
+    group_name: str
+    """Group name"""
+
+@dataclass
+class Retrieve:
+    """A file is to be retrieved from tape (EOS: `PREPARE`)."""
+
+    file: FileInfo
+    """The file (`archive_id` required)"""
+    requester: Requester
+    """The user retrieving the file"""
+    dst_url: str
+    """URL to write the file to"""
+    vid: str | None = ...
+    """Only retrieve from this tape (for files with several tape copies)"""
+    verify_only: bool = ...
+    """Read the file from tape without writing it to disk"""
+    service_url: str | None = ...
+    """URL of the disk instance"""
+    error_report_url: str | None = ...
+    """URL to report a failed retrieval to"""
 
 @dataclass
 class StorageClass:
@@ -2019,3 +2114,34 @@ class AdminClient:
     @property
     def virtual_organization(self) -> VirtualOrganizationDao:
         """Virtual organization management."""
+
+@final
+class WorkflowClient:
+    """Client of the workflow API of the CTA frontend, sending the events of a disk instance.
+
+    The connection is opened by the first event sent.
+    """
+
+    def __new__(
+        cls,
+        endpoint: str,
+        /,
+        *,
+        disk_instance: str,
+        jwt_token_file: str | None = None,
+        ca_cert_file: str | None = None,
+        server_name_override: str | None = None,
+        timeout: float = 30.0,
+    ) -> Self: ...
+    def request(self, event: Create | Archive | Retrieve | CancelRetrieve | Delete, /) -> dict[str, Any]:
+        """Return the request which would be sent for `event`, without sending it.
+
+        The request is in the JSON form of its protobuf message: names in lowerCamelCase, 64-bit integers as strings
+        and bytes in Base64. The fields which are not set have their default value, or are missing if they are messages.
+        """
+    def send(self, event: Create | Archive | Retrieve | CancelRetrieve | Delete, /) -> dict[str, Any]:
+        """Send `event`, and return the response in the same form as `request`.
+
+        The response has the attributes to set on the file, such as `archiveFileId` for a `Create` or
+        `requestObjectstoreId` for a `Retrieve`.
+        """

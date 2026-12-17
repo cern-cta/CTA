@@ -48,12 +48,13 @@ def test_stubs_are_up_to_date():
     assert ast.dump(ast.parse(script.STUB_FILE.read_text())) == ast.dump(ast.parse(script.stubs()))
 
 
-def test_client_stub_has_the_native_arguments():
+@pytest.mark.parametrize("name", ["AdminClient", "WorkflowClient"])
+def test_client_stub_has_the_native_arguments(name: str):
     stub = ast.parse((_SDK / "src" / "cta" / "sdk" / "_native.pyi").read_text())
-    [client] = [node for node in stub.body if isinstance(node, ast.ClassDef) and node.name == "AdminClient"]
+    [client] = [node for node in stub.body if isinstance(node, ast.ClassDef) and node.name == name]
     new = client.body[1]
     assert isinstance(new, ast.FunctionDef)
-    parameters = inspect.signature(_native.AdminClient).parameters.values()
+    parameters = inspect.signature(getattr(_native, name)).parameters.values()
     assert [a.arg for a in new.args.kwonlyargs] == [p.name for p in parameters if p.kind is p.KEYWORD_ONLY]
     defaults = [None if d is None else ast.literal_eval(d) for d in new.args.kw_defaults]
     assert defaults == [None if p.default is p.empty else p.default for p in parameters if p.kind is p.KEYWORD_ONLY]

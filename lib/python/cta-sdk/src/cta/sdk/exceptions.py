@@ -73,3 +73,28 @@ class ResourceConflictError(CtaSdkError):
         self.id = id
         self.match_count = match_count
         super().__init__(f"{resource_type}({id}) has multiple matches ({match_count})", *args, **kwargs)
+
+
+class WorkflowError(CtaSdkError):
+    """Base class for the errors of the workflow events."""
+
+
+class WorkflowConfigError(WorkflowError):
+    """The event was not sent, as it or the configuration is incomplete."""
+
+
+class WorkflowRpcError(WorkflowError):
+    """The event could not be sent, or the workflow API rejected it or failed to process it."""
+
+    def __init__(self, error: str, *args: object, grpc_status: str | None = None) -> None:
+        """Initialize the error.
+
+        Args:
+            error: What went wrong.
+            *args: Additional arguments of the exception.
+            grpc_status: Name of the gRPC status (e.g. `UNAVAILABLE`). None if the error is not the status of a call.
+        """
+        self.error = error
+        self.grpc_status = grpc_status
+        detail = "" if grpc_status is None else f" ({grpc_status})"
+        super().__init__(f"Workflow event failed{detail}: {error.strip()}", *args)

@@ -35,14 +35,14 @@ _HEADER = '''# SPDX-FileCopyrightText: 2026 CERN
 # The documentation is the one of the Rust code, which does not use the imperative mood.
 # ruff: noqa: D401
 
-"""Native implementation of the CTA SDK: the models, and the client of the admin API."""
+"""Native implementation of the CTA SDK: the models, and the clients of the admin and workflow APIs."""
 
 import builtins
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
-from typing import Annotated, Final, Self, final, overload
+from typing import Annotated, Any, Final, Self, final, overload
 
 from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
 '''
@@ -79,6 +79,28 @@ class AdminClient:
     def version(self) -> CtaVersion:
         """Return the versions of this client and of the frontend."""
 '''
+
+_WORKFLOW_CLIENT = """
+@final
+class WorkflowClient:
+{doc}
+
+    def __new__(
+        cls,
+        endpoint: str,
+        /,
+        *,
+        disk_instance: str,
+        jwt_token_file: str | None = None,
+        ca_cert_file: str | None = None,
+        server_name_override: str | None = None,
+        timeout: float = 30.0,
+    ) -> Self: ...
+    def request(self, event: Create | Archive | Retrieve | CancelRetrieve | Delete, /) -> dict[str, Any]:
+{request}
+    def send(self, event: Create | Archive | Retrieve | CancelRetrieve | Delete, /) -> dict[str, Any]:
+{send}
+"""
 
 
 def _type_name(hint: Any) -> str:
@@ -131,7 +153,8 @@ def _model(cls: type[Any]) -> str:
     if body:
         body.append("")
     for field in dataclasses.fields(cls):
-        body.append(f"{field.name}: {_type_name(field.type)}")
+        has_default = field.default is not dataclasses.MISSING or field.default_factory is not dataclasses.MISSING
+        body.append(f"{field.name}: {_type_name(field.type)}{' = ...' if has_default else ''}")
         body += _docstring(vars(cls)[field.name].__doc__)
     for name, hint in vars(cls)["__model_properties__"].items():
         body += ["@property", f"def {name}(self) -> {_type_name(hint)}:"]
@@ -197,6 +220,19 @@ def _client() -> str:
     return _CLIENT + "\n".join(_indented(properties)) + "\n"
 
 
+def _workflow_client() -> str:
+    cls = _native.WorkflowClient
+
+    def documentation(item: Any, indent: str) -> str:
+        return textwrap.indent("\n".join(_docstring(item.__doc__)), indent)
+
+    return _WORKFLOW_CLIENT.format(
+        doc=documentation(cls, " " * 4),
+        request=documentation(cls.request, " " * 8),
+        send=documentation(cls.send, " " * 8),
+    )
+
+
 def stubs() -> str:
     """Return the contents of the stub file."""
     classes = [c for _, c in inspect.getmembers(_native, inspect.isclass)]
@@ -205,6 +241,7 @@ def stubs() -> str:
     return (
         "\n".join([_HEADER, *map(_enum, enums), *map(_model, models), *(_dao(*dao) for dao in _DAOS.items())])
         + _client()
+        + _workflow_client()
     )
 
 

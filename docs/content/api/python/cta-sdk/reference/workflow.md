@@ -1,11 +1,7 @@
 # Workflow Client
 
-The workflow client handles archive and retrieve requests over gRPC. It is separate from the `get_cta_client` administrative backend factory.
+The workflow client sends events to the workflow API, as a disk system does: creating, archiving, retrieving and deleting files, and canceling a retrieval. To launch admin API commands, use [get_cta_client](factory.md) instead.
 
-::: cta.sdk.client.grpc.workflow
+::: cta.sdk.workflow
 
-::: cta.sdk.client.grpc.models
-
-::: cta.sdk.client.grpc.exceptions
-
-::: cta.sdk.client.grpc.disk_buffer_configs
+::: cta.sdk.models.workflow

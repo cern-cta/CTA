@@ -19,8 +19,7 @@ from cta.cli.display.printers import print_models
 from cta.common.config import CtaConfigLoader
 from cta.common.logging import configure_logging
 from cta.sdk import get_cta_client
-from cta.sdk.client.grpc.exceptions import WorkflowConfigError, WorkflowRpcError
-from cta.sdk.exceptions import CtaSdkError
+from cta.sdk.exceptions import CtaSdkError, WorkflowConfigError, WorkflowRpcError
 from rich.console import Console
 from rich.panel import Panel
 
@@ -71,19 +70,7 @@ def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None)
     configure_logging(config.logging)
 
     cta_client = get_cta_client(config.backend, **asdict(getattr(config.backends, config.backend)))
-    workflow_client = None
-
-    # if a workflow endpoint has been configured, attempt to initialize the ProtobufRpcClient
-    if config.workflow.frontend_endpoint:
-        try:
-            from cta.sdk.client.grpc.workflow import WorkflowRpcClient
-        except ModuleNotFoundError as exc:
-            raise click.ClickException(
-                "Workflow support requires optional dependencies. Install with: pip install 'cta-cli[workflow]'"
-            ) from exc
-        workflow_client = WorkflowRpcClient(config.workflow)
-
-    ctx.obj = AppContext(config, cta_client, workflow_client=workflow_client)
+    ctx.obj = AppContext(config, cta_client)
 
 
 @cta.command(aliases=["v"])
@@ -139,14 +126,14 @@ def _infer_output_format(argv: list[str] | None = None) -> str | None:
 
 
 class WorkflowRpcCliError(click.ClickException):
-    """Workflow gRPC call failed at the transport level (exit code 2)."""
+    """Workflow event rejected or not sent (exit code 2)."""
 
     # we set a custom exit code to highlight that this is a server error
     exit_code = 2
 
 
 class WorkflowConfigCliError(click.ClickException):
-    """Workflow gRPC call failed due to misconfiguration (exit code 3)."""
+    """Workflow event not sent due to misconfiguration (exit code 3)."""
 
     # we set a custom exit code to highlight that this is a configuration error
     exit_code = 3

@@ -4,77 +4,58 @@
 import functools
 import json
 import typing as t
-from contextlib import contextmanager
 from dataclasses import dataclass, fields
 from pathlib import Path
 
 import click
 from cta.cli.click_extension.aliases import ClickAliasedGroup
-from cta.cli.context import AppContext
+from cta.cli.config import WorkflowConfig
+from cta.cli.context import AppContext, WorkflowOptions
 from cta.common.models import load_data
 from cta.common.typing import unwrap_optional_type
-from cta.sdk.client.grpc.models import WorkflowFileInfo as WorkflowFileInfoBase
-from cta.sdk.client.grpc.workflow import WorkflowRpcClient
+from cta.sdk.exceptions import WorkflowConfigError
+from cta.sdk.models import Checksum, ChecksumAlgorithm, Owner
+from cta.sdk.models.workflow import Archive, CancelRetrieve, Create, Delete, FileInfo, Requester, Retrieve
+from cta.sdk.workflow import DiskBufferUrls, WorkflowClient, eos_test_urls
 from rich import print as print_rich
 from rich.panel import Panel
 from rich.pretty import Pretty
 
 
-def proto_to_dict(message: t.Any) -> dict[str, t.Any]:
-    """Recursively convert a protobuf message to a dictionary."""
-    if not hasattr(message, "DESCRIPTOR"):
-        return message
-
-    result = {}
-    for field in message.DESCRIPTOR.fields:
-        key = field.name
-        value = getattr(message, key)
-
-        if field.type == field.TYPE_MESSAGE:
-            if field.is_repeated:
-                result[key] = [proto_to_dict(item) for item in value]
-            else:
-                result[key] = proto_to_dict(value)
-        elif field.is_repeated:
-            result[key] = list(value)
-        else:
-            result[key] = str(value)
-    return result
-
-
-def print_response(
-    format: t.Literal["json", "raw", "table", "long-table"],
-    response: t.Any,
-    is_error: bool = False,
+def print_message(
+    format: t.Literal["json", "raw", "table"],
+    message: dict[str, t.Any],
+    title: str,
 ):
-    """Print the response in the specified format."""
+    """Print a request or a response in the specified format."""
     if format == "json":
-        print(json.dumps(proto_to_dict(response), indent=2, default=str))
+        print(json.dumps(message, indent=2))
     elif format == "raw":
-        print(response)
+        print(message)
     else:
-        pretty_response = Pretty(response, expand_all=True, indent_guides=False, max_string=128)
-        color = "red" if is_error else "green"
-        panel = Panel(pretty_response, title=f"[{color}]RSP_SUCCESS[/{color}]", title_align="left")
-        print_rich(panel)
-
-
-class WorkflowServerError(click.ClickException):
-    """Raised when a workflow gRPC request returns an error response."""
-
-    exit_code = 1
+        pretty_message = Pretty(message, expand_all=True, indent_guides=False, max_string=128)
+        print_rich(Panel(pretty_message, title=title, title_align="left"))
 
 
 @dataclass
-class WorkflowFileInfo(WorkflowFileInfoBase):
-    """Subclass of the SDK WorkflowFileInfo dataclass to add CLI-specific functionality."""
+class WorkflowFileInfo:
+    """The file of an event, as given by the command options or by a file from EOS."""
+
+    archive_id: str | None = None
+    id: int | None = None
+    path: str | None = None
+    uid: str | None = None
+    gid: str | None = None
+    size: int | None = None
+    checksum: str | None = None
+    xattr: dict[str, str] | None = None
 
     @property
     def color_repr(self) -> str:
         if self.path:
             return f"[cyan]{self.path}[/cyan] ([magenta]{self.archive_id}[/magenta])"
         elif self.id:
-            return f"[cyan]0x{self.fxid}[/cyan] ([magenta]{self.archive_id}[/magenta])"
+            return f"[cyan]0x{self.id:08x}[/cyan] ([magenta]{self.archive_id}[/magenta])"
         elif self.archive_id:
             return f"file ([magenta]{self.archive_id}[/magenta])"
         else:
@@ -82,13 +63,24 @@ class WorkflowFileInfo(WorkflowFileInfoBase):
 
     @classmethod
     def from_file(cls, f: t.IO[str]) -> WorkflowFileInfo:
-        import json
-
         data = json.load(f)
         fi = cls(archive_id=data["xattr"].get("sys.archive.file_id"))
         fi.checksum = data.pop("checksumvalue", None) if data.pop("checksumtype", None) == "adler" else None
 
         return load_data(fi, data)
+
+    def to_model(self) -> FileInfo:
+        """Return the file as described in the events."""
+        has_owner = self.uid is not None or self.gid is not None
+        return FileInfo(
+            archive_id=int(self.archive_id) if self.archive_id else None,
+            disk_file_id=str(self.id) if self.id else None,
+            path=self.path,
+            owner=Owner(int(self.uid or 0), int(self.gid or 0)) if has_owner else None,
+            size=self.size,
+            checksums=[Checksum(ChecksumAlgorithm.ADLER32, self.checksum)] if self.checksum else [],
+            xattr=self.xattr or {},
+        )
 
 
 REQUIRED_FIELDS = {field.name for field in fields(WorkflowFileInfo) if unwrap_optional_type(field.type) is None}
@@ -188,10 +180,7 @@ def workflow(
     show_request: bool,
 ):
     """Manage CTA workflow RPC operations."""
-    if obj.workflow_client is None:
-        raise click.ClickException("CTA Workflow integration is not configured. Check [workflow] in cta-cli.toml.")
-
-    cfg = obj.workflow_client.workflow_cfg
+    cfg = obj.config.workflow
     for attr, value in {
         "disk_buffer_mode": disk_buffer_mode,
         "jwt_token_file": jwt_file,
@@ -206,44 +195,54 @@ def workflow(
         if value is not None:
             setattr(cfg, attr, value)
 
-    obj.workflow_cmd_opts = {"user": user, "group": group}
-    if show_request:
-        obj.workflow_cmd_opts["show_request"] = True
-
-
-@contextmanager
-def _workflow_client(obj: AppContext) -> t.Generator[tuple[WorkflowRpcClient, dict[str, t.Any]]]:
-    """Context manager to handle the workflow client and its options. Does error handling."""
-    from cta.sdk.client.grpc.protobuf_generated import cta_frontend_pb2
-
-    if obj.workflow_client is None:
+    if not cfg.frontend_endpoint:
         raise click.ClickException("CTA Workflow integration is not configured. Check [workflow] in cta-cli.toml.")
 
-    assert obj.workflow_cmd_opts
+    obj.workflow = WorkflowOptions(Requester(user, group), show_request=show_request)
 
+
+def _client(cfg: WorkflowConfig) -> WorkflowClient:
+    assert cfg.frontend_endpoint
+    if not cfg.verify_cert and not cfg.ca_cert_file:
+        raise WorkflowConfigError(
+            "workflow.verify_cert=false requires workflow.ca_cert_file for TLS trust: "
+            "the certificate verification cannot be fully disabled."
+        )
+    endpoint = cfg.frontend_endpoint
     try:
-        yield obj.workflow_client, obj.workflow_cmd_opts
+        return WorkflowClient(
+            endpoint if "://" in endpoint else f"https://{endpoint}",
+            disk_instance=cfg.disk_instance,
+            jwt_token_file=str(cfg.jwt_token_file) if cfg.jwt_token_file else None,
+            ca_cert_file=None if cfg.verify_cert else str(cfg.ca_cert_file),
+            server_name_override=cfg.server_name_override,
+            timeout=cfg.timeout,
+        )
+    except ValueError as exc:
+        raise WorkflowConfigError(str(exc)) from exc
 
-    finally:
-        # Optionally display the outgoing request before printing the response
-        last_request = getattr(obj.workflow_client, "last_request", None)
-        if obj.workflow_cmd_opts.get("show_request") and last_request:
-            if obj.config.display.format == "json":
-                print(json.dumps(proto_to_dict(last_request), indent=2, default=str))
-            elif obj.config.display.format == "raw":
-                print(last_request)
-            else:
-                pretty_request = Pretty(last_request, expand_all=True, indent_guides=False, max_string=128)
-                panel_req = Panel(pretty_request, title="Request", title_align="left")
-                print_rich(panel_req)
 
-        last_response = obj.workflow_client.last_response
-        if last_response:
-            if last_response.type == cta_frontend_pb2.Response.RSP_SUCCESS:
-                print_response(obj.config.display.format, last_response)
-            else:
-                print_response(obj.config.display.format, last_response, is_error=True)
-                raise WorkflowServerError(f"Event submission failed: {last_response}")
+def _disk_buffer_urls(cfg: WorkflowConfig, file: FileInfo) -> DiskBufferUrls | None:
+    """Return the URLs of the predefined disk buffer, if one is configured."""
+    if cfg.disk_buffer_mode is None:
+        return None
+    if cfg.disk_buffer_mode == "eos-test":
+        return eos_test_urls(cfg.disk_endpoint, file)
+    raise WorkflowConfigError(f"Unknown disk buffer mode '{cfg.disk_buffer_mode}'")
+
+
+def _send(obj: AppContext, event: Create | Archive | Retrieve | CancelRetrieve | Delete, description: str):
+    """Send an event, and display its response."""
+    assert obj.workflow
+
+    client = _client(obj.config.workflow)
+    output_format = obj.config.display.format
+    if obj.workflow.show_request:
+        # before sending it, to display it whatever the outcome
+        print_message(output_format, client.request(event), "Request")
+    print_message(output_format, client.send(event), "[green]RSP_SUCCESS[/green]")
+    if output_format not in ("raw", "json"):
+        print_rich(f"WFE event {description}")
 
 
 @workflow.command(aliases=["crt"])
@@ -258,15 +257,9 @@ def create(
     if not storage_class:
         raise click.UsageError("Storage class must be provided with --storage-class")
 
-    with _workflow_client(obj) as (client, options):
-        client.send_create_event(
-            file_info,
-            storage_class,
-            (options["user"], options["group"]),
-        )
-
-    if obj.config.display.format not in ("raw", "json"):
-        print_rich(f"WFE event CREATE submitted for {file_info.color_repr}")
+    assert obj.workflow
+    event = Create(file_info.to_model(), storage_class, obj.workflow.requester)
+    _send(obj, event, f"CREATE submitted for {file_info.color_repr}")
 
 
 @workflow.command(aliases=["arch"])
@@ -283,16 +276,18 @@ def archive(
     if not storage_class:
         raise click.UsageError("Storage class must be provided with --storage-class")
 
-    with _workflow_client(obj) as (client, options):
-        client.send_archive_event(
-            file_info,
-            storage_class,
-            (options["user"], options["group"]),
-            service_url=service_url,
-        )
-
-    if obj.config.display.format not in ("raw", "json"):
-        print_rich(f"WFE event [blue]ARCHIVE[/blue] submitted for file {file_info.color_repr}")
+    assert obj.workflow
+    file = file_info.to_model()
+    urls = _disk_buffer_urls(obj.config.workflow, file)
+    event = Archive(
+        file,
+        storage_class,
+        obj.workflow.requester,
+        service_url=service_url or (urls and urls.service_url),
+        report_url=urls and urls.archive_report_url,
+        error_report_url=urls and urls.archive_error_report_url,
+    )
+    _send(obj, event, f"[blue]ARCHIVE[/blue] submitted for file {file_info.color_repr}")
 
 
 @workflow.command(aliases=["prep"])
@@ -302,17 +297,23 @@ def archive(
 @file_info_options(required={"archive_id", "id", "path"})
 @click.pass_obj
 def prepare(obj: AppContext, file_info: WorkflowFileInfo, service_url: str | None, verify_only: bool, vid: str | None):
-    with _workflow_client(obj) as (client, options):
-        client.send_prepare_event(
-            file_info,
-            vid,
-            verify_only,
-            (options["user"], options["group"]),
-            service_url=service_url,
+    assert obj.workflow
+    file = file_info.to_model()
+    urls = _disk_buffer_urls(obj.config.workflow, file)
+    if urls is None:
+        raise WorkflowConfigError(
+            "Destination URL for prepare event is not provided and cannot be determined from disk buffer mode."
         )
-
-    if obj.config.display.format not in ("raw", "json"):
-        print_rich(f"WFE event [green]PREPARE[/green] submitted for file {file_info.color_repr}")
+    event = Retrieve(
+        file,
+        obj.workflow.requester,
+        urls.retrieve_dst_url,
+        vid=vid or None,
+        verify_only=verify_only,
+        service_url=service_url or urls.service_url,
+        error_report_url=urls.retrieve_error_report_url,
+    )
+    _send(obj, event, f"[green]PREPARE[/green] submitted for file {file_info.color_repr}")
 
 
 @workflow.command(aliases=["abort"])
@@ -320,15 +321,9 @@ def prepare(obj: AppContext, file_info: WorkflowFileInfo, service_url: str | Non
 @file_info_options(required={"archive_id"})
 @click.pass_obj
 def abort_prepare(obj: AppContext, file_info: WorkflowFileInfo, object_store_id: str):
-    with _workflow_client(obj) as (client, options):
-        client.send_abort_prepare_event(
-            file_info,
-            object_store_id,
-            (options["user"], options["group"]),
-        )
-
-    if obj.config.display.format not in ("raw", "json"):
-        print_rich(f"WFE event [yellow]ABORT_PREPARE[/yellow] submitted for file {file_info.color_repr}")
+    assert obj.workflow
+    event = CancelRetrieve(file_info.to_model(), obj.workflow.requester, object_store_id)
+    _send(obj, event, f"[yellow]ABORT_PREPARE[/yellow] submitted for file {file_info.color_repr}")
 
 
 @workflow.command(aliases=["del"])
@@ -338,11 +333,6 @@ def delete(
     obj: AppContext,
     file_info: WorkflowFileInfo,
 ):
-    with _workflow_client(obj) as (client, options):
-        client.send_delete_event(
-            file_info,
-            (options["user"], options["group"]),
-        )
-
-    if obj.config.display.format not in ("raw", "json"):
-        print_rich(f"WFE event [red]DELETE[/red] submitted for file {file_info.color_repr}")
+    assert obj.workflow
+    event = Delete(file_info.to_model(), obj.workflow.requester)
+    _send(obj, event, f"[red]DELETE[/red] submitted for file {file_info.color_repr}")

@@ -12,14 +12,12 @@ import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING, Any, TypeVar
+from typing import Any, TypeVar
 
 import click
 from cta.cli.config import AppConfig
 from cta.sdk.client.protocol import CtaClient
-
-if TYPE_CHECKING:
-    from cta.sdk.client.grpc.workflow import WorkflowRpcClient
+from cta.sdk.models.workflow import Requester
 
 try:
     __version__ = version("cta-cli")
@@ -27,6 +25,19 @@ except PackageNotFoundError:
     __version__ = "UNKNOWN"
 
 EXTRA_TPSRV = importlib.util.find_spec("cta.tapeserver.sdk") is not None
+
+
+@dataclass
+class WorkflowOptions:
+    """Options shared by the `workflow` commands, besides the ones overriding the configuration.
+
+    Attributes:
+        requester: The user on whose behalf the events are sent.
+        show_request: Whether to display the requests.
+    """
+
+    requester: Requester
+    show_request: bool = False
 
 
 @dataclass
@@ -41,12 +52,12 @@ class AppContext:
         config: Application configuration containing display, logging,
             and backend settings.
         cta_client: Initialized CTA backend client for executing operations.
+        workflow: Options of the `workflow` command group.
     """
 
     config: AppConfig
     cta_client: CtaClient
-    workflow_client: WorkflowRpcClient | None = None
-    workflow_cmd_opts: dict[str, Any] | None = None
+    workflow: WorkflowOptions | None = None
 
 
 F = TypeVar("F", bound=Callable[..., Any])

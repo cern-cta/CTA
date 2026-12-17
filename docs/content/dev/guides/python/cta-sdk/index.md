@@ -101,7 +101,7 @@ Select a backend with the `get_cta_client` factory function:
     The `MOCK` backend needs the `cattrs` package.
 
 !!! info
-    The separate [gRPC workflow client](../../../../api/python/cta-sdk/reference/workflow.md) handles archive and retrieve requests; it is not part of the `GRPC` backend.
+    The backends only cover the administration of CTA. To send workflow events as a disk system does, such as archiving or retrieving a file, use the [workflow client](../../../../api/python/cta-sdk/reference/workflow.md).
 
 ## Installation
 
@@ -164,7 +164,7 @@ The timeout applies to the connection, to the answer to a command, and to each r
 
 ## Native module
 
-The `GRPC` backend and the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.
+The `GRPC` backend, the workflow client and the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.
 Building `cta-sdk` from a checkout therefore needs a Rust toolchain and `protoc`; installing a wheel does not.
 The wheels work with the Python version required by the package and the later ones, on the platforms with at least the glibc of EL9.
 

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Runs the GRPC backend against `cta-test-frontend`, which is built from the Rust workspace."""
+"""Runs the native clients against `cta-test-frontend`, which is built from the Rust workspace."""
 
 import json
 import subprocess
@@ -29,10 +29,10 @@ class Frontend:
 
     @property
     def calls(self) -> list[dict[str, Any]]:
-        """The commands received, with their options as a dictionary."""
+        """The commands and events received, with the options of the commands as a dictionary."""
         calls = [json.loads(line) for line in self._record.read_text().splitlines()]
         for call in calls:
-            command = call["command"]
+            command = call.get("command", {})
             call["options"] = {
                 option["key"]: option.get("value", option.get("item"))
                 for kind in ("optionBool", "optionUint64", "optionStr", "optionStrList")
