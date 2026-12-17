@@ -15,7 +15,7 @@ FILE_COLUMNS = [
     "archive_file.storage_class_name",
     "archive_file.creation_time",
 ]
-"""The default columns of a [File][cta.sdk.models.file.File] table."""
+"""The default columns of a [File][cta.sdk.models.File] table."""
 
 
 def last_segment_labels(columns: list[str]) -> dict[str, str]:
@@ -24,7 +24,7 @@ def last_segment_labels(columns: list[str]) -> dict[str, str]:
 
 
 class FileFormatter(ModelBaseFormatter[File], model_type=File):
-    """Custom Dataclass Formatter for [File][cta.sdk.models.file.File]."""
+    """Custom Dataclass Formatter for [File][cta.sdk.models.File]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:
@@ -36,7 +36,7 @@ class FileFormatter(ModelBaseFormatter[File], model_type=File):
 
 
 class RecycleBinTapeFileFormatter(ModelBaseFormatter[RecycleBinTapeFile], model_type=RecycleBinTapeFile):
-    """Custom Dataclass Formatter for [RecycleBinTapeFile][cta.sdk.models.recycle_bin_tape_file.RecycleBinTapeFile]."""
+    """Custom Dataclass Formatter for [RecycleBinTapeFile][cta.sdk.models.RecycleBinTapeFile]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

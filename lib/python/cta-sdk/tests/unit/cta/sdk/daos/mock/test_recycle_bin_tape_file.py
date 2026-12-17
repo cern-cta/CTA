@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: 2023-2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-from cta.sdk.daos.mock import RecycleBinTapeFileDaoMock
+from cta.sdk.daos.mock import RecycleBinTapeFileDaoMock, TapeFileDaoMock
 from cta.sdk.daos.mock._handler import CtaMockHandler
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
 
 from .conftest import SEED_UPDATE_TIME
 
@@ -80,3 +81,18 @@ class TestList:
     def test_list_copy_number_alone_is_not_a_filter(self, dao: RecycleBinTapeFileDaoMock):
         with pytest.raises(BackendError):
             list(dao.list(copy_number=1))
+
+
+class TestRestore:
+    def test_file_is_attached_to_the_given_disk_file(self, handler: CtaMockHandler, dao: RecycleBinTapeFileDaoMock):
+        file = dao.get(200, vid="V00001").file
+        file = replace(file, disk_file=replace(file.disk_file, id="new"))
+        dao.restore(file)
+        assert list(dao.list(archive_id=200)) == []
+        assert TapeFileDaoMock(handler).get("new", "instance_ci", vid="V00001") == file
+
+    def test_unknown_raises(self, dao: RecycleBinTapeFileDaoMock):
+        file = dao.get(200, vid="V00001").file
+        dao.restore(file)
+        with pytest.raises(UserError):
+            dao.restore(file)

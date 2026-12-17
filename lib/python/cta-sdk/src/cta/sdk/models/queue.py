@@ -3,72 +3,15 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from itertools import groupby
-from typing import Annotated, Any, Final, Literal, override
+from typing import Annotated, Any, Final, Literal
 
+from cta.sdk._native import Queue, RequestType
 from cta.sdk.units import Byte
 
-from .request_type import RequestType
-
-
-@dataclass
-class Queue:
-    """A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves).
-
-    Attributes:
-        request_type: Archive or retrieve queue
-        tape_pool_name: Tape pool name
-        vid: Tape volume identifier
-        virtual_organization_name: Virtual organization name
-        logical_library_name: Logical library name
-        queued_file_count: Number of files queued
-        queued_byte_count: Number of bytes queued
-        oldest_age: Age of the oldest file in request
-        priority: Queue priority
-        min_age: Minimum age for files in request
-        mount_count: Current number of mounts
-        transferred_file_count: Current number of files mounted
-        transferred_byte_count: Current number of bytes mounted
-        is_sleeping_for_space: Whether request is sleeping for space
-        sleep_start_time: Time when request started sleeping
-        scheduler_backend_name: Scheduler backend name
-        tapes_file_count: Total file count on tapes
-        tapes_byte_count: Total byte count on tapes
-        tapes_capacity: Total capacity of tapes
-    """
-
-    request_type: Final[RequestType]
-    tape_pool_name: Final[str]
-    vid: Final[str | None]
-    virtual_organization_name: str
-    logical_library_name: str
-    queued_file_count: int
-    queued_byte_count: Annotated[int, Byte]
-    oldest_age: timedelta
-    priority: int
-    min_age: timedelta
-    mount_count: int
-    transferred_file_count: int
-    transferred_byte_count: Annotated[int, Byte]
-    is_sleeping_for_space: bool
-    sleep_start_time: datetime | None
-    scheduler_backend_name: str
-    tapes_file_count: int
-    tapes_byte_count: Annotated[int, Byte]
-    tapes_capacity: Annotated[int, Byte]
-
-    def key(self) -> tuple[RequestType, str, str | None]:
-        """Return the key identifying the resource."""
-        return (self.request_type, self.tape_pool_name, self.vid)
-
-    @override
-    def __str__(self):
-        return f"Queue({self.request_type},{self.tape_pool_name if self.vid is None else self.vid})"
-
-
 GroupBy = Literal["tape_pool_name", "logical_library_name", "virtual_organization_name"]
-"""The [Queue][cta.sdk.models.queue.Queue] field the queues are grouped by in a summary."""
+"""The [Queue][cta.sdk.models.Queue] field the queues are grouped by in a summary."""
 
 OrderBy = Literal[
     "min_age",
@@ -84,15 +27,15 @@ OrderBy = Literal[
     "tapes_capacity",
     "highest_priority",
 ]
-"""The [QueueSummary][cta.sdk.models.queue.QueueSummary] field the summaries are sorted by."""
+"""The [QueueSummary][cta.sdk.models.QueueSummary] field the summaries are sorted by."""
 
 
 @dataclass
 class QueueSummary:
-    """The queues sharing a value of a field, summed up (see [summarize][cta.sdk.models.queue.summarize]).
+    """The queues sharing a value of a field, summed up (see [summarize][cta.sdk.models.summarize]).
 
     Attributes:
-        group_by: The [Queue][cta.sdk.models.queue.Queue] field the queues are grouped by
+        group_by: The [Queue][cta.sdk.models.Queue] field the queues are grouped by
         group_value: Value of the `group_by` field shared by the group
         min_age: Minimum age for files in grouped request
         oldest_age: Age of the oldest file in grouped request

@@ -11,28 +11,67 @@ use pyo3::prelude::*;
 mod _native {
     #[pymodule_export]
     use cta_client::{
-        admin::dao::{PyTapeDao, PyTapePoolDao},
+        admin::dao::{
+            PyActivityMountRuleDao, PyAdminUserDao, PyArchiveRouteDao, PyDiskInstanceDao,
+            PyDiskInstanceSpaceDao, PyDiskSystemDao, PyDriveDao, PyFailedRequestDao,
+            PyGroupMountRuleDao, PyLogicalLibraryDao, PyMediaTypeDao, PyMountPolicyDao,
+            PyPhysicalLibraryDao, PyQueueDao, PyRecycleBinTapeFileDao, PyRepackQueueDao,
+            PyStorageClassDao, PyTapeDao, PyTapeFileDao, PyTapePoolDao, PyUserMountRuleDao,
+            PyVirtualOrganizationDao,
+        },
         python::PyAdminClient,
     };
     #[pymodule_export]
     use cta_model::{
         PyEntryLog, PyMetadata,
-        admin::{PyComponentVersion, PyCtaVersion},
+        admin::{PyAdminUser, PyComponentVersion, PyCtaVersion, PyVirtualOrganization},
+        disk::{PyDiskInstance, PyDiskInstanceSpace, PyDiskSystem},
+        file::{
+            PyArchiveFile, PyChecksum, PyDiskFile, PyFile, PyOwner, PyRecycleBinTapeFile,
+            PyTapeFile,
+        },
+        library::{PyDrive, PyDriveMetadata, PyLogicalLibrary, PyPhysicalLibrary, PyTapeSession},
+        routing::{
+            PyActivityMountRule, PyArchiveRoute, PyGroupMountRule, PyMountPolicy, PyStorageClass,
+            PyUserMountRule,
+        },
+        scheduler::{
+            PyFailedRequest, PyFailedRequestDiskFile, PyFailedRequestSummary, PyQueue,
+            PyRepackDestination, PyRepackQueue, PyRepackStartInfo, PyRepackStatistics,
+        },
         tape::{
-            PyTape, PyTapeLog, PyTapeMetadata, PyTapePool, PyTapePoolStatistics, PyTapeStatistics,
-            PyVerificationStatus,
+            PyMediaType, PyTape, PyTapeLog, PyTapeMetadata, PyTapePool, PyTapePoolStatistics,
+            PyTapeStatistics, PyVerificationStatus,
         },
     };
     use cta_model::{
+        file::ChecksumAlgorithm,
+        library::{DriveOperatingState, LibraryState, MountType, TapeSessionState},
         python::PyEnum,
+        routing::ArchiveRouteType,
+        scheduler::{RepackOperation, RepackState, RequestType},
         tape::{LabelFormat, TapeState},
     };
     use pyo3::prelude::*;
 
-    /// Adds the enums, which are not native classes.
+    /// Adds an enum, which is not a native class.
+    fn add_enum<T: PyEnum>(module: &Bound<'_, PyModule>) -> PyResult<()> {
+        module.add(T::NAME, T::class(module.py())?)
+    }
+
     #[pymodule_init]
     fn init(module: &Bound<'_, PyModule>) -> PyResult<()> {
-        module.add(LabelFormat::NAME, LabelFormat::class(module.py())?)?;
-        module.add(TapeState::NAME, TapeState::class(module.py())?)
+        add_enum::<ArchiveRouteType>(module)?;
+        add_enum::<ChecksumAlgorithm>(module)?;
+        add_enum::<DriveOperatingState>(module)?;
+        add_enum::<LabelFormat>(module)?;
+        add_enum::<LibraryState>(module)?;
+        add_enum::<MountType>(module)?;
+        add_enum::<RepackOperation>(module)?;
+        add_enum::<RepackState>(module)?;
+        add_enum::<RequestType>(module)?;
+        add_enum::<TapeSessionState>(module)?;
+        add_enum::<TapeState>(module)?;
+        Ok(())
     }
 }

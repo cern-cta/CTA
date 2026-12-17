@@ -21,7 +21,6 @@ from cta.cli.context import AppContext
 from cta.sdk.client.protocol import CtaClient
 from cta.sdk.models import (
     Drive,
-    DriveConfig,
     DriveMetadata,
     DriveOperatingState,
     EntryLog,
@@ -99,7 +98,7 @@ def make_tape(vid: str = "V00001", **overrides: Any) -> Tape:
 
 
 def make_tape_session(session_id: int = 1, **overrides: Any) -> TapeSession:
-    """Build a [TapeSession][cta.sdk.models.tape_session.TapeSession]."""
+    """Build a [TapeSession][cta.sdk.models.TapeSession]."""
     defaults: dict[str, Any] = {
         "vid": "V00001",
         "tape_pool_name": "test_pool",
@@ -115,7 +114,7 @@ def make_tape_session(session_id: int = 1, **overrides: Any) -> TapeSession:
 
 
 def make_drive(name: str = "DRIVE01", **overrides: Any) -> Drive:
-    """Build a [Drive][cta.sdk.models.drive.Drive] with sensible defaults."""
+    """Build a [Drive][cta.sdk.models.Drive] with sensible defaults."""
     metadata = overrides.pop(
         "metadata",
         DriveMetadata(
@@ -135,7 +134,7 @@ def make_drive(name: str = "DRIVE01", **overrides: Any) -> Drive:
         "physical_library_name": "PL1",
         "physical_library_slot": "1",
         "tape_session": None,
-        "config": DriveConfig({}),
+        "config": {},
     }
     defaults.update(overrides)
     return Drive(name=name, metadata=metadata, **defaults)
@@ -156,7 +155,7 @@ def make_tape_pool(name: str = "test_pool", **overrides: Any) -> TapePool:
 
 
 def make_queue(**overrides: Any) -> Queue:
-    """Build a [Queue][cta.sdk.models.queue.Queue]."""
+    """Build a [Queue][cta.sdk.models.Queue]."""
     defaults: dict[str, Any] = {
         "request_type": RequestType.ARCHIVE,
         "tape_pool_name": "test_pool",

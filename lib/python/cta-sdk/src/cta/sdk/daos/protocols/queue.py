@@ -46,7 +46,7 @@ class QueueDao(ABC):
     ) -> builtins.list[QueueSummary]:
         """Sum up queues sharing a value of `group_by`, sorted by `order_by` (ascending).
 
-        Shortcut for [summarize][cta.sdk.models.queue.summarize], which does the computation
+        Shortcut for [summarize][cta.sdk.models.summarize], which does the computation
         and documents the arguments.
 
         Raises:

@@ -9,7 +9,7 @@ from cta.sdk.models import QueueSummary
 
 
 class QueueSummaryFormatter(ModelBaseFormatter[QueueSummary], model_type=QueueSummary):
-    """Custom Dataclass Formatter for [QueueSummary][cta.sdk.models.queue.QueueSummary]."""
+    """Custom Dataclass Formatter for [QueueSummary][cta.sdk.models.QueueSummary]."""
 
     @override
     def _default_raw_columns_names(

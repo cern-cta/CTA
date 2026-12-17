@@ -10,17 +10,25 @@ import threading
 import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 from cta.sdk.client.admin_grpc import CtaClientGrpc
-from cta.sdk.daos.cta_admin import TapeDaoCtaAdmin, TapePoolDaoCtaAdmin
+from cta.sdk.daos import cta_admin
 from cta.sdk.exceptions import BackendError, ResourceConflictError, ResourceNotFoundError, UserError
 from cta.sdk.factory import get_cta_client
-from cta.sdk.models import ComponentVersion, TapeState, VerificationStatus
+from cta.sdk.models import (
+    ArchiveRouteType,
+    ComponentVersion,
+    FailedRequestSummary,
+    LibraryState,
+    RequestType,
+    TapeState,
+    VerificationStatus,
+)
 
 from .conftest import DATA, Frontend
 
@@ -40,18 +48,47 @@ def test_factory(frontend: Frontend):
     assert len(list(client.tape_pool.list())) > 0
 
 
-@pytest.mark.parametrize(
-    ("resource", "dao", "file"),
-    [("tape", TapeDaoCtaAdmin, "tapes.jsonl"), ("tape_pool", TapePoolDaoCtaAdmin, "tape_pools.jsonl")],
-)
-def test_same_models_as_cta_admin(frontend: Frontend, resource: str, dao: type[Any], file: str):
+# The DAO of the CTA_ADMIN backend and the sample of the records of each resource
+_RESOURCES = {
+    "activity_mount_rule": (cta_admin.ActivityMountRuleDaoCtaAdmin, "activity_mount_rules.jsonl"),
+    "admin_user": (cta_admin.AdminUserDaoCtaAdmin, "admin_users.jsonl"),
+    "archive_route": (cta_admin.ArchiveRouteDaoCtaAdmin, "archive_routes.jsonl"),
+    "disk_instance": (cta_admin.DiskInstanceDaoCtaAdmin, "disk_instances.jsonl"),
+    "disk_instance_space": (cta_admin.DiskInstanceSpaceDaoCtaAdmin, "disk_instance_spaces.jsonl"),
+    "disk_system": (cta_admin.DiskSystemDaoCtaAdmin, "disk_systems.jsonl"),
+    "drive": (cta_admin.DriveDaoCtaAdmin, "drives.jsonl"),
+    "failed_request": (cta_admin.FailedRequestDaoCtaAdmin, "failed_requests.jsonl"),
+    "group_mount_rule": (cta_admin.GroupMountRuleDaoCtaAdmin, "group_mount_rules.jsonl"),
+    "logical_library": (cta_admin.LogicalLibraryDaoCtaAdmin, "logical_libraries.jsonl"),
+    "media_type": (cta_admin.MediaTypeDaoCtaAdmin, "media_types.jsonl"),
+    "mount_policy": (cta_admin.MountPolicyDaoCtaAdmin, "mount_policies.jsonl"),
+    "physical_library": (cta_admin.PhysicalLibraryDaoCtaAdmin, "physical_libraries.jsonl"),
+    "queue": (cta_admin.QueueDaoCtaAdmin, "requests.jsonl"),
+    "recycle_bin_tape_file": (cta_admin.RecycleBinTapeFileDaoCtaAdmin, "recycle_bin_tape_files.jsonl"),
+    "repack_queue": (cta_admin.RepackQueueDaoCtaAdmin, "repacks.jsonl"),
+    "storage_class": (cta_admin.StorageClassDaoCtaAdmin, "storage_classes.jsonl"),
+    "tape": (cta_admin.TapeDaoCtaAdmin, "tapes.jsonl"),
+    "tape_file": (cta_admin.TapeFileDaoCtaAdmin, "tape_files.jsonl"),
+    "tape_pool": (cta_admin.TapePoolDaoCtaAdmin, "tape_pools.jsonl"),
+    "user_mount_rule": (cta_admin.UserMountRuleDaoCtaAdmin, "user_mount_rules.jsonl"),
+    "virtual_organization": (cta_admin.VirtualOrganizationDaoCtaAdmin, "virtual_organizations.jsonl"),
+}
+
+
+@pytest.mark.parametrize("resource", _RESOURCES)
+def test_same_models_as_cta_admin(frontend: Frontend, resource: str):
     """Both backends convert the same records of the frontend into the same models."""
+    dao, file = _RESOURCES[resource]
     records = [json.loads(line) for line in (DATA / file).read_text().splitlines()]
     wrapper = MagicMock()
-    wrapper.iter.return_value = wrapper.list.return_value = records
+    for method in (wrapper.iter, wrapper.list, wrapper.iter_per_disk_file_id):
+        method.return_value = records
+    wrapper.run_streaming_command.return_value = [json.dumps(record) for record in records]
     expected = list(dao(wrapper).list())
     assert len(expected) > 1
-    assert list(getattr(frontend.client(), resource).list()) == expected
+    models = list(getattr(frontend.client(), resource).list())
+    assert models == expected
+    assert [model.key() for model in models] == [model.key() for model in expected]
 
 
 def test_get(frontend: Frontend):
@@ -122,6 +159,102 @@ def test_tape_pool_commands(frontend: Frontend):
         "SUBCMD_RM",
     ]
     assert frontend.calls[0]["options"]["SUPPLY"] == "supply"
+
+
+_FILE_IDS = [(4303580667,), ("4296353178", "eosctapublicpps")]
+
+
+@pytest.mark.parametrize("file_id", _FILE_IDS)
+def test_tape_files(frontend: Frontend, file_id: tuple[Any, ...]):
+    files = frontend.client().tape_file
+    copies = files.get_all_copies(*file_id)
+    assert isinstance(copies, tuple)
+    assert [copy.tape_file.vid for copy in copies] == ["I72052", "I72000"]
+    assert files.get(*file_id, vid="I72000") == copies[1]
+    files.delete(*file_id, vid="I72000", reason="test")
+    options = frontend.calls[-1]["options"]
+    assert (options["VID"], options["REASON"]) == ("I72000", "test")
+    with pytest.raises(ResourceNotFoundError):
+        files.get(*file_id, vid="MISSING")
+
+
+@pytest.mark.parametrize("file_id", [(4302486079,), ("4301523000", "eosctaatlaspps")])
+def test_recycle_bin_tape_files(frontend: Frontend, file_id: tuple[Any, ...]):
+    files = frontend.client().recycle_bin_tape_file
+    copies = files.get_all_copies(*file_id)
+    assert {copy.file.tape_file.vid for copy in copies} == {"L85033"}
+    assert copies[0].file.archive_file.archive_id == 4302486079
+    assert isinstance(files.restore(copies[0].file), str)
+    call = frontend.calls[-1]
+    assert call["command"]["subcmd"] == "SUBCMD_RESTORE"
+    assert call["options"]["VID"] == "L85033"
+    assert call["options"]["DISK_FILE_ID"] == "4301523000"
+
+
+@pytest.mark.parametrize("file_id", [(), ("4296353178",), (1, 2), (-1,), (1, "a", "b")])
+def test_invalid_file_ids(frontend: Frontend, file_id: tuple[Any, ...]):
+    client: Any = frontend.client()
+    for dao in (client.tape_file, client.recycle_bin_tape_file):
+        with pytest.raises(TypeError, match="archive file ID"):
+            dao.get_all_copies(*file_id)
+    assert frontend.calls == []
+
+
+def test_several_disk_file_ids(frontend: Frontend):
+    files = frontend.client().tape_file
+    found = list(files.list(disk_file_ids=iter(["4296353178", "4296353190"]), disk_instance_name="eosctapublicpps"))
+    assert {file.disk_file.id for file in found} == {"4296353178", "4296353190"}
+
+
+@pytest.mark.parametrize("time", [1679864202, datetime.fromtimestamp(1679864202, tz=UTC)])
+def test_deletion_times(frontend: Frontend, time: datetime | int):
+    list(frontend.client().recycle_bin_tape_file.list(min_deletion_time=time, max_deletion_time=time))
+    values = [value for key, value in frontend.calls[0]["options"].items() if "TIME" in key]
+    assert [int(value) for value in values] == [1679864202, 1679864202]
+
+
+def test_naive_time_is_local(frontend: Frontend):
+    """As in the CTA_ADMIN backend."""
+    time = datetime(2026, 1, 1)
+    list(frontend.client().recycle_bin_tape_file.list(min_deletion_time=time))
+    [value] = [value for key, value in frontend.calls[0]["options"].items() if "TIME" in key]
+    assert int(value) == int(time.timestamp())
+
+
+def test_failed_request_summary(frontend: Frontend):
+    assert frontend.client().failed_request.summary() == [
+        FailedRequestSummary(RequestType.ARCHIVE, 2, 20, "test"),
+        FailedRequestSummary(RequestType.RETRIEVE, 1, 10, "test"),
+    ]
+
+
+def test_queue_summary(frontend: Frontend):
+    queues = frontend.client().queue
+    summaries = queues.summary(list(queues.list()), "tape_pool_name", "queued_file_count")
+    assert [(summary.group_value, summary.queued_file_count) for summary in summaries] == [
+        ("backup_HDFS", 11),
+        ("vo_AMS", 14),
+    ]
+    assert list(queues.list(request_type=RequestType.RETRIEVE)) == []
+
+
+@pytest.mark.parametrize("duration", [30, timedelta(seconds=30)])
+def test_durations(frontend: Frontend, duration: timedelta | int):
+    spaces = frontend.client().disk_instance_space
+    spaces.create("space", "instance", free_space_url="url", refresh_interval=duration, comment="new")
+    spaces.create("space", "instance", free_space_url="url", comment="new")
+    intervals = [int(call["options"]["REFRESH_INTERVAL"]) for call in frontend.calls]
+    assert intervals == [30, 10]
+
+
+def test_enum_arguments(frontend: Frontend):
+    client = frontend.client()
+    client.logical_library.create("ll", physical_library_name="pl", state=LibraryState.DISABLED, comment="new")
+    client.logical_library.create("ll", physical_library_name="pl", comment="new")
+    client.archive_route.create("sc", 1, ArchiveRouteType.DEFAULT, tape_pool_name="tp", comment="new")
+    disabled, default, route = (call["options"] for call in frontend.calls)
+    assert disabled != default
+    assert route["ARCHIVE_ROUTE_TYPE"] == "DEFAULT"
 
 
 def test_wrong_argument_types(frontend: Frontend):
@@ -290,9 +423,3 @@ def test_invalid_configuration(endpoint: str, kwargs: dict[str, Any]):
     arguments: dict[str, Any] = {"jwt_token_file": "token", **kwargs}
     with pytest.raises(ValueError):  # noqa: PT011 - each case has its own message
         CtaClientGrpc(endpoint, **arguments)
-
-
-def test_resources_of_the_next_stages_are_not_implemented():
-    client = CtaClientGrpc("http://host", jwt_token_file="token")  # noqa: S106 - a path
-    with pytest.raises(NotImplementedError, match="drive"):
-        _ = client.drive

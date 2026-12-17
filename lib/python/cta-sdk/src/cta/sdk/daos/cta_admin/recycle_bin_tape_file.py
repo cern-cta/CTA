@@ -99,3 +99,7 @@ class RecycleBinTapeFileDaoCtaAdmin(RecycleBinTapeFileDao):
             self.raw_data_to_resource(raw_item)
             for raw_item in self._wrapper.iter_per_disk_file_id(self.resource_type, filters, disk_file_ids)
         )
+
+    @override
+    def restore(self, file: File, /) -> str:
+        raise NotImplementedError("cta-admin cannot restore the files of the recycle bin, use the GRPC backend")

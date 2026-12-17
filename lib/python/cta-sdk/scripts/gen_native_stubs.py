@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import re
 import textwrap
 import types
 from enum import Enum
 from pathlib import Path
-from typing import Annotated, Any, Final, get_args, get_origin, get_type_hints
+from typing import Annotated, Any, Final, get_args, get_origin, get_overloads, get_type_hints
 
 from cta.sdk import _native
 from cta.sdk.daos import protocols
@@ -36,13 +37,14 @@ _HEADER = '''# SPDX-FileCopyrightText: 2026 CERN
 
 """Native implementation of the CTA SDK: the models, and the client of the admin API."""
 
+import builtins
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
-from typing import Annotated, Final, Self, final
+from typing import Annotated, Final, Self, final, overload
 
-from cta.sdk.units import Byte, FreeText, Percentage
+from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
 '''
 
 # The methods written by hand in the Rust code, whose types are not known at runtime.
@@ -53,8 +55,10 @@ _METHODS = {
     },
 }
 
-# The classes written by hand, with the protocol their methods implement.
-_DAOS = {_native.TapeDao: protocols.TapeDao, _native.TapePoolDao: protocols.TapePoolDao}
+# The classes of the data access objects, with the protocol their methods implement.
+_DAOS = {
+    cls: getattr(protocols, name) for name, cls in inspect.getmembers(_native, inspect.isclass) if name.endswith("Dao")
+}
 
 # The unit tests compare the arguments with those of the native class.
 _CLIENT = '''
@@ -74,17 +78,13 @@ class AdminClient:
     ) -> Self: ...
     def version(self) -> CtaVersion:
         """Return the versions of this client and of the frontend."""
-    @property
-    def tape(self) -> TapeDao:
-        """Tape management."""
-    @property
-    def tape_pool(self) -> TapePoolDao:
-        """Tape pool management."""
 '''
 
 
 def _type_name(hint: Any) -> str:
     origin, args = get_origin(hint), get_args(hint)
+    if hint is ...:
+        return "..."
     if origin is Final:
         return f"Final[{_type_name(args[0])}]"
     if origin is Annotated:
@@ -114,20 +114,30 @@ def _enum(cls: type[Enum]) -> str:
     return f"class {cls.__name__}(Enum):\n" + textwrap.indent("\n".join(body), "    ") + "\n"
 
 
-def _model(cls: type[Any]) -> str:
-    hints = {f.name: f.type for f in dataclasses.fields(cls)}
+def _key_types(cls: type[Any]) -> list[str]:
+    """Return the types of the key of a model: a field which is a model contributes its own key."""
+    keys: list[str] = []
+    for field in dataclasses.fields(cls):
+        if get_origin(field.type) is Final:
+            [hint] = get_args(field.type)
+            keys += (
+                _key_types(hint) if isinstance(hint, type) and dataclasses.is_dataclass(hint) else [_type_name(hint)]
+            )
+    return keys
 
+
+def _model(cls: type[Any]) -> str:
     body = _docstring(cls.__doc__)
     if body:
         body.append("")
-    for name, hint in hints.items():
-        body.append(f"{name}: {_type_name(hint)}")
-        body += _docstring(vars(cls)[name].__doc__)
+    for field in dataclasses.fields(cls):
+        body.append(f"{field.name}: {_type_name(field.type)}")
+        body += _docstring(vars(cls)[field.name].__doc__)
     for name, hint in vars(cls)["__model_properties__"].items():
         body += ["@property", f"def {name}(self) -> {_type_name(hint)}:"]
         body += _indented(_docstring(vars(cls)[name].__doc__) or ["..."])
     if "key" in vars(cls):
-        keys = [_type_name(get_args(hint)[0]) for hint in hints.values() if get_origin(hint) is Final]
+        keys = _key_types(cls)
         key_type = keys[0] if len(keys) == 1 else f"tuple[{', '.join(keys)}]"
         body += [f"def key(self) -> {key_type}:", '    """Return the identity of the resource."""']
     for name, signature in _METHODS.get(cls.__name__, {}).items():
@@ -139,30 +149,52 @@ def _model(cls: type[Any]) -> str:
     return f"{header}\nclass {cls.__name__}:\n" + textwrap.indent("\n".join(body), "    ") + "\n"
 
 
+def _method(name: str, signature: inspect.Signature, hints: dict[str, Any], doc: str | None) -> list[str]:
+    """Return a method of a DAO, with the types the protocol gives to its arguments."""
+    parameters: list[str] = []
+    kind = inspect.Parameter.POSITIONAL_ONLY
+    for parameter in signature.parameters.values():
+        if kind is inspect.Parameter.POSITIONAL_ONLY and parameter.kind is not kind:
+            parameters.append("/")
+        if kind is not parameter.kind is inspect.Parameter.KEYWORD_ONLY:
+            parameters.append("*")
+        kind = parameter.kind
+        hint = f": {_type_name(hints[parameter.name])}" if parameter.name in hints else ""
+        default = ""
+        if parameter.default is not inspect.Parameter.empty:
+            # the native signatures show `...` for the defaults which are not literals
+            default = " = ..." if parameter.default is ... else f" = {parameter.default!r}"
+        parameters.append(f"{parameter.name}{hint}{default}")
+    if kind is inspect.Parameter.POSITIONAL_ONLY:
+        parameters.append("/")
+    # the DAOs have a method called `list`
+    returned = _type_name(hints["return"]).replace("list[", "builtins.list[")
+    return [f"def {name}({', '.join(parameters)}) -> {returned}:", *_indented(_docstring(doc) or ["..."])]
+
+
 def _dao(cls: type[Any], protocol: type[Any]) -> str:
-    """Return the methods of a DAO: the native arguments and defaults, with the types the protocol gives them."""
+    """Return a DAO: the native arguments and defaults, or the overloads of the protocol."""
     methods: list[str] = []
     for name, method in vars(cls).items():
         if name.startswith("_"):
             continue
-        hints = get_type_hints(getattr(protocol, name))
-        signature = inspect.signature(method)
-        parameters: list[str] = []
-        kind = inspect.Parameter.POSITIONAL_ONLY
-        for parameter in signature.parameters.values():
-            if kind is inspect.Parameter.POSITIONAL_ONLY and parameter.kind is not kind:
-                parameters.append("/")
-            if kind is not parameter.kind is inspect.Parameter.KEYWORD_ONLY:
-                parameters.append("*")
-            kind = parameter.kind
-            hint = f": {_type_name(hints[parameter.name])}" if parameter.name in hints else ""
-            default = "" if parameter.default is inspect.Parameter.empty else f" = {parameter.default!r}"
-            parameters.append(f"{parameter.name}{hint}{default}")
-        if kind is inspect.Parameter.POSITIONAL_ONLY:
-            parameters.append("/")
-        methods.append(f"def {name}({', '.join(parameters)}) -> {_type_name(hints['return'])}:")
-        methods += _indented(_docstring(method.__doc__))
+        declared = getattr(protocol, name)
+        for overloaded in get_overloads(declared):
+            methods.append("@overload")
+            methods += _method(name, inspect.signature(overloaded), get_type_hints(overloaded), method.__doc__)
+        if not get_overloads(declared):
+            methods += _method(name, inspect.signature(method), get_type_hints(declared), method.__doc__)
     return f"@final\nclass {cls.__name__}:\n" + "\n".join(_indented([*_docstring(cls.__doc__), "", *methods])) + "\n"
+
+
+def _client() -> str:
+    """Return the client, with a property for each DAO."""
+    properties: list[str] = []
+    for dao in _DAOS:
+        name = re.sub(r"(?<!^)(?=[A-Z])", "_", dao.__name__.removesuffix("Dao")).lower()
+        properties += ["@property", f"def {name}(self) -> {dao.__name__}:"]
+        properties += _indented(_docstring(getattr(_native.AdminClient, name).__doc__))
+    return _CLIENT + "\n".join(_indented(properties)) + "\n"
 
 
 def stubs() -> str:
@@ -171,7 +203,8 @@ def stubs() -> str:
     enums = [c for c in classes if issubclass(c, Enum)]
     models = [c for c in classes if dataclasses.is_dataclass(c)]
     return (
-        "\n".join([_HEADER, *map(_enum, enums), *map(_model, models), *(_dao(*dao) for dao in _DAOS.items())]) + _CLIENT
+        "\n".join([_HEADER, *map(_enum, enums), *map(_model, models), *(_dao(*dao) for dao in _DAOS.items())])
+        + _client()
     )
 
 

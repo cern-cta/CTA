@@ -3,9 +3,10 @@
 
 """Client of the admin API of the CTA frontend, through the native binding of the Rust client."""
 
-from typing import Literal, NoReturn, override
+from collections.abc import Iterator
+from typing import Literal, override
 
-from cta.sdk._native import AdminClient
+from cta.sdk import _native
 from cta.sdk.client.protocol import CtaClient
 from cta.sdk.daos.protocols import (
     ActivityMountRuleDao,
@@ -31,11 +32,18 @@ from cta.sdk.daos.protocols import (
     UserMountRuleDao,
     VirtualOrganizationDao,
 )
-from cta.sdk.models import CtaVersion
+from cta.sdk.models import CtaVersion, Queue, RequestType
 
 
-def _not_available(resource: str) -> NoReturn:
-    raise NotImplementedError(f"The GRPC backend does not support '{resource}' yet, use the CTA_ADMIN backend")
+class QueueDaoGrpc(QueueDao):
+    """The native DAO, with the `summary` method shared by all the backends."""
+
+    def __init__(self, dao: _native.QueueDao) -> None:
+        self._dao = dao
+
+    @override
+    def list(self, *, request_type: RequestType | None = None) -> Iterator[Queue]:
+        return self._dao.list(request_type=request_type)
 
 
 class CtaClientGrpc(CtaClient):
@@ -70,7 +78,7 @@ class CtaClientGrpc(CtaClient):
             raise ValueError(f"Unknown authentication method {auth_method!r}, possible options are: JWT")
         if jwt_token_file is None:
             raise ValueError("The JWT authentication method needs a jwt_token_file")
-        self._client = AdminClient(
+        self._client = _native.AdminClient(
             endpoint,
             jwt_token_file=jwt_token_file,
             ca_cert_file=ca_cert_file,
@@ -96,99 +104,99 @@ class CtaClientGrpc(CtaClient):
     @property
     @override
     def activity_mount_rule(self) -> ActivityMountRuleDao:
-        _not_available("activity_mount_rule")
+        return self._client.activity_mount_rule
 
     @property
     @override
     def admin_user(self) -> AdminUserDao:
-        _not_available("admin_user")
+        return self._client.admin_user
 
     @property
     @override
     def archive_route(self) -> ArchiveRouteDao:
-        _not_available("archive_route")
+        return self._client.archive_route
 
     @property
     @override
     def disk_instance(self) -> DiskInstanceDao:
-        _not_available("disk_instance")
+        return self._client.disk_instance
 
     @property
     @override
     def disk_instance_space(self) -> DiskInstanceSpaceDao:
-        _not_available("disk_instance_space")
+        return self._client.disk_instance_space
 
     @property
     @override
     def disk_system(self) -> DiskSystemDao:
-        _not_available("disk_system")
+        return self._client.disk_system
 
     @property
     @override
     def drive(self) -> DriveDao:
-        _not_available("drive")
+        return self._client.drive
 
     @property
     @override
     def failed_request(self) -> FailedRequestDao:
-        _not_available("failed_request")
+        return self._client.failed_request
 
     @property
     @override
     def group_mount_rule(self) -> GroupMountRuleDao:
-        _not_available("group_mount_rule")
+        return self._client.group_mount_rule
 
     @property
     @override
     def logical_library(self) -> LogicalLibraryDao:
-        _not_available("logical_library")
+        return self._client.logical_library
 
     @property
     @override
     def media_type(self) -> MediaTypeDao:
-        _not_available("media_type")
+        return self._client.media_type
 
     @property
     @override
     def mount_policy(self) -> MountPolicyDao:
-        _not_available("mount_policy")
+        return self._client.mount_policy
 
     @property
     @override
     def physical_library(self) -> PhysicalLibraryDao:
-        _not_available("physical_library")
+        return self._client.physical_library
 
     @property
     @override
     def queue(self) -> QueueDao:
-        _not_available("queue")
+        return QueueDaoGrpc(self._client.queue)
 
     @property
     @override
     def recycle_bin_tape_file(self) -> RecycleBinTapeFileDao:
-        _not_available("recycle_bin_tape_file")
+        return self._client.recycle_bin_tape_file
 
     @property
     @override
     def repack_queue(self) -> RepackQueueDao:
-        _not_available("repack_queue")
+        return self._client.repack_queue
 
     @property
     @override
     def storage_class(self) -> StorageClassDao:
-        _not_available("storage_class")
+        return self._client.storage_class
 
     @property
     @override
     def tape_file(self) -> TapeFileDao:
-        _not_available("tape_file")
+        return self._client.tape_file
 
     @property
     @override
     def user_mount_rule(self) -> UserMountRuleDao:
-        _not_available("user_mount_rule")
+        return self._client.user_mount_rule
 
     @property
     @override
     def virtual_organization(self) -> VirtualOrganizationDao:
-        _not_available("virtual_organization")
+        return self._client.virtual_organization

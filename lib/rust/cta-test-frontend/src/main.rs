@@ -16,9 +16,16 @@ use anyhow::Context;
 use clap::{Parser, ValueEnum};
 use cta_protobuf::cta::{
     admin::{
-        AdminCmd, TapeLsItem, TapePoolLsItem, VersionItem,
+        ActivityMountRuleLsItem, AdminCmd, AdminLsItem, ArchiveRouteLsItem, DiskInstanceLsItem,
+        DiskInstanceSpaceLsItem, DiskSystemLsItem, DriveLsItem, FailedRequestLsItem,
+        GroupMountRuleLsItem, LogicalLibraryLsItem, MediaTypeLsItem, MountPolicyLsItem,
+        PhysicalLibraryLsItem, RecycleTapeFileLsItem, RepackLsItem, RequesterMountRuleLsItem,
+        ShowQueuesItem, StorageClassLsItem, TapeFileLsItem, TapeLsItem, TapePoolLsItem,
+        VersionItem, VirtualOrganizationLsItem,
         admin_cmd::{Cmd, SubCmd},
+        option_boolean, option_str_list,
         option_string::Key,
+        option_u_int64,
     },
     xrd::{
         Data as XrdData, Request, Response, StreamResponse,
@@ -142,23 +149,159 @@ impl Frontend {
 
     /// The records answering `cmd`.
     fn records(&self, cmd: &AdminCmd) -> anyhow::Result<Vec<Data>> {
-        let data = &self.args.data;
         Ok(match (cmd.cmd(), cmd.subcmd()) {
             (Cmd::Version, _) => vec![Data::VersionItem(version(cmd)?)],
-            (Cmd::Tape, SubCmd::SubcmdLs) => load::<TapeLsItem>(&data.join("tapes.jsonl"))?
-                .into_iter()
-                .filter(|tape| self.selects(cmd, Key::Vid, &tape.vid))
-                .map(Data::TalsItem)
-                .collect(),
-            (Cmd::Tapepool, SubCmd::SubcmdLs) => {
-                load::<TapePoolLsItem>(&data.join("tape_pools.jsonl"))?
-                    .into_iter()
-                    .filter(|pool| self.selects(cmd, Key::TapePool, &pool.name))
-                    .map(Data::TplsItem)
-                    .collect()
+            (Cmd::Failedrequest, _) if has_flag(cmd, option_boolean::Key::Summary) => {
+                failed_request_summary()?
             }
+            (Cmd::Admin, _) => {
+                self.sample("admin_users", Data::AdlsItem, |_: &AdminLsItem| true)?
+            }
+            (Cmd::Activitymountrule, _) => self.sample(
+                "activity_mount_rules",
+                Data::AmrlsItem,
+                |_: &ActivityMountRuleLsItem| true,
+            )?,
+            (Cmd::Archiveroute, _) => self.sample(
+                "archive_routes",
+                Data::ArlsItem,
+                |_: &ArchiveRouteLsItem| true,
+            )?,
+            (Cmd::Diskinstance, _) => self.sample(
+                "disk_instances",
+                Data::DilsItem,
+                |_: &DiskInstanceLsItem| true,
+            )?,
+            (Cmd::Diskinstancespace, _) => self.sample(
+                "disk_instance_spaces",
+                Data::DislsItem,
+                |_: &DiskInstanceSpaceLsItem| true,
+            )?,
+            (Cmd::Disksystem, _) => {
+                self.sample("disk_systems", Data::DslsItem, |_: &DiskSystemLsItem| true)?
+            }
+            (Cmd::Drive, _) => self.sample("drives", Data::DrlsItem, |_: &DriveLsItem| true)?,
+            (Cmd::Failedrequest, _) => self.sample(
+                "failed_requests",
+                Data::FrlsItem,
+                |_: &FailedRequestLsItem| true,
+            )?,
+            (Cmd::Groupmountrule, _) => self.sample(
+                "group_mount_rules",
+                Data::GmrlsItem,
+                |_: &GroupMountRuleLsItem| true,
+            )?,
+            (Cmd::Logicallibrary, _) => self.sample(
+                "logical_libraries",
+                Data::LllsItem,
+                |_: &LogicalLibraryLsItem| true,
+            )?,
+            (Cmd::Mediatype, _) => {
+                self.sample("media_types", Data::MtlsItem, |_: &MediaTypeLsItem| true)?
+            }
+            (Cmd::Mountpolicy, _) => {
+                self.sample("mount_policies", Data::MplsItem, |_: &MountPolicyLsItem| {
+                    true
+                })?
+            }
+            (Cmd::Physicallibrary, _) => self.sample(
+                "physical_libraries",
+                Data::PllsItem,
+                |_: &PhysicalLibraryLsItem| true,
+            )?,
+            (Cmd::Recycletapefile, _) => self.sample(
+                "recycle_bin_tape_files",
+                Data::RtflsItem,
+                |file: &RecycleTapeFileLsItem| {
+                    self.selects(cmd, Key::Vid, &file.vid)
+                        && self.selects(cmd, Key::Instance, &file.disk_instance)
+                        && self.selects_file(cmd, &file.disk_file_id)
+                        && self.selects_number(cmd, file.archive_file_id)
+                },
+            )?,
+            (Cmd::Repack, _) => {
+                self.sample("repacks", Data::RelsItem, |record: &RepackLsItem| {
+                    self.selects(cmd, Key::Vid, &record.vid)
+                })?
+            }
+            (Cmd::Requestermountrule, _) => self.sample(
+                "user_mount_rules",
+                Data::RmrlsItem,
+                |_: &RequesterMountRuleLsItem| true,
+            )?,
+            (Cmd::Showqueues, _) => {
+                self.sample("requests", Data::SqItem, |_: &ShowQueuesItem| true)?
+            }
+            (Cmd::Storageclass, _) => self.sample(
+                "storage_classes",
+                Data::SclsItem,
+                |_: &StorageClassLsItem| true,
+            )?,
+            (Cmd::Tape, SubCmd::SubcmdLs) => {
+                self.sample("tapes", Data::TalsItem, |record: &TapeLsItem| {
+                    self.selects(cmd, Key::Vid, &record.vid)
+                })?
+            }
+            (Cmd::Tapefile, _) => {
+                self.sample("tape_files", Data::TflsItem, |file: &TapeFileLsItem| {
+                    let disk = file.df.as_ref();
+                    self.selects(cmd, Key::Vid, file.tf.as_ref().map_or("", |tape| &tape.vid))
+                        && self.selects(
+                            cmd,
+                            Key::Instance,
+                            disk.map_or("", |disk| &disk.disk_instance),
+                        )
+                        && self.selects_file(cmd, disk.map_or("", |disk| &disk.disk_id))
+                        && self.selects_number(
+                            cmd,
+                            file.af.as_ref().map_or(0, |archive| archive.archive_id),
+                        )
+                })?
+            }
+            (Cmd::Tapepool, _) => {
+                self.sample("tape_pools", Data::TplsItem, |record: &TapePoolLsItem| {
+                    self.selects(cmd, Key::TapePool, &record.name)
+                })?
+            }
+            (Cmd::Virtualorganization, _) => self.sample(
+                "virtual_organizations",
+                Data::VolsItem,
+                |_: &VirtualOrganizationLsItem| true,
+            )?,
             (cmd, _) => anyhow::bail!("no sample for {cmd:?}"),
         })
+    }
+
+    /// The records of the sample `name` for which `select` is true.
+    fn sample<T: DeserializeOwned>(
+        &self,
+        name: &str,
+        data: fn(T) -> Data,
+        select: impl Fn(&T) -> bool,
+    ) -> anyhow::Result<Vec<Data>> {
+        let records: Vec<T> = load(&self.args.data.join(name).with_extension("jsonl"))?;
+        Ok(records.into_iter().filter(select).map(data).collect())
+    }
+
+    /// Whether the archive file ID of `cmd`, if given, is `value`.
+    fn selects_number(&self, cmd: &AdminCmd, value: u64) -> bool {
+        self.args.scenario == Scenario::Unfiltered
+            || cmd
+                .option_uint64
+                .iter()
+                .filter(|option| option.key() == option_u_int64::Key::ArchiveFileId)
+                .all(|option| option.value == value)
+    }
+
+    /// Whether the disk file IDs of `cmd`, if given, contain `value`.
+    fn selects_file(&self, cmd: &AdminCmd, value: &str) -> bool {
+        self.selects(cmd, Key::DiskFileId, value)
+            && (self.args.scenario == Scenario::Unfiltered
+                || cmd
+                    .option_str_list
+                    .iter()
+                    .filter(|option| option.key() == option_str_list::Key::FileId)
+                    .all(|option| option.item.iter().any(|item| item == value)))
     }
 
     /// Whether the option `key` of `cmd`, if given, is `value`.
@@ -181,6 +324,32 @@ fn load<T: DeserializeOwned>(path: &Path) -> anyhow::Result<Vec<T>> {
         .filter(|line| !line.trim().is_empty())
         .map(|line| serde_json::from_str(line).context("invalid sample"))
         .collect()
+}
+
+fn has_flag(cmd: &AdminCmd, key: option_boolean::Key) -> bool {
+    cmd.option_bool
+        .iter()
+        .any(|option| option.key() == key && option.value)
+}
+
+/// The answer to `failedrequest ls --summary`, whose total the clients drop.
+fn failed_request_summary() -> anyhow::Result<Vec<Data>> {
+    [
+        ("ARCHIVE_REQUEST", 2, 20),
+        ("RETRIEVE_REQUEST", 1, 10),
+        ("TOTAL", 3, 30),
+    ]
+    .into_iter()
+    .map(|(request_type, files, size)| {
+        Ok(Data::FrlsSummary(serde_json::from_value(json!({
+            "requestType": request_type,
+            "totalFiles": files,
+            "totalSize": size,
+            "schedulerBackendName": "test",
+            "instanceName": "cta-test",
+        }))?))
+    })
+    .collect()
 }
 
 /// The answer to `version`, with the versions of the client as the real frontend does.

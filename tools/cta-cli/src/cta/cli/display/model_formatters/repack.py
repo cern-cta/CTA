@@ -8,7 +8,7 @@ from cta.sdk.models import RepackQueue
 
 
 class RepackQueueFormatter(ModelBaseFormatter[RepackQueue], model_type=RepackQueue):
-    """Custom Dataclass Formatter for [RepackQueue][cta.sdk.models.repack_queue.RepackQueue]."""
+    """Custom Dataclass Formatter for [RepackQueue][cta.sdk.models.RepackQueue]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

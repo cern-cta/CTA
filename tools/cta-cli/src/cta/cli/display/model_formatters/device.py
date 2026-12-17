@@ -10,7 +10,7 @@ from cta.tapeserver.sdk.repositories.protocols.library import NamedLibrary
 
 
 class LocatedNamedDriveFormatter(ModelBaseFormatter[LocatedNamedDrive], model_type=LocatedNamedDrive):
-    """Custom Dataclass Formatter for [Drive][cta.sdk.models.drive.Drive]."""
+    """Custom Dataclass Formatter for [Drive][cta.sdk.models.Drive]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:
@@ -25,7 +25,7 @@ class LocatedNamedDriveFormatter(ModelBaseFormatter[LocatedNamedDrive], model_ty
 
 
 class NamedLibraryFormatter(ModelBaseFormatter[NamedLibrary], model_type=NamedLibrary):
-    """Custom Dataclass Formatter for [Drive][cta.sdk.models.drive.Drive]."""
+    """Custom Dataclass Formatter for [Drive][cta.sdk.models.Drive]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

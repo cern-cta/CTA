@@ -7,13 +7,63 @@
 
 """Native implementation of the CTA SDK: the models, and the client of the admin API."""
 
+import builtins
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
-from typing import Annotated, Final, Self, final
+from typing import Annotated, Final, Self, final, overload
 
-from cta.sdk.units import Byte, FreeText, Percentage
+from cta.sdk.units import Byte, BytePerSecond, FreeText, Percentage
+
+class ArchiveRouteType(Enum):
+    """The workflow an archive route serves.
+
+    Attributes:
+        DEFAULT: Files archived by users
+        REPACK: Files archived by repacks
+    """
+
+    DEFAULT = "DEFAULT"
+    REPACK = "REPACK"
+
+class ChecksumAlgorithm(Enum):
+    """Types of checksums.
+
+    Attributes:
+        ADLER32: `ADLER 32`
+        CRC32: `CRC-32`
+        CRC32C: `CRC32C`
+        MD5: `MD5`
+        SHA1: `SHA-1`
+        CRC64: `CRC-64`
+        SHA256: `SHA-256`
+        XXHASH64: `xxHash64`
+        BLAKE3: `BLAKE3`
+        HWH64: `HighwayHash64`
+    """
+
+    ADLER32 = "ADLER32"
+    CRC32 = "CRC32"
+    CRC32C = "CRC32C"
+    MD5 = "MD5"
+    SHA1 = "SHA1"
+    CRC64 = "CRC64"
+    SHA256 = "SHA256"
+    XXHASH64 = "XXHASH64"
+    BLAKE3 = "BLAKE3"
+    HWH64 = "HWH64"
+
+class DriveOperatingState(Enum):
+    """Whether a drive is available to CTA.
+
+    Attributes:
+        UP: The drive mounts tapes
+        DOWN: The drive does not mount tapes
+    """
+
+    UP = "UP"
+    DOWN = "DOWN"
 
 class LabelFormat(Enum):
     """The format of the labels and headers written on a tape.
@@ -29,6 +79,94 @@ class LabelFormat(Enum):
     OSM = "OSM"
     ENSTORE = "ENSTORE"
     ENSTORE_LARGE = "ENSTORE_LARGE"
+
+class LibraryState(Enum):
+    """Whether a (logical or physical) library is available for mounts.
+
+    Attributes:
+        ENABLED: Tapes of the library can be mounted
+        DISABLED: Tapes of the library cannot be mounted
+    """
+
+    ENABLED = "ENABLED"
+    DISABLED = "DISABLED"
+
+class MountType(Enum):
+    """What a drive has mounted a tape for: writing to it, reading from it, or labeling it.
+
+    Attributes:
+        ARCHIVE: Data is written to tape
+        RETRIEVE: Data is read from tape
+        LABEL: The tape is labeled
+    """
+
+    ARCHIVE = "ARCHIVE"
+    RETRIEVE = "RETRIEVE"
+    LABEL = "LABEL"
+
+class RepackOperation(Enum):
+    """What a repack does with the files of the tape.
+
+    Attributes:
+        MOVE: Only move the copies of the files to other tapes (`--justmove`)
+        ADDCOPIES: Only create the copies missing on other tapes (`--justaddcopies`)
+        BOTH: Move the copies and create the missing ones
+    """
+
+    MOVE = "MOVE"
+    ADDCOPIES = "ADDCOPIES"
+    BOTH = "BOTH"
+
+class RepackState(Enum):
+    """The state of a repack request.
+
+    Attributes:
+        PENDING: Waiting to be picked up by the maintenance process
+        TO_EXPAND: Waiting for its files to be listed
+        STARTING: Picked up by a drive
+        RUNNING: Files are being retrieved and archived
+        COMPLETE: Every file was retrieved and archived
+        FAILED: Every file was processed, at least one failed
+    """
+
+    PENDING = "PENDING"
+    TO_EXPAND = "TO_EXPAND"
+    STARTING = "STARTING"
+    RUNNING = "RUNNING"
+    COMPLETE = "COMPLETE"
+    FAILED = "FAILED"
+
+class RequestType(Enum):
+    """The direction of a request: writing to tape or reading from it.
+
+    Attributes:
+        ARCHIVE: Data is written to tape
+        RETRIEVE: Data is read from tape
+    """
+
+    ARCHIVE = "ARCHIVE"
+    RETRIEVE = "RETRIEVE"
+
+class TapeSessionState(Enum):
+    """What a drive is doing with the tape it has mounted.
+
+    Attributes:
+        STARTING: The session is starting
+        MOUNTING: The tape is being mounted
+        TRANSFERRING: Data is being transferred
+        CLEANING_UP: The session is cleaning up
+        UNLOADING: The tape is being ejected from the drive
+        UNMOUNTING: The tape is being put back to its slot
+        DRAINING_TO_DISK: Retrieved data is being written to disk after the tape was read
+    """
+
+    STARTING = "STARTING"
+    MOUNTING = "MOUNTING"
+    TRANSFERRING = "TRANSFERRING"
+    CLEANING_UP = "CLEANING_UP"
+    UNLOADING = "UNLOADING"
+    UNMOUNTING = "UNMOUNTING"
+    DRAINING_TO_DISK = "DRAINING_TO_DISK"
 
 class TapeState(Enum):
     """The state of a tape, deciding whether it can be mounted.
@@ -48,6 +186,84 @@ class TapeState(Enum):
     EXPORTED = "EXPORTED"
     REPACKING = "REPACKING"
     REPACKING_DISABLED = "REPACKING_DISABLED"
+
+@dataclass
+class ActivityMountRule:
+    """The mount policy of the requests of a user whose activity matches a regular expression."""
+
+    user_name: Final[str]
+    """User name on the disk instance"""
+    disk_instance_name: Final[str]
+    """Disk instance"""
+    regex: Final[str]
+    """Regular expression the activity of the request must match"""
+    mount_policy_name: str
+    """Mount policy applied"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> tuple[str, str, str]:
+        """Return the identity of the resource."""
+
+@dataclass
+class AdminUser:
+    """A user allowed to run admin commands."""
+
+    name: Final[str]
+    """User name"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class ArchiveFile:
+    """An archived (tape-resident) file entry."""
+
+    archive_id: Final[int]
+    """The archive file identifier"""
+    storage_class_name: str
+    """The storage class of the archive file (e.g., `cta_storage_class`)"""
+    creation_time: datetime
+    """The time at which the file was archived to tape"""
+    size: Annotated[int, Byte]
+    """The size of the file in bytes"""
+    checksums: list[Checksum]
+    """Checksums computed over the file content"""
+    def key(self) -> int:
+        """Return the identity of the resource."""
+
+@dataclass
+class ArchiveRoute:
+    """Where a copy of the files of a storage class is written.
+
+    Identified by its storage class, copy number and type.
+    """
+
+    storage_class_name: Final[str]
+    """Storage class of the files"""
+    copy_number: Final[int]
+    """Copy number, between 1 and the number of copies of the storage class"""
+    type: Final[ArchiveRouteType]
+    """Workflow the route serves"""
+    tape_pool_name: str
+    """Tape pool the copy is written to"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> tuple[str, int, ArchiveRouteType]:
+        """Return the identity of the resource."""
+
+@dataclass(frozen=True)
+class Checksum:
+    """An enum-based, unambiguous, representation of a checksum.
+
+    The value is held most significant byte first: the order
+    in which `cta-admin` prints it and EOS stores it
+    """
+
+    type: ChecksumAlgorithm
+    """The type of the checksum"""
+    value: str
+    """The content, most significant byte first"""
 
 @dataclass(frozen=True)
 class ComponentVersion:
@@ -77,6 +293,118 @@ class CtaVersion:
     instance_name: str
     """Name of the CTA instance"""
 
+@dataclass
+class DiskFile:
+    """A disk file as known to the CTA catalogue."""
+
+    id: Final[str]
+    """The disk file identifier on the storage system"""
+    disk_instance_name: Final[str]
+    """The disk storage instance (e.g. EOS instance)"""
+    path: str
+    """The full file path in the namespace"""
+    owner: Owner
+    """The file owner (user/group)"""
+    def key(self) -> tuple[str, str]:
+        """Return the identity of the resource."""
+
+@dataclass
+class DiskInstance:
+    """A disk storage instance files are archived from and retrieved to (`diskinstance ls`)."""
+
+    name: Final[str]
+    """Name of the disk instance"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class DiskInstanceSpace:
+    """A space of a disk instance whose free space is monitored (`diskinstancespace ls`)."""
+
+    name: Final[str]
+    """Name of the space"""
+    disk_instance_name: Final[str]
+    """Disk instance the space belongs to"""
+    free_space_url: str
+    """How the free space is queried (`<protocol>:<space>`)"""
+    refresh_interval: timedelta
+    """How often the free space is queried"""
+    free_space: Annotated[int, Byte]
+    """Free space at the last query, in bytes"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> tuple[str, str]:
+        """Return the identity of the resource."""
+
+@dataclass
+class DiskSystem:
+    """A directory tree of a disk instance space, whose retrieves wait when the space runs low (`disksystem ls`)."""
+
+    name: Final[str]
+    """Name of the disk system"""
+    disk_instance_name: str
+    """Disk instance"""
+    disk_instance_space_name: str
+    """Space of the disk instance"""
+    file_regex: str
+    """Regular expression matching the files of the disk system"""
+    desired_min_free_space: Annotated[int, Byte]
+    """Free space to keep, in bytes"""
+    sleep_time: timedelta
+    """How long retrieves wait when the free space is below the target"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class Drive:
+    """A tape drive and what it is doing."""
+
+    name: Final[str]
+    """Drive name"""
+    logical_library_name: str
+    """Logical library the drive belongs to"""
+    host_name: str
+    """Tape server running the drive"""
+    desired_state: DriveOperatingState
+    """State the operators asked for"""
+    state: DriveOperatingState
+    """Current state"""
+    state_reason: Annotated[str, FreeText]
+    """Reason given for putting the drive down, if any"""
+    device_path: str
+    """Device path on the tape server"""
+    physical_library_name: str
+    """Physical library the drive is in"""
+    physical_library_slot: str
+    """Slot of the drive in its library"""
+    tape_session: TapeSession | None
+    """The mount in progress, if any"""
+    state_change_age: timedelta
+    """How long the drive has been in its current status"""
+    config: dict[str, str]
+    """Configuration of the `cta-taped` process, as `category.key` entries"""
+    metadata: DriveMetadata
+    """Information about the `cta-taped` process"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class DriveMetadata:
+    """Information about the `cta-taped` process serving a drive."""
+
+    last_refresh_age: timedelta
+    """Time since the process last reported its state"""
+    cta_version: str
+    """Version of `cta-taped`"""
+    scheduler_namespace: str
+    """Name of the scheduler backend the process works on"""
+    comment: Annotated[str, FreeText]
+    """Free-text comment of the operators"""
+
 @dataclass(frozen=True)
 class EntryLog:
     """Who did something, from where and when (the `EntryLog` of the catalogue)."""
@@ -89,6 +417,131 @@ class EntryLog:
     """When"""
 
 @dataclass
+class FailedRequest:
+    """An archive or retrieve request that failed for good."""
+
+    id: Final[str]
+    """Identifier of the request in the scheduler (its address in the object store)"""
+    request_type: RequestType
+    """Direction of the transfer"""
+    requester_name: str
+    """User who made the request"""
+    requester_group: str
+    """Group of the user"""
+    archive_file: ArchiveFile
+    """The archived file"""
+    disk_file: FailedRequestDiskFile
+    """The disk-side metadata of the file"""
+    tape_file: TapeFile | None
+    """The tape copy concerned, when the request is for a file on tape"""
+    tape_pool_name: str
+    """Tape pool the file is archived to (archive requests)"""
+    total_retries: int
+    """Number of attempts"""
+    logs: list[str]
+    """Error messages of the attempts (`failedrequest ls --log`)"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass(frozen=True)
+class FailedRequestDiskFile:
+    """The disk file of a failed request, as the scheduler reports it.
+
+    Unlike a `DiskFile`(crate::file::DiskFile) of the catalogue it has no owner. Its fields are empty when the
+    scheduler records no value for them.
+    """
+
+    disk_instance_name: str
+    """The disk storage instance (e.g. EOS instance)"""
+    id: str
+    """The disk file identifier on the storage system"""
+    path: str
+    """The full file path in the namespace"""
+
+@dataclass
+class FailedRequestSummary:
+    """The failed requests of one direction, counted (`failedrequest ls --summary`)."""
+
+    request_type: RequestType
+    """Direction of the transfers"""
+    total_file_count: int
+    """Number of failed requests"""
+    total_byte_count: Annotated[int, Byte]
+    """Bytes of the failed requests"""
+    scheduler_backend_name: str
+    """Scheduler backend holding the requests"""
+
+@dataclass
+class File:
+    """A copy of an archived file on tape, with the disk-side metadata of the file.
+
+    Identified by its archive file, tape and position on the tape.
+    """
+
+    archive_file: Final[ArchiveFile]
+    """The archive file metadata"""
+    tape_file: Final[TapeFile]
+    """The tape copy metadata"""
+    disk_file: DiskFile
+    """The disk-side file metadata"""
+    def key(self) -> tuple[int, str, int]:
+        """Return the identity of the resource."""
+
+@dataclass
+class GroupMountRule:
+    """The mount policy of the requests of a group on a disk instance."""
+
+    group_name: Final[str]
+    """Group name on the disk instance"""
+    disk_instance_name: Final[str]
+    """Disk instance"""
+    mount_policy_name: str
+    """Mount policy applied"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> tuple[str, str]:
+        """Return the identity of the resource."""
+
+@dataclass
+class LogicalLibrary:
+    """A logical library (`logicallibrary ls`).
+
+    It is the tapes and drives of a physical library that can be mounted together.
+    """
+
+    name: Final[str]
+    """Name of the logical library"""
+    physical_library_name: str
+    """Physical library hosting it"""
+    state: LibraryState
+    """Whether its tapes can be mounted"""
+    state_reason: str | None
+    """Reason given for disabling it, if any"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class MediaType:
+    """A kind of cartridge and the format it is written in."""
+
+    name: Final[str]
+    """Name of the media type"""
+    cartridge_type: str
+    """Cartridge type"""
+    capacity: Annotated[int, Byte]
+    """Capacity, in bytes"""
+    primary_density_code: int
+    """Primary density code"""
+    secondary_density_code: int
+    """Secondary density code"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
 class Metadata:
     """The creation and modification logs of a resource, and its comment."""
 
@@ -98,6 +551,225 @@ class Metadata:
     """Who last modified the resource, from where and when"""
     comment: Annotated[str, FreeText]
     """Free-text comment of the operators"""
+
+@dataclass
+class MountPolicy:
+    """How the scheduler prioritizes the requests of a user, group or activity."""
+
+    name: Final[str]
+    """Name of the mount policy"""
+    archive_priority: int
+    """Priority of the archive requests"""
+    min_archive_age: timedelta
+    """How long archive requests wait before a tape is mounted for them"""
+    retrieve_priority: int
+    """Priority of the retrieve requests"""
+    min_retrieve_age: timedelta
+    """How long retrieve requests wait before a tape is mounted for them"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass(frozen=True)
+class Owner:
+    """Owner (user/group) of a namespace entry."""
+
+    uid: int
+    """User ID"""
+    gid: int
+    """Group ID"""
+
+@dataclass
+class PhysicalLibrary:
+    """A tape library."""
+
+    name: Final[str]
+    """Name of the library"""
+    manufacturer: str
+    """Manufacturer"""
+    model: str
+    """Model"""
+    type: str
+    """Cartridge technology"""
+    gui_url: str
+    """URL of the management interface"""
+    webcam_url: str
+    """URL of the webcam"""
+    location: str
+    """Where the library is"""
+    physical_cartridge_slots: int
+    """Number of cartridge slots"""
+    available_cartridge_slots: int
+    """Number of free cartridge slots"""
+    physical_drive_slots: int
+    """Number of drive slots"""
+    state: LibraryState
+    """Whether its tapes can be mounted"""
+    state_reason: str | None
+    """Reason given for disabling it, if any"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class Queue:
+    """A queue of the scheduler: the pending requests for one tape pool (archives) or one tape (retrieves)."""
+
+    request_type: Final[RequestType]
+    """Direction of the transfers"""
+    tape_pool_name: Final[str]
+    """Tape pool the requests are for"""
+    vid: Final[str | None]
+    """Tape the requests are for (retrieves only)"""
+    virtual_organization_name: str
+    """Virtual organization of the requests"""
+    logical_library_name: str
+    """Logical library of the tape (retrieves only)"""
+    queued_file_count: int
+    """Files queued"""
+    queued_byte_count: Annotated[int, Byte]
+    """Bytes queued"""
+    oldest_age: timedelta
+    """Age of the oldest request"""
+    priority: int
+    """Highest priority among the mount policies of the requests"""
+    min_age: timedelta
+    """Lowest minimum request age among the mount policies of the requests"""
+    mount_count: int
+    """Drives currently mounted for this queue"""
+    transferred_file_count: int
+    """Files transferred by the current mounts"""
+    transferred_byte_count: Annotated[int, Byte]
+    """Bytes transferred by the current mounts"""
+    is_sleeping_for_space: bool
+    """Whether the queue waits for free space on disk"""
+    sleep_start_time: datetime | None
+    """When the queue started waiting for free space"""
+    scheduler_backend_name: str
+    """Scheduler backend holding the queue"""
+    tapes_file_count: int
+    """Files on the tapes of the pool (archives only)"""
+    tapes_byte_count: Annotated[int, Byte]
+    """Bytes on the tapes of the pool (archives only)"""
+    tapes_capacity: Annotated[int, Byte]
+    """Capacity of the tapes of the pool (archives only)"""
+    def key(self) -> tuple[RequestType, str, str | None]:
+        """Return the identity of the resource."""
+
+@dataclass
+class RecycleBinTapeFile:
+    """A deleted copy of an archived file, kept in the recycle bin of the catalogue."""
+
+    file: Final[File]
+    """The file, as it was before its deletion"""
+    disk_file_id_when_deleted: str
+    """The disk file identifier the file had when it was deleted"""
+    deletion_time: datetime
+    """When the file was deleted"""
+    deletion_reason: str
+    """Why the file was deleted"""
+    virtual_organization_name: str
+    """The virtual organization the file belonged to"""
+    def key(self) -> tuple[int, str, int]:
+        """Return the identity of the resource."""
+
+@dataclass
+class RepackDestination:
+    """Files and bytes written to one destination tape by a repack."""
+
+    vid: str
+    """Volume identifier of the destination tape"""
+    file_count: int
+    """Files written"""
+    byte_count: Annotated[int, Byte]
+    """Bytes written"""
+
+@dataclass
+class RepackQueue:
+    """A request to move the files of a tape to other tapes (`repack ls`)."""
+
+    vid: Final[str]
+    """Volume identifier of the tape being repacked"""
+    tape_pool_name: str
+    """Tape pool of the tape"""
+    state: RepackState
+    """State of the request"""
+    failed_file_count: int
+    """Files that failed to be repacked"""
+    disk_buffer_url: str
+    """Disk buffer the files transit through"""
+    duration: timedelta
+    """Time since the request was created"""
+    finished_time: datetime | None
+    """When the request reached its final state, if it did"""
+    destination_infos: list[RepackDestination]
+    """Files and bytes written to each destination tape"""
+    last_expanded_fseq: int
+    """Sequence number of the last file listed for repacking"""
+    start_info: RepackStartInfo
+    """What was on the tape when the repack started"""
+    retrieve_statistics: RepackStatistics
+    """Counts of the retrieve phase"""
+    archive_statistics: RepackStatistics
+    """Counts of the archive phase"""
+    @property
+    def progress(self) -> Annotated[float, Percentage]:
+        """The progress of the repack, between 0 and 1: half for the retrieves, half for the archives."""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass
+class RepackStartInfo:
+    """What was on the tape when the repack started, and who started it."""
+
+    file_count: int
+    """Files on the tape"""
+    byte_count: Annotated[int, Byte]
+    """Bytes on the tape"""
+    creation: EntryLog
+    """Who submitted the repack, from where and when"""
+    is_all_files_selected_at_start: bool
+    """Whether every file of the tape was selected when the repack started"""
+
+@dataclass
+class RepackStatistics:
+    """Counts of files and bytes of one phase of a repack."""
+
+    total_file_count: int
+    """Files to transfer"""
+    total_byte_count: Annotated[int, Byte]
+    """Bytes to transfer"""
+    transferred_file_count: int
+    """Files transferred"""
+    transferred_byte_count: Annotated[int, Byte]
+    """Bytes transferred"""
+    failed_file_count: int
+    """Files whose transfer failed"""
+    failed_byte_count: Annotated[int, Byte]
+    """Bytes whose transfer failed"""
+    @property
+    def remaining_file_count(self) -> int:
+        """Files left to transfer."""
+    @property
+    def remaining_byte_count(self) -> int:
+        """Bytes left to transfer."""
+
+@dataclass
+class StorageClass:
+    """A storage class: how many tape copies the files of a virtual organization get."""
+
+    name: Final[str]
+    """Name of the storage class"""
+    virtual_organization_name: str
+    """Virtual organization the storage class belongs to"""
+    replica_count: int
+    """Number of copies on distinct tapes"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
 
 @dataclass
 class Tape:
@@ -142,6 +814,24 @@ class Tape:
     def is_empty(self) -> bool:
         """Whether nothing was ever written on the tape."""
     def key(self) -> str:
+        """Return the identity of the resource."""
+
+@dataclass(frozen=True)
+class TapeFile:
+    """A tape file copy as known to the CTA catalogue.
+
+    Identified by its tape and position on the tape.
+    """
+
+    vid: Final[str]
+    """Volume ID of the tape on which the file has been written"""
+    copy_number: int
+    """Number of this copy of the file on tape (1..N)"""
+    block_id: int
+    """The position of the file on tape: Logical Block ID"""
+    fseq: Final[int]
+    """The position of the file on tape: File Sequence number"""
+    def key(self) -> tuple[str, int]:
         """Return the identity of the resource."""
 
 @dataclass(frozen=True)
@@ -219,6 +909,34 @@ class TapePoolStatistics:
         """The used fraction of the capacity, between 0 and 1."""
 
 @dataclass
+class TapeSession:
+    """A mount in progress on a drive."""
+
+    id: Final[int]
+    """Session identifier"""
+    vid: str
+    """Volume identifier of the mounted tape"""
+    tape_pool_name: str
+    """Tape pool of the mounted tape"""
+    mount_type: MountType
+    """Direction of the transfer"""
+    file_transferred_count: int
+    """Number of files transferred so far"""
+    byte_transferred_count: Annotated[int, Byte]
+    """Number of bytes transferred so far"""
+    virtual_organization_name: str
+    """Virtual organization served"""
+    state: TapeSessionState
+    """What the drive is doing"""
+    duration: timedelta
+    """Duration of the session as of the last transfer report (zero unless the drive is transferring)"""
+    @property
+    def speed(self) -> Annotated[float, BytePerSecond]:
+        """Average speed of the session, in bytes per second."""
+    def key(self) -> int:
+        """Return the identity of the resource."""
+
+@dataclass
 class TapeStatistics:
     """Usage statistics of a tape."""
 
@@ -234,6 +952,21 @@ class TapeStatistics:
     """Whether the tape has no room left for writing"""
     file_count: int
     """Number of files currently on the tape"""
+
+@dataclass
+class UserMountRule:
+    """The mount policy of the requests of a user on a disk instance."""
+
+    user_name: Final[str]
+    """User name on the disk instance"""
+    disk_instance_name: Final[str]
+    """Disk instance"""
+    mount_policy_name: str
+    """Mount policy applied"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> tuple[str, str]:
+        """Return the identity of the resource."""
 
 @dataclass
 class VerificationStatus:
@@ -264,6 +997,661 @@ class VerificationStatus:
         """
     def to_json(self) -> str:
         """Return the JSON the catalogue stores, as `tape ch --verificationstatus` expects it."""
+
+@dataclass
+class VirtualOrganization:
+    """A virtual organization: a group of users with their own tape pools and drive quotas."""
+
+    name: Final[str]
+    """Name of the virtual organization"""
+    disk_instance_name: str
+    """Disk instance the virtual organization archives from and retrieves to"""
+    is_repack_vo: bool
+    """Whether this is the virtual organization of the repack workflow"""
+    max_read_drives: int
+    """Maximum number of drives used for retrieves"""
+    max_write_drives: int
+    """Maximum number of drives used for archives"""
+    max_file_size: Annotated[int, Byte]
+    """Maximum size of an archived file, in bytes"""
+    metadata: Metadata
+    """Creation and modification logs, comment"""
+    def key(self) -> str:
+        """Return the identity of the resource."""
+
+@final
+class ActivityMountRuleDao:
+    """Activity mount rule management."""
+
+    def get(self, user_name: str, disk_instance_name: str, regex: str, /) -> ActivityMountRule:
+        """The mount rule of the activities of a user on a disk instance matching `regex`."""
+    def list(self, /) -> Iterator[ActivityMountRule]:
+        """All the mount rules of activities."""
+    def create(
+        self, user_name: str, disk_instance_name: str, regex: str, /, *, mount_policy_name: str, comment: str
+    ) -> None:
+        """Creates the mount rule of the activities of a user on a disk instance matching `regex`.
+
+        Args:
+            mount_policy_name: Mount policy applied
+            comment: Comment
+        """
+    def update(
+        self,
+        user_name: str,
+        disk_instance_name: str,
+        regex: str,
+        /,
+        *,
+        mount_policy_name: str | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes the mount rule of an activity; the arguments left out are unchanged.
+
+        Args:
+            mount_policy_name: New mount policy
+            comment: New comment
+        """
+    def delete(self, user_name: str, disk_instance_name: str, regex: str, /) -> None:
+        """Deletes the mount rule of the activities of a user on a disk instance matching `regex`."""
+
+@final
+class AdminUserDao:
+    """Administrator management."""
+
+    def get(self, name: str, /) -> AdminUser:
+        """The administrator named `name`."""
+    def list(self, /) -> Iterator[AdminUser]:
+        """All the administrators."""
+    def create(self, name: str, /, *, comment: str) -> None:
+        """Creates an administrator."""
+    def update(self, name: str, /, *, comment: str) -> None:
+        """Changes the comment of an administrator."""
+    def delete(self, name: str, /) -> None:
+        """Deletes an administrator."""
+
+@final
+class ArchiveRouteDao:
+    """Archive route management."""
+
+    def get(self, storage_class_name: str, copy_number: int, type: ArchiveRouteType, /) -> ArchiveRoute:
+        """The archive route of a copy of a storage class."""
+    def list(self, /) -> Iterator[ArchiveRoute]:
+        """All the archive routes."""
+    def create(
+        self, storage_class_name: str, copy_number: int, type: ArchiveRouteType, /, *, tape_pool_name: str, comment: str
+    ) -> None:
+        """Creates an archive route.
+
+        Args:
+            tape_pool_name: Tape pool the copy is written to
+            comment: Comment
+        """
+    def update(
+        self,
+        storage_class_name: str,
+        copy_number: int,
+        type: ArchiveRouteType,
+        /,
+        *,
+        tape_pool_name: str | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes an archive route; the arguments left out are unchanged.
+
+        Args:
+            tape_pool_name: New tape pool
+            comment: New comment
+        """
+    def delete(self, storage_class_name: str, copy_number: int, type: ArchiveRouteType, /) -> None:
+        """Deletes an archive route."""
+
+@final
+class DiskInstanceDao:
+    """Disk instance management."""
+
+    def get(self, name: str, /) -> DiskInstance:
+        """The disk instance named `name`."""
+    def list(self, /) -> Iterator[DiskInstance]:
+        """All the disk instances."""
+    def create(self, name: str, /, *, comment: str) -> None:
+        """Creates a disk instance."""
+    def update(self, name: str, /, *, comment: str | None = None) -> None:
+        """Changes a disk instance; the arguments left out are unchanged.
+
+        Args:
+            comment: New comment
+        """
+    def delete(self, name: str, /) -> None:
+        """Deletes a disk instance."""
+
+@final
+class DiskInstanceSpaceDao:
+    """Disk instance space management."""
+
+    def get(self, name: str, disk_instance_name: str, /) -> DiskInstanceSpace:
+        """The space `name` of a disk instance."""
+    def list(self, /) -> Iterator[DiskInstanceSpace]:
+        """All the disk instance spaces."""
+    def create(
+        self,
+        name: str,
+        disk_instance_name: str,
+        /,
+        *,
+        free_space_url: str,
+        refresh_interval: int | timedelta = 10,
+        comment: str,
+    ) -> None:
+        """Creates the space `name` of a disk instance.
+
+        Args:
+            free_space_url: How the free space is queried (`<protocol>:<space>`)
+            refresh_interval: How often the free space is queried
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        disk_instance_name: str,
+        /,
+        *,
+        free_space_url: str | None = None,
+        refresh_interval: int | timedelta | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a disk instance space; the arguments left out are unchanged.
+
+        Args:
+            free_space_url: New free space query
+            refresh_interval: New refresh interval
+            comment: New comment
+        """
+    def delete(self, name: str, disk_instance_name: str, /) -> None:
+        """Deletes the space `name` of a disk instance."""
+
+@final
+class DiskSystemDao:
+    """Disk system management."""
+
+    def get(self, name: str, /) -> DiskSystem:
+        """The disk system named `name`."""
+    def list(self, /) -> Iterator[DiskSystem]:
+        """All the disk systems."""
+    def create(
+        self,
+        name: str,
+        /,
+        *,
+        disk_instance_name: str,
+        disk_instance_space_name: str,
+        file_regex: str,
+        desired_min_free_space: int = 1000000000000,
+        sleep_time: int | timedelta = 3600,
+        comment: str,
+    ) -> None:
+        """Creates a disk system.
+
+        Args:
+            disk_instance_name: Disk instance
+            disk_instance_space_name: Space of the disk instance
+            file_regex: Regular expression matching the files of the disk system
+            desired_min_free_space: Free space to keep, in bytes
+            sleep_time: How long retrieves wait when the free space is below the target
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        /,
+        *,
+        file_regex: str | None = None,
+        desired_min_free_space: int | None = None,
+        sleep_time: int | timedelta | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a disk system; the arguments left out are unchanged.
+
+        Args:
+            file_regex: New regular expression
+            desired_min_free_space: New free space to keep, in bytes
+            sleep_time: New waiting time
+            comment: New comment
+        """
+    def delete(self, name: str, /) -> None:
+        """Deletes a disk system."""
+
+@final
+class DriveDao:
+    """Tape drive management."""
+
+    def get(self, name: str, /) -> Drive:
+        """The drive named `name`."""
+    def list(self, /, *, all: bool = False) -> Iterator[Drive]:
+        """The drives of the enabled logical libraries, or all of them.
+
+        Args:
+            all: Include the drives of the disabled logical libraries
+        """
+    def update(self, name: str, /, *, comment: str) -> None:
+        """Changes the comment of a drive."""
+    def down(self, name: str, /, *, reason: str, force: bool = False) -> None:
+        """Puts a drive down, giving a reason.
+
+        Args:
+            reason: Why the drive is put down
+            force: Put the drive down even if it is in a session
+        """
+    def up(self, name: str, /, *, reason: str | None = None) -> None:
+        """Puts a drive up.
+
+        Args:
+            reason: Why the drive is put up
+        """
+    def delete(self, name: str, /, *, force: bool = False) -> None:
+        """Deletes a drive.
+
+        Args:
+            force: Delete the drive even if it is not down
+        """
+
+@final
+class FailedRequestDao:
+    """Failed request management."""
+
+    def list(
+        self,
+        /,
+        *,
+        request_type: RequestType | None = None,
+        tape_pool_name: str | None = None,
+        vid: str | None = None,
+        logs: bool = False,
+    ) -> Iterator[FailedRequest]:
+        """The failed requests matching the filters (all of them without filters).
+
+        Args:
+            request_type: Only the archive or the retrieve requests
+            tape_pool_name: Only the requests for this tape pool
+            vid: Only the requests for this tape
+            logs: Include the error messages of the attempts
+        """
+    def delete(self, id: str, /) -> None:
+        """Deletes a failed request."""
+    def summary(self, /) -> builtins.list[FailedRequestSummary]:
+        """The failed requests counted per direction (without the overall total)."""
+
+@final
+class GroupMountRuleDao:
+    """Group mount rule management."""
+
+    def get(self, group_name: str, disk_instance_name: str, /) -> GroupMountRule:
+        """The mount rule of a group on a disk instance."""
+    def list(self, /) -> Iterator[GroupMountRule]:
+        """All the mount rules of groups."""
+    def create(self, group_name: str, disk_instance_name: str, /, *, mount_policy_name: str, comment: str) -> None:
+        """Creates the mount rule of a group on a disk instance.
+
+        Args:
+            mount_policy_name: Mount policy applied
+            comment: Comment
+        """
+    def update(
+        self,
+        group_name: str,
+        disk_instance_name: str,
+        /,
+        *,
+        mount_policy_name: str | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes the mount rule of a group; the arguments left out are unchanged.
+
+        Args:
+            mount_policy_name: New mount policy
+            comment: New comment
+        """
+    def delete(self, group_name: str, disk_instance_name: str, /) -> None:
+        """Deletes the mount rule of a group on a disk instance."""
+
+@final
+class LogicalLibraryDao:
+    """Logical library management."""
+
+    def get(self, name: str, /) -> LogicalLibrary:
+        """The logical library named `name`."""
+    def list(self, /, *, state: LibraryState | None = None) -> Iterator[LogicalLibrary]:
+        """The logical libraries, optionally those in a state.
+
+        Args:
+            state: Only the enabled or the disabled libraries
+        """
+    def create(self, name: str, /, *, physical_library_name: str, state: LibraryState = ..., comment: str) -> None:
+        """Creates a logical library.
+
+        Args:
+            physical_library_name: Physical library hosting it
+            state: Initial state
+            comment: Comment
+        """
+    def update(self, name: str, /, *, physical_library_name: str | None = None, comment: str | None = None) -> None:
+        """Changes a logical library; the arguments left out are unchanged.
+
+        Args:
+            physical_library_name: New physical library
+            comment: New comment
+        """
+    def disable(self, name: str, /, *, reason: str) -> None:
+        """Disables a logical library, giving a reason."""
+    def enable(self, name: str, /) -> None:
+        """Enables a logical library."""
+    def delete(self, name: str, /) -> None:
+        """Deletes a logical library."""
+
+@final
+class MediaTypeDao:
+    """Media type management."""
+
+    def get(self, name: str, /) -> MediaType:
+        """The media type named `name`."""
+    def list(self, /) -> Iterator[MediaType]:
+        """All the media types."""
+    def create(
+        self,
+        name: str,
+        /,
+        *,
+        cartridge_type: str,
+        capacity: int,
+        primary_density_code: int = 0,
+        secondary_density_code: int = 0,
+        comment: str,
+    ) -> None:
+        """Creates a media type.
+
+        Args:
+            cartridge_type: Cartridge type
+            capacity: Capacity, in bytes
+            primary_density_code: Primary density code
+            secondary_density_code: Secondary density code
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        /,
+        *,
+        cartridge_type: str | None = None,
+        primary_density_code: int | None = None,
+        secondary_density_code: int | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a media type; the arguments left out are unchanged.
+
+        Args:
+            cartridge_type: New cartridge type
+            primary_density_code: New primary density code
+            secondary_density_code: New secondary density code
+            comment: New comment
+        """
+    def delete(self, name: str, /) -> None:
+        """Deletes a media type."""
+
+@final
+class MountPolicyDao:
+    """Mount policy management."""
+
+    def get(self, name: str, /) -> MountPolicy:
+        """The mount policy named `name`."""
+    def list(self, /) -> Iterator[MountPolicy]:
+        """All the mount policies."""
+    def create(
+        self,
+        name: str,
+        /,
+        *,
+        archive_priority: int = 250,
+        min_archive_age: timedelta | int = 14400,
+        retrieve_priority: int = 150,
+        min_retrieve_age: timedelta | int = 14400,
+        comment: str,
+    ) -> None:
+        """Creates a mount policy.
+
+        Args:
+            archive_priority: Priority of the archive requests
+            min_archive_age: How long archive requests wait before a tape is mounted for them
+            retrieve_priority: Priority of the retrieve requests
+            min_retrieve_age: How long retrieve requests wait before a tape is mounted for them
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        /,
+        *,
+        archive_priority: int | None = None,
+        min_archive_age: timedelta | int | None = None,
+        retrieve_priority: int | None = None,
+        min_retrieve_age: timedelta | int | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a mount policy; the arguments left out are unchanged.
+
+        Args:
+            archive_priority: New priority of the archive requests
+            min_archive_age: New minimum age of the archive requests
+            retrieve_priority: New priority of the retrieve requests
+            min_retrieve_age: New minimum age of the retrieve requests
+            comment: New comment
+        """
+    def delete(self, name: str, /) -> None:
+        """Deletes a mount policy."""
+
+@final
+class PhysicalLibraryDao:
+    """Physical library management."""
+
+    def get(self, name: str, /) -> PhysicalLibrary:
+        """The physical library named `name`."""
+    def list(self, /, *, state: LibraryState | None = None) -> Iterator[PhysicalLibrary]:
+        """The physical libraries, optionally those in a state.
+
+        Args:
+            state: Only the enabled or the disabled libraries
+        """
+    def create(
+        self,
+        name: str,
+        /,
+        *,
+        manufacturer: str,
+        model: str,
+        physical_cartridge_slots: int,
+        physical_drive_slots: int,
+        gui_url: str | None = None,
+        webcam_url: str | None = None,
+        type: str | None = None,
+        location: str | None = None,
+        available_cartridge_slots: int | None = None,
+        comment: str,
+    ) -> None:
+        """Creates a physical library.
+
+        Args:
+            manufacturer: Manufacturer
+            model: Model
+            physical_cartridge_slots: Number of cartridge slots
+            physical_drive_slots: Number of drive slots
+            gui_url: URL of the management interface
+            webcam_url: URL of the webcam
+            type: Cartridge technology
+            location: Where the library is
+            available_cartridge_slots: Number of free cartridge slots
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        /,
+        *,
+        gui_url: str | None = None,
+        webcam_url: str | None = None,
+        location: str | None = None,
+        physical_cartridge_slots: int | None = None,
+        available_cartridge_slots: int | None = None,
+        physical_drive_slots: int | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a physical library; the arguments left out are unchanged.
+
+        Args:
+            gui_url: New URL of the management interface
+            webcam_url: New URL of the webcam
+            location: New location
+            physical_cartridge_slots: New number of cartridge slots
+            available_cartridge_slots: New number of free cartridge slots
+            physical_drive_slots: New number of drive slots
+            comment: New comment
+        """
+    def disable(self, name: str, /, *, reason: str) -> None:
+        """Disables a physical library, giving a reason."""
+    def enable(self, name: str, /) -> None:
+        """Enables a physical library."""
+    def delete(self, name: str, /) -> None:
+        """Deletes a physical library."""
+
+@final
+class QueueDao:
+    """Scheduler queue management."""
+
+    def list(self, /, *, request_type: RequestType | None = None) -> Iterator[Queue]:
+        """The queues, optionally those of one direction.
+
+        Args:
+            request_type: Only the archive or the retrieve queues
+        """
+
+@final
+class RecycleBinTapeFileDao:
+    """Recycle bin management."""
+
+    def list(
+        self,
+        /,
+        *,
+        vid: str | None = None,
+        archive_id: int | None = None,
+        copy_number: int | None = None,
+        disk_file_ids: Iterable[str] | None = None,
+        disk_instance_name: str | None = None,
+        virtual_organization_name: str | None = None,
+        min_deletion_time: datetime | int | None = None,
+        max_deletion_time: datetime | int | None = None,
+    ) -> Iterator[RecycleBinTapeFile]:
+        """The deleted files matching the filters.
+
+        Args:
+            vid: The files deleted from this tape
+            archive_id: The file with this archive file ID
+            copy_number: The copies with this copy number
+            disk_file_ids: The files with these disk file IDs (of every disk instance, without `disk_instance_name`)
+            disk_instance_name: The files of this disk instance
+            virtual_organization_name: The files of this virtual organization
+            min_deletion_time: The files deleted at or after this time
+            max_deletion_time: The files deleted at or before this time
+        """
+    def restore(self, file: File, /) -> str:
+        """Restores a deleted tape copy in the catalogue, returning the message of the frontend.
+
+        The copy is identified by the tape, disk instance, archive file ID and copy number of `file`; it is attached
+        to `file.disk_file.id`, so callers that recreated the disk file must set it to the new ID first.
+        """
+    @overload
+    def get_all_copies(self, disk_file_id: str, disk_instance_name: str, /) -> tuple[RecycleBinTapeFile, ...]:
+        """All the deleted tape copies of a file."""
+    @overload
+    def get_all_copies(self, archive_id: int, /) -> tuple[RecycleBinTapeFile, ...]:
+        """All the deleted tape copies of a file."""
+    @overload
+    def get(self, archive_id: int, /, *, vid: str) -> RecycleBinTapeFile:
+        """The deleted copy of a file on the tape `vid`."""
+    @overload
+    def get(self, disk_file_id: str, disk_instance_name: str, /, *, vid: str) -> RecycleBinTapeFile:
+        """The deleted copy of a file on the tape `vid`."""
+
+@final
+class RepackQueueDao:
+    """Repack request management."""
+
+    def get(self, vid: str, /) -> RepackQueue:
+        """The repack request of the tape `vid`."""
+    def list(self, /) -> Iterator[RepackQueue]:
+        """All the repack requests."""
+    def create(
+        self,
+        vid: str,
+        /,
+        *,
+        mount_policy_name: str,
+        no_recall: bool = False,
+        buffer_url: str | None = None,
+        max_files_to_select: int | None = None,
+        operation: RepackOperation = ...,
+    ) -> None:
+        """Submits the repack of the tape `vid`.
+
+        Args:
+            mount_policy_name: Mount policy of the retrieve and archive requests of the repack
+            no_recall: Do not retrieve the files already in the disk buffer
+            buffer_url: Disk buffer the files transit through
+            max_files_to_select: Maximum number of files to repack
+            operation: Move the files, add their missing copies, or both
+        """
+    def delete(self, vid: str, /) -> None:
+        """Deletes the repack request of the tape `vid`."""
+
+@final
+class StorageClassDao:
+    """Storage class management."""
+
+    def get(self, name: str, /) -> StorageClass:
+        """The storage class named `name`.
+
+        Looked up on the client side.
+        """
+    def list(self, /, *, vid: str | None = None) -> Iterator[StorageClass]:
+        """The storage classes (all of them, or those with files on a tape).
+
+        Args:
+            vid: Only the storage classes with files on this tape
+        """
+    def create(self, name: str, /, *, virtual_organization_name: str, replica_count: int = 1, comment: str) -> None:
+        """Creates a storage class.
+
+        Args:
+            virtual_organization_name: Virtual organization the storage class belongs to
+            replica_count: Number of copies on distinct tapes
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        /,
+        *,
+        virtual_organization_name: str | None = None,
+        replica_count: int | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a storage class; the arguments left out are unchanged.
+
+        Args:
+            virtual_organization_name: New virtual organization
+            replica_count: New number of copies
+            comment: New comment
+        """
+    def delete(self, name: str, /) -> None:
+        """Deletes a storage class."""
 
 @final
 class TapeDao:
@@ -364,6 +1752,44 @@ class TapeDao:
         """Deletes a tape."""
 
 @final
+class TapeFileDao:
+    """Tape file management."""
+
+    def list(
+        self,
+        /,
+        *,
+        vid: str | None = None,
+        disk_file_ids: Iterable[str] | None = None,
+        disk_instance_name: str | None = None,
+    ) -> Iterator[File]:
+        """The files on a tape, or the files of a disk instance listed by their disk file IDs.
+
+        Args:
+            vid: The files on this tape
+            disk_file_ids: The files with these disk file IDs (with `disk_instance_name`)
+            disk_instance_name: The disk instance of the disk file IDs
+        """
+    @overload
+    def get_all_copies(self, disk_file_id: str, disk_instance_name: str, /) -> tuple[File, ...]:
+        """All the tape copies of a file."""
+    @overload
+    def get_all_copies(self, archive_id: int, /) -> tuple[File, ...]:
+        """All the tape copies of a file."""
+    @overload
+    def get(self, archive_id: int, /, *, vid: str) -> File:
+        """The copy of a file on the tape `vid`."""
+    @overload
+    def get(self, disk_file_id: str, disk_instance_name: str, /, *, vid: str) -> File:
+        """The copy of a file on the tape `vid`."""
+    @overload
+    def delete(self, archive_id: int, /, *, vid: str, reason: str) -> None:
+        """Deletes the copy of a file on the tape `vid`, giving a reason."""
+    @overload
+    def delete(self, disk_file_id: str, disk_instance_name: str, /, *, vid: str, reason: str) -> None:
+        """Deletes the copy of a file on the tape `vid`, giving a reason."""
+
+@final
 class TapePoolDao:
     """Tape pool management."""
 
@@ -424,6 +1850,94 @@ class TapePoolDao:
         """Deletes a tape pool."""
 
 @final
+class UserMountRuleDao:
+    """User mount rule management."""
+
+    def get(self, user_name: str, disk_instance_name: str, /) -> UserMountRule:
+        """The mount rule of a user on a disk instance."""
+    def list(self, /) -> Iterator[UserMountRule]:
+        """All the mount rules of users."""
+    def create(self, user_name: str, disk_instance_name: str, /, *, mount_policy_name: str, comment: str) -> None:
+        """Creates the mount rule of a user on a disk instance.
+
+        Args:
+            mount_policy_name: Mount policy applied
+            comment: Comment
+        """
+    def update(
+        self,
+        user_name: str,
+        disk_instance_name: str,
+        /,
+        *,
+        mount_policy_name: str | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes the mount rule of a user; the arguments left out are unchanged.
+
+        Args:
+            mount_policy_name: New mount policy
+            comment: New comment
+        """
+    def delete(self, user_name: str, disk_instance_name: str, /) -> None:
+        """Deletes the mount rule of a user on a disk instance."""
+
+@final
+class VirtualOrganizationDao:
+    """Virtual organization management."""
+
+    def get(self, name: str, /) -> VirtualOrganization:
+        """The virtual organization named `name`."""
+    def list(self, /) -> Iterator[VirtualOrganization]:
+        """All the virtual organizations."""
+    def create(
+        self,
+        name: str,
+        /,
+        *,
+        disk_instance_name: str,
+        is_repack_vo: bool = False,
+        max_read_drives: int = 1,
+        max_write_drives: int = 1,
+        max_file_size: int = 1000000000000,
+        comment: str,
+    ) -> None:
+        """Creates a virtual organization.
+
+        Args:
+            disk_instance_name: Disk instance the virtual organization archives from and retrieves to
+            is_repack_vo: Whether this is the virtual organization of the repack workflow
+            max_read_drives: Maximum number of drives used for retrieves
+            max_write_drives: Maximum number of drives used for archives
+            max_file_size: Maximum size of an archived file, in bytes
+            comment: Comment
+        """
+    def update(
+        self,
+        name: str,
+        /,
+        *,
+        disk_instance_name: str | None = None,
+        is_repack_vo: bool | None = None,
+        max_read_drives: int | None = None,
+        max_write_drives: int | None = None,
+        max_file_size: int | None = None,
+        comment: str | None = None,
+    ) -> None:
+        """Changes a virtual organization; the arguments left out are unchanged.
+
+        Args:
+            disk_instance_name: New disk instance
+            is_repack_vo: Whether this is the virtual organization of the repack workflow
+            max_read_drives: New maximum number of drives used for retrieves
+            max_write_drives: New maximum number of drives used for archives
+            max_file_size: New maximum size of an archived file, in bytes
+            comment: New comment
+        """
+    def delete(self, name: str, /) -> None:
+        """Deletes a virtual organization."""
+
+@final
 class AdminClient:
     """Client of the admin API of the CTA frontend."""
 
@@ -440,8 +1954,68 @@ class AdminClient:
     def version(self) -> CtaVersion:
         """Return the versions of this client and of the frontend."""
     @property
+    def activity_mount_rule(self) -> ActivityMountRuleDao:
+        """Activity mount rule management."""
+    @property
+    def admin_user(self) -> AdminUserDao:
+        """Administrator management."""
+    @property
+    def archive_route(self) -> ArchiveRouteDao:
+        """Archive route management."""
+    @property
+    def disk_instance(self) -> DiskInstanceDao:
+        """Disk instance management."""
+    @property
+    def disk_instance_space(self) -> DiskInstanceSpaceDao:
+        """Disk instance space management."""
+    @property
+    def disk_system(self) -> DiskSystemDao:
+        """Disk system management."""
+    @property
+    def drive(self) -> DriveDao:
+        """Tape drive management."""
+    @property
+    def failed_request(self) -> FailedRequestDao:
+        """Failed request management."""
+    @property
+    def group_mount_rule(self) -> GroupMountRuleDao:
+        """Group mount rule management."""
+    @property
+    def logical_library(self) -> LogicalLibraryDao:
+        """Logical library management."""
+    @property
+    def media_type(self) -> MediaTypeDao:
+        """Media type management."""
+    @property
+    def mount_policy(self) -> MountPolicyDao:
+        """Mount policy management."""
+    @property
+    def physical_library(self) -> PhysicalLibraryDao:
+        """Physical library management."""
+    @property
+    def queue(self) -> QueueDao:
+        """Scheduler queue management."""
+    @property
+    def recycle_bin_tape_file(self) -> RecycleBinTapeFileDao:
+        """Recycle bin management."""
+    @property
+    def repack_queue(self) -> RepackQueueDao:
+        """Repack request management."""
+    @property
+    def storage_class(self) -> StorageClassDao:
+        """Storage class management."""
+    @property
     def tape(self) -> TapeDao:
         """Tape management."""
     @property
+    def tape_file(self) -> TapeFileDao:
+        """Tape file management."""
+    @property
     def tape_pool(self) -> TapePoolDao:
         """Tape pool management."""
+    @property
+    def user_mount_rule(self) -> UserMountRuleDao:
+        """User mount rule management."""
+    @property
+    def virtual_organization(self) -> VirtualOrganizationDao:
+        """Virtual organization management."""

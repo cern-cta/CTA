@@ -9,7 +9,6 @@ from cta.sdk.daos.cta_admin._wrapper import FLAG, CtaAdminWrapper
 from cta.sdk.daos.protocols import DriveDao
 from cta.sdk.models import (
     Drive,
-    DriveConfig,
     DriveMetadata,
     DriveOperatingState,
     MountType,
@@ -70,9 +69,7 @@ class DriveDaoCtaAdmin(DriveDao):
             physical_library_slot=raw_data["rawLibrarySlot"],
             tape_session=None,
             state_change_age=timedelta(seconds=int(raw_data["driveStatusSince"])),
-            config=DriveConfig(
-                {f"{item['category']}.{item['key']}": item["value"] for item in raw_data["driveConfig"]}
-            ),
+            config={f"{item['category']}.{item['key']}": item["value"] for item in raw_data["driveConfig"]},
             metadata=DriveMetadata(
                 last_refresh_age=timedelta(seconds=int(raw_data["timeSinceLastUpdate"])),
                 cta_version=raw_data["ctaVersion"],

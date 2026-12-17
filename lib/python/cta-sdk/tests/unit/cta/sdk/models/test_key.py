@@ -5,8 +5,9 @@
 
 import dataclasses
 import inspect
-from datetime import UTC, datetime
-from typing import Any, Final, get_origin
+from datetime import UTC, datetime, timedelta
+from enum import Enum
+from typing import Annotated, Any, Final, Literal, get_args, get_origin
 
 import pytest
 from cta.sdk import models
@@ -20,7 +21,6 @@ from cta.sdk.models import (
     QueueSummary,
     RecycleBinTapeFile,
     StorageClass,
-    Tape,
     TapeFile,
     TapePool,
     TapePoolStatistics,
@@ -28,14 +28,31 @@ from cta.sdk.models import (
 
 _TIME = datetime(2026, 1, 1, tzinfo=UTC)
 
-# The models whose key is made of their own fields only (not of those of nested models, see `test_nested_key`)
+# The models with a key
 _KEYED_MODELS = [
     model
     for _, model in inspect.getmembers(models, inspect.isclass)
-    if dataclasses.is_dataclass(model)
-    and model not in (File, RecycleBinTapeFile)
-    and any(get_origin(f.type) is Final for f in dataclasses.fields(model))
+    if dataclasses.is_dataclass(model) and any(get_origin(f.type) is Final for f in dataclasses.fields(model))
 ]
+
+
+def _sample(hint: Any, name: str) -> Any:  # noqa: PLR0911 - a case per kind of type
+    """Return a value of type `hint`, telling the field it is for."""
+    origin, args = get_origin(hint), get_args(hint)
+    if origin in (Final, Annotated):
+        return _sample(args[0], name)
+    if origin is Literal:
+        return args[0]
+    if origin is not None and isinstance(origin, type) and origin in (list, dict):
+        return origin()
+    if args:  # optional
+        return _sample(args[0], name)
+    if isinstance(hint, type) and dataclasses.is_dataclass(hint):
+        return hint(*(_sample(f.type, f.name) for f in dataclasses.fields(hint)))
+    if issubclass(hint, Enum):
+        return next(iter(hint))
+    samples = {str: name, bool: True, int: len(name), float: 1.0, datetime: _TIME, timedelta: timedelta(1)}
+    return samples[hint]
 
 
 def _storage_class(name: str, replica_count: int) -> StorageClass:
@@ -51,21 +68,40 @@ def _file(archive_id: int, vid: str, fseq: int) -> File:
     )
 
 
-@pytest.mark.parametrize("model", [m for m in _KEYED_MODELS if m not in (Tape, TapePool)])
-def test_key_is_made_of_the_final_fields(model: type[Any]):
-    obj = object.__new__(model)
-    names = [f.name for f in dataclasses.fields(model) if get_origin(f.type) is Final]
-    for name in names:
-        object.__setattr__(obj, name, f"value of {name}")
+def _final_values(obj: Any) -> list[Any]:
+    values: list[Any] = []
+    for field in dataclasses.fields(obj):
+        if get_origin(field.type) is Final:
+            value = getattr(obj, field.name)
+            values += _final_values(value) if dataclasses.is_dataclass(value) else [value]
+    return values
 
-    values = [f"value of {name}" for name in names]
+
+@pytest.mark.parametrize("model", _KEYED_MODELS)
+def test_key_is_made_of_the_final_fields(model: type[Any]):
+    obj = _sample(model, "")
+    values = _final_values(obj)
     assert obj.key() == (values[0] if len(values) == 1 else tuple(values))
 
 
-@pytest.mark.parametrize(("model", "key_field"), [(Tape, "vid"), (TapePool, "name")])
-def test_native_key_is_the_final_field(model: type[Any], key_field: str):
-    """The native models need all their fields, so `test_key_is_made_of_the_final_fields` cannot create them."""
-    assert [f.name for f in dataclasses.fields(model) if get_origin(f.type) is Final] == [key_field]
+@pytest.mark.parametrize(
+    ("model", "names"),
+    [
+        (models.ActivityMountRule, ["user_name", "disk_instance_name", "regex"]),
+        (models.ArchiveRoute, ["storage_class_name", "copy_number", "type"]),
+        (models.DiskInstanceSpace, ["name", "disk_instance_name"]),
+        (models.Drive, ["name"]),
+        (File, ["archive_file", "tape_file"]),
+        (models.Queue, ["request_type", "tape_pool_name", "vid"]),
+        (RecycleBinTapeFile, ["file"]),
+        (models.RepackQueue, ["vid"]),
+        (models.Tape, ["vid"]),
+        (TapeFile, ["vid", "fseq"]),
+        (TapePool, ["name"]),
+    ],
+)
+def test_final_fields(model: type[Any], names: list[str]):
+    assert [f.name for f in dataclasses.fields(model) if get_origin(f.type) is Final] == names
 
 
 def test_tape_pool_key():

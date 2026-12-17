@@ -12,7 +12,7 @@ from collections.abc import Iterable, Iterator
 from datetime import datetime
 from typing import Protocol, overload
 
-from cta.sdk.models import RecycleBinTapeFile
+from cta.sdk.models import File, RecycleBinTapeFile
 
 
 class RecycleBinTapeFileDao(Protocol):
@@ -103,5 +103,25 @@ class RecycleBinTapeFileDao(Protocol):
 
         Yields:
             RecycleBinTapeFile: Recycle bin file objects matching the criteria.
+        """
+        ...
+
+    def restore(self, file: File, /) -> str:
+        """Restore a deleted tape copy in the catalogue.
+
+        The copy is identified by the tape, the disk instance, the archive file ID and the copy number of `file`. It is
+        attached to the disk file ID of `file`, which must be the new one if the disk file was created again.
+
+        The CTA_ADMIN backend does not support this operation.
+
+        Args:
+            file: The tape copy to restore, usually the `file` of a recycle bin entry.
+
+        Returns:
+            str: The message of the frontend.
+
+        Raises:
+            UserError: If the frontend rejects the command.
+            NotImplementedError: If the backend does not support this operation.
         """
         ...

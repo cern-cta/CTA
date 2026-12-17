@@ -9,10 +9,10 @@ import dataclasses
 import importlib.util
 import inspect
 import pickle
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import Any, get_overloads
 
 import pytest
 from cta.sdk import _native
@@ -21,8 +21,11 @@ from cta.sdk.models import (
     EntryLog,
     LabelFormat,
     Metadata,
+    MountType,
     TapePool,
     TapePoolStatistics,
+    TapeSession,
+    TapeSessionState,
     TapeState,
 )
 
@@ -56,19 +59,34 @@ def test_client_stub_has_the_native_arguments():
     assert defaults == [None if p.default is p.empty else p.default for p in parameters if p.kind is p.KEYWORD_ONLY]
 
 
-@pytest.mark.parametrize(
-    ("dao", "protocol"),
-    [(_native.TapeDao, protocols.TapeDao), (_native.TapePoolDao, protocols.TapePoolDao)],
-)
-def test_dao_has_the_arguments_of_the_protocol(dao: type[Any], protocol: type[Any]):
-    def methods(cls: type[Any]) -> dict[str, list[tuple[str, Any, Any]]]:
-        return {
-            name: [(p.name, p.kind, p.default) for p in inspect.signature(method).parameters.values()]
-            for name, method in vars(cls).items()
-            if not name.startswith("_")
-        }
+_DAOS = [name for name, _ in inspect.getmembers(_native, inspect.isclass) if name.endswith("Dao")]
 
-    assert methods(dao) == methods(protocol)
+
+@pytest.mark.parametrize("name", _DAOS)
+def test_dao_has_the_arguments_of_the_protocol(name: str):
+    def parameters(method: Any) -> list[tuple[str, Any, Any]]:
+        _, *arguments = inspect.signature(method).parameters.values()  # without `self`
+        return [(p.name, p.kind, p.default) for p in arguments]
+
+    dao, protocol = getattr(_native, name), getattr(protocols, name)
+    methods = {name for name in vars(dao) if not name.startswith("_")}
+    # `summary` is shared by all the backends
+    shared = {"summary"} if name == "QueueDao" else set[str]()
+    assert methods | shared == {name for name in vars(protocol) if not name.startswith("_")}
+    for method in methods:
+        declared = getattr(protocol, method)
+        if get_overloads(declared):
+            # the native method takes `*file_id`, and the keywords of the overloads
+            keywords = [p for p in parameters(getattr(dao, method)) if p[1] is inspect.Parameter.KEYWORD_ONLY]
+            for overload in get_overloads(declared):
+                assert [p for p in parameters(overload) if p[1] is inspect.Parameter.KEYWORD_ONLY] == keywords
+            continue
+        native, expected = parameters(getattr(dao, method)), parameters(declared)
+        # the defaults which are not literals are shown as `...`
+        assert len(native) == len(expected)
+        for (*argument, default), (*expected_argument, expected_default) in zip(native, expected, strict=True):
+            assert argument == expected_argument
+            assert default in (expected_default, ...)
 
 
 def test_behaves_as_a_dataclass():
@@ -128,3 +146,32 @@ def test_enums(enum: type[Enum], names: list[str]):
     for member in enum:
         assert enum[member.name] is enum(member.value) is member
         assert pickle.loads(pickle.dumps(member)) is copy.deepcopy(member) is member  # noqa: S301
+
+
+@dataclasses.dataclass
+class _EnrichedPool(TapePool):
+    usage: int
+    note: str = ""
+
+
+def test_dataclasses_can_inherit_from_the_models():
+    pool = _pool()
+    values = {f.name: getattr(pool, f.name) for f in dataclasses.fields(pool)}
+    enriched = _EnrichedPool(**values, usage=5)
+    assert enriched.name == "tp"
+    assert (enriched.usage, enriched.note) == (5, "")
+    assert enriched.key() == "tp"
+    assert dataclasses.replace(enriched, usage=6).usage == 6
+    with pytest.raises(TypeError, match="unexpected keyword argument 'usage'"):
+        TapePool(**values, usage=5)  # pyright: ignore[reportCallIssue]
+    with pytest.raises(TypeError, match="positional"):
+        TapePool(*values.values(), 5)  # pyright: ignore[reportCallIssue]
+
+
+def test_durations_are_strict():
+    """The attributes are as strict as their type annotation, unlike the arguments of the data access objects."""
+    session: Any = TapeSession(
+        1, "V1", "tp", MountType.ARCHIVE, 1, 1000, "vo", TapeSessionState.TRANSFERRING, timedelta(0)
+    )
+    with pytest.raises(TypeError):
+        session.duration = 10

@@ -18,7 +18,7 @@ def add_session_speed(json_object: dict[str, Any], drive: Drive) -> dict[str, An
 
 
 class DriveFormatter(ModelBaseFormatter[Drive], model_type=Drive):
-    """Custom Dataclass Formatter for [Drive][cta.sdk.models.drive.Drive]."""
+    """Custom Dataclass Formatter for [Drive][cta.sdk.models.Drive]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

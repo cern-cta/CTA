@@ -90,8 +90,8 @@ Select a backend with the `get_cta_client` factory function:
 
 | Backend | Use |
 | --- | --- |
-| `CTA_ADMIN` | All resources, through the `cta-admin` command. |
-| `GRPC` | Tapes, tape pools and the CTA version, through the admin API. The other resources raise `NotImplementedError`. |
+| `CTA_ADMIN` | All resources, through the `cta-admin` command, which cannot restore the files of the recycle bin. |
+| `GRPC` | All resources, through the admin API. |
 | `MOCK` | Local development and tests, without a CTA instance. |
 
 !!! note "See also"
@@ -164,11 +164,11 @@ The timeout applies to the connection, to the answer to a command, and to each r
 
 ## Native module
 
-The `GRPC` backend and part of the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.
+The `GRPC` backend and the models are implemented in Rust, in the `cta-sdk-native` crate (`lib/rust/cta-sdk-native`), and installed as the private module `cta.sdk._native`.
 Building `cta-sdk` from a checkout therefore needs a Rust toolchain and `protoc`; installing a wheel does not.
 The wheels work with the Python version required by the package and the later ones, on the platforms with at least the glibc of EL9.
 
-The models defined in Rust support the same operations as dataclasses, such as `dataclasses.replace`, and raise a `TypeError` when an attribute is given a value of another type.
+The models support the same operations as dataclasses, such as `dataclasses.replace`, and raise a `TypeError` when an attribute is given a value of another type.
 Their type stubs are generated: after changing a native class, run `uv sync` then `lib/python/cta-sdk/scripts/gen_native_stubs.py`.
 
 ## Usage

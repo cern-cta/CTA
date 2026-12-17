@@ -9,7 +9,7 @@ from cta.sdk.models import FailedRequest
 
 
 class FailedRequestFormatter(ModelBaseFormatter[FailedRequest], model_type=FailedRequest):
-    """Custom Dataclass Formatter for [FailedRequest][cta.sdk.models.failed_request.FailedRequest]."""
+    """Custom Dataclass Formatter for [FailedRequest][cta.sdk.models.FailedRequest]."""
 
     @override
     def _default_raw_columns_names(self) -> list[str]:

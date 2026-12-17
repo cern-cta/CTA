@@ -2,14 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any, override
 
 from cta.sdk.daos.mock._handler import CtaMockHandler
 from cta.sdk.daos.mock.tape_file import file_matcher
 from cta.sdk.daos.protocols import RecycleBinTapeFileDao
-from cta.sdk.exceptions import BackendError, ResourceNotFoundError
-from cta.sdk.models import RecycleBinTapeFile
+from cta.sdk.exceptions import BackendError, ResourceNotFoundError, UserError
+from cta.sdk.models import File, RecycleBinTapeFile
 
 
 def _as_datetime(value: datetime | int) -> datetime:
@@ -20,7 +21,7 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
     """Mock implementation of the recycle bin tape file Dao.
 
     Note:
-        `RecycleBinTapeFileDao` is read-only, entries have to be seeded through `CtaMockHandler.create`.
+        `RecycleBinTapeFileDao` cannot add entries, they have to be seeded through `CtaMockHandler.create`.
     """
 
     resource_type = RecycleBinTapeFile
@@ -93,3 +94,22 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
             and (min_time is None or recycled.deletion_time >= min_time)
             and (max_time is None or recycled.deletion_time <= max_time)
         )
+
+    @override
+    def restore(self, file: File, /) -> str:
+        def identity(f: File) -> tuple[str, str, int, int]:
+            return (
+                f.tape_file.vid,
+                f.disk_file.disk_instance_name,
+                f.archive_file.archive_id,
+                f.tape_file.copy_number,
+            )
+
+        for recycled in self._handler.iter(self.resource_type):
+            if identity(recycled.file) == identity(file):
+                # only the disk file ID comes from the caller
+                recycled_disk_file = replace(recycled.file.disk_file, id=file.disk_file.id)
+                self._handler.create(replace(recycled.file, disk_file=recycled_disk_file))
+                self._handler.delete(self.resource_type, *self._handler.primary_keys(recycled))
+                return ""
+        raise UserError("The file is not in the recycle bin", file)

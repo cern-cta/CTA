@@ -14,7 +14,6 @@ from cta.cli.display.model_formatters.tape import TapeFormatter
 from cta.cli.models.drive import EnrichedDrive
 from cta.sdk.models import (
     Drive,
-    DriveConfig,
     DriveMetadata,
     DriveOperatingState,
     MountType,
@@ -37,7 +36,7 @@ def _drive(tape_session: TapeSession | None) -> Drive:
         physical_library_slot="",
         tape_session=tape_session,
         state_change_age=timedelta(0),
-        config=DriveConfig({}),
+        config={},
         metadata=DriveMetadata(last_refresh_age=timedelta(0), cta_version="6", scheduler_namespace="ci", comment=""),
     )
 
