@@ -97,26 +97,38 @@ generate_jwt_secrets() {
 
 generate_kerberos_keytab() (
   umask 077
+  deadline=$((SECONDS + 120))
+  keytab="$SECRETS_DIR/cta-admin-api.krb5.keytab"
+  trap 'rm -f "$keytab.tmp"' EXIT
+
   run_kadmin() {
+    local remaining=$((deadline - SECONDS))
+    (( remaining > 0 )) || return 1
+    (( remaining <= 10 )) || remaining=10
     printf '%s\n' "$KRB5_ADMIN_PRINC_PWD" |
-      timeout 10s kadmin -r "$KRB5_REALM" -p "$KRB5_ADMIN_PRINC_NAME/admin" "$@"
+      timeout "${remaining}s" kadmin -r "$KRB5_REALM" -p "$KRB5_ADMIN_PRINC_NAME/admin" "$@"
   }
 
-  # The KDC starts alongside this Job; bound requests and the startup wait.
-  deadline=$((SECONDS + 120))
-  until run_kadmin getprivs >/dev/null 2>&1; do
-    if (( SECONDS >= deadline )); then
-      echo "Kerberos administration service did not become available within 120 seconds." >&2
-      exit 1
+  # Retry provisioning, not just readiness: DNS or KDC availability can change between requests.
+  while (( SECONDS < deadline )); do
+    # Only a successful listing establishes absence; lookup errors must not trigger creation.
+    if principals=$(run_kadmin listprincs); then
+      if grep -Fxq -- "$CTA_ADMIN_PRINCIPAL" <<< "$principals" ||
+        run_kadmin addprinc -randkey "$CTA_ADMIN_PRINCIPAL"; then
+        # Recheck existence on retries after an ambiguous creation result; never replace existing keys.
+        # ktadd appends, so discard any partial export before retrying with the same keys.
+        rm -f "$keytab.tmp"
+        if run_kadmin ktadd -norandkey -k "$keytab.tmp" "$CTA_ADMIN_PRINCIPAL"; then
+          mv "$keytab.tmp" "$keytab"
+          return 0
+        fi
+      fi
     fi
     sleep 1
   done
 
-  if ! run_kadmin getprinc "$CTA_ADMIN_PRINCIPAL" >/dev/null; then
-    run_kadmin addprinc -randkey "$CTA_ADMIN_PRINCIPAL"
-  fi
-  # Export existing keys without invalidating keytabs already held by consumers.
-  run_kadmin ktadd -norandkey -k "$SECRETS_DIR/cta-admin-api.krb5.keytab" "$CTA_ADMIN_PRINCIPAL"
+  echo "Could not provision Kerberos keytab for '$CTA_ADMIN_PRINCIPAL' within 120 seconds." >&2
+  exit 1
 )
 
 # Generate independent credential files in parallel, then publish after every worker succeeds.
