@@ -245,9 +245,12 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   # Apply the test warning policy after all C++ targets have been declared.
   include(cmake/GoogleTestWarnings.cmake)
 
-  # Rust crates
+  # Rust-based tools
+  set(CTA_RUST_TOOLS cta-eos-restore-files)
+
+  # Only the tools: the Python wheel of cta-sdk builds cta-sdk-native, and cta-test-frontend is for its tests.
   corrosion_import_crate(MANIFEST_PATH "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml" LOCKED
-    IMPORTED_CRATES CTA_RUST_CRATES)
+    CRATES ${CTA_RUST_TOOLS} IMPORTED_CRATES CTA_RUST_CRATES)
 
   # Apply the same cache policy to Rust builds and tests, including local builds.
   set(CTA_RUST_BUILD_ENV "RUSTC_WRAPPER=" "RUSTC_WORKSPACE_WRAPPER=")
@@ -264,9 +267,6 @@ if(CTA_BUILD_MODE STREQUAL "compile")
     corrosion_set_env_vars(${crate} ${CTA_RUST_BUILD_ENV})
   endforeach()
 
-  # Rust-based tools
-  set(CTA_RUST_TOOLS cta-eos-restore-files)
-
   include(cmake/RustToolArtifacts.cmake)
   foreach(tool IN LISTS CTA_RUST_TOOLS)
     install(PROGRAMS $<TARGET_FILE:${tool}> DESTINATION ${CMAKE_INSTALL_BINDIR})
@@ -276,7 +276,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   # Corrosion can't handle tests
   add_custom_target(cta-rust-tests
     COMMAND ${CMAKE_COMMAND} -E env ${CTA_RUST_BUILD_ENV}
-      cargo test --locked --workspace
+      cargo test --locked --workspace --exclude cta-sdk-native
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
     COMMENT "Running Rust unit tests with cargo"
     VERBATIM

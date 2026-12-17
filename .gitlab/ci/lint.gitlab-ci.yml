@@ -164,7 +164,7 @@ lint-rust:
   script:
     - |
       set +e
-      cargo clippy --all-targets --all-features --message-format=json > clippy-output.json
+      cargo clippy --workspace --all-targets --all-features --message-format=json > clippy-output.json
       CARGO_EXIT_CODE=$?
       set -e
 

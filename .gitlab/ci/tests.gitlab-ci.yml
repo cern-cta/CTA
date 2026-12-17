@@ -121,7 +121,9 @@ unit-test-rust:
     - !reference [.merge-train-guard, before_script]
   script:
     - |
-      cargo llvm-cov nextest --config-file .cargo/nextest.toml --profile ci --cobertura --output-path cobertura.xml &&
+      # cta-sdk-native enables the Python classes of the other crates, whose tests then cannot be linked. It is tested by
+      # the Python unit tests.
+      cargo llvm-cov nextest --workspace --exclude cta-sdk-native --config-file .cargo/nextest.toml --profile ci --cobertura --output-path cobertura.xml &&
       cargo llvm-cov report --summary-only
   artifacts:
     when: always

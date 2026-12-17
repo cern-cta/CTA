@@ -383,6 +383,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "cta-sdk-native"
+version = "0.1.0"
+dependencies = [
+ "cta-client",
+ "cta-model",
+ "pyo3",
+]
+
+[[package]]
+name = "cta-test-frontend"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "cta-protobuf",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+ "tonic",
+]
+
+[[package]]
 name = "darling"
 version = "0.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

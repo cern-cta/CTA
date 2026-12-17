@@ -60,7 +60,7 @@ repos:
       - id: cargo-clippy
         name: cargo clippy
         entry: >-
-          cargo clippy --no-deps --all-targets --all-features -- -D warnings
+          cargo clippy --workspace --no-deps --all-targets --all-features -- -D warnings
         language: system
         types: [rust]
         pass_filenames: false

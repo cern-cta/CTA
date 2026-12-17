@@ -10,6 +10,20 @@
     # tools
     "tools/cta-eos-restore-files",
   ]
+  # What cargo builds without `--workspace`: everything but cta-sdk-native. Built together with it, the other crates
+  # would get their `python` feature, and their tests cannot be linked without a Python interpreter.
+  default-members = [
+    "lib/rust/cta-client",
+    "lib/rust/cta-client-macros",
+    "lib/rust/cta-grpc-common",
+    "lib/rust/cta-model",
+    "lib/rust/cta-model-macros",
+    "lib/rust/cta-protobuf",
+    "lib/rust/cta-test-frontend",
+    "lib/rust/eos-client",
+    "lib/rust/eos-protobuf",
+    "tools/cta-eos-restore-files",
+  ]
 
   # Metadata inherited by every member via `field.workspace = true`.
   [workspace.package]

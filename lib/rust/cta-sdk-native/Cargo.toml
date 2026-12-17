@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+[package]
+  name                    = "cta-sdk-native"
+  description             = "Python binding of cta-client, shipped in the cta-sdk Python package as cta.sdk._native"
+  version.workspace       = true
+  edition.workspace       = true
+  authors.workspace       = true
+  license.workspace       = true
+  repository.workspace    = true
+  homepage.workspace      = true
+  documentation.workspace = true
+  keywords.workspace      = true
+  categories.workspace    = true
+  publish.workspace       = true
+
+[lib]
+  crate-type = ["cdylib"]
+  # A Python extension module gets the Python symbols from the interpreter loading it, so it cannot be linked into a
+  # Rust test. Its tests are the Python ones of cta-sdk.
+  test    = false
+  doctest = false
+
+[lints]
+  workspace = true
+
+[dependencies]
+  cta-client = { workspace = true, features = ["python"] }
+  cta-model  = { workspace = true, features = ["python"] }
+  pyo3       = { workspace = true }
