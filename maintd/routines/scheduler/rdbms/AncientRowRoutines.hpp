@@ -7,34 +7,38 @@
 
 #include "common/log/LogContext.hpp"
 #include "maintd/IRoutine.hpp"
-#include "rdbms/Conn.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
-
-#include <unordered_map>
 
 namespace cta::maintd {
 
 /**
- * @brief Periodic routine that deletes stale jobs from failed queue tables.
+ * @brief Periodic routine that deletes stale jobs from ONE failed queue table.
  *
- * Removes jobs that have remained in archive/retrieve/repack failed queues
- * longer than the configured inactivity limit (e.g. two weeks).
+ * Removes jobs that have remained in the table longer than the configured retention, one bounded
+ * batch per cycle. One instance per failed queue table (the daemon registers them all), so a table
+ * whose delete fails cannot hold up the other tables' cleanup.
  */
 class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  void execute() final;
 
   virtual ~DeleteOldFailedQueuesRoutine() = default;
 
-  DeleteOldFailedQueuesRoutine(log::LogContext& lc, RelationalDB& pgs, size_t batchSize, uint64_t inactiveTimeLimit);
+  DeleteOldFailedQueuesRoutine(log::LogContext& lc,
+                               RelationalDB& pgs,
+                               size_t batchSize,
+                               uint64_t inactiveTimeLimit,
+                               RelationalDB::FailedQueueTable table);
 
 private:
   cta::log::LogContext& m_lc;
   cta::RelationalDB& m_RelationalDB;
   size_t m_batchSize;
-  const std::string m_routineName = "DeleteOldFailedQueuesRoutine";
+  const RelationalDB::FailedQueueTable m_table;
+  // The table is part of the name, so logs and the batch telemetry attribute it per table.
+  const std::string m_routineName;
   uint64_t m_inactiveTimeLimit;
 };
 
@@ -49,7 +53,7 @@ class CleanMountLastFetchTimeRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  void execute() final;
 
   virtual ~CleanMountLastFetchTimeRoutine() = default;
 

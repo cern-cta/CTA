@@ -25,6 +25,7 @@
 #include "rdbms/Login.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
+#include "scheduler/rdbms/RunOutcome.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
 #include <cstdint>
@@ -415,6 +416,42 @@ public:
   std::string getQueueTypePrefix(bool isArchive, bool isRepack);
 
   /**
+   * The cleanup and recovery methods below each run ONE bounded batch and report it as a
+   * cta::RunOutcome (see scheduler/rdbms/RunOutcome.hpp for the field contract), which is what the
+   * maintenance routines consume to decide whether to run another batch and whether a mount's
+   * heartbeat may be retired. The runner is never told any of it.
+   *
+   * A page whose rows are all LOCKED elsewhere is NOT deferred. These paths select with SKIP
+   * LOCKED, so such a page looks empty (selected == 0) and the caller then requests heartbeat
+   * retirement; the retirement DELETE's own NOT EXISTS guard, which sees locked rows too, is what
+   * keeps the heartbeat, and the next pass recovers the rows.
+   *
+   * moreToDo is set by the method itself, since the method is the one that knows the batch size.
+   *
+   * Independent work is never aggregated into one outcome. The retention and reporting-resubmission
+   * methods each act on ONE table per call, named by the enums below, and the maintenance daemon
+   * registers one routine per table: a table whose transaction fails then affects only its own
+   * progress, never the healthy tables'. Passing the table as an enum also keeps every table name
+   * inside this class, out of any caller and out of the SQL that is built from it.
+   */
+
+  /// The failed job queue tables deleteOldFailedQueues() applies the retention to.
+  enum class FailedQueueTable { Archive, RepackArchive, RepackRetrieve, Retrieve };
+
+  /// The active queue tables resubmitInactiveReporting() resets abandoned reports in.
+  enum class ReportingQueueTable { Archive, Retrieve };
+
+  /// Every value of the enums above, so the daemon can register one routine per table without
+  /// duplicating the list.
+  static std::vector<FailedQueueTable> allFailedQueueTables();
+  static std::vector<ReportingQueueTable> allReportingQueueTables();
+
+  /// The SQL table name behind an enum value, used for the statements and for naming the routine
+  /// that owns it in logs and telemetry.
+  static const char* tableName(FailedQueueTable table);
+  static const char* tableName(ReportingQueueTable table);
+
+  /**
    * @brief Cleans up pending queues for inactive mounts.
    *
    * For jobs in PENDING queues that are still assigned to inactive mounts,
@@ -427,13 +464,14 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return Number of jobs updated.
+   * @return RunOutcome: committed == selected == rows whose MOUNT_ID was cleared and
+   *         committed; deferred on rollback.
    */
-  uint64_t handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                            size_t batchSize,
-                                            bool isArchive,
-                                            bool isRepack,
-                                            log::LogContext& lc);
+  RunOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                              size_t batchSize,
+                                              bool isArchive,
+                                              bool isRepack,
+                                              log::LogContext& lc);
 
   /**
    * @brief Requeues jobs from active queues associated with inactive mounts.
@@ -449,13 +487,15 @@ public:
    * @param isRepack     True for repack queues.
    * @param lc           Logging context.
    *
-   * @return Number of jobs selected for requeueing.
+   * @return RunOutcome: selected == rows the batch picked up, committed == rows durably
+   *         requeued, deferred when a read or a transaction failed (so the caller keeps the
+   *         heartbeat and retries next cycle instead of looping on it).
    */
-  uint64_t handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                           size_t batchSize,
-                                           bool isArchive,
-                                           bool isRepack,
-                                           log::LogContext& lc);
+  RunOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                             size_t batchSize,
+                                             bool isArchive,
+                                             bool isRepack,
+                                             log::LogContext& lc);
 
   /**
    * @brief Deletes old entries from failed job queue tables.
@@ -468,7 +508,8 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    */
-  void deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome
+  deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, FailedQueueTable table, log::LogContext& lc);
 
   /**
    * @brief Reactivates rows for reporting
@@ -479,7 +520,8 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    */
-  void resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome
+  resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, ReportingQueueTable table, log::LogContext& lc);
 
   /**
    * @brief Removes stale mount last-fetch records.
@@ -492,7 +534,7 @@ public:
    * @param batchSize    Maximum number of rows to delete per batch.
    * @param lc           Logging context.
    */
-  void cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
    * @brief Deletes mount last-fetch records for specific dead mounts and queue types.

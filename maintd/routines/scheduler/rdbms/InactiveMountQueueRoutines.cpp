@@ -8,13 +8,11 @@
 namespace cta::maintd {
 
 InactiveMountQueueRoutineBase::InactiveMountQueueRoutineBase(log::LogContext& lc,
-                                                             catalogue::Catalogue& catalogue,
                                                              RelationalDB& pgs,
                                                              size_t batchSize,
                                                              const std::string& routineName,
                                                              uint64_t inactiveTimeLimit)
     : m_lc(lc),
-      m_catalogue(catalogue),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
       m_routineName(routineName),
@@ -49,8 +47,10 @@ void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool i
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, false /* isPending */);
-  uint64_t njobs = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
-  if (njobs == 0 && !deadMountIds.empty()) {
+  auto outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
+  // Retire the heartbeat only on a clean, genuinely empty check - never on a deferred/failed batch,
+  // where selected==0 would otherwise look like "nothing left".
+  if (outcome.isCleanAndEmpty() && !deadMountIds.empty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_lc);
   }
 }
@@ -59,53 +59,37 @@ void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool 
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
-  uint64_t njobs =
-    m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
-  if (njobs == 0 && !deadMountIds.empty()) {
+  auto outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
+  if (outcome.isCleanAndEmpty() && !deadMountIds.empty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
   }
 }
 
 ArchiveInactiveMountActiveQueueRoutine::ArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                                                               catalogue::Catalogue& catalogue,
                                                                                RelationalDB& pgs,
                                                                                size_t batchSize,
                                                                                uint64_t inactiveTimeLimit)
-    : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
-                                    pgs,
-                                    batchSize,
-                                    "ArchiveInactiveMountActiveQueueRoutine",
-                                    inactiveTimeLimit) {}
+    : InactiveMountQueueRoutineBase(lc, pgs, batchSize, "ArchiveInactiveMountActiveQueueRoutine", inactiveTimeLimit) {}
 
 void ArchiveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(true /* isArchive */, false /* isRepack */);
-};
+}
 
 RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                                                                 catalogue::Catalogue& catalogue,
                                                                                  RelationalDB& pgs,
                                                                                  size_t batchSize,
                                                                                  uint64_t inactiveTimeLimit)
-    : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
-                                    pgs,
-                                    batchSize,
-                                    "RetrieveInactiveMountActiveQueueRoutine",
-                                    inactiveTimeLimit) {}
+    : InactiveMountQueueRoutineBase(lc, pgs, batchSize, "RetrieveInactiveMountActiveQueueRoutine", inactiveTimeLimit) {}
 
 void RetrieveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(false /* isArchive */, false /* isRepack */);
-};
+}
 
-RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActiveQueueRoutine(
-  log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
-  RelationalDB& pgs,
-  size_t batchSize,
-  uint64_t inactiveTimeLimit)
+RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
+                                                                                             RelationalDB& pgs,
+                                                                                             size_t batchSize,
+                                                                                             uint64_t inactiveTimeLimit)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackRetrieveInactiveMountActiveQueueRoutine",
@@ -113,16 +97,13 @@ RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActive
 
 void RepackRetrieveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(false /* isArchive */, true /* isRepack */);
-};
+}
 
-RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQueueRoutine(
-  log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
-  RelationalDB& pgs,
-  size_t batchSize,
-  uint64_t inactiveTimeLimit)
+RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
+                                                                                           RelationalDB& pgs,
+                                                                                           size_t batchSize,
+                                                                                           uint64_t inactiveTimeLimit)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackArchiveInactiveMountActiveQueueRoutine",
@@ -130,48 +111,35 @@ RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQu
 
 void RepackArchiveInactiveMountActiveQueueRoutine::execute() {
   handleInactiveMountActiveQueueRoutine(true /* isArchive */, true /* isRepack */);
-};
+}
 
 ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                                                 catalogue::Catalogue& catalogue,
                                                                                  RelationalDB& pgs,
                                                                                  size_t batchSize,
                                                                                  uint64_t inactiveTimeLimit)
-    : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
-                                    pgs,
-                                    batchSize,
-                                    "ArchiveInactiveMountPendingQueueRoutine",
-                                    inactiveTimeLimit) {}
+    : InactiveMountQueueRoutineBase(lc, pgs, batchSize, "ArchiveInactiveMountPendingQueueRoutine", inactiveTimeLimit) {}
 
 void ArchiveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */);
-};
+}
 
 RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                                                   catalogue::Catalogue& catalogue,
                                                                                    RelationalDB& pgs,
                                                                                    size_t batchSize,
                                                                                    uint64_t inactiveTimeLimit)
-    : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
-                                    pgs,
-                                    batchSize,
-                                    "RetrieveInactiveMountPendingQueueRoutine",
-                                    inactiveTimeLimit) {}
+    : InactiveMountQueueRoutineBase(lc, pgs, batchSize, "RetrieveInactiveMountPendingQueueRoutine", inactiveTimeLimit) {
+}
 
 void RetrieveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */);
-};
+}
 
 RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendingQueueRoutine(
   log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
   RelationalDB& pgs,
   size_t batchSize,
   uint64_t inactiveTimeLimit)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackRetrieveInactiveMountPendingQueueRoutine",
@@ -179,16 +147,13 @@ RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendi
 
 void RepackRetrieveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */);
-};
+}
 
-RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(
-  log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
-  RelationalDB& pgs,
-  size_t batchSize,
-  uint64_t inactiveTimeLimit)
+RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
+                                                                                             RelationalDB& pgs,
+                                                                                             size_t batchSize,
+                                                                                             uint64_t inactiveTimeLimit)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackArchiveInactiveMountPendingQueueRoutine",
@@ -196,6 +161,6 @@ RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPending
 
 void RepackArchiveInactiveMountPendingQueueRoutine::execute() {
   handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */);
-};
+}
 
 }  // namespace cta::maintd

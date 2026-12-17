@@ -10,10 +10,13 @@ namespace cta::maintd {
 DeleteOldFailedQueuesRoutine::DeleteOldFailedQueuesRoutine(log::LogContext& lc,
                                                            RelationalDB& pgs,
                                                            size_t batchSize,
-                                                           uint64_t inactiveTimeLimit)
+                                                           uint64_t inactiveTimeLimit,
+                                                           RelationalDB::FailedQueueTable table)
     : m_lc(lc),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
+      m_table(table),
+      m_routineName(std::string("DeleteOldFailedQueuesRoutine:") + RelationalDB::tableName(table)),
       m_inactiveTimeLimit(inactiveTimeLimit) {
   log::ScopedParamContainer params(m_lc);
   params.add("batchSize", m_batchSize);
@@ -36,12 +39,13 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
 };
 
 void DeleteOldFailedQueuesRoutine::execute() {
-  // only rows older than 2 weeks will be deleted from the FAILED tables
-  m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_lc);
+  // Only rows older than the configured retention are deleted, from this routine's table alone.
+  m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_table, m_lc);
 };
 
 void CleanMountLastFetchTimeRoutine::execute() {
-  // Cleaning MOUNT_QUEUE_LAST_FETCH table from MOUNT IDs which were inactive for more than m_inactiveTimeLimit
+  // Cleaning MOUNT_QUEUE_LAST_FETCH of mount IDs inactive for more than m_inactiveTimeLimit that own
+  // no jobs any more.
   m_RelationalDB.cleanOldMountLastFetchTimes(m_inactiveTimeLimit, m_batchSize, m_lc);
 };
 

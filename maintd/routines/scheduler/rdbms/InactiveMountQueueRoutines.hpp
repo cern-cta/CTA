@@ -1,17 +1,13 @@
 /*
- * SPDX-FileCopyrightText: 2025 CERN
+ * SPDX-FileCopyrightText: 2021 CERN
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 #pragma once
 
-#include "catalogue/Catalogue.hpp"
 #include "common/log/LogContext.hpp"
 #include "maintd/IRoutine.hpp"
-#include "rdbms/Conn.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
-
-#include <unordered_map>
 
 namespace cta::maintd {
 
@@ -57,7 +53,7 @@ public:
   /**
    * @brief Handles cleanup of ACTIVE queues for inactive mounts.
    *
-   * Requeues jobs owned by inactive mounts from ACTIVE queues back to the
+   * Requeues one batch of jobs owned by inactive mounts from ACTIVE queues back to the
    * corresponding PENDING queues. Only jobs that have not entered the
    * reporting phase are requeued.
    *
@@ -69,7 +65,7 @@ public:
   /**
    * @brief Handles cleanup of PENDING queues for inactive mounts.
    *
-   * Clears mount assignments for jobs in PENDING queues that still reference
+   * Clears mount assignments for one batch of jobs in PENDING queues that still reference
    * inactive mounts, allowing them to be rescheduled to new mounts.
    *
    * @param isArchive  True for archive queues, false for retrieve queues.
@@ -84,21 +80,19 @@ protected:
    * @brief Constructs a base inactive-mount queue cleanup routine.
    *
    * @param lc                 Logging context.
-   * @param catalogue          CTA catalogue interface.
-   * @param pgs                Scheduler relational database interface.
+   * @param pgs                Scheduler relational database interface (also serves the catalogue
+   *                           reads of the dead-mount discovery and reconciliation).
    * @param batchSize          Maximum number of jobs processed per iteration.
    * @param routineName        Name of the routine.
    * @param inactiveTimeLimit  Inactivity threshold in seconds.
    */
   InactiveMountQueueRoutineBase(log::LogContext& lc,
-                                catalogue::Catalogue& catalogue,
                                 RelationalDB& pgs,
                                 size_t batchSize,
                                 const std::string& routineName,
                                 uint64_t inactiveTimeLimit);
 
   cta::log::LogContext& m_lc;
-  catalogue::Catalogue& m_catalogue;
   cta::RelationalDB& m_RelationalDB;
   size_t m_batchSize;
   std::string m_routineName;
@@ -108,89 +102,81 @@ protected:
 class ArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   ArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                         catalogue::Catalogue& catalogue,
                                          RelationalDB& pgs,
                                          size_t batchSize,
                                          uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class RetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                          catalogue::Catalogue& catalogue,
                                           RelationalDB& pgs,
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class RepackRetrieveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackRetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                                catalogue::Catalogue& catalogue,
                                                 RelationalDB& pgs,
                                                 size_t batchSize,
                                                 uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class RepackArchiveInactiveMountActiveQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                               catalogue::Catalogue& catalogue,
                                                RelationalDB& pgs,
                                                size_t batchSize,
                                                uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class ArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                          catalogue::Catalogue& catalogue,
                                           RelationalDB& pgs,
                                           size_t batchSize,
                                           uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class RetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                           catalogue::Catalogue& catalogue,
                                            RelationalDB& pgs,
                                            size_t batchSize,
                                            uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class RepackRetrieveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackRetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                 catalogue::Catalogue& catalogue,
                                                  RelationalDB& pgs,
                                                  size_t batchSize,
                                                  uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 class RepackArchiveInactiveMountPendingQueueRoutine : public InactiveMountQueueRoutineBase {
 public:
   RepackArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                catalogue::Catalogue& catalogue,
                                                 RelationalDB& pgs,
                                                 size_t batchSize,
                                                 uint64_t inactiveTimeLimit);
 
-  void execute();
+  void execute() final;
 };
 
 }  // namespace cta::maintd
