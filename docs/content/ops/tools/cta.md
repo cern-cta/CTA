@@ -62,10 +62,6 @@ The commands managing CTA resources connect to the admin API, which has no defau
 The connection uses TLS, and trusts the certificate authorities of the system unless `ca_cert_file` is set.
 See [Authentication Configuration](../deploy-and-configure/configuration/authentication.md) for the settings of the API.
 
-!!! warning "Deprecated"
-    `backend = "CTA_ADMIN"` runs the `cta-admin` command instead, with the settings in `[backends.CTA_ADMIN]`. It will be removed.
-    `cta-admin` then authenticates with JWT or Kerberos too, as set in its own [configuration](../deploy-and-configure/configuration/admin-frontend.md#client-side-configuration): SSS keytabs only work with the `cta-admin` of the CTA versions before 6.
-
 ### Reference configuration file
 
 An example file is shipped with the package; you can dump it from the install directory:
@@ -85,7 +81,6 @@ An example file is shipped with the package; you can dump it from the install di
 | Variable | Effect |
 | --- | --- |
 | `KRB5CCNAME` | Credential cache with the Kerberos ticket, if it is not the default one of the system. |
-| `CTAXrdSecSSSKT` | Only with the deprecated `CTA_ADMIN` backend and the `cta-admin` of the CTA versions before 6: overrides the SSS keytab path. Takes precedence over `[backends.CTA_ADMIN].sss_keytab_file` when set and readable. |
 
 ## Usage
 

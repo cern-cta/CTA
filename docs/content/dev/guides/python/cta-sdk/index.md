@@ -3,7 +3,6 @@
 `cta-sdk` provides a typed Python interface for administering CTA resources.
 Its `CtaClient` exposes resource DAOs such as `TapeDao` and `DriveDao`, which return typed models.
 The `GRPC` backend connects to the admin API of the frontend through the Rust client of CTA.
-The `CTA_ADMIN` backend, which is deprecated, runs `cta-admin` and parses its output for the caller.
 
 The SDK supports streaming results, authentication with JWT tokens or Kerberos, and backend interfaces defined with Python protocols.
 
@@ -11,7 +10,6 @@ The SDK supports streaming results, authentication with JWT tokens or Kerberos, 
 ```mermaid
 flowchart
     subgraph PYTHON SDK
-        cli[[Cli implementation]]
         grpc[["gRPC implementation (Rust client)"]]
         interface(Cta Client Interface)
     end
@@ -20,15 +18,12 @@ flowchart
 
 
     frontend[\Frontend/]
-    cta_admin[cta-admin]
     catalogue[(Catalogue)]
     object_store[(ObjectStore)]
 
-    cli -- through --> cta_admin -- queries --> frontend
     grpc -- queries --> frontend
     frontend .-> catalogue & object_store 
     interface --> grpc
-    interface --> cli
 
     external-tool --> interface
 
@@ -38,7 +33,7 @@ flowchart
 ### Code structure
 
 `CtaClient` exposes a DAO for each supported CTA resource.  
-Diagram here only shows one daos/resource (`drive`) with two different "backends" implementation examples (`CLI` and `NOOP`).
+Diagram here only shows one daos/resource (`drive`) with two different "backends" implementation examples (`GRPC` and `MOCK`).
 
 ```mermaid
 classDiagram
@@ -59,6 +54,8 @@ classDiagram
         +down(string name,string reason = None)
     }
 
+    class NativeDriveDao["DriveDao (Rust client)"]
+
     class Drive{
         +name: str
         +logical_library: str
@@ -68,15 +65,15 @@ classDiagram
 
     CtaClient --> DriveDao : drive
 
-    CtaClient <|-- CtaClientCtaAdmin: implements
-    CtaClient <|-- CtaClientNOOP: implements
+    CtaClient <|-- CtaClientGrpc: implements
+    CtaClient <|-- CtaClientMock: implements
 
-    CtaClientCtaAdmin --> DriveDaoCtaAdmin : drive
-    CtaClientNOOP --> DriveDaoNOOP : drive
+    CtaClientGrpc --> NativeDriveDao : drive
+    CtaClientMock --> DriveDaoMock : drive
 
 
-    DriveDao <|-- DriveDaoCtaAdmin: implements
-    DriveDao <|-- DriveDaoNOOP: implements
+    DriveDao <|-- NativeDriveDao: implements
+    DriveDao <|-- DriveDaoMock: implements
 
 ```
 
@@ -91,7 +88,6 @@ Select a backend with the `get_cta_client` factory function:
 | Backend | Use |
 | --- | --- |
 | `GRPC` | All resources, through the admin API. |
-| `CTA_ADMIN` | Deprecated. All resources, through the `cta-admin` command, which cannot restore the files of the recycle bin. |
 | `MOCK` | Local development and tests, without a CTA instance. |
 
 !!! note "See also"
@@ -112,7 +108,7 @@ Select a backend with the `get_cta_client` factory function:
 
 ## configuration
 
-The only configuration provided for now, is during the backend instantiation when getting a CtaClient object. The backend can be configured by passing parameters to the `get_cta_client()` function, or directly by using the corresponding CtaClient implementation as `CtaClientCtaAdmin`.
+The only configuration provided for now, is during the backend instantiation when getting a CtaClient object. The backend can be configured by passing parameters to the `get_cta_client()` function, or directly by using the corresponding CtaClient implementation, such as `CtaClientGrpc`.
 
 The `GRPC` backend authenticates with a JWT token, read from a file when the first command opens the connection:
 
@@ -144,40 +140,8 @@ Each command then starts with a negotiation, as the frontend accepts a Kerberos 
 
 The timeout applies to the connection, to the answer to a command, and to each record of a listing rather than to the whole listing.
 
-The deprecated `CTA_ADMIN` backend has its own settings. The SSS keytab is only used by the `cta-admin` of the CTA versions before 6: the later ones authenticate with JWT or Kerberos, as set in `cta_conf_file`.
-
-??? Example
-    ```python
-    from cta.sdk import get_cta_client
-
-    # Create client with custom configuration
-    cta_client = get_cta_client(
-        "CTA_ADMIN",
-        exec_path="/usr/bin/cta-admin",        # Path to cta-admin executable
-        timeout=60,                             # Command timeout in seconds (default: 60)
-        sss_keytab_file="/etc/cta/tape-local.sss.keytab",  # XRootD SSS keytab, before CTA 6
-        cta_conf_file="/etc/cta/cta-cli.conf"  # Optional CTA configuration file to specify the frontend to talk too
-    )
-    ```
-
 !!! note
     See also [CtaClient reference](../../../../api/python/cta-sdk/reference/client.md).
-
-`CTAXrdSecSSSKT` environment variable can be used to override the keytab file location.
-
-??? Example
-    ```python
-    import os
-
-    # Override keytab file location
-    os.environ['CTAXrdSecSSSKT'] = '/path/to/custom.keytab'
-
-    # Create client - will use the custom keytab if readable
-    cta_client = get_cta_client("CTA_ADMIN")
-    ```
-
-!!! note
-    If `CTAXrdSecSSSKT` is set and the file is readable, it takes precedence over the `sss_keytab_file` parameter. If the keytab file is not available or not readable, the SDK does not set a keytab override.
 
 ## Native module
 

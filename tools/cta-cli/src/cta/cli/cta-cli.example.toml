@@ -33,13 +33,6 @@ cta_catalogue_conn_file = "/etc/cta/cta-catalogue.conf"
   # ca_cert_file = "/etc/cta/admin-ca.pem"             # instead of the CAs of the system
   # server_name_override = "cta-admin-api.example.org" # if the certificate has another name than the endpoint
 
-# Deprecated: used with backend = "CTA_ADMIN"
-[backends.CTA_ADMIN]
-  exec_path = "/usr/bin/cta-admin-grpc"
-  timeout   = 60
-  # sss_keytab_file = "/etc/cta/tape-local.keytab" # only for the cta-admin of the CTA versions before 6
-  # cta_conf_file = "/etc/cta/cta-cli.conf"
-
 [backends.MOCK]
   root_dir = "lib/python/cta-sdk/tests/unit/cta/sdk/daos/mock/data"
 

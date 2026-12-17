@@ -16,7 +16,6 @@ class BackendError(CtaSdkError):
     def __init__(
         self,
         error: str,
-        return_code: int | None = None,
         request_info: Any = None,
         *args: object,
         grpc_status: str | None = None,
@@ -25,18 +24,15 @@ class BackendError(CtaSdkError):
 
         Args:
             error: What went wrong.
-            return_code: Exit code of `cta-admin`, with the CTA_ADMIN backend.
             request_info: The command which failed, if known.
             *args: Additional arguments of the exception.
             grpc_status: Name of the gRPC status (e.g. `UNAVAILABLE`), with the GRPC backend. None if the error is not
                 the status of a call.
         """
         self.error = error
-        self.return_code = return_code
         self.request_info = request_info
         self.grpc_status = grpc_status
-        code = return_code if grpc_status is None else grpc_status
-        detail = "" if code is None else f" ({code})"
+        detail = "" if grpc_status is None else f" ({grpc_status})"
         super().__init__(f"CTA Backend critical error{detail}: {error.strip()}", *args)
 
 
@@ -45,12 +41,6 @@ class UserError(BackendError):
 
     The error message specifies the reason for the rejection.
     """
-
-    #: Exit code used by `cta-admin` for errors caused by the user's command.
-    RETURN_CODE = 2
-
-    def __init__(self, error: str, request_info: Any = None, *args: object, grpc_status: str | None = None) -> None:
-        super().__init__(error, self.RETURN_CODE, request_info, *args, grpc_status=grpc_status)
 
 
 class ResourceNotFoundError(CtaSdkError):

@@ -58,13 +58,16 @@ def cta(ctx: click.Context, format: str, verbose: int, config_file: Path | None)
     """
     log_level = {0: None, 1: "INFO"}.get(verbose, "DEBUG")
 
-    config = (
-        CtaConfigLoader(AppConfig)
-        .load_from_toml(config_file, file_exist_error="ignore")
-        .set("display", "format", value=format)
-        .set("logging", "level", value=log_level)
-        .get_safe_config()
-    )
+    try:
+        config = (
+            CtaConfigLoader(AppConfig)
+            .load_from_toml(config_file, file_exist_error="ignore")
+            .set("display", "format", value=format)
+            .set("logging", "level", value=log_level)
+            .get_safe_config()
+        )
+    except ValueError as exc:
+        raise click.ClickException(f"Invalid configuration {config_file}: {exc}") from exc
 
     configure_logging(config.logging)
 

@@ -112,8 +112,6 @@ class RecycleBinTapeFileDao(Protocol):
         The copy is identified by the tape, the disk instance, the archive file ID and the copy number of `file`. It is
         attached to the disk file ID of `file`, which must be the new one if the disk file was created again.
 
-        The CTA_ADMIN backend does not support this operation.
-
         Args:
             file: The tape copy to restore, usually the `file` of a recycle bin entry.
 

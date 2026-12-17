@@ -37,7 +37,7 @@ class TapeFileDaoMock(TapeFileDao):
     Note:
         Files are keyed on disk by (archive_id, vid, fseq), but the Dao looks them up by
         (archive_id, vid) or by disk file, so every operation scans the directory rather than
-        addressing a file directly. Prefer `list` over repeated `get`, as with the CTA_ADMIN backend.
+        addressing a file directly. Prefer `list` over repeated `get`.
     """
 
     resource_type = File

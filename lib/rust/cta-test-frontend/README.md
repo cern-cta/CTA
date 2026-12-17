@@ -4,7 +4,7 @@ A frontend answering the admin commands, the workflow events and the health chec
 It is never installed nor packaged.
 
 ```shell
-cargo run -p cta-test-frontend -- --data lib/python/cta-sdk/tests/unit/cta/sdk/daos/cta_admin/data --record calls.jsonl
+cargo run -p cta-test-frontend -- --data lib/python/cta-sdk/tests/unit/cta/sdk/native/data --record calls.jsonl
 ```
 
 With the `kerberos` feature and its `--kerberos` option, it only accepts the admin commands authenticated with Kerberos.

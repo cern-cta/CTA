@@ -7,28 +7,23 @@ This module provides a factory function for instantiating the appropriate
 CtaClient implementation based on the requested backend.
 """
 
-import warnings
 from importlib import import_module
 from typing import Any, Literal
 
 from cta.sdk.client.admin_grpc import CtaClientGrpc
-from cta.sdk.client.cta_admin import CtaClientCtaAdmin
 from cta.sdk.client.protocol import CtaClient
 
 
-def get_cta_client(backend: Literal["CTA_ADMIN", "GRPC", "MOCK"], *args: Any, **kwargs: Any) -> CtaClient:
+def get_cta_client(backend: Literal["GRPC", "MOCK"], *args: Any, **kwargs: Any) -> CtaClient:
     """Return a concrete CtaClient instance for the given backend.
 
     Factory function that selects and instantiates the appropriate
     CtaClient subclass based on the `backend` identifier.
 
     Args:
-        backend: Name of the backend to use: `"GRPC"`, `"MOCK"`, or `"CTA_ADMIN"`, which is deprecated.
+        backend: Name of the backend to use: `"GRPC"` or `"MOCK"`.
         *args: Positional arguments forwarded to the client constructor.
         **kwargs: Keyword arguments forwarded to the client constructor.
-            For `"CTA_ADMIN"` backend, see
-            [CtaClientCtaAdmin][cta.sdk.client.cta_admin.CtaClientCtaAdmin] for accepted
-            parameters.
             For `"GRPC"` backend, see
             [CtaClientGrpc][cta.sdk.client.admin_grpc.CtaClientGrpc] for accepted
             parameters.
@@ -53,10 +48,7 @@ def get_cta_client(backend: Literal["CTA_ADMIN", "GRPC", "MOCK"], *args: Any, **
         client = get_cta_client("GRPC", "cta-admin-api.example.org:17017", jwt_token_file="/etc/cta/token.jwt")
         ```
     """
-    if backend == "CTA_ADMIN":
-        warnings.warn("The CTA_ADMIN backend is deprecated, use GRPC instead", DeprecationWarning, stacklevel=2)
-        return CtaClientCtaAdmin(*args, **kwargs)
-    elif backend == "GRPC":
+    if backend == "GRPC":
         return CtaClientGrpc(*args, **kwargs)
     elif backend == "MOCK":
         try:

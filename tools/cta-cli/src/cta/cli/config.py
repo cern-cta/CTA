@@ -50,24 +50,6 @@ class GrpcBackendConfig:
 
 
 @dataclass
-class AdminBackendConfig:
-    """Configuration of the CTA_ADMIN backend, which is deprecated.
-
-    Attributes:
-        exec_path: Path to the cta-admin executable for backend operations.
-        timeout: Command execution timeout in seconds.
-        retry: Number of retry attempts for failed operations.
-        sss_keytab_file: Path to the XRootD SSS keytab, only used by the `cta-admin` of the CTA versions before 6.
-        cta_conf_file: Path to CTA Cli configuration file.
-    """
-
-    exec_path: str = "/usr/bin/cta-admin"
-    timeout: int = 60
-    sss_keytab_file: str | None = None
-    cta_conf_file: str | None = None
-
-
-@dataclass
 class MockBackendConfig:
     """Configuration for MOCK backend execution.
 
@@ -84,12 +66,10 @@ class BackendsConfig:
 
     Attributes:
         GRPC: Configuration for the GRPC backend.
-        CTA_ADMIN: Configuration for the CTA_ADMIN backend.
         MOCK: Configuration for the MOCK backend.
     """
 
     GRPC: GrpcBackendConfig = field(default_factory=GrpcBackendConfig)
-    CTA_ADMIN: AdminBackendConfig = field(default_factory=AdminBackendConfig)
     MOCK: MockBackendConfig = field(default_factory=MockBackendConfig)
 
 
@@ -165,7 +145,7 @@ class AppConfig:
     Attributes:
         display: Display configuration for output formatting.
         logging: Logging configuration for console and file logging.
-        backend: Selected backend type: "GRPC", "MOCK", or "CTA_ADMIN", which is deprecated.
+        backend: Selected backend type: "GRPC" or "MOCK".
         backends: Container for all backend configurations.
         cta_catalogue_conn_file: Path to CTA catalogue connection configuration file.
         tape_server: Configuration for tape server interactions.
@@ -174,7 +154,7 @@ class AppConfig:
 
     display: DisplayConfig = field(default_factory=DisplayConfig)
     logging: LoggingConfiguration = field(default_factory=lambda: LoggingConfiguration(level="INFO"))
-    backend: Literal["GRPC", "CTA_ADMIN", "MOCK"] = "GRPC"
+    backend: Literal["GRPC", "MOCK"] = "GRPC"
     backends: BackendsConfig = field(default_factory=BackendsConfig)
     cta_catalogue_conn_file: str = "/etc/cta/cta-catalogue.conf"
     tape_server: TapeServerConfig = field(default_factory=TapeServerConfig)
@@ -188,8 +168,13 @@ class AppConfig:
         Returns:
             Self for method chaining.
         """
-        if self.backend not in ["GRPC", "CTA_ADMIN", "MOCK"]:
-            raise ValueError(f"Unknown backend {self.backend!r} selected, possible options are: GRPC, CTA_ADMIN, MOCK")
+        if str(self.backend) == "CTA_ADMIN":
+            raise ValueError(
+                'The CTA_ADMIN backend was removed: set `backend = "GRPC"`, and the endpoint and authentication of the '
+                "admin API in [backends.GRPC]"
+            )
+        if self.backend not in ["GRPC", "MOCK"]:
+            raise ValueError(f"Unknown backend {self.backend!r} selected, possible options are: GRPC, MOCK")
         if self.backend == "MOCK" and self.backends.MOCK.root_dir is NOT_SET:
             raise ValueError("MOCK backend selected but not root_dir config provided")
         return self

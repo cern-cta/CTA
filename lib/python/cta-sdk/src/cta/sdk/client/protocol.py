@@ -7,7 +7,7 @@ Abstract interface for CTA client implementations.
 This module defines the CtaClient Protocol, which specifies the interface that all
 CTA client implementations must follow. The design is based on the Abstract Factory
 pattern, providing a unified way to access different backend implementations
-(e.g., Cli, GRPC) while maintaining a consistent API.
+(e.g., GRPC, MOCK) while maintaining a consistent API.
 
 The CtaClient Protocol provides access to 22 different Data Access Objects (Daos),
 each responsible for managing a specific type of CTA resource. These Daos provide
@@ -58,7 +58,7 @@ class CtaClient(Protocol):
     update, and delete resources of that type.
 
     The CtaClient itself is designed as a Protocol rather than a concrete base class
-    to allow flexible implementation across different backends (Cli, GRPC, etc.)
+    to allow flexible implementation across different backends (GRPC, MOCK, etc.)
     while maintaining a consistent, type-safe interface.
 
     Example:
@@ -71,7 +71,7 @@ class CtaClient(Protocol):
 
     See Also:
         [get_cta_client][cta.sdk.factory.get_cta_client]: Factory function to create client instances
-        CtaClientCtaAdmin: Cli backend implementation
+        [CtaClientGrpc][cta.sdk.client.admin_grpc.CtaClientGrpc]: Implementation connecting to the admin API
     """
 
     @property

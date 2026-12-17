@@ -28,12 +28,11 @@ flowchart
         tpsrv_ctrl[Library &amp; Drive controllers]
     end
 
-    cta_admin[cta-admin]
     frontend[\CTA Frontend/]
 
     operator -- click --> commands
     commands --> ctx --> sdk_iface
-    sdk_iface -- through --> cta_admin --> frontend
+    sdk_iface --> frontend
     commands --> display
     ctx --> config
     ctx --> logging

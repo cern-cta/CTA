@@ -77,7 +77,7 @@ class RecycleBinTapeFileDaoMock(RecycleBinTapeFileDao):
             max_deletion_time,
         )
         if all(option is None for option in options):
-            raise BackendError("Must specify at least one search option", 1, "recycletf ls")
+            raise BackendError("Must specify at least one search option", "recycletf ls")
 
         min_time = None if min_deletion_time is None else _as_datetime(min_deletion_time)
         max_time = None if max_deletion_time is None else _as_datetime(max_deletion_time)

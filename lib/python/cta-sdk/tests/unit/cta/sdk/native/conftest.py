@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cta.sdk.client.admin_grpc import CtaClientGrpc
 
 _REPOSITORY = Path(__file__).parents[8]
-DATA = Path(__file__).parents[1] / "daos" / "cta_admin" / "data"
+DATA = Path(__file__).parent / "data"
 
 # The name in the certificate of the test frontend
 HOST = "frontend.example.org"

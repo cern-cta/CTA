@@ -3,7 +3,6 @@
 
 """Tests for the GRPC backend against the test frontend."""
 
-import json
 import os
 import signal
 import threading
@@ -13,11 +12,9 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 from cta.sdk.client.admin_grpc import CtaClientGrpc
-from cta.sdk.daos import cta_admin
 from cta.sdk.exceptions import BackendError, ResourceConflictError, ResourceNotFoundError, UserError
 from cta.sdk.factory import get_cta_client
 from cta.sdk.models import (
@@ -30,7 +27,7 @@ from cta.sdk.models import (
     VerificationStatus,
 )
 
-from .conftest import DATA, Frontend
+from .conftest import Frontend
 
 StartFrontend = Callable[..., Frontend]
 
@@ -46,49 +43,6 @@ def test_factory(frontend: Frontend):
     client = get_cta_client("GRPC", frontend.url, jwt_token_file=str(frontend.token_file))
     assert isinstance(client, CtaClientGrpc)
     assert len(list(client.tape_pool.list())) > 0
-
-
-# The DAO of the CTA_ADMIN backend and the sample of the records of each resource
-_RESOURCES = {
-    "activity_mount_rule": (cta_admin.ActivityMountRuleDaoCtaAdmin, "activity_mount_rules.jsonl"),
-    "admin_user": (cta_admin.AdminUserDaoCtaAdmin, "admin_users.jsonl"),
-    "archive_route": (cta_admin.ArchiveRouteDaoCtaAdmin, "archive_routes.jsonl"),
-    "disk_instance": (cta_admin.DiskInstanceDaoCtaAdmin, "disk_instances.jsonl"),
-    "disk_instance_space": (cta_admin.DiskInstanceSpaceDaoCtaAdmin, "disk_instance_spaces.jsonl"),
-    "disk_system": (cta_admin.DiskSystemDaoCtaAdmin, "disk_systems.jsonl"),
-    "drive": (cta_admin.DriveDaoCtaAdmin, "drives.jsonl"),
-    "failed_request": (cta_admin.FailedRequestDaoCtaAdmin, "failed_requests.jsonl"),
-    "group_mount_rule": (cta_admin.GroupMountRuleDaoCtaAdmin, "group_mount_rules.jsonl"),
-    "logical_library": (cta_admin.LogicalLibraryDaoCtaAdmin, "logical_libraries.jsonl"),
-    "media_type": (cta_admin.MediaTypeDaoCtaAdmin, "media_types.jsonl"),
-    "mount_policy": (cta_admin.MountPolicyDaoCtaAdmin, "mount_policies.jsonl"),
-    "physical_library": (cta_admin.PhysicalLibraryDaoCtaAdmin, "physical_libraries.jsonl"),
-    "queue": (cta_admin.QueueDaoCtaAdmin, "requests.jsonl"),
-    "recycle_bin_tape_file": (cta_admin.RecycleBinTapeFileDaoCtaAdmin, "recycle_bin_tape_files.jsonl"),
-    "repack_queue": (cta_admin.RepackQueueDaoCtaAdmin, "repacks.jsonl"),
-    "storage_class": (cta_admin.StorageClassDaoCtaAdmin, "storage_classes.jsonl"),
-    "tape": (cta_admin.TapeDaoCtaAdmin, "tapes.jsonl"),
-    "tape_file": (cta_admin.TapeFileDaoCtaAdmin, "tape_files.jsonl"),
-    "tape_pool": (cta_admin.TapePoolDaoCtaAdmin, "tape_pools.jsonl"),
-    "user_mount_rule": (cta_admin.UserMountRuleDaoCtaAdmin, "user_mount_rules.jsonl"),
-    "virtual_organization": (cta_admin.VirtualOrganizationDaoCtaAdmin, "virtual_organizations.jsonl"),
-}
-
-
-@pytest.mark.parametrize("resource", _RESOURCES)
-def test_same_models_as_cta_admin(frontend: Frontend, resource: str):
-    """Both backends convert the same records of the frontend into the same models."""
-    dao, file = _RESOURCES[resource]
-    records = [json.loads(line) for line in (DATA / file).read_text().splitlines()]
-    wrapper = MagicMock()
-    for method in (wrapper.iter, wrapper.list, wrapper.iter_per_disk_file_id):
-        method.return_value = records
-    wrapper.run_streaming_command.return_value = [json.dumps(record) for record in records]
-    expected = list(dao(wrapper).list())
-    assert len(expected) > 1
-    models = list(getattr(frontend.client(), resource).list())
-    assert models == expected
-    assert [model.key() for model in models] == [model.key() for model in expected]
 
 
 def test_get(frontend: Frontend):
@@ -214,7 +168,6 @@ def test_deletion_times(frontend: Frontend, time: datetime | int):
 
 
 def test_naive_time_is_local(frontend: Frontend):
-    """As in the CTA_ADMIN backend."""
     time = datetime(2026, 1, 1)
     list(frontend.client().recycle_bin_tape_file.list(min_deletion_time=time))
     [value] = [value for key, value in frontend.calls[0]["options"].items() if "TIME" in key]
@@ -291,7 +244,6 @@ def test_user_error(start_frontend: StartFrontend, call: Callable[[CtaClientGrpc
         call(start_frontend("user-error").client())
     assert error.value.error == "rejected by the test frontend"
     assert error.value.grpc_status == "INVALID_ARGUMENT"
-    assert error.value.return_code == 2
 
 
 def test_api_error(start_frontend: StartFrontend):

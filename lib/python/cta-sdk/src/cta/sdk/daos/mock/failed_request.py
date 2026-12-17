@@ -50,7 +50,7 @@ class FailedRequestDaoMock(FailedRequestDao):
 
     @override
     def summary(self) -> builtins.list[FailedRequestSummary]:
-        # `FailedRequest` carries no scheduler backend name, so unlike the CTA_ADMIN backend the
+        # `FailedRequest` carries no scheduler backend name, so unlike the GRPC backend the
         # summary can only group by request type and leaves scheduler_backend_name empty.
         summaries: dict[RequestType, FailedRequestSummary] = {}
 

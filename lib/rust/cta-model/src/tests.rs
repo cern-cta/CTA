@@ -4,7 +4,7 @@
 //! The helpers of the conversion tests, and the tests of the common types.
 //!
 //! The conversion tests of each group (`<group>/tests.rs`) replay the `cta-admin --jsonl` samples of the `cta-sdk` unit
-//! tests (`lib/python/cta-sdk/tests/unit/cta/sdk/daos/cta_admin/data/`): each sample is parsed into its protobuf
+//! tests (`lib/python/cta-sdk/tests/unit/cta/sdk/native/data/`): each sample is parsed into its protobuf
 //! record, converted, and compared with the model the Python DAO tests expect.
 
 use jiff::Timestamp;

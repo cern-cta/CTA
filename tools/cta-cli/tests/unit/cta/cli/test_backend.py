@@ -4,7 +4,6 @@
 """Tests for the selection and the configuration of the backend."""
 
 import importlib.resources
-import logging
 from pathlib import Path
 
 import click
@@ -14,7 +13,6 @@ from cta.cli.context import AppContext
 from cta.cli.main import cta, run
 from cta.common.config import CtaConfigLoader
 from cta.sdk.client.admin_grpc import CtaClientGrpc
-from cta.sdk.client.cta_admin import CtaClientCtaAdmin
 
 
 def _context(tmp_path: Path, toml: str) -> AppContext:
@@ -45,7 +43,7 @@ def test_example_configuration():
 )
 def test_missing_endpoint_tells_what_to_configure(tmp_path: Path, toml: str):
     context = _context(tmp_path, toml)
-    with pytest.raises(click.ClickException, match=r'\[backends\.GRPC\].*backend = "CTA_ADMIN"'):
+    with pytest.raises(click.ClickException, match=r"not configured.*\[backends\.GRPC\]"):
         _ = context.cta_client
 
 
@@ -55,11 +53,15 @@ def test_invalid_settings(tmp_path: Path):
         _ = context.cta_client
 
 
-def test_cta_admin_is_deprecated(tmp_path: Path, caplog: pytest.LogCaptureFixture):
-    context = _context(tmp_path, 'backend = "CTA_ADMIN"\n')
-    with caplog.at_level(logging.WARNING), pytest.warns(DeprecationWarning, match="CTA_ADMIN"):
-        assert isinstance(context.cta_client, CtaClientCtaAdmin)
-    assert "deprecated" in caplog.text
+def test_removed_backend_tells_what_to_configure(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
+    config = tmp_path / "cta-cli.toml"
+    config.write_text('backend = "CTA_ADMIN"\n[backends.CTA_ADMIN]\nexec_path = "/usr/bin/cta-admin"\n')
+    with pytest.raises(SystemExit) as error:
+        run(["-C", str(config), "-f", "json", "cta-version"])
+    assert error.value.code == 1
+    message = capsys.readouterr().err
+    assert "CTA_ADMIN backend was removed" in message
+    assert "[backends.GRPC]" in message
 
 
 def test_backend_is_only_needed_by_the_commands_using_it(tmp_path: Path, capsys: pytest.CaptureFixture[str]):

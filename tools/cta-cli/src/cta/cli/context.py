@@ -9,7 +9,6 @@ It also manages version detection for the Cli package.
 """
 
 import importlib.util
-import logging
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from functools import cached_property
@@ -27,8 +26,6 @@ try:
     __version__ = version("cta-cli")
 except PackageNotFoundError:
     __version__ = "UNKNOWN"
-
-logger = logging.getLogger(__name__)
 
 EXTRA_TPSRV = importlib.util.find_spec("cta.tapeserver.sdk") is not None
 
@@ -55,11 +52,8 @@ def _create_client(config: AppConfig) -> CtaClient:
     backend = config.backend
     if backend == "GRPC" and config.backends.GRPC.endpoint is NOT_SET:
         raise click.ClickException(
-            "The admin API is not configured: set its endpoint and authentication in [backends.GRPC] of cta-cli.toml. "
-            'To keep using cta-admin for now, set `backend = "CTA_ADMIN"`, which is deprecated.'
+            "The admin API is not configured: set its endpoint and authentication in [backends.GRPC] of cta-cli.toml."
         )
-    if backend == "CTA_ADMIN":
-        logger.warning("The CTA_ADMIN backend is deprecated and will be removed: configure [backends.GRPC] instead")
     try:
         return get_cta_client(backend, **asdict(getattr(config.backends, backend)))
     except ValueError as exc:
