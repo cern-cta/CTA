@@ -108,7 +108,7 @@ private:
   /**
    * Log m_stats parameters into m_logContext with msg at the given level
    */
-  void logWithStat(int level, const std::string& msg, cta::log::ScopedParamContainer& params);
+  void logWithStat(cta::log::Level level, const std::string& msg, cta::log::ScopedParamContainer& params);
 
   /**
    * Number of files a single request to the client might give us.

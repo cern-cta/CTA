@@ -5,8 +5,8 @@
 
 #include "telemetry/CtaOtelLogHandler.hpp"
 
-#include "common/log/Constants.hpp"
 #include "common/log/LogContext.hpp"
+#include "common/log/LogLevel.hpp"
 #include "common/log/Logger.hpp"
 
 #include <opentelemetry/sdk/common/attribute_utils.h>
@@ -14,7 +14,7 @@
 
 namespace cta::telemetry {
 
-int toCtaLogLevel(opentelemetry::sdk::common::internal_log::LogLevel level) noexcept {
+log::Level toCtaLogLevel(opentelemetry::sdk::common::internal_log::LogLevel level) noexcept {
   switch (level) {
     using enum opentelemetry::sdk::common::internal_log::LogLevel;
     case Error:

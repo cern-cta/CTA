@@ -45,7 +45,7 @@ public:
 
 private:
   /// @brief Log the outcome of the request, with its status, reason (if any) and processing time
-  void logOutcome(int priority,
+  void logOutcome(log::Level priority,
                   const std::string& message,
                   const std::string& status,
                   const std::optional<std::string>& reason,

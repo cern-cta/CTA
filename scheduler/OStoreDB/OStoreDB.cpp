@@ -4046,7 +4046,7 @@ void OStoreDB::RetrieveMount::flushAsyncSuccessReports(std::list<cta::SchedulerD
         std::string logMessage =
           "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue request to report for repack."
           " Leaving request to be garbage collected.";
-        int priority = log::ERROR;
+        auto priority = log::ERROR;
         try {
           std::rethrow_exception(fe.failure);
         } catch (cta::exception::NoSuchObject& ex) {
@@ -4111,7 +4111,7 @@ void OStoreDB::RetrieveMount::flushAsyncSuccessReports(std::list<cta::SchedulerD
         std::string logMessage =
           "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue request to report for user."
           " Leaving request to be garbage collected.";
-        int priority = log::ERROR;
+        auto priority = log::ERROR;
         try {
           std::rethrow_exception(fe.failure);
         } catch (cta::exception::NoSuchObject&) {
@@ -4633,7 +4633,7 @@ void OStoreDB::ArchiveJob::failReport(const std::string& failureReason, log::Log
       caAqtr.referenceAndSwitchOwnership(tapepool, insertedElements, lc);
 
       std::string strMsg {"In ArchiveJob::failReport(): stored job in failed container for operator handling."};
-      int iLogLevel = log::INFO;
+      auto iLogLevel = log::INFO;
       if (enQueueingNextStep.nextStep != NextStep::StoreInFailedJobsContainer) {
         iLogLevel = log::ERROR;
         strMsg = "In ArchiveJob::failReport(): stored job in failed container after unexpected next step.";

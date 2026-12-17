@@ -15,7 +15,7 @@ TEST(cta_log_LogLevelTest, ConfiguredNamesMatchOutput) {
   using namespace cta::log;
 
   const struct {
-    int priority;
+    Level priority;
     std::string_view name;
   } cases[] = {
     {CRITICAL, "CRITICAL"},
@@ -34,7 +34,6 @@ TEST(cta_log_LogLevelTest, ConfiguredNamesMatchOutput) {
 TEST(cta_log_LogLevelTest, UnknownLevel) {
   EXPECT_FALSE(cta::log::isValidLogLevel("INVALID"));
   EXPECT_THROW(cta::log::toLogLevel("INVALID"), cta::exception::Exception);
-  EXPECT_TRUE(cta::log::logLevelName(5).empty());
 }
 
 }  // namespace unitTests

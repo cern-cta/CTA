@@ -392,7 +392,9 @@ void TapeReadSingleThread::run() {
 //------------------------------------------------------------------------------
 //TapeReadSingleThread::logWithStat()
 //------------------------------------------------------------------------------
-void TapeReadSingleThread::logWithStat(int level, const std::string& msg, log::ScopedParamContainer& params) {
+void TapeReadSingleThread::logWithStat(cta::log::Level level,
+                                       const std::string& msg,
+                                       log::ScopedParamContainer& params) {
   const auto sessionStats = m_tracker.stats();
   params.add("type", "read")
     .add("tapeVid", m_volInfo.vid)

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "common/log/Constants.hpp"
+#include "common/log/LogLevel.hpp"
 #include "common/log/Param.hpp"
 // Ensure all places using the logger have access to the semantic conventions
 #include "common/semconv/Logging.hpp"
@@ -79,7 +79,7 @@ public:
    * @param programName The name of the program to be prepended to every log message
    * @param logMask     The log mask
    */
-  Logger(std::string_view hostName, std::string_view programName, int logMask);
+  Logger(std::string_view hostName, std::string_view programName, Level logMask);
 
   /**
    * Destructor
@@ -103,11 +103,11 @@ public:
    * @param params   optional parameters of the message
    * @param location source location of where the log statement was executed
    */
-  void operator()(int priority,
+  void operator()(Level priority,
                   std::string_view msg,
                   const std::vector<Param>& params,
                   const std::source_location location = std::source_location::current()) noexcept;
-  void operator()(int priority,
+  void operator()(Level priority,
                   std::string_view msg,
                   std::vector<Param>&& params = std::vector<Param>(),
                   const std::source_location location = std::source_location::current()) noexcept;
@@ -204,7 +204,7 @@ protected:
   /**
    * Log mask
    */
-  std::atomic<int> m_logMask;
+  std::atomic<Level> m_logMask;
 
   /**
    * Log output format
@@ -240,7 +240,7 @@ protected:
    * @param params   parameters of the message, will select last value for each entry
    * @param location source location of where the log statement was executed
    */
-  void logInternal(int priority,
+  void logInternal(Level priority,
                    std::string_view msg,
                    const std::map<std::string, std::vector<Param>>& paramsMap,
                    const std::source_location location) noexcept;

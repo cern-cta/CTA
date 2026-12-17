@@ -209,7 +209,7 @@ void DiskReadTask::circulateAllBlocks(size_t fromBlockId, MemBlock* mb) {
 //------------------------------------------------------------------------------
 // logWithStat
 //------------------------------------------------------------------------------
-void DiskReadTask::logWithStat(int level, std::string_view msg, cta::log::LogContext& lc) {
+void DiskReadTask::logWithStat(cta::log::Level level, std::string_view msg, cta::log::LogContext& lc) {
   cta::log::ScopedParamContainer params(lc);
   params.add("readWriteTime", m_stats.readWriteTime)
     .add("checksumingTime", m_stats.checksumingTime)

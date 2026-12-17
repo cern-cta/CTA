@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "common/log/Constants.hpp"
+#include "common/log/LogLevel.hpp"
 
 #include <source_location>
 #include <string_view>
@@ -18,6 +18,6 @@ class LogContext;
 /// Without an active exception, log a fallback diagnostic instead.
 void logCurrentExceptionNoThrow(LogContext& lc,
                                 std::string_view message,
-                                int priority = ERROR,
+                                Level priority = ERROR,
                                 std::source_location location = std::source_location::current()) noexcept;
 }  // namespace cta::log

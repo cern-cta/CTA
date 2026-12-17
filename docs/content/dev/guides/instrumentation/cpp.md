@@ -12,7 +12,7 @@ Use the `cta::log::LogContext` supplied by the calling code so request and servi
 Add operation-specific attributes with `ScopedParamContainer` and emit the message through the context:
 
 ```cpp
-#include "common/log/Constants.hpp"
+#include "common/log/LogLevel.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/semconv/Logging.hpp"
 
@@ -29,7 +29,7 @@ Use `lc.logEvent(level, message, eventName)` for a named event, reusing constant
 
 ### Severity and attribute constants
 
-Use the levels in `common/log/Constants.hpp` for [logging](logging.md#severity-and-frequency).
+Use `cta::log::Level` for [log severity](logging.md#severity-and-frequency) and refer to its values as `cta::log::ERROR`, `cta::log::INFO`, and so on.
 Reserve `CRITICAL` for service-impacting conditions.
 
 Reuse log-attribute and event constants from `common/semconv/Logging.hpp`. These currently use underscore-separated field names; do not silently change existing keys to match dotted metric names.

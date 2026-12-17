@@ -126,7 +126,7 @@ private:
    * Log  all localStats' stats +  m_fileToMigrate's parameters
    * into lc with msg at the given level
    */
-  void logWithStats(int level, const std::string& msg, cta::log::LogContext& lc) const;
+  void logWithStats(cta::log::Level level, const std::string& msg, cta::log::LogContext& lc) const;
 
   /**
    * This function will check the consistency of the mem block and

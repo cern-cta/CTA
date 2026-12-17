@@ -13,6 +13,21 @@
 
 namespace unitTests {
 
+TEST(cta_log_Logger, FiltersBelowConfiguredLevel) {
+  using namespace cta::log;
+  StringLogger logger("host", "test", DEBUG);
+  logger.setLogMask("WARNING");
+
+  logger(ERROR, "more severe");
+  logger(WARNING, "at threshold");
+  logger(INFO, "less severe");
+
+  const auto output = logger.getLog();
+  EXPECT_NE(output.find("more severe"), std::string::npos);
+  EXPECT_NE(output.find("at threshold"), std::string::npos);
+  EXPECT_EQ(output.find("less severe"), std::string::npos);
+}
+
 class cta_log_LoggerTest : public ::testing::Test {
 protected:
   void SetUp() {}

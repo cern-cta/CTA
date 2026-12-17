@@ -5,17 +5,15 @@
 
 #include "common/dataStructures/DesiredDriveState.hpp"
 
-#include "common/log/LogLevel.hpp"
-
 #include <sstream>
 
 namespace cta::common::dataStructures {
 
-void DesiredDriveState::setReasonFromLogMsg(int logLevel, std::string_view msg) {
+void DesiredDriveState::setReasonFromLogMsg(log::Level logLevel, std::string_view msg) {
   reason = generateReasonFromLogMsg(logLevel, msg);
 }
 
-std::string DesiredDriveState::generateReasonFromLogMsg(int logLevel, std::string_view msg) {
+std::string DesiredDriveState::generateReasonFromLogMsg(log::Level logLevel, std::string_view msg) {
   std::stringstream reason_s;
   reason_s << c_tpsrvPrefixComment << " " << cta::log::logLevelName(logLevel) << " " << msg;
   return reason_s.str();

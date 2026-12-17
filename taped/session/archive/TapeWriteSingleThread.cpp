@@ -271,7 +271,7 @@ void TapeWriteSingleThread::run() {
       requeueUnprocessedTasks(jobIDsList, m_logContext);
 #endif
       // Prepare the standard error codes for the session
-      int logLevel = log::ERROR;
+      auto logLevel = log::ERROR;
       // Override if we got en ENOSPC error (end of tape)
       if (isTapeFull) {
         errorMessage = "End of migration due to tape full";
@@ -463,7 +463,9 @@ void TapeWriteSingleThread::run() {
 //------------------------------------------------------------------------------
 //logWithStats
 //------------------------------------------------------------------------------
-void TapeWriteSingleThread::logWithStats(int level, const std::string& msg, log::ScopedParamContainer& params) {
+void TapeWriteSingleThread::logWithStats(cta::log::Level level,
+                                         const std::string& msg,
+                                         log::ScopedParamContainer& params) {
   const auto sessionStats = m_tracker.stats();
   params.add("type", "write")
     .add("tapeVid", m_volInfo.vid)

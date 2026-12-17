@@ -22,7 +22,7 @@ namespace cta::log {
 //------------------------------------------------------------------------------
 // constructor
 //------------------------------------------------------------------------------
-Logger::Logger(std::string_view hostName, std::string_view programName, int logMask)
+Logger::Logger(std::string_view hostName, std::string_view programName, Level logMask)
     : m_hostName(hostName),
       m_programName(programName),
       m_logMask(logMask) {}
@@ -35,7 +35,7 @@ Logger::~Logger() = default;
 //-----------------------------------------------------------------------------
 // operator()
 //-----------------------------------------------------------------------------
-void Logger::operator()(int priority,
+void Logger::operator()(Level priority,
                         std::string_view msg,
                         const std::vector<Param>& params,
                         const std::source_location location) noexcept {
@@ -46,7 +46,7 @@ void Logger::operator()(int priority,
   logInternal(priority, msg, paramsMap, location);
 }
 
-void Logger::operator()(int priority,
+void Logger::operator()(Level priority,
                         std::string_view msg,
                         std::vector<Param>&& params,
                         const std::source_location location) noexcept {
@@ -60,7 +60,7 @@ void Logger::operator()(int priority,
 //-----------------------------------------------------------------------------
 // logInternal()
 //-----------------------------------------------------------------------------
-void Logger::logInternal(int priority,
+void Logger::logInternal(Level priority,
                          std::string_view msg,
                          const std::map<std::string, std::vector<Param>>& paramsMap,
                          const std::source_location location) noexcept {

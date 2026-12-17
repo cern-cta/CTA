@@ -14,7 +14,7 @@ namespace cta::log {
 namespace {
 
 struct LogLevel {
-  int priority;
+  Level priority;
   std::string_view name;
 };
 
@@ -36,7 +36,7 @@ bool isValidLogLevel(std::string_view name) noexcept {
   return findByName(name) != std::end(levels);
 }
 
-int toLogLevel(std::string_view name) {
+Level toLogLevel(std::string_view name) {
   const auto it = findByName(name);
   if (it == std::end(levels)) {
     throw exception::Exception(std::string(name) + " is not a valid log level");
@@ -44,7 +44,7 @@ int toLogLevel(std::string_view name) {
   return it->priority;
 }
 
-std::string_view logLevelName(int priority) noexcept {
+std::string_view logLevelName(Level priority) noexcept {
   const auto it = std::ranges::find(levels, priority, &LogLevel::priority);
   return it == std::end(levels) ? std::string_view {} : it->name;
 }

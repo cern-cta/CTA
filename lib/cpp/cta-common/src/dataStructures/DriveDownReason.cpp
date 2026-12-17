@@ -4,14 +4,12 @@
  */
 #include "common/dataStructures/DriveDownReason.hpp"
 
-#include "common/log/Logger.hpp"
-
 #include <stdexcept>
 
 namespace cta::common::dataStructures {
 namespace {
 struct ReasonDescription {
-  int severity;
+  log::Level severity;
   std::string_view message;
 };
 
@@ -42,7 +40,7 @@ ReasonDescription describe(DriveDownReason reason) {
 }
 }  // namespace
 
-int driveDownReasonSeverity(DriveDownReason reason) {
+log::Level driveDownReasonSeverity(DriveDownReason reason) {
   return describe(reason).severity;
 }
 

@@ -21,7 +21,7 @@ namespace cta::log {
 FileLogger::FileLogger(std::string_view hostName,
                        std::string_view programName,
                        const std::string& filePath,
-                       int logMask)
+                       Level logMask)
     : Logger(hostName, programName, logMask),
       m_filePath(filePath) {
   m_fd = ::open(m_filePath.data(), O_APPEND | O_CREAT | O_WRONLY, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);

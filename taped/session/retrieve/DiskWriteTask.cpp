@@ -294,7 +294,7 @@ const DiskStats& DiskWriteTask::getTaskStats() const {
 //------------------------------------------------------------------------------
 // logWithStat
 //------------------------------------------------------------------------------
-void DiskWriteTask::logWithStat(int level, std::string_view msg, cta::log::LogContext& lc) const {
+void DiskWriteTask::logWithStat(cta::log::Level level, std::string_view msg, cta::log::LogContext& lc) const {
   cta::log::ScopedParamContainer params(lc);
   params.add("readWriteTime", m_stats.readWriteTime)
     .add("checksumingTime", m_stats.checksumingTime)

@@ -222,8 +222,8 @@ void TapeWriteTask::execute(cta::tape::tapeFile::WriteSession& session,
     if (!failure) {
       failure = tracker.recordFailure(TapeSessionFailure::UnclassifiedFile);
     }
-    // Log and circulate blocks
-    LogContext::ScopedParam sp(lc, Param("exceptionCode", cta::log::ERROR));
+    // Preserve the legacy numeric exceptionCode independently of the log level.
+    LogContext::ScopedParam sp(lc, Param("exceptionCode", 3));
     LogContext::ScopedParam sp1(lc, Param(cta::semconv::log::exceptionMessage, e.getMessageValue()));
     lc.log(cta::log::ERROR, "An error occurred for this file, but migration will proceed as error is recoverable");
     circulateMemBlocks();
@@ -271,7 +271,7 @@ void TapeWriteTask::execute(cta::tape::tapeFile::WriteSession& session,
     // if of type Errnum AND the errorCode is ENOSPC, we will propagate it.
     // This is how we communicate the fact that a tape is full to the client.
     // We also change the log level to INFO for the case of end of tape.
-    int errorLevel = cta::log::ERROR;
+    auto errorLevel = cta::log::ERROR;
     if (!doReportJobError) {
       errorLevel = cta::log::INFO;
     }
@@ -403,7 +403,7 @@ void TapeWriteTask::circulateMemBlocks() {
   }
 }
 
-void TapeWriteTask::logWithStats(int level, const std::string& msg, cta::log::LogContext& lc) const {
+void TapeWriteTask::logWithStats(cta::log::Level level, const std::string& msg, cta::log::LogContext& lc) const {
   cta::log::ScopedParamContainer params(lc);
   params.add("readWriteTime", m_taskStats.readWriteTime)
     .add("checksumingTime", m_taskStats.checksumingTime)

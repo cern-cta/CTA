@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include "common/log/LogLevel.hpp"
+
 #include <string>
 #include <string_view>
 
@@ -43,7 +45,7 @@ enum class DriveDownReason {
  * @return INFO for startup, disabled startup recovery and shutdown; ERROR for failures.
  * @throws std::invalid_argument If the reason is unknown.
  */
-int driveDownReasonSeverity(DriveDownReason reason);
+log::Level driveDownReasonSeverity(DriveDownReason reason);
 
 /**
  * @brief Format a drive-down reason with optional failure details.
