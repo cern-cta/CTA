@@ -7,6 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import click
 import pytest
+from cta.cli.click_extension.aliases import ClickAliasedGroup
+from cta.cli.click_extension.options import GLOBAL_OPTIONS
 from cta.cli.main import cta, load_commands, run
 
 
@@ -119,15 +121,38 @@ def test_workflow_options_with_trailing_config(mock_config: list[str], tmp_path:
     assert client.send_create_event.call_args.args[2] == ("alice", "users")
 
 
-def test_global_flags_are_unique_across_commands() -> None:
+def test_command_flags_are_unique_and_include_global_options() -> None:
     load_commands("cta.cli.commands")
+    global_flags = {flag for option in GLOBAL_OPTIONS for flag in option.opts + option.secondary_opts}
 
-    def check(command: click.Command) -> None:
-        flags = [flag for param in command.params for flag in param.opts]
-        for flag in ("--output", "-o", "--log-level", "--debug", "--config-file", "-C"):
-            assert flags.count(flag) == 1, (command.name, flag)
+    def check(ctx: click.Context) -> None:
+        command = ctx.command
+        flags: set[str] = set()
+        for param in command.get_params(ctx):
+            if isinstance(param, click.Option):
+                for flag in param.opts + param.secondary_opts:
+                    assert flag not in flags, f"{ctx.command_path} declares {flag} twice"
+                    flags.add(flag)
+        assert global_flags <= flags, f"{ctx.command_path} is missing {global_flags - flags}"
         if isinstance(command, click.Group):
-            for child in command.commands.values():
-                check(child)
+            for name, child in command.commands.items():
+                check(click.Context(child, info_name=name, parent=ctx))
 
-    check(cta)
+    check(click.Context(cta, info_name=cta.name, **cta.context_settings))
+
+
+def test_nested_aliases_resolve_and_appear_in_help() -> None:
+    root = ClickAliasedGroup("root")
+
+    @root.group(aliases=["g"])
+    def group() -> None:
+        """Command group."""
+
+    @group.command(aliases=["ls"])
+    def list_items() -> None:
+        """List items."""
+
+    for parent, child, alias in [(root, group, "g"), (group, list_items, "ls")]:
+        ctx = click.Context(parent)
+        assert parent.get_command(ctx, alias) is child
+        assert f"{child.name} ({alias})" in parent.get_help(ctx)

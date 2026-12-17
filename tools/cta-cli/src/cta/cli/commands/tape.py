@@ -98,7 +98,7 @@ def create(
     ),
 )
 @click.option("--purchase-order", "-p")
-@click.option("--dirty/--clean", "-d/-c", default=None)
+@click.option("--dirty/--clean", "-d/", default=None)
 @click.option("--comment", "-c")
 @click.pass_obj
 def update(

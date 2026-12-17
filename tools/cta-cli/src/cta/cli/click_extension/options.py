@@ -15,7 +15,7 @@ from cta.common.config import CtaConfigLoader
 DEFAULT_CONFIG = CtaConfigLoader.find_default_config_file(project_name="cta", file_name="cta-cli.toml")
 
 
-@dataclass
+@dataclass(slots=True)
 class GlobalOptions:
     """Per-invocation options shared by parent groups and the selected command."""
 
@@ -83,6 +83,10 @@ GLOBAL_OPTIONS = (
 
 class CtaCommand(click.Command):
     """Initialize logging and clients once Click has parsed the entire command path."""
+
+    def __init__(self, *args: Any, aliases: list[str] | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.aliases = aliases or []
 
     @override
     def invoke(self, ctx: click.Context) -> Any:
