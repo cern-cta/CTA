@@ -20,11 +20,6 @@ server:
       secret: eos-keytab
 
   mgm:
-    service:
-      template:
-        # Publish DNS records during startup; clients still wait for MGM availability.
-        publishNotReadyAddresses: true
-
     # Must match the infrastructure chart
     kerberos:
       enabled: true
