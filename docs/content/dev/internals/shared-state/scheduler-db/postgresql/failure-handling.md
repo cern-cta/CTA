@@ -83,8 +83,8 @@ flowchart TB
    system failed. This is a user-only route: a repack job reports to its repack request's counters
    rather than to the disk system, so it has nothing to fail here.
 
-The two restrictions have different causes, which is why each route excludes a different thing. A
-repack job can therefore only ever arrive by the first route, and a retrieve job only by the second.
+So a user archive job can arrive by either route, a repack archive job only by the first, and a
+user retrieve job only by the second.
 
 ## Two different batch sizes, on purpose
 
