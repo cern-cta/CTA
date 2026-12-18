@@ -462,7 +462,7 @@ public:
    * Pages by (LAST_UPDATE_TIME, JOB_ID), so rows a rescue pass deferred, whose LAST_UPDATE_TIME it
    * touched, rotate to the back of the page and cannot starve later jobs.
    *
-   * A read failure propagates: the caller must NOT treat it as "no jobs left", or the mount's
+   * A read failure propagates: the caller must not treat it as "no jobs left", or the mount's
    * heartbeat is retired and the jobs are stranded for good.
    */
   std::vector<OrphanedArchiveJobIdentity> fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& deadMountIds,
@@ -475,7 +475,7 @@ public:
    * whole page, keyed on the immutable ARCHIVE_FILE_ID rather than the mutable DISK_FILE_ID, which
    * CTA can change independently of the tape copies. Returns the JOB_IDs to complete; every other
    * candidate requeues. The rule, by whether COPY_NB is catalogued:
-   *  - catalogued on the repack SOURCE VID (repack only): the replacement write never committed,
+   *  - catalogued on the repack source VID (repack only): the replacement write never committed,
    *    so the job is not returned and requeues to be re-driven;
    *  - catalogued on any other tape: the copy is durably on tape, so the job is returned and its
    *    completion replayed. When that tape is not the one the row targeted, the actual catalogue

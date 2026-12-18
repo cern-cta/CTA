@@ -286,7 +286,7 @@ def test_dead_mount_archive_job_with_changed_disk_file_id_is_completed_not_reque
     _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     try:
         # Completes (reported via NullReporter, then removed from the active queue), despite the
-        # disk-file-id miss - the ARCHIVE_FILE_ID verification found the catalogued copy.
+        # disk-file-id miss: the ARCHIVE_FILE_ID verification found the catalogued copy.
         wait_for_condition(
             lambda: _count(scheduler_postgres, "ARCHIVE_ACTIVE_QUEUE", f"JOB_ID = {job_id}") == 0,
             timeout_secs=GC_WAIT_SECS,
@@ -390,7 +390,7 @@ def test_dead_mount_multi_copy_group_splits_across_requeue_and_replay_buckets(
     )
     _seed_stale_heartbeat(scheduler_postgres, mount_id, "ARCHIVE_ACTIVE")
     try:
-        # B requeued to pending; A parked waiting for its sibling - both outcomes in one rescue txn.
+        # B requeued to pending, A parked waiting for its sibling: both outcomes in one rescue txn.
         wait_for_condition(
             lambda: (
                 _count(scheduler_postgres, "ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_b} AND MOUNT_ID IS NULL") == 1
@@ -423,7 +423,7 @@ def test_dead_mount_retrieve_job_is_requeued(
     scheduler_postgres: SchedulerPostgresHost,
     postgres_scheduler_enabled: bool,
 ) -> None:
-    """Retrieve has no catalogue write - a re-read is safe, so an orphan goes back to pending."""
+    """Retrieve has no catalogue write, so a re-read is safe and an orphan goes back to pending."""
     if not postgres_scheduler_enabled:
         pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
     mount_id = 987650004
@@ -566,7 +566,7 @@ def test_stuck_reporting_job_is_resubmitted(
     )
     try:
         # Resubmit un-sticks the row: it is no longer parked at IS_REPORTING = TRUE in the active
-        # queue (it may then be reported out by the report routine - either way it left that state).
+        # queue (it may then be reported out by the report routine, either way it left that state).
         wait_for_condition(
             lambda: (
                 int(
