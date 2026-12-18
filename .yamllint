@@ -57,5 +57,5 @@ ignore: |
   ci/orchestration/helm/**/templates
   common/jwt-cpp/
   lib/schemas/cta-catalogue-schema/
-  eos_cta/grpc-proto/
+  lib/schemas/eos-grpc-proto/
   lib/schemas/cta-proto/

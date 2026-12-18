@@ -298,7 +298,6 @@ lint-yaml:
         - "**/*.yaml"
         - "**/*.yml"
         - "ci/checks/check_gitlab_ci_before_script_guard.py"
-        - "ci/checks/test_check_gitlab_ci_before_script_guard.py"
         - ".gitlab-ci.yml"
         - ".gitlab/ci/lint.gitlab-ci.yml"
         - ".python-version"

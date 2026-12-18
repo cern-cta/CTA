@@ -41,7 +41,6 @@
     "build_rpm/**",
     "build_srpm/**",
     "target/**",
-    "ci/build/development/**",
     "lib/schemas/cta-catalogue-schema/**",
     "common/jwt-cpp/**",
     "lib/schemas/eos-grpc-proto/**",

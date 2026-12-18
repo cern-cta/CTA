@@ -13,7 +13,6 @@ This directory contains all the files necessary for development and automation w
 * `sbom/`: Utility scripts used during the generating of a Software Bill of Materials for CTA
 * `system_tests/`: Pytest based system test for CTA
 * `utils/`: Collection of utility scripts
-* `build_deploy.sh`: Deprecated: development workflow script that `cta-dev` replaces.
 * `ci-debug.sh`: Opens an interactive debug container for investigating core dumps from a CI pipeline.
 * `cta-dev.bash-completion`: Script for auto-completion of `cta-dev`. Used during `cta-dev install`.
 * `cta-dev.sh`: The main script used for development: builds the project, the corresponding Docker image and deploys a local CTA test instance. See `./cta-dev.sh --help`.

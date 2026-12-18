@@ -38,7 +38,6 @@ version = 1
 [[annotations]]
   path = [
     "**/.python-version",
-    "**/.gitkeep",
     "**/.clang-format-ignore",
     ".gitattributes",
     ".gitmodules",
@@ -47,7 +46,6 @@ version = 1
     ".secrets.baseline",
     "docs/content/dev/internals/shared-state/catalogue/cta_catalogue_class_diagram.png",
     "rdbms/cta_rdbms_class_diagram.svg",
-    "taped/AUTHORS",
     "tests/analysis/parallelTestsMakefile.in",
     "tests/analysis/parallelTestsMakefile.local.in",
     "Cargo.lock",
