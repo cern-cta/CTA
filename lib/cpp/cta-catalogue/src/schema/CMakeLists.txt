@@ -7,7 +7,6 @@ add_library(ctaschemachecker SHARED
   DbToSQLiteStatementTransformer.cpp
   SchemaChecker.cpp
   SchemaCheckerResult.cpp
-  SchemaComparer.cpp
   SQLiteSchemaComparer.cpp
   SQLiteSchemaInserter.cpp
 )

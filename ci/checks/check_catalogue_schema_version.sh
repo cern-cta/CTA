@@ -11,13 +11,17 @@ usage() {
   echo
   echo "Usage: $0 [options]"
   echo
-  echo "Validates the CTA repository."
+  echo "Validate the catalogue schema version and migration scripts."
   echo
   echo "options:"
   echo "  -t:                      Validate CTA catalogue schema submodule tag."
   echo
-  exit 1
+  exit "${1:-1}"
 }
+
+if [[ ${1:-} == --help ]]; then
+  usage 0
+fi
 
 # By default, do not check cta-catalogue-schema submodule tags
 check_catalogue_submodule_tags=0
@@ -41,23 +45,29 @@ project_root=$(git rev-parse --show-toplevel)
 readonly project_root
 readonly schema_dir="${project_root}/lib/schemas/cta-catalogue-schema"
 
-# Extract variable directly set on a cmake file
-extract_cmake_set_val() {
-  file_path=$1
-  variable=$2
-  echo $(grep '^[[:blank:]]*[^[:blank:]#]' "$file_path" | grep set | grep $variable | sed "s/.*${variable}[[:blank:]][[:blank:]]*\(.*\)[[:blank:]]*)/\1/" | tr ";" " ")
+readonly version_file="${schema_dir}/CTACatalogueSchemaVersion.cmake"
+
+read_schema_version_component() {
+  local key="CTA_CATALOGUE_SCHEMA_VERSION_$1"
+  local value
+  value=$(sed -nE "s/^[[:space:]]*set[[:space:]]*\\([[:space:]]*${key}[[:space:]]+([0-9]+)[[:space:]]*\\)[[:space:]]*(#.*)?$/\\1/p" "$version_file")
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    log_error "Expected one integer definition of ${key} in ${version_file}" >&2
+    return 1
+  fi
+  printf '%s' "$value"
 }
 
-# Get CTA catalogue version, as defined in the submodule 'cta-catalogue-schema'
-CTA_SUB_REPO__CATALOGUE_MAJOR_VERSION=$(extract_cmake_set_val "$schema_dir/CTACatalogueSchemaVersion.cmake" CTA_CATALOGUE_SCHEMA_VERSION_MAJOR)
-CTA_SUB_REPO__CATALOGUE_MINOR_VERSION=$(extract_cmake_set_val "$schema_dir/CTACatalogueSchemaVersion.cmake" CTA_CATALOGUE_SCHEMA_VERSION_MINOR)
+schema_major=$(read_schema_version_component MAJOR)
+schema_minor=$(read_schema_version_component MINOR)
+schema_version="${schema_major}.${schema_minor}"
 
 # Get the CTA catalogue version info from the project.json
-CTA_PROJECT_CATALOGUE_VERSION=$(jq .catalogueVersion ${project_root}/project.json)
+CTA_PROJECT_CATALOGUE_VERSION=$(jq .catalogueVersion "${project_root}/project.json")
 CTA_PROJECT_CATALOGUE_MAJOR_VERSION=${CTA_PROJECT_CATALOGUE_VERSION%%.*}
-CTA_PROJECT_SUPPORTED_CATALOGUE_VERSIONS=$(jq -r .supportedCatalogueVersions[] ${project_root}/project.json)
-CTA_PROJECT_PREV_CATALOGUE_VERSIONS=$(jq -r --argjson current "$CTA_PROJECT_CATALOGUE_MAJOR_VERSION" '.supportedCatalogueVersions[] | select(. != $current)' ${project_root}/project.json)
-CTA_PROJECT_NUM_SUPPORTED_VERSIONS=$(jq '.supportedCatalogueVersions | length' ${project_root}/project.json)
+CTA_PROJECT_SUPPORTED_CATALOGUE_VERSIONS=$(jq -r '.supportedCatalogueVersions[]' "${project_root}/project.json")
+CTA_PROJECT_PREV_CATALOGUE_VERSIONS=$(jq -r --argjson current "$CTA_PROJECT_CATALOGUE_MAJOR_VERSION" '.supportedCatalogueVersions[] | select(. != $current)' "${project_root}/project.json")
+CTA_PROJECT_NUM_SUPPORTED_VERSIONS=$(jq '.supportedCatalogueVersions | length' "${project_root}/project.json")
 
 #### Start checks ####
 
@@ -65,9 +75,9 @@ error=""
 log_task "Checking catalogue schema versions"
 # Always check that the CTA catalogue schema version is the same in both the main CTA project and the 'cta-catalogue-schema' submodule
 log_task "Checking catalogue schema version matches project.json and the submodule"
-if [[ "$CTA_PROJECT_CATALOGUE_VERSION" != "${CTA_SUB_REPO__CATALOGUE_MAJOR_VERSION}.${CTA_SUB_REPO__CATALOGUE_MINOR_VERSION}" ]]; then
+if [[ "$CTA_PROJECT_CATALOGUE_VERSION" != "$schema_version" ]]; then
   error="${error}CTA catalogue schema version is not the same in the project.json and the 'cta-catalogue-schema' submodule.
-         ${CTA_PROJECT_CATALOGUE_VERSION} vs ${CTA_SUB_REPO__CATALOGUE_MAJOR_VERSION}.${CTA_SUB_REPO__CATALOGUE_MINOR_VERSION}\n"
+         ${CTA_PROJECT_CATALOGUE_VERSION} vs $schema_version\n"
   log_error "FAIL"
 else
   log_success "OK"
@@ -82,14 +92,10 @@ fi
 
 # [Optional] Check that the 'cta-catalogue-schema' submodule version is tagged
 if [[ "$check_catalogue_submodule_tags" -eq "1" ]]; then
-  # Get all tags from the cta-catalogue-schema submodule.
-  CTA_SUB_REPO__TAGS=$(
-    cd "$schema_dir" || exit 1
-    git fetch --tags --force
-    git tag
-  )
   log_task "Checking catalogue schema version has a submodule tag"
-  if [[ 0 == $(echo $CTA_SUB_REPO__TAGS | grep $CTA_PROJECT_CATALOGUE_VERSION | wc -l) ]]; then
+  git -C "$schema_dir" fetch --tags --force
+  tag=$(git -C "$schema_dir" tag --points-at HEAD --list "$CTA_PROJECT_CATALOGUE_VERSION")
+  if [[ -z "$tag" ]]; then
     error="${error}The 'cta-catalogue-schema' submodule commit does not contain a tag for CTA catalogue schema version ${CTA_PROJECT_CATALOGUE_VERSION}.\n"
     log_error "FAIL"
   else

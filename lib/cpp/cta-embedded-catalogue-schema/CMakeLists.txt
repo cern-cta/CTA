@@ -11,13 +11,11 @@ set(current_schema_version "${CTA_CATALOGUE_SCHEMA_VERSION_MAJOR}.${CTA_CATALOGU
 set(current_sql_dir "${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema")
 
 # Other versions have complete SQL files in the submodule, e.g. 14.0/postgres_catalogue_schema.sql.
-file(GLOB versions CONFIGURE_DEPENDS RELATIVE "${CTA_CATALOGUE_SCHEMA_DIR}"
-  "${CTA_CATALOGUE_SCHEMA_DIR}/[0-9]*.[0-9]*")
-list(REMOVE_ITEM versions "${current_schema_version}")
-set(schema_dirs)
-foreach(version IN LISTS versions)
-  if(version MATCHES "^[0-9]+[.][0-9]+$" AND IS_DIRECTORY "${CTA_CATALOGUE_SCHEMA_DIR}/${version}")
-    list(APPEND schema_dirs "${CTA_CATALOGUE_SCHEMA_DIR}/${version}")
+file(GLOB schema_dirs CONFIGURE_DEPENDS "${CTA_CATALOGUE_SCHEMA_DIR}/[0-9]*.[0-9]*")
+list(REMOVE_ITEM schema_dirs "${CTA_CATALOGUE_SCHEMA_DIR}/${current_schema_version}")
+foreach(dir IN LISTS schema_dirs)
+  if(NOT IS_DIRECTORY "${dir}" OR NOT dir MATCHES "/[0-9]+[.][0-9]+$")
+    list(REMOVE_ITEM schema_dirs "${dir}")
   endif()
 endforeach()
 
@@ -41,16 +39,8 @@ add_custom_command(
   VERBATIM
 )
 
-add_library(cta-embedded-catalogue-schema SHARED
-  "${schema_source}"
-  src/CatalogueSchema.cpp
-  src/CurrentCatalogueSchemas.cpp
-  src/VersionedCatalogueSchemas.cpp
-)
+add_library(cta-embedded-catalogue-schema SHARED "${schema_source}")
 add_public_headers(cta-embedded-catalogue-schema)
 target_link_libraries(cta-embedded-catalogue-schema PRIVATE ctacommon)
-if(CTA_WITH_ORACLE)
-  target_compile_definitions(cta-embedded-catalogue-schema PRIVATE SUPPORT_OCCI)
-endif()
 set_target_properties(cta-embedded-catalogue-schema PROPERTIES VERSION "${CTA_LIBVERSION}" SOVERSION "${CTA_SOVERSION}")
 install(TARGETS cta-embedded-catalogue-schema DESTINATION ${CMAKE_INSTALL_LIBDIR})
