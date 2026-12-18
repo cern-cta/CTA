@@ -17,12 +17,9 @@ namespace cta::maintd {
 
 /**
  * Runs the enabled routines in cycles: each routine once, in declaration order, then sleeps
- * cycle_sleep_interval_secs. How much work one execution does is the routine's own business (see
- * IRoutine::execute()), so the runner is told nothing and the liveness ceiling
- * (max_cycle_duration_secs) must exceed the sum of the routines' own budgets. stop() is honoured
- * between executions and interrupts the sleep.
- *
- * See docs maintenance-daemon.md.
+ * cycle_sleep_interval_secs. How much work one execution does is the routine's own business, so
+ * max_cycle_duration_secs must exceed the sum of the routines' own time budgets. See
+ * IRoutine::execute() and docs maintenance-daemon.md.
  */
 class RoutineRunner final {
 public:

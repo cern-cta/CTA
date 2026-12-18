@@ -16,15 +16,15 @@ graph LR
   SLEEP --> CYCLE
 ```
 
-A routine facing more work than one batch drains it **inside its own execution**, under its own time budget, rather than asking for a faster cycle. `DiskReportArchiveRoutine` and `DiskReportRetrieveRoutine` do this with `soft_timeout_secs`, looping over batches until one comes back short; the PostgreSQL cleanup routines do the same with their own budgets. The pattern is always: run a bounded batch, look at how many rows it touched, and decide whether to run another.
+A routine that cannot finish in one pass repeats the work **inside its own execution**, under its own time budget, rather than asking for a faster cycle. The disk report and PostgreSQL cleanup routines both do this with `soft_timeout_secs`, repeating until there is nothing left to do or the budget runs out. How a routine decides it has more to do is its own business and the runner never learns of it.
 
 | | |
 | --- | --- |
 | Cadence | Exactly one execution per routine per cycle, then the full sleep interval. Nothing a routine reports can shorten it, because it reports nothing. |
-| Backlog | Worked off within one execution, bounded by that routine's own budget. What is left over waits for the next cycle. |
+| Leftover work | Repeated within one execution, bounded by that routine's own budget. Whatever is left waits for the next cycle. |
 | Failures | An execution that throws is contained: the cycle continues with the next routine, and the failing one is retried at the configured cadence. |
 | Logging and metrics | Every execution logs start and finish at INFO with the routine name, and records `cta.maintd.routine.duration`. An execution that threw is recorded too, carrying `error.type`. |
-| `SIGTERM` | Observed between executions, and interrupts the inter-cycle sleep. A routine mid drain is not interrupted, which is why each budget must fit the service file's stop timeout. |
+| `SIGTERM` | Observed between executions, and interrupts the inter-cycle sleep. A routine already running is not interrupted, which is why each budget must fit the service file's stop timeout. |
 
 Because a cycle lasts as long as its routines' budgets allow, the liveness ceiling `routines.max_cycle_duration_secs` must exceed the sum of the budgets of the enabled routines. `IRoutine::execute()` carries this contract.
 

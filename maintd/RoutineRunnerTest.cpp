@@ -35,8 +35,7 @@ struct RunTrace {
 };
 
 // Routine that only records that it ran. How much work one execution does is the routine's own
-// business (IRoutine::execute()), so there is nothing here for the runner to react to: these tests
-// cover the cycle loop and shutdown, never any routine's internal pacing.
+// business (IRoutine::execute()), so there is nothing here for the runner to react to.
 class StubRoutine : public IRoutine {
 public:
   StubRoutine(std::string name, RunTrace& trace) : m_name(std::move(name)), m_trace(trace) {}
@@ -70,8 +69,8 @@ public:
   }
 };
 
-// Blocks inside its execution until released, so a test can inspect the runner while a cycle is in
-// progress. This is what a routine draining its own backlog looks like from the runner's side.
+// Blocks inside its execution until released, so a test can inspect the runner mid cycle. This is
+// what a routine taking several passes over its work looks like from the runner's side.
 class BlockingRoutine : public StubRoutine {
 public:
   BlockingRoutine(std::string name, RunTrace& trace) : StubRoutine(std::move(name), trace) {}
@@ -221,10 +220,9 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
   EXPECT_TRUE(runner.isLive());
 }
 
-// A routine draining its own backlog holds the cycle for as long as its own budget allows, and
-// that cycle must be judged against max_cycle_duration_secs, never against the sleep interval.
-// This is the liveness contract the whole internal-drain design rests on: a long recovery
-// execution is exactly when a false "not live" would have the probe restart maintd mid recovery.
+// A routine may hold the cycle for as long as its own budget allows, so the cycle is judged
+// against max_cycle_duration_secs, never against the sleep interval. Otherwise a long execution
+// would read as "not live" and the probe would restart maintd in the middle of it.
 TEST(RoutineRunner, LivenessDuringALongExecutionUsesTheCycleCeiling) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
