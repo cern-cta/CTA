@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/postgres/PostgresTapeFileCatalogue.hpp"
+#include "PostgresTapeFileCatalogue.hpp"
 
+#include "PostgresArchiveFileCatalogue.hpp"
 #include "catalogue/InsertFileRecycleLog.hpp"
 #include "catalogue/TapeItemWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
@@ -13,7 +14,6 @@
 #include "catalogue/rdbms/RdbmsCatalogueUtils.hpp"
 #include "catalogue/rdbms/RdbmsFileRecycleLogCatalogue.hpp"
 #include "catalogue/rdbms/RdbmsTapeFileCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresArchiveFileCatalogue.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/dataStructures/FileRecycleLog.hpp"
 #include "common/exception/Exception.hpp"

@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/OracleCatalogueFactory.hpp"
+#include "OracleCatalogueFactory.hpp"
 
-#include "catalogue/rdbms/oracle/OracleCatalogue.hpp"
+#include "OracleCatalogue.hpp"
 #include "catalogue/retrywrappers/CatalogueRetryWrapper.hpp"
 #include "common/exception/Exception.hpp"
 #include "plugin-manager/PluginInterface.hpp"

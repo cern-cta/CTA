@@ -5,7 +5,7 @@
 
 #include "catalogue/schema/SchemaChecker.hpp"
 
-#include "catalogue/schema/SQLiteSchemaComparer.hpp"
+#include "SQLiteSchemaComparer.hpp"
 
 namespace cta::catalogue {
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/postgres/PostgresArchiveFileCatalogue.hpp"
+#include "PostgresArchiveFileCatalogue.hpp"
 
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/rdbms/RdbmsCatalogue.hpp"

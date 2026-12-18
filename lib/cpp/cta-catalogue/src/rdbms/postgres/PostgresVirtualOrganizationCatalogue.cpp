@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/postgres/PostgresVirtualOrganizationCatalogue.hpp"
+#include "PostgresVirtualOrganizationCatalogue.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"

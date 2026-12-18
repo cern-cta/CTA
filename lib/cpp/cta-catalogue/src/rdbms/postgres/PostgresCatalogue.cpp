@@ -3,20 +3,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/postgres/PostgresCatalogue.hpp"
+#include "PostgresCatalogue.hpp"
 
+#include "PostgresArchiveFileCatalogue.hpp"
+#include "PostgresFileRecycleLogCatalogue.hpp"
+#include "PostgresLogicalLibraryCatalogue.hpp"
+#include "PostgresMediaTypeCatalogue.hpp"
+#include "PostgresPhysicalLibraryCatalogue.hpp"
+#include "PostgresStorageClassCatalogue.hpp"
+#include "PostgresTapeCatalogue.hpp"
+#include "PostgresTapeFileCatalogue.hpp"
+#include "PostgresTapePoolCatalogue.hpp"
+#include "PostgresVirtualOrganizationCatalogue.hpp"
 #include "catalogue/rdbms/RdbmsCatalogueUtils.hpp"
 #include "catalogue/rdbms/RdbmsFileRecycleLogCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresArchiveFileCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresFileRecycleLogCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresLogicalLibraryCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresMediaTypeCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresPhysicalLibraryCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresStorageClassCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresTapeCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresTapeFileCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresTapePoolCatalogue.hpp"
-#include "catalogue/rdbms/postgres/PostgresVirtualOrganizationCatalogue.hpp"
 #include "rdbms/Login.hpp"
 
 #include <memory>
