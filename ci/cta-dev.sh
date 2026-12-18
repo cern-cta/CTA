@@ -931,11 +931,8 @@ build_cta() {
   local build_output_exists=false
   local previous_build_state_json=""
   local previous_configuration_json=""
+  local previous_internal_repos=""
   local build_configuration_json
-
-  # Track every option and environment value passed to CMake. Configuration changes can then rebuild
-  # the source packages when needed, while a successful unchanged build can safely use --skip-cmake.
-  build_configuration_json=$(create_build_configuration "$cta_proto_version" "$num_jobs")
 
   [[ -d "${project_root}/build/${platform}" ]] && build_output_exists=true
 
@@ -961,18 +958,14 @@ build_cta() {
     state_is_valid=true
     previous_configuration_json=$(jq -c '.configuration' <<<"$previous_build_state_json")
     previous_build_successful=$(jq -r '.buildSuccessful' <<<"$previous_build_state_json")
+    previous_internal_repos=$(jq -r '.internalRepos | booleans' <<<"$previous_configuration_json")
   fi
 
-  # Reuse the last effective repository mode for an otherwise unchanged build. Repository reachability
-  # is checked later, and only when dependencies actually need to be installed.
-  if [[ $state_is_valid == true && $enable_internal_repos == true ]] \
-      && jq -e --argjson previous "$previous_configuration_json" \
-        'del(.internalRepos) == ($previous | del(.internalRepos))' \
-        <<<"$build_configuration_json" >/dev/null; then
-    enable_internal_repos=$(jq -r '.internalRepos' <<<"$previous_configuration_json")
-    build_configuration_json=$(jq -c --argjson internalRepos "$enable_internal_repos" \
-      '.internalRepos = $internalRepos' <<<"$build_configuration_json")
+  # Reuse the last effective mode until dependency installation requires a fresh probe.
+  if [[ $internal_repos_forced_public == false && -n $previous_internal_repos ]]; then
+    enable_internal_repos=$previous_internal_repos
   fi
+  build_configuration_json=$(create_build_configuration "$cta_proto_version" "$num_jobs")
 
   if [[ $state_is_valid == true ]] \
       && jq -e --argjson previous "$previous_configuration_json" '. == $previous' \
@@ -1010,14 +1003,11 @@ build_cta() {
         ctaProtoVersion) log_warn "cta-proto version changed: ${old_value} -> ${new_value}" ;;
         projectFingerprint) log_warn "Project metadata changed; refreshing source packages and dependencies." ;;
         jobs) log_warn "CMake job count changed: ${old_value} -> ${new_value}" ;;
-        internalRepos)
-          log_warn "Repository mode changed: internal repositories ${old_value} -> ${new_value}"
-          ;;
       esac
     done < <(jq -r --argjson desired "$build_configuration_json" '
       ["schedulerType", "oracleSupport", "buildGenerator", "platform", "cmakeBuildType",
        "enableSccache", "buildTestPackages", "buildDebugPackages", "runUnitTests", "sanitizers",
-       "ctaVersion", "ctaProtoVersion", "jobs", "internalRepos", "projectFingerprint"][] as $field
+       "ctaVersion", "ctaProtoVersion", "jobs", "projectFingerprint"][] as $field
       | select(.[$field] != $desired[$field])
       | [$field, (.[$field] | tostring), ($desired[$field] | tostring)]
       | @tsv' <<<"$previous_configuration_json")
@@ -1115,6 +1105,9 @@ build_cta() {
   if [[ $build_container_restarted == true || $reinstall_source_packages == true || $force_install == true ]]; then
     [[ $internal_repos_forced_public == false ]] && enable_internal_repos=true
     detect_internal_repos
+    if [[ -n $previous_internal_repos && $previous_internal_repos != "$enable_internal_repos" ]]; then
+      log_warn "Repository mode changed: internal repositories ${previous_internal_repos} -> ${enable_internal_repos}"
+    fi
     build_configuration_json=$(jq -c --argjson internalRepos "$enable_internal_repos" \
       '.internalRepos = $internalRepos' <<<"$build_configuration_json")
     [[ $reinstall_source_packages == true ]] && log_task "Refreshing build dependencies from the regenerated source packages..."
