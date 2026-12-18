@@ -23,12 +23,12 @@ CTA's C++ logging framework records the call site in the `source_location` attri
 | `Error` | `Failed to connect to catalogue; retrying` | Database endpoint, error details, and retry delay, without credentials |
 | `Retrieved file 12345 in 2.3 seconds` | `Retrieved file from tape` | File identifier, tape identifier, bytes, and duration |
 | `Retrying...` | `Retrying disk-buffer transfer` | Request identifier, attempt number, and reason |
-| `Entering checkQueue()` | Usually omit; if diagnostically useful, use `Checking archive queue` at debug severity | Queue identity |
+| `Entering checkQueue()` | Usually omit; if diagnostically useful, use `Checking archive queue` at `DEBUG` level | Queue identity |
 
 These examples illustrate message wording, not new attribute names. Reuse the established keys for the relevant component. Choose a specific action that matches the code; a generic replacement such as “Operation succeeded” is no improvement.
 
 ## Severity and frequency
-- Use debug severity for detailed diagnostics, informational severity for useful normal activity, warnings for degraded or unexpected conditions, and errors for failed operations. Reserve critical severity for service-impacting conditions. Follow the language guide for the API-level mappings.
+- Use `DEBUG` for detailed diagnostics, `INFO` for useful normal activity, `WARNING` for degraded or unexpected conditions, and `ERROR` for failed operations. Reserve `CRITICAL` for service-impacting conditions. Follow the language guide for the API-level mappings.
 - Avoid repetitive messages in frequently executed paths. Prefer summaries or metrics for repeated activity.
 - Log a failure at the boundary where it can be explained or acted upon. Avoid logging and rethrowing the same error through every layer.
 
