@@ -50,6 +50,7 @@ set_property(TARGET ctatapeddriveunittests PROPERTY   VERSION "${CTA_LIBVERSION}
 
 target_link_libraries(ctatapeddriveunittests PRIVATE
   cta-catalogue-test-support
+  ctacatalogueinmemory
   cta-unit-test-helper
   ctatapedsession
   ctatapedsystem

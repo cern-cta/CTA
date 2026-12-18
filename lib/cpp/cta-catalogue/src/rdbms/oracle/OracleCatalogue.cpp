@@ -3,18 +3,18 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/oracle/OracleCatalogue.hpp"
+#include "OracleCatalogue.hpp"
 
-#include "catalogue/rdbms/oracle/OracleArchiveFileCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleFileRecycleLogCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleLogicalLibraryCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleMediaTypeCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OraclePhysicalLibraryCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleStorageClassCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleTapeCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleTapeFileCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleTapePoolCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleVirtualOrganizationCatalogue.hpp"
+#include "OracleArchiveFileCatalogue.hpp"
+#include "OracleFileRecycleLogCatalogue.hpp"
+#include "OracleLogicalLibraryCatalogue.hpp"
+#include "OracleMediaTypeCatalogue.hpp"
+#include "OraclePhysicalLibraryCatalogue.hpp"
+#include "OracleStorageClassCatalogue.hpp"
+#include "OracleTapeCatalogue.hpp"
+#include "OracleTapeFileCatalogue.hpp"
+#include "OracleTapePoolCatalogue.hpp"
+#include "OracleVirtualOrganizationCatalogue.hpp"
 #include "rdbms/Login.hpp"
 
 #include <memory>

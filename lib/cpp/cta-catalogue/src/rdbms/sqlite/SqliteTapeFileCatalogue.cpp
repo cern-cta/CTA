@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/sqlite/SqliteTapeFileCatalogue.hpp"
+#include "SqliteTapeFileCatalogue.hpp"
 
+#include "SqliteTapeCatalogue.hpp"
 #include "catalogue/ArchiveFileRow.hpp"
 #include "catalogue/ArchiveFileRowWithoutTimestamps.hpp"
 #include "catalogue/TapeFileWritten.hpp"
@@ -15,7 +16,6 @@
 #include "catalogue/rdbms/RdbmsCatalogueUtils.hpp"
 #include "catalogue/rdbms/RdbmsFileRecycleLogCatalogue.hpp"
 #include "catalogue/rdbms/RdbmsTapeFileCatalogue.hpp"
-#include "catalogue/rdbms/sqlite/SqliteTapeCatalogue.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/dataStructures/FileRecycleLog.hpp"
 #include "common/exception/Exception.hpp"

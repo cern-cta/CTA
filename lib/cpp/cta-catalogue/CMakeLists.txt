@@ -1,20 +1,13 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-include_directories (${PostgreSQL_INCLUDE_DIRS})
-
-if(CTA_WITH_ORACLE)
-  include_directories (${ORACLE-INSTANTCLIENT_INCLUDE_DIRS})
-  add_compile_definitions(SUPPORT_OCCI)
-endif ()
-
 add_compile_options(-Wshadow)
 
 # ctadisk uses the catalogue interfaces, and ctacatalogue links ctadisk.
 add_library(cta-catalogue-headers INTERFACE)
 add_public_headers(cta-catalogue-headers)
 
-set(CATALOGUE_LIB_SRC_FILES
+add_library(ctacatalogue SHARED
   src/ArchiveFileRow.cpp
   src/ArchiveFileRowWithoutTimestamps.cpp
   src/CatalogueFactoryFactory.cpp
@@ -79,24 +72,7 @@ set(CATALOGUE_LIB_SRC_FILES
   src/SchemaVersion.cpp
 )
 
-# COMMON
-add_library (ctacatalogue SHARED
-  ${CATALOGUE_LIB_SRC_FILES}
-)
-
-add_subdirectory(src/schema)
-
-set_property(TARGET ctacatalogue PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctacatalogue PROPERTY   VERSION "${CTA_LIBVERSION}")
-
-target_compile_definitions(ctacatalogue PRIVATE CTA_ABI_SOVERSION="${CTA_SOVERSION}")
-
-# Keep the build version on plugin registration and validation sources to preserve cache reuse elsewhere.
-set_property(SOURCE src/CatalogueFactoryFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
-
-install (TARGETS ctacatalogue DESTINATION ${CMAKE_INSTALL_LIBDIR})
-
-target_link_libraries (ctacatalogue
+target_link_libraries(ctacatalogue PUBLIC
   cta-catalogue-headers
   ctadisk
   ctatelemetry
@@ -106,109 +82,32 @@ target_link_libraries (ctacatalogue
   ctardbms
 )
 
-# OCCI
+target_compile_definitions(ctacatalogue PRIVATE CTA_ABI_SOVERSION="${CTA_SOVERSION}")
+
+# Only plugin registration and version checks need recompiling when the build version changes.
+set_property(SOURCE src/CatalogueFactoryFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
+
+add_subdirectory(src/rdbms/postgres)
+add_subdirectory(src/rdbms/sqlite)
+add_subdirectory(src/rdbms/inmemory)
+set(catalogue_libraries ctacatalogue ctacataloguepostgres ctacataloguesqlite ctacatalogueinmemory)
 if(CTA_WITH_ORACLE)
-  set(CATALOGUE_OCCI_LIB_SRC_FILES
-    src/OracleCatalogueFactory.cpp
-    src/rdbms/oracle/OracleArchiveFileCatalogue.cpp
-    src/rdbms/oracle/OracleCatalogue.cpp
-    src/rdbms/oracle/OracleFileRecycleLogCatalogue.cpp
-    src/rdbms/oracle/OracleLogicalLibraryCatalogue.cpp
-    src/rdbms/oracle/OracleMediaTypeCatalogue.cpp
-    src/rdbms/oracle/OraclePhysicalLibraryCatalogue.cpp
-    src/rdbms/oracle/OracleStorageClassCatalogue.cpp
-    src/rdbms/oracle/OracleTapeCatalogue.cpp
-    src/rdbms/oracle/OracleTapeFileCatalogue.cpp
-    src/rdbms/oracle/OracleTapePoolCatalogue.cpp
-    src/rdbms/oracle/OracleVirtualOrganizationCatalogue.cpp
-  )
-
-  add_library (ctacatalogueocci SHARED
-    ${CATALOGUE_OCCI_LIB_SRC_FILES})
-  set_property(TARGET ctacatalogueocci PROPERTY SOVERSION "${CTA_SOVERSION}")
-  set_property(TARGET ctacatalogueocci PROPERTY   VERSION "${CTA_LIBVERSION}")
-
-  set_property(SOURCE src/OracleCatalogueFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
-
-  target_link_libraries (ctacatalogueocci
-    ctardbmsocci ctacatalogue
-  )
-
-  install(TARGETS ctacatalogueocci DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  target_compile_definitions(ctacatalogue PRIVATE SUPPORT_OCCI)
+  add_subdirectory(src/rdbms/oracle)
+  list(APPEND catalogue_libraries ctacatalogueocci)
 endif()
 
-# SQLITE - Sqlite file based databases are not supported
-set(CATALOGUE_SQLITE_LIB_SRC_FILES
-  src/rdbms/sqlite/SqliteArchiveFileCatalogue.cpp
-  src/rdbms/sqlite/SqliteCatalogue.cpp
-  src/rdbms/sqlite/SqliteFileRecycleLogCatalogue.cpp
-  src/rdbms/sqlite/SqliteLogicalLibraryCatalogue.cpp
-  src/rdbms/sqlite/SqliteMediaTypeCatalogue.cpp
-  src/rdbms/sqlite/SqlitePhysicalLibraryCatalogue.cpp
-  src/rdbms/sqlite/SqliteStorageClassCatalogue.cpp
-  src/rdbms/sqlite/SqliteTapeCatalogue.cpp
-  src/rdbms/sqlite/SqliteTapeFileCatalogue.cpp
-  src/rdbms/sqlite/SqliteTapePoolCatalogue.cpp
-  src/rdbms/sqlite/SqliteVirtualOrganizationCatalogue.cpp
+# Keep the plugins beside ctacatalogue for loading by name from the build tree.
+set_target_properties(${catalogue_libraries} PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+  VERSION "${CTA_LIBVERSION}"
+  SOVERSION "${CTA_SOVERSION}"
 )
+install(TARGETS ${catalogue_libraries} DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
-add_library (ctacataloguesqlite SHARED
-  ${CATALOGUE_SQLITE_LIB_SRC_FILES})
-set_property(TARGET ctacataloguesqlite PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctacataloguesqlite PROPERTY   VERSION "${CTA_LIBVERSION}")
-
-target_link_libraries (ctacataloguesqlite ctardbmssqlite ctacatalogue)
-
-install(TARGETS ctacataloguesqlite DESTINATION ${CMAKE_INSTALL_LIBDIR})
-
-# IN_MEMORY
-set(CATALOGUE_IN_MEMORY_LIB_SRC_FILES
-  src/InMemoryCatalogue.cpp
-  src/SchemaCreatingSqliteCatalogue.cpp
-  src/InMemoryCatalogueFactory.cpp
-)
-
-add_library (ctacatalogueinmemory SHARED
-  ${CATALOGUE_IN_MEMORY_LIB_SRC_FILES})
-set_property(TARGET ctacatalogueinmemory PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctacatalogueinmemory PROPERTY   VERSION "${CTA_LIBVERSION}")
-
-set_property(SOURCE src/InMemoryCatalogueFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
-target_link_libraries(ctacatalogueinmemory PUBLIC ctacataloguesqlite PRIVATE cta-embedded-catalogue-schema)
-
-install(TARGETS ctacatalogueinmemory DESTINATION ${CMAKE_INSTALL_LIBDIR})
-
-# POSTGRES
-set(CATALOGUE_POSTGRES_LIB_SRC_FILES
-  src/PostgresqlCatalogueFactory.cpp
-  src/rdbms/postgres/PostgresArchiveFileCatalogue.cpp
-  src/rdbms/postgres/PostgresCatalogue.cpp
-  src/rdbms/postgres/PostgresFileRecycleLogCatalogue.cpp
-  src/rdbms/postgres/PostgresLogicalLibraryCatalogue.cpp
-  src/rdbms/postgres/PostgresMediaTypeCatalogue.cpp
-  src/rdbms/postgres/PostgresPhysicalLibraryCatalogue.cpp
-  src/rdbms/postgres/PostgresStorageClassCatalogue.cpp
-  src/rdbms/postgres/PostgresTapeCatalogue.cpp
-  src/rdbms/postgres/PostgresTapeFileCatalogue.cpp
-  src/rdbms/postgres/PostgresTapePoolCatalogue.cpp
-  src/rdbms/postgres/PostgresVirtualOrganizationCatalogue.cpp
-)
-
-add_library (ctacataloguepostgres SHARED
-  ${CATALOGUE_POSTGRES_LIB_SRC_FILES})
-set_property(TARGET ctacataloguepostgres PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctacataloguepostgres PROPERTY   VERSION "${CTA_LIBVERSION}")
-
-set_property(SOURCE src/PostgresqlCatalogueFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
-
-target_link_libraries (ctacataloguepostgres
-  ctardbmspostgres ctacatalogue
-)
-
-install(TARGETS ctacataloguepostgres DESTINATION ${CMAKE_INSTALL_LIBDIR})
-
+add_subdirectory(src/schema)
 add_subdirectory(test)
 
-install (FILES cta-catalogue.example.conf
+install(FILES cta-catalogue.example.conf
   DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cta-lib-catalogue/examples
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)

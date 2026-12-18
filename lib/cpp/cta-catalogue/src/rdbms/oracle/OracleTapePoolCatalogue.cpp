@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/oracle/OracleTapePoolCatalogue.hpp"
+#include "OracleTapePoolCatalogue.hpp"
 
 #include "catalogue/rdbms/RdbmsCatalogue.hpp"
 #include "common/exception/Exception.hpp"

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/oracle/OracleLogicalLibraryCatalogue.hpp"
+#include "OracleLogicalLibraryCatalogue.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"

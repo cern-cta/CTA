@@ -58,13 +58,13 @@ add_library(ctainmemorycatalogueunittests SHARED
   TapeDrivesCatalogueStateTest.cpp
   TapeItemWrittenPointerTest.cpp
   InMemoryCatalogueTest.cpp
-  InMemoryVersionOfCatalogueTest.cpp
+  InMemoryCatalogueInterfaceTests.cpp
 )
 target_link_libraries(ctainmemorycatalogueunittests PRIVATE ctadisk ctacatalogueinmemory)
 
 add_library(ctadbconfigcatalogueunittests SHARED
   ${catalogue_interface_tests}
-  DbConfigVersionOfCatalogueTest.cpp
+  DbConfigCatalogueInterfaceTests.cpp
 )
 
 foreach(target IN ITEMS ctainmemorycatalogueunittests ctadbconfigcatalogueunittests)

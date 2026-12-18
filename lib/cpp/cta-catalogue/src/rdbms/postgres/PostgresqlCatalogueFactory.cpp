@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/PostgresqlCatalogueFactory.hpp"
+#include "PostgresqlCatalogueFactory.hpp"
 
-#include "catalogue/rdbms/postgres/PostgresCatalogue.hpp"
+#include "PostgresCatalogue.hpp"
 #include "catalogue/retrywrappers/CatalogueRetryWrapper.hpp"
 #include "common/dataStructures/VirtualOrganization.hpp"
 #include "common/exception/Exception.hpp"

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/postgres/PostgresTapeCatalogue.hpp"
+#include "PostgresTapeCatalogue.hpp"
 
 #include "catalogue/rdbms/RdbmsCatalogue.hpp"
 #include "common/exception/Exception.hpp"

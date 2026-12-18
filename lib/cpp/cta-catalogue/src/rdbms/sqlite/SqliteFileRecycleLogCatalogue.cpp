@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/sqlite/SqliteFileRecycleLogCatalogue.hpp"
+#include "SqliteFileRecycleLogCatalogue.hpp"
 
 #include "catalogue/CatalogueItor.hpp"
 #include "catalogue/interfaces/FileRecycleLogCatalogue.hpp"

@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/oracle/OracleTapeFileCatalogue.hpp"
+#include "OracleTapeFileCatalogue.hpp"
 
+#include "OracleArchiveFileCatalogue.hpp"
 #include "catalogue/InsertFileRecycleLog.hpp"
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWritten.hpp"
@@ -14,7 +15,6 @@
 #include "catalogue/rdbms/RdbmsCatalogueUtils.hpp"
 #include "catalogue/rdbms/RdbmsFileRecycleLogCatalogue.hpp"
 #include "catalogue/rdbms/RdbmsTapeFileCatalogue.hpp"
-#include "catalogue/rdbms/oracle/OracleArchiveFileCatalogue.hpp"
 #include "common/checksum/ChecksumBlob.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/dataStructures/FileRecycleLog.hpp"

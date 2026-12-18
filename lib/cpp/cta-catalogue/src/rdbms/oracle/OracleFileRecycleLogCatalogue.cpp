@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/oracle/OracleFileRecycleLogCatalogue.hpp"
+#include "OracleFileRecycleLogCatalogue.hpp"
 
 #include "catalogue/CatalogueItor.hpp"
 #include "catalogue/interfaces/FileRecycleLogCatalogue.hpp"

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/rdbms/postgres/PostgresFileRecycleLogCatalogue.hpp"
+#include "PostgresFileRecycleLogCatalogue.hpp"
 
 #include "catalogue/CatalogueItor.hpp"
 #include "catalogue/interfaces/FileRecycleLogCatalogue.hpp"

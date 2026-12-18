@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "catalogue/schema/SchemaComparer.hpp"
+#include "SchemaComparer.hpp"
 
 #include <string_view>
 #include <tuple>
