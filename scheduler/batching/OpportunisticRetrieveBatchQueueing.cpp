@@ -7,10 +7,10 @@
 #include "common/exception/UserError.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/Timer.hpp"
-#include "lib/telemetry/include/telemetry/metrics/SchedulerMetrics.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
 #include "scheduler/batching/FrontendBatchingLayer.hpp"
 #include "scheduler/batching/OpportunisticQueueBatcher.hpp"
+#include "telemetry/metrics/SchedulerMetrics.hpp"
 
 #include <future>
 #include <mutex>

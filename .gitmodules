@@ -1,5 +1,5 @@
 [submodule "eos-grpc-proto"]
-	path = lib/protobuf/external/eos-grpc-proto
+	path = lib/schemas/eos-grpc-proto
 	url = https://gitlab.cern.ch/eos/grpc-proto.git
 [submodule "catalogue/cta-catalogue-schema"]
 	path = lib/schemas/cta-catalogue-schema

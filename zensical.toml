@@ -15,10 +15,10 @@
     "catalogue",
     "app/cta-admin-api",
     "taped",
-    "maintd",
+    "app/cta-maintd",
     "app/cta-rmcd",
     "lib/python",
-    "lib/telemetry",
+    "lib/cpp/cta-telemetry",
   ]
   site_name = "CTA Documentation"
   site_description = "Operator and developer documentation for the CERN Tape Archive (CTA) system"

@@ -8,7 +8,7 @@ The PostgreSQL backend implements `SchedulerDatabase` on a PostgreSQL relational
 - **`scheduler/rdbms/`**: `RelationalDB` (the `SchedulerDatabase` implementation), mounts, jobs, requests and `TapeMountDecisionInfo`.
 - **`scheduler/rdbms/postgres/`**: the row classes and SQL statements for each table and view.
 - **`scheduler/rdbms/schema/postgres_scheduler_schema.sql`**: the schema, installed with `cta-scheduler-schema-create`.
-- **`maintd/routines/scheduler/rdbms/`**: the cleanup routines run by `cta-maintd`.
+- **`app/cta-maintd/src/routines/scheduler/rdbms/`**: the cleanup routines run by `cta-maintd`.
 
 ## Status
 

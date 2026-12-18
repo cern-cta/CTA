@@ -48,7 +48,7 @@ Attribute-key constants use a `k` prefix and CamelCase derived from the dotted k
 
 ### Declare and initialize the instrument
 
-Component instruments live in `lib/telemetry/include/telemetry/metrics/` and `lib/telemetry/src/metrics/`. The existing maintenance-routine duration histogram illustrates the pattern. Its header declares:
+Component instruments live in `lib/cpp/cta-telemetry/include/telemetry/metrics/` and `lib/cpp/cta-telemetry/src/metrics/`. The existing maintenance-routine duration histogram illustrates the pattern. Its header declares:
 
 ```cpp
 namespace cta::telemetry::metrics {
@@ -83,7 +83,7 @@ const auto registrar = cta::telemetry::metrics::InstrumentRegistrar(initInstrume
 }
 ```
 
-The header includes the OpenTelemetry instrument types. Extend the existing component files where possible. If adding a component, update `lib/telemetry/CMakeLists.txt` and link the instrument library into its consumers.
+The header includes the OpenTelemetry instrument types. Extend the existing component files where possible. If adding a component, update `lib/cpp/cta-telemetry/CMakeLists.txt` and link the instrument library into its consumers.
 
 The registrar initially creates instruments against the default provider and registers the function for reinitialization when telemetry is configured. Keep registration in the source file, not the header. Use the shared instrument rather than caching its pointer in individual objects; initialization can replace it. Provider lifecycle belongs in [Telemetry Internals](../../internals/telemetry.md).
 

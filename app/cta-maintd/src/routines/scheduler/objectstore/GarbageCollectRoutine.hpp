@@ -5,9 +5,9 @@
 
 #pragma once
 
+#include "IRoutine.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "common/log/LogContext.hpp"
-#include "maintd/IRoutine.hpp"
 #include "objectstore/GarbageCollector.hpp"
 
 /**

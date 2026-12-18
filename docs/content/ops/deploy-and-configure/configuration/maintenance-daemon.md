@@ -69,7 +69,7 @@ The installed package provides the matching variant as `/usr/share/doc/cta-maint
 
     ```toml
     --8<--
-    maintd/cta-maintd.example.toml
+    app/cta-maintd/cta-maintd.example.toml
     --8<--
     ```
 
@@ -77,6 +77,6 @@ The installed package provides the matching variant as `/usr/share/doc/cta-maint
 
     ```toml
     --8<--
-    maintd/cta-maintd.pg.example.toml
+    app/cta-maintd/cta-maintd.pg.example.toml
     --8<--
     ```

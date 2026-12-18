@@ -5,9 +5,9 @@
 
 #pragma once
 
+#include "IRoutine.hpp"
 #include "common/log/LogContext.hpp"
 #include "disk/DiskReporterFactory.hpp"
-#include "maintd/IRoutine.hpp"
 #include "scheduler/Scheduler.hpp"
 
 namespace cta::maintd {

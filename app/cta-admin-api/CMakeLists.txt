@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-include_directories(${CMAKE_BINARY_DIR}/lib/protobuf ${PROTOBUF3_INCLUDE_DIRS})
+include_directories(${CMAKE_BINARY_DIR}/lib/cpp/cta-protobuf ${PROTOBUF3_INCLUDE_DIRS})
 
 # This is hacky; the admin command parser is shared between the API and the cta-admin tool, which means we should
 # technically put it in a library under lib/. However, since cta-admin is on its way out, we keep it here

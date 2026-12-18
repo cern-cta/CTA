@@ -4,7 +4,7 @@
 
 
 # Compiled protocol buffers
-include_directories(${CMAKE_BINARY_DIR}/lib/protobuf ${PROTOBUF3_INCLUDE_DIRS})
+include_directories(${CMAKE_BINARY_DIR}/lib/cpp/cta-protobuf ${PROTOBUF3_INCLUDE_DIRS})
 
 add_executable(cta-admin
   CtaAdminGrpcCmd.cpp
