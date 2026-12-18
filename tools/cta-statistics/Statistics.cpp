@@ -86,16 +86,18 @@ std::ostream& operator<<(std::ostream& stream, const Statistics& stats) {
       {"copyNbGt1InBytes",  stat.copyNbGt1InBytes }
     });
   }
-  return stream << Json {
-           {"statisticsPerVo",     std::move(perVo)              },
-           {"totalFiles",          stats.getTotalFiles()         },
-           {"totalBytes",          stats.getTotalBytes()         },
-           {"totalFilesCopyNb1",   stats.getTotalFilesCopyNb1()  },
-           {"totalBytesCopyNb1",   stats.getTotalBytesCopyNb1()  },
-           {"totalFilesCopyNbGt1", stats.getTotalFilesCopyNbGt1()},
-           {"totalBytesCopyNbGt1", stats.getTotalBytesCopyNbGt1()},
-           {"updateTime",          stats.getUpdateTime()         }
+  const Json result = {
+    {"statisticsPerVo",     std::move(perVo)              },
+    {"totalFiles",          stats.getTotalFiles()         },
+    {"totalBytes",          stats.getTotalBytes()         },
+    {"totalFilesCopyNb1",   stats.getTotalFilesCopyNb1()  },
+    {"totalBytesCopyNb1",   stats.getTotalBytesCopyNb1()  },
+    {"totalFilesCopyNbGt1", stats.getTotalFilesCopyNbGt1()},
+    {"totalBytesCopyNbGt1", stats.getTotalBytesCopyNbGt1()},
+    {"updateTime",          stats.getUpdateTime()         }
   };
+  stream.width(0);
+  return stream << result.dump();
 }
 
 }  // namespace cta::statistics

@@ -171,8 +171,9 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
 
     // everything fine, we've successfully validated the token
     return {true, subjectClaim, std::nullopt};
-  } catch (const nlohmann::json::exception&) {
+  } catch (const nlohmann::json::exception& e) {
     // Parser diagnostics may contain token data.
+    params.add("json_error_id", e.id);
     lc.log(cta::log::ERR, "Invalid JSON during token validation");
     return {false, std::nullopt, "Token validation failed due to an unexpected error"};
   } catch (const std::exception& e) {

@@ -14,6 +14,7 @@
 #include <ctime>
 #include <gtest/gtest.h>
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <vector>
@@ -372,6 +373,24 @@ TEST_F(ValidateJwtTestFixture, BadTokenMalformedToken) {
   auto result = authMgr->validateJwt(token, log);
   ASSERT_FALSE(result.isValid);
   ASSERT_TRUE(result.errorMessage.has_value());
+}
+
+TEST_F(ValidateJwtTestFixture, InvalidJsonLogsErrorIdWithoutTokenData) {
+  auto authMgr = createAuthMgrWithMockFetcher();
+  log.setLogFormat("json");
+  log.clearLog();
+
+  // An unterminated string makes the parser include its contents in the diagnostic.
+  const auto payload =
+    jwt::base::trim<jwt::alphabet::base64url>(jwt::base::encode<jwt::alphabet::base64url>(R"({"sub":"private-claim)"));
+  const auto result = authMgr->validateJwt("e30." + payload + ".", log);
+
+  EXPECT_FALSE(result.isValid);
+  EXPECT_EQ("Token validation failed due to an unexpected error", result.errorMessage);
+  const auto entry = nlohmann::json::parse(log.getLog());
+  EXPECT_EQ(101, entry.at("json_error_id"));
+  EXPECT_EQ(std::string::npos, log.getLog().find("private-claim"));
+  EXPECT_EQ(std::string::npos, log.getLog().find(payload));
 }
 
 TEST_F(ValidateJwtTestFixture, BadTokenEmptyToken) {
