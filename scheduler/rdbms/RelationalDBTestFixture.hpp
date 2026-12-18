@@ -70,6 +70,15 @@ void queueTripleCopyArchiveJob(cta::SchedulerDatabase& db,
                                const std::string& suffix,
                                time_t creationTime);
 
+// Queues a repack request of the given type and returns its REPACK_REQUEST_ID. The repack queue
+// tables carry a foreign key on REPACK_REQUEST_ID, so the request must exist before any repack job
+// row can be inserted.
+uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
+                             cta::log::LogContext& lc,
+                             const std::string& vid,
+                             cta::common::dataStructures::RepackInfo::Type type,
+                             const cta::common::dataStructures::MountPolicy& mountPolicy);
+
 /**
  * This structure is used to parameterize RelationalDB database tests.
  */
