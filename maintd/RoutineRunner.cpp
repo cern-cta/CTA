@@ -27,8 +27,6 @@ namespace cta::maintd {
 
 namespace {
 
-using Attribute = std::pair<opentelemetry::nostd::string_view, opentelemetry::common::AttributeValue>;
-
 // Don't say this out loud
 int64_t nowSecs() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -80,6 +78,7 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
     errorType = cta::semconv::attr::ErrorTypeValues::kException;
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
+  using Attribute = std::pair<opentelemetry::nostd::string_view, opentelemetry::common::AttributeValue>;
   const auto routineName = routine.getName();
   std::vector<Attribute> attributes;
   attributes.reserve(2);
