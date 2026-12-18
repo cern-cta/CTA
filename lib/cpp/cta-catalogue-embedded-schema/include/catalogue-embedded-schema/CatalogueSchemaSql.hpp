@@ -14,10 +14,10 @@ namespace cta::catalogue::CatalogueSchemaSql {
 /// For a known version, throw if the database type is unknown.
 const std::string* find(std::string_view version, std::string_view database);
 
-/** Return the embedded SQL or throw a CTA exception if the version or database type is unknown. */
+/// Return the embedded SQL or throw a CTA exception if the version or database type is unknown.
 const std::string& get(std::string_view version, std::string_view database);
 
-/** Return the SQL for the schema version configured when CTA was built. */
+/// Return the SQL for the schema version configured when CTA was built.
 const std::string& getCurrent(std::string_view database);
 
 }  // namespace cta::catalogue::CatalogueSchemaSql

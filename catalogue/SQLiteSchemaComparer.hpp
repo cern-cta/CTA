@@ -17,7 +17,7 @@
 
 namespace cta::catalogue {
 
-/** Compare the live catalogue with the expected schema loaded into SQLite. */
+/// Compare the live catalogue with the expected schema loaded into SQLite.
 class SQLiteSchemaComparer {
 public:
   SQLiteSchemaComparer(const std::string& databaseToCheckName,
