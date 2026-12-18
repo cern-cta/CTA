@@ -33,7 +33,6 @@ add_library (ctaobjectstore SHARED
   src/AgentReference.cpp
   src/AgentWrapper.cpp
   src/AgentRegister.cpp
-  src/AgentWatchdog.cpp
   src/ArchiveQueue.cpp
   src/ArchiveQueueShard.cpp
   src/ArchiveQueueToTransferAlgorithms.cpp

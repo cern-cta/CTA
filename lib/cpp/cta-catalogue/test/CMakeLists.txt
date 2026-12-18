@@ -14,7 +14,6 @@ add_library(cta-catalogue-test-support STATIC
   support/catalogue/testing/dummy/DummyDriveStateCatalogue.cpp
   support/catalogue/testing/dummy/DummyFileRecycleLogCatalogue.cpp
   support/catalogue/testing/dummy/DummyLogicalLibraryCatalogue.cpp
-  support/catalogue/testing/dummy/DummyMediaTypeCatalogue.cpp
   support/catalogue/testing/dummy/DummyMountPolicyCatalogue.cpp
   support/catalogue/testing/dummy/DummyRequesterActivityMountRuleCatalogue.cpp
   support/catalogue/testing/dummy/DummyRequesterGroupMountRuleCatalogue.cpp
