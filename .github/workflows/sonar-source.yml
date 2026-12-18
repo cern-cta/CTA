@@ -109,7 +109,7 @@ jobs:
 
       - name: Run build-wrapper
         run: |
-          CTA_PROTO_VERSION=$(git -C lib/schemas/cta-proto describe --tags --abbrev=0)
+          CTA_PROTO_VERSION=$(git -C lib/schemas/cta-proto --git-dir=.git describe --tags --always)
           dnf config-manager --set-enabled crb
           dnf builddep --nogpgcheck -y build/${PLATFORM}/RPM/SRPMS/*
           cmake -S . -B "build/${PLATFORM}" \

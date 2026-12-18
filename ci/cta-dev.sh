@@ -904,7 +904,7 @@ build_cta() {
 
   # Constants
   local cta_proto_version
-  if ! cta_proto_version=$(git -C "$project_root/lib/schemas/cta-proto" describe --tags --exact-match 2>/dev/null); then
+  if ! cta_proto_version=$(git -C "$project_root/lib/schemas/cta-proto" --git-dir=.git describe --tags --always 2>/dev/null); then
     log_error "Could not determine the cta-proto version. Run 'git submodule update --init' and try again."
     return 1
   fi

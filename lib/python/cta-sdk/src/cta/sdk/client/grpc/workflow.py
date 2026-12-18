@@ -13,7 +13,12 @@ from cta.sdk.client.grpc.protobuf_api import (
     call_rpc_with_error_handling,
     file_info_to_pb_options,
 )
-from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_workflow_pb2, cta_frontend_pb2, cta_frontend_pb2_grpc
+from cta.sdk.client.grpc.protobuf_generated import (
+    cta_common_pb2,
+    cta_frontend_pb2,
+    cta_frontend_pb2_grpc,
+    cta_workflow_pb2,
+)
 
 
 class WorkflowRpcClient(ProtobufRpcClient):
@@ -181,7 +186,9 @@ class WorkflowRpcClient(ProtobufRpcClient):
         file_metadata = cta_workflow_pb2.Metadata(
             request_objectstore_id=object_store_id, **file_info_to_pb_options(file_info)
         )
-        return self._send_wf_event(cta_workflow_pb2.Workflow.ABORT_PREPARE, user_group, instance, transport, file_metadata)
+        return self._send_wf_event(
+            cta_workflow_pb2.Workflow.ABORT_PREPARE, user_group, instance, transport, file_metadata
+        )
 
     def send_delete_event(
         self,

@@ -14,7 +14,7 @@ from cta.sdk.client.grpc import workflow as workflow_api
 from cta.sdk.client.grpc.exceptions import WorkflowConfigError, WorkflowRpcError
 from cta.sdk.client.grpc.models import WorkflowConfig
 from cta.sdk.client.grpc.protobuf_api import file_info_to_pb_options
-from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_workflow_pb2, cta_frontend_pb2
+from cta.sdk.client.grpc.protobuf_generated import cta_common_pb2, cta_frontend_pb2, cta_workflow_pb2
 from cta.sdk.client.grpc.workflow import WorkflowRpcClient
 from cta.sdk.client.protocol import CtaClient
 from google.protobuf.descriptor_pb2 import DescriptorProto, FileDescriptorProto

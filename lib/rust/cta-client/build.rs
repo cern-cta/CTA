@@ -6,7 +6,7 @@
 //! * `CTA_CLIENT_VERSION`: `CTA_VERSION` when set (as passed to `CMake`), otherwise the local development version of
 //!   as calculated by `ci/utils/cta_version.py` (`<majorVersion>.dev1`, with `majorVersion` read from `project.json`).
 //! * `CTA_CLIENT_PROTOBUF_TAG`: `CTA_PROTO_VERSION` when set (as passed to `CMake`), otherwise
-//!   the latest tag of the `cta-proto` submodule (`git describe --tags --abbrev=0`).
+//!   the version of the `cta-proto` checkout (`git describe --tags --always`).
 
 use std::{
     env,
@@ -87,6 +87,7 @@ fn protobuf_tag(repository_path: &Path) -> Result<String, Box<dyn Error>> {
         let output = Command::new("git")
             .arg("-C")
             .arg(&submodule_path)
+            .arg("--git-dir=.git")
             .args(args)
             .output()?;
         if !output.status.success() {
@@ -96,9 +97,9 @@ fn protobuf_tag(repository_path: &Path) -> Result<String, Box<dyn Error>> {
     };
 
     // the tag comes from git
-    let tag = git(&["describe", "--tags", "--abbrev=0"]).map_err(|e| {
+    let tag = git(&["describe", "--tags", "--always"]).map_err(|e| {
         format!(
-            "CTA_PROTO_VERSION is not set and the tag of {} cannot be found \
+            "CTA_PROTO_VERSION is not set and the version of {} cannot be determined \
              (run 'git submodule update --init'): {e}",
             submodule_path.display()
         )

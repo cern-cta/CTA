@@ -61,12 +61,7 @@ build-cta:
     - !reference [.merge-train-guard, before_script]
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
     - git -C "$CTA_PROTO_PATH" fetch --tags
-    - export CTA_PROTO_VERSION=$(git --git-dir=$CTA_PROTO_PATH/.git --work-tree=$CTA_PROTO_PATH describe --tags --abbrev=0)
-    - |
-      if [[ -z "$CTA_PROTO_VERSION" ]]; then
-        echo "Error: failed to find tag for submodule $CTA_PROTO_PATH"
-        exit 1
-      fi
+    - CTA_PROTO_VERSION=$(git -C "$CTA_PROTO_PATH" --git-dir=.git describe --tags --always)
     - |
       if [[ "$ENABLE_SCCACHE" == "true" ]]; then
         sccache --start-server
@@ -100,7 +95,7 @@ build-cta:
         --build-generator "$[[ inputs.build-generator ]]" \
         --create-build-dir \
         --cta-version "${CTA_PACKAGE_VERSION:?Missing CTA_PACKAGE_VERSION}" \
-        --cta-proto-version ${CTA_PROTO_VERSION} \
+        --cta-proto-version "${CTA_PROTO_VERSION}" \
         --scheduler-type ${SCHEDULER_TYPE} \
         --oracle-support ${ENABLE_ORACLE_SUPPORT} \
         --cmake-build-type "${CMAKE_BUILD_TYPE}" \

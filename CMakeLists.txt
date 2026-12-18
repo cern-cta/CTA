@@ -152,6 +152,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
 endif()
 
 # Share version metadata with packaging; create its library only in compile mode.
+set(CTA_PROTO_DIR "${PROJECT_SOURCE_DIR}/lib/schemas/cta-proto")
 include(cmake/CTAVersions.cmake)
 
 # -----------------------------------------------------------------------------
@@ -203,11 +204,6 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   if(NOT CTA_USE_PGSCHED)
     find_package(librados2 REQUIRED)
   endif()
-
-  #
-  # Location of git submodule containing the CTA Protocol Buffer definitions
-  #
-  set(CTA_PROTO_DIR ${PROJECT_SOURCE_DIR}/lib/schemas/cta-proto)
 
   # ---------------------------------------------------------------------------
   # Components
