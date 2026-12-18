@@ -23,7 +23,16 @@ def schema_map(versions: dict[str, Path]) -> str:
             if not sql.strip():
                 raise ValueError(f"Empty catalogue schema: {path}")
 
-            literals = "\n      ".join(json.dumps(line, ensure_ascii=False) for line in sql.splitlines(keepends=True))
+            # Consumers execute statements separately, splitting at semicolons even inside comments.
+            lines = sql.splitlines(keepends=True)
+            for line_number, line in enumerate(lines, start=1):
+                if "--" in line:
+                    raise ValueError(
+                        f"{path}:{line_number}: assembled catalogue SQL must not contain '--', "
+                        "including inside string literals. Strip SQL line comments during schema assembly."
+                    )
+
+            literals = "\n      ".join(json.dumps(line, ensure_ascii=False) for line in lines)
             rows.append(f'    {{"{database}", {literals}}},\n')
         rows.append("  }},\n")
     rows.append("}")

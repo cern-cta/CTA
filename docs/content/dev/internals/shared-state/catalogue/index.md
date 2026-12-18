@@ -50,8 +50,7 @@ A deployed catalogue may use a different version.
 `cta-catalogue-schema-verify` creates a temporary SQLite database from the expected schema, then compares its structure with the live catalogue.
 It translates Oracle or PostgreSQL statements into SQL that SQLite accepts before executing them.
 
-Services use the existing catalogue without running the creation SQL.
-Checks that only inspect the catalogue, such as checking whether a column exists, do not use the embedded SQL either.
+Keeping the embedded SQL in its own library lets catalogue creation, verification and in-memory tests share one compiled copy.
 
 ### How it is built
 
@@ -59,11 +58,15 @@ CMake runs two scripts to generate the C++ source:
 
 1. **Assemble the current schema.** The schema submodule's `CreateAllSchemasSQL.sh` script combines the common table definitions, the SQL statement that records the schema version, and each database's header and trailer.
    It replaces the shared type names with the types each database uses.
+   Source SQL may contain `--` comments; the assembly script removes everything from `--` to the end of each line.
 
    From these inputs, it generates `oracle_catalogue_schema.sql`, `postgres_catalogue_schema.sql` and `sqlite_catalogue_schema.sql` in the build directory.
    Each file contains the SQL statements needed to create a catalogue in the corresponding database, including its tables, indexes and schema-version record.
 
 2. **Embed all available versions.** `ci/build/generate_catalogue_schemas.py` combines those generated scripts with complete SQL files from the submodule's other version directories, such as `14.0/`.
+
+   The generator rejects `--` in any assembled SQL file, including stored versions, with the file path and line number.
+   This restriction also applies inside string literals, since the assembly script does not distinguish them from comments.
 
    It preserves SQL line breaks and generates a single `CatalogueSchemaSql.cpp`, indexed by schema version and database type.
    CMake compiles that source into `cta-catalogue-embedded-schema`.
