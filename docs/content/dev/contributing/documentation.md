@@ -16,7 +16,7 @@ uv installs the Python interpreter selected by `.python-version`.
 Install Graphviz for the catalogue diagram: `dnf install graphviz` on EL, `apt install graphviz` on Debian/Ubuntu, or `brew install graphviz` on macOS.
 Its `dot` executable must be on `PATH`; the CI image includes it.
 To generate Rust API documentation, install the Rust toolchain specified by `rust-toolchain.toml`.
-Initialize the catalogue schema submodule with `git submodule update --init catalogue/cta-catalogue-schema`; the build uses its SQL to generate the catalogue diagram.
+Initialize the catalogue schema submodule with `git submodule update --init lib/schemas/cta-catalogue-schema`; the build uses its SQL to generate the catalogue diagram.
 The first build needs network access for Rust dependencies and the Python documentation cross-reference inventory.
 
 Install `uv`, then from the repository root:

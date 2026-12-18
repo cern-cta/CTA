@@ -39,17 +39,18 @@ fi
 
 project_root=$(git rev-parse --show-toplevel)
 readonly project_root
+readonly schema_dir="${project_root}/lib/schemas/cta-catalogue-schema"
 
 # Extract variable directly set on a cmake file
 extract_cmake_set_val() {
   file_path=$1
   variable=$2
-  echo $(grep '^[[:blank:]]*[^[:blank:]#]' $file_path | grep set | grep $variable | sed "s/.*${variable}[[:blank:]][[:blank:]]*\(.*\)[[:blank:]]*)/\1/" | tr ";" " ")
+  echo $(grep '^[[:blank:]]*[^[:blank:]#]' "$file_path" | grep set | grep $variable | sed "s/.*${variable}[[:blank:]][[:blank:]]*\(.*\)[[:blank:]]*)/\1/" | tr ";" " ")
 }
 
 # Get CTA catalogue version, as defined in the submodule 'cta-catalogue-schema'
-CTA_SUB_REPO__CATALOGUE_MAJOR_VERSION=$(extract_cmake_set_val ${project_root}/catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake CTA_CATALOGUE_SCHEMA_VERSION_MAJOR)
-CTA_SUB_REPO__CATALOGUE_MINOR_VERSION=$(extract_cmake_set_val ${project_root}/catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake CTA_CATALOGUE_SCHEMA_VERSION_MINOR)
+CTA_SUB_REPO__CATALOGUE_MAJOR_VERSION=$(extract_cmake_set_val "$schema_dir/CTACatalogueSchemaVersion.cmake" CTA_CATALOGUE_SCHEMA_VERSION_MAJOR)
+CTA_SUB_REPO__CATALOGUE_MINOR_VERSION=$(extract_cmake_set_val "$schema_dir/CTACatalogueSchemaVersion.cmake" CTA_CATALOGUE_SCHEMA_VERSION_MINOR)
 
 # Get the CTA catalogue version info from the project.json
 CTA_PROJECT_CATALOGUE_VERSION=$(jq .catalogueVersion ${project_root}/project.json)
@@ -83,7 +84,7 @@ fi
 if [[ "$check_catalogue_submodule_tags" -eq "1" ]]; then
   # Get all tags from the cta-catalogue-schema submodule.
   CTA_SUB_REPO__TAGS=$(
-    cd ${project_root}/catalogue/cta-catalogue-schema
+    cd "$schema_dir" || exit 1
     git fetch --tags --force
     git tag
   )
@@ -121,7 +122,7 @@ log_task "Checking schema migration scripts exist"
 for PREV_VERSION in $CTA_PROJECT_PREV_CATALOGUE_VERSIONS; do
   migration_script_name_1="${PREV_VERSION}to${CURR_VERSION}.sql"
   migration_script_name_2="${PREV_VERSION}.0to${CURR_VERSION}.0.sql"
-  migration_scripts_dir="${project_root}/catalogue/cta-catalogue-schema/migrations/liquibase"
+  migration_scripts_dir="${schema_dir}/migrations/liquibase"
   if [[ ! -f "${migration_scripts_dir}/oracle/${migration_script_name_1}" ]] && [[ ! -f "${migration_scripts_dir}/oracle/${migration_script_name_2}" ]]; then
     error="${error}Missing oracle migration script from CTA catalogue schema version ${PREV_VERSION} to ${CURR_VERSION}.\n"
     log_error "Oracle(${PREV_VERSION}->${CURR_VERSION}): FAIL"

@@ -1,6 +1,6 @@
 # Create the liquibase changelog file
 
-The Changelog file has to be put into the `catalogue/cta-catalogue-schema/migrations/liquibase/databasetype` directory (where databasetype is oracle or postgres).
+The Changelog file has to be put into the `lib/schemas/cta-catalogue-schema/migrations/liquibase/databasetype` directory (where databasetype is oracle or postgres).
 
 Please respect the following naming convention of the Changelog file: `CURRENT_VERSION_NUMBERToNEW_VERSION_NUMBER.sql`. Example: for a schema upgrade from version 1.0 to 1.1, the Changelog file should be named `1.0to1.1.sql`
 
@@ -67,6 +67,6 @@ UPDATE CTA_CATALOGUE SET STATUS='PRODUCTION';
 ```
 
 !!!tip
-    You help yourself by having a look at what is already done in the `catalogue/cta-catalogue-schema/migrations/liquibase/oracle` directory.
+    You help yourself by having a look at what is already done in the `lib/schemas/cta-catalogue-schema/migrations/liquibase/oracle` directory.
 
 Before requesting a schema release, follow [Testing catalogue migrations](testing.md).

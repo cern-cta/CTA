@@ -56,7 +56,7 @@ def prepare(skip_rust: bool, preview: bool = False, rust_docs: Path | None = Non
     if supplied_rust and not (rust_docs / "index.html").is_file():
         raise FileNotFoundError(f"Rust documentation artifact is missing: {rust_docs / 'index.html'}")
     generate_catalogue_diagram(
-        ROOT / "catalogue/cta-catalogue-schema/common_catalogue_schema.sql",
+        ROOT / "lib/schemas/cta-catalogue-schema/common_catalogue_schema.sql",
         content / "generated/catalogue-schema.svg",
     )
     manual = output / "generated/cta-admin.1cta.md"

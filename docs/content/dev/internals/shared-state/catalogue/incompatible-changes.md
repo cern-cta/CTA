@@ -35,7 +35,7 @@ Choose and test the software/schema combinations and deployment order for each s
 
 1. Create a "transition" version of the Catalogue and CTA
 
-    1. Increase the CTA_CATALOGUE_SCHEMA_VERSION_MINOR number in catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake
+    1. Increase the CTA_CATALOGUE_SCHEMA_VERSION_MINOR number in lib/schemas/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake
 
     2. Add the COLUMN with the new name and same data type as the current one in the schema .sql files
 
@@ -51,7 +51,7 @@ Choose and test the software/schema combinations and deployment order for each s
 
 2. Create the "final" new version of the Catalogue and CTA
 
-    1. Change the CTA_CATALOGUE_SCHEMA_VERSION_MAJOR and MINOR in catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake
+    1. Change the CTA_CATALOGUE_SCHEMA_VERSION_MAJOR and MINOR in lib/schemas/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake
 
     2. Remove the old COLUMN from the schema .sql files
 

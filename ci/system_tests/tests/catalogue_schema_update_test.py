@@ -107,7 +107,7 @@ def test_init_catalogue_updater(
         catalogue_schema_ref = catalogue_schema_update_params.schema_checkout_ref
         print(f"Using catalogue schema ref from config: {catalogue_schema_ref}")
     else:
-        catalogue_schema_path = project_root / "catalogue" / "cta-catalogue-schema"
+        catalogue_schema_path = project_root / "lib" / "schemas" / "cta-catalogue-schema"
         catalogue_schema_ref = (
             env.exec_local(f"git -C {catalogue_schema_path} rev-parse --short HEAD", capture_output=True)
             .stdout.decode()

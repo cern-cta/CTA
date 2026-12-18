@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
-add_subdirectory(cta-catalogue-schema)
+add_subdirectory(${CTA_CATALOGUE_SCHEMA_DIR} cta-catalogue-schema)
 
 include_directories (${PostgreSQL_INCLUDE_DIRS})
 
@@ -229,7 +229,8 @@ install(TARGETS ctacataloguepostgres DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 add_custom_command(
   OUTPUT AllCatalogueSchema.hpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" bash ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh ${CMAKE_CURRENT_SOURCE_DIR}
+  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" bash ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CTA_CATALOGUE_SCHEMA_DIR}
   DEPENDS
     create_all_schemas_SQL
     ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh

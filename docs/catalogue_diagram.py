@@ -67,7 +67,7 @@ def generate(schema: Path, destination: Path) -> None:
     """Generate an SVG from the pinned schema using the system Graphviz executable."""
     if not schema.is_file():
         raise FileNotFoundError(
-            f"Catalogue schema missing: {schema}. Run git submodule update --init catalogue/cta-catalogue-schema"
+            f"Catalogue schema missing: {schema}. Run git submodule update --init lib/schemas/cta-catalogue-schema"
         )
     with closing(sqlite3.connect(":memory:")) as connection:
         try:

@@ -15,7 +15,8 @@ set(XROOTD_SSI_PROTOBUF_INTERFACE_VERSION "v0.0" CACHE STRING
   "XRootD SSI protobuf interface version")
 
 # Catalogue Schema Version
-include(catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake)
+set(CTA_CATALOGUE_SCHEMA_DIR ${PROJECT_SOURCE_DIR}/lib/schemas/cta-catalogue-schema)
+include(${CTA_CATALOGUE_SCHEMA_DIR}/CTACatalogueSchemaVersion.cmake)
 
 # Scheduler Schema Version
 set(CTA_SCHEDULER_SCHEMA_VERSION_MAJOR 1)

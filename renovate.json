@@ -42,7 +42,7 @@
     "build_srpm/**",
     "target/**",
     "ci/build/development/**",
-    "catalogue/cta-catalogue-schema/**",
+    "lib/schemas/cta-catalogue-schema/**",
     "common/jwt-cpp/**",
     "lib/protobuf/external/**"
   ],
