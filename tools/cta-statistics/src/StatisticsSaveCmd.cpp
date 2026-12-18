@@ -5,12 +5,12 @@
 
 #include "StatisticsSaveCmd.hpp"
 
-#include "StatisticsService.hpp"
 #include "StatisticsServiceFactory.hpp"
 #include "catalogue/schema/SchemaChecker.hpp"
 #include "rdbms/ConnPool.hpp"
 
-#include <memory>
+#include <cstdlib>
+#include <ostream>
 
 namespace cta::statistics {
 
@@ -29,32 +29,16 @@ int StatisticsSaveCmd::exceptionThrowingMain(const int argc, char* const* const 
 
   const uint64_t maxNbConns = 1;
 
-  std::unique_ptr<StatisticsService> statisticsDbService;
-  std::unique_ptr<StatisticsService> statisticsStdoutJsonService = StatisticsServiceFactory::create(std::cout);
-
-  // Compute the statistics from the Catalogue
-  // Connect to the catalogue database
   auto loginCatalogue = rdbms::Login::parseFile(cmdLineArgs.catalogueDbConfigPath);
   rdbms::ConnPool catalogueConnPool(loginCatalogue, maxNbConns);
   auto catalogueConn = catalogueConnPool.getConn();
 
   checkCatalogueSchema(&catalogueConn, loginCatalogue.dbType);
 
-  // Compute the statistics
-  auto catalogueStatisticsService = StatisticsServiceFactory::create(&catalogueConn, loginCatalogue.dbType);
-  std::unique_ptr<Statistics> computedStatistics = catalogueStatisticsService->getStatistics();
-  try {
-    // output the statistics in json format
-    statisticsStdoutJsonService->saveStatistics(*computedStatistics);
-  } catch (cta::exception::Exception& ex) {
-    std::cerr << ex.getMessageValue() << std::endl;
-    if (computedStatistics != nullptr) {
-      std::unique_ptr<StatisticsService> statisticsStderrJsonService = StatisticsServiceFactory::create(std::cerr);
-      std::cerr << "StatisticsJson:" << std::endl;
-      statisticsStderrJsonService->saveStatistics(*computedStatistics);
-      std::cerr << std::endl;
-    }
-    return EXIT_FAILURE;
+  const auto service = StatisticsServiceFactory::create(&catalogueConn, loginCatalogue.dbType);
+  const auto statistics = service->getStatistics();
+  if (!(m_out << *statistics << std::flush)) {
+    throw cta::exception::Exception("Failed to write catalogue statistics to standard output.");
   }
   return EXIT_SUCCESS;
 }
@@ -68,8 +52,7 @@ void StatisticsSaveCmd::printUsage(std::ostream& os) {
 
 void StatisticsSaveCmd::verifyCmdLineArgs(const StatisticsSaveCmdLineArgs& cmdLineArgs) const {
   if (cmdLineArgs.catalogueDbConfigPath.empty()) {
-    throw cta::exception::Exception(
-      "You should provide the catalogue database and the statistics database connection files.");
+    throw cta::exception::Exception("Provide the catalogue database connection file with --catalogueconf.");
   }
 }
 
@@ -88,7 +71,7 @@ void StatisticsSaveCmd::checkCatalogueSchema(cta::rdbms::Conn* catalogueConn, ct
   result += catalogueChecker.checkTableContainsColumns("TAPE_POOL", {"VIRTUAL_ORGANIZATION_ID"});
 
   if (result.getStatus() == catalogue::SchemaCheckerResult::Status::FAILED) {
-    result.displayErrors(std::cerr);
+    result.displayErrors(m_err);
     throw cta::exception::Exception("Catalogue schema checking failed.");
   }
 }

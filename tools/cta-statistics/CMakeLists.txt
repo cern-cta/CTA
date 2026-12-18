@@ -8,8 +8,7 @@ add_library(ctastatistics SHARED
   src/FileStatistics.cpp
   src/DatabaseStatisticsService.cpp
   src/DatabaseStatisticsServiceFactory.cpp
-  src/StatisticsServiceFactory.cpp
-  src/JsonStatisticsService.cpp)
+  src/StatisticsServiceFactory.cpp)
 
 set_property(TARGET ctastatistics PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctastatistics PROPERTY VERSION "${CTA_LIBVERSION}")
