@@ -48,7 +48,7 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
 void DeleteOldFailedQueuesRoutine::execute() {
   // Failed jobs can pile up faster than one batch per cycle deletes them, so keep deleting while
   // the database reports more, within this routine's time budget.
-  // hasBacklog() goes false on a short, empty or deferred batch, so this cannot spin.
+  // hasBacklog() is false on a short, empty or deferred batch, so the loop cannot spin.
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {
@@ -57,7 +57,7 @@ void DeleteOldFailedQueuesRoutine::execute() {
 };
 
 void CleanMountLastFetchTimeRoutine::execute() {
-  // Retires heartbeats of long-inactive mounts that own no jobs. Same loop contract as above.
+  // Retires heartbeats of long-inactive mounts that own no jobs.
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {

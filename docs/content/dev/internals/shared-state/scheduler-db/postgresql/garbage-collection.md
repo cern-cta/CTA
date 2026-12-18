@@ -63,10 +63,10 @@ The remaining candidates are dead: no process can still be changing their rows. 
 
 ### Retiring a heartbeat
 
-A heartbeat row is the only record by which a dead mount's leftover jobs are found again, so it may be deleted only once the mount really owns none of them. That shows up in two places:
+A heartbeat row is the only record by which a dead mount's leftover jobs are found again, so it may be deleted only once the mount owns none of them. Two deletions have to respect that:
 
-- The targeted deletion, which follows a cleanup routine that has just emptied a queue, happens only when the routine's last batch both succeeded and came back empty. A batch that failed, rolled back, or stopped on its time budget also reports zero rows, and deleting the heartbeat on one of those would strand whatever was left behind.
-- The age-based deletion of ancient heartbeats checks ownership in the statement itself: a row whose mount still has jobs in the matching queue table is skipped however old it is. Jobs held by another transaction count as owned, because that check reads every row rather than only the unlocked ones.
+- The targeted deletion, which a cleanup routine makes once it has emptied a queue, runs only if that routine's last batch both succeeded and came back empty. A batch that failed, rolled back or stopped on its time budget reports zero rows too, and retiring the heartbeat on one of those would strand whatever is left.
+- The age-based deletion of ancient heartbeats checks ownership in the statement itself: a row whose mount still has jobs in the matching queue table is skipped, however old it is. Jobs locked by another transaction count as owned, since that check reads every row and not only the unlocked ones.
 
 ### Heartbeat refresh on report
 

@@ -15,17 +15,16 @@ namespace cta {
  * whether a mount's heartbeat may be retired (isCleanAndEmpty()). It goes no further: the daemon's
  * runner is told nothing.
  *
- * The fields exist because row counts alone cannot answer either question. A run can select a full
- * page and commit nothing, rows locked elsewhere being skipped, and a clean empty check and a
- * failed read both report zero, yet only the first may retire a heartbeat.
+ * A single row count cannot answer either question. A run can select a full page and commit none of
+ * it, every row having been skipped as locked elsewhere. A check that found nothing and a read that
+ * failed both report zero, and only the first of those may retire a heartbeat.
  */
 struct RunOutcome {
   /// Rows this run's bounded SELECT returned.
   uint64_t selected = 0;
   /// Rows durably written and committed by this run.
   uint64_t committed = 0;
-  /// More of the same work remains; set by whoever ran the work (for a bounded batch: the page
-  /// came back full).
+  /// More of the same work remains. A bounded batch sets it when its page came back full.
   bool moreToDo = false;
   /// A failed read, an outage or a rollback left work behind for a later cycle.
   bool deferred = false;

@@ -32,7 +32,7 @@ ResubmitInactiveReportingRoutine::ResubmitInactiveReportingRoutine(log::LogConte
 void ResubmitInactiveReportingRoutine::execute() {
   // Every row left here is a client still waiting for its report, so keep going while the database
   // reports more instead of stopping after one batch.
-  // hasBacklog() goes false on a short, empty or deferred batch, so this cannot spin.
+  // hasBacklog() is false on a short, empty or deferred batch, so the loop cannot spin.
   cta::utils::Timer totalTime;
   RunOutcome outcome;
   do {

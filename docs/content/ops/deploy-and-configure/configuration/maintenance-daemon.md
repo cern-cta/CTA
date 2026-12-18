@@ -34,7 +34,7 @@ TODO: Document configuration and operational checks for reporting and repack thr
 
 A routine with a `soft_timeout_secs` keeps working until it runs out of work or until that budget elapses, so a cycle lasts as long as its routines take. This applies to every backend, and has two consequences for the timing settings:
 
-- `max_cycle_duration_secs` has to be above the enabled routines' budgets added together, or the health endpoint reports the daemon unhealthy during normal work. If the budgets do fit and it still reports unhealthy, look for a batch blocked on a lock held by another maintenance process rather than raising the ceiling: running the same routines in two replicas makes them contend on the same per-table lock.
+- `max_cycle_duration_secs` has to be above the enabled routines' budgets added together, or the health endpoint reports the daemon unhealthy during normal operation. If the budgets do fit and it still reports unhealthy, look for a batch blocked on a lock held by another maintenance process before raising the ceiling: running the same routines in two replicas makes them contend on the same per-table lock.
 - A routine already executing does not observe `SIGTERM`, which is checked between routines, so keep each budget, and their sum, inside the service file's stop timeout.
 
 `cycle_sleep_interval_secs` only sets how often an idle system is checked; it has no effect on how much one execution does.
@@ -45,7 +45,7 @@ These settings apply to `cta-maintd` built with the PostgreSQL scheduler.
 Set them in `/etc/cta/cta-maintd.toml` and restart the service; names, settings and defaults are in the [annotated example](#example-configuration).
 
 A cleanup routine runs batches of `batch_size` rows while the database reports more work, until `soft_timeout_secs` elapses, and whatever is left waits for the next cycle.
-A cleanup group covering several tables runs one routine per table, each with its own budget, so one sick table cannot stall the rest; the table appears in the routine name, the logs and `cta.routine.name`.
+A cleanup group covering several tables runs one routine per table, each with its own budget, so a table whose statement keeps failing cannot stall the rest. The table appears in the routine name, the logs and `cta.routine.name`.
 
 Tuning by scenario:
 

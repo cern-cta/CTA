@@ -31,8 +31,7 @@ All enabled routines are executed sequentially in a cycle:
 
 A -> B -> C -> sleep -> A -> B -> C -> sleep ...
 
-A cycle runs each enabled routine exactly once. A routine that cannot finish in one pass repeats the
-work within that same execution, under its own time budget, so the cycle cadence never changes.
+A cycle consists of executing each enabled routine once.
 The sleep interval between cycles is configurable.
 It is not possible to define different sleep intervals per routine within a single process.
 If per-routine intervals are required, run multiple **cta-maintd** instances with different subsets of routines enabled.

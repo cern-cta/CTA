@@ -36,7 +36,7 @@ private:
   cta::RelationalDB& m_RelationalDB;
   const size_t m_batchSize;
   const schedulerdb::QueueUseCase m_useCase;
-  // The table is part of the name, so logs and the batch telemetry attribute it per table.
+  // The table is part of the name, so logs and metrics are attributed per table.
   const std::string m_routineName;
   const uint64_t m_inactiveTimeLimit;
   const uint32_t m_softTimeoutSecs;

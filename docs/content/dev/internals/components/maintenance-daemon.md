@@ -10,7 +10,7 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 `maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 
-One execution is not limited to a single pass over the work: a routine with a `soft_timeout_secs` keeps working until it runs out of work or out of that budget, and the runner runs it once per cycle either way. `routines.max_cycle_duration_secs` therefore has to be larger than the enabled routines' budgets added together.
+A routine with a `soft_timeout_secs` keeps working until it runs out of work or until that budget elapses, so one execution can make several passes. The runner runs it once per cycle either way, which is why `routines.max_cycle_duration_secs` has to be larger than the enabled routines' budgets added together.
 
 A `SIGTERM` is observed between routines and also interrupts the inter-cycle sleep, so shutdown does not have to wait out the sleep interval. A routine already executing is not interrupted.
 
@@ -84,7 +84,7 @@ These routines are available with both scheduler backends.
 
 **One routine per table.** A cleanup group spanning several independent tables is registered as one routine per table, each with its own transaction, so a table whose delete fails cannot hold up the others. The table is part of the routine name, which is what logs and the `cta.routine.name` metrics attribute are keyed on.
 
-**A batch that touched no rows is ambiguous.** A clean check that found nothing means the queue is drained; a failed or rolled-back batch means nothing of the sort, although both report zero rows. Only the first may retire a mount's `MOUNT_QUEUE_LAST_FETCH` heartbeat, which is the only record by which a dead mount is rediscovered.
+**A batch that touched no rows is ambiguous.** A check that ran and found nothing means the queue is drained. A batch that failed or rolled back reports zero rows as well, while proving nothing. Only the first may retire a mount's `MOUNT_QUEUE_LAST_FETCH` heartbeat, which is the only record by which a dead mount is rediscovered.
 
 #### Inactive mounts
 

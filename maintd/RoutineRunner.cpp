@@ -125,7 +125,7 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
         return;
       }
     }
-    // isLive() tells executing from sleeping by which timestamp is the more recent.
+    // isLive() tells executing from sleeping by whichever of the two timestamps is newer.
     m_sleepStartTime = nowSecs();
     cta::utils::interruptibleSleep(stopToken, std::chrono::seconds(m_config.cycle_sleep_interval_secs));
   }

@@ -454,8 +454,8 @@ public:
   RunOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
-   * Retires the heartbeats of mounts whose queue is now empty. Only safe once a batch came back
-   * clean and empty, since this is what stops the mount being looked at again.
+   * Retires the heartbeats of mounts whose queue is now empty. Only safe once a batch both succeeded
+   * and came back empty: deleting the row is what stops the mount from ever being looked at again.
    */
   void cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                 schedulerdb::QueueUseCase useCase,

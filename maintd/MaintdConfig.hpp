@@ -169,10 +169,10 @@ struct RoutinesConfig final {
   std::vector<std::string> enabled_routines = cta::runtime::featureNames(routines);
   uint32_t cycle_sleep_interval_secs = 10;
   /// Cycle duration after which the health endpoint reports the process unhealthy. It interrupts
-  /// nothing; a slow cycle keeps running. Because a cycle runs every enabled routine to its own
-  /// soft_timeout_secs, this has to be larger than those budgets added together, which with all
-  /// routines enabled at their defaults is already more than 900 seconds. The same sum also has to
-  /// fit the service file's stop timeout, since a routine in mid execution does not see SIGTERM.
+  /// nothing. A cycle runs every enabled routine to its own soft_timeout_secs, so this has to be
+  /// larger than those budgets added together, which already exceed 900 s with all routines at
+  /// their defaults. That same sum also has to fit the service file's stop timeout, since a routine
+  /// in mid execution does not see SIGTERM.
   uint32_t max_cycle_duration_secs = 1800;
 
   std::optional<DiskReportRoutineConfig> disk_report_archive = DiskReportRoutineConfig {};

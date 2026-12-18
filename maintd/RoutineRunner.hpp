@@ -48,9 +48,8 @@ private:
   const RoutinesConfig& m_config;
   const std::vector<std::unique_ptr<IRoutine>> m_routines;
 
-  /// stop() requests stop on this source; the request is latched, so a stop arriving before run()
-  /// cannot be lost. The cycle loop and the inter-cycle sleep observe its token; m_running is only
-  /// the health state.
+  /// Latched stop request, so a stop arriving before run() cannot be lost. Both the cycle loop and
+  /// the inter-cycle sleep watch its token.
   std::stop_source m_stopSource;
 
   /// True while run() is executing, for isReady()/isLive() only.

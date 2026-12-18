@@ -48,7 +48,8 @@ InactiveMountQueueRoutineBase::getDeadMountVector(cta::common::dataStructures::D
 
 void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase useCase) {
   cta::utils::Timer totalTime;
-  // Once per execution, not per batch: it is the expensive query and the dead set cannot grow.
+  // Once per execution rather than once per batch: it is the expensive query, and a mount that
+  // dies while this runs is picked up by the next cycle anyway.
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
   std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, useCase, schedulerdb::QueueStage::Active);
@@ -61,8 +62,8 @@ void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(schedu
   do {
     outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, useCase, m_lc);
   } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
-  // Only a batch that came back clean AND empty proves the queue is drained. A failed one reads as
-  // empty too, and a budget cutoff leaves a full page; retiring on either would strand those jobs.
+  // Only a batch that both succeeded and came back empty proves the queue is drained: a failed
+  // batch also reports no rows, and one cut short by the budget leaves a full page behind.
   if (outcome.isCleanAndEmpty()) {
     m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Active, m_lc);
   }

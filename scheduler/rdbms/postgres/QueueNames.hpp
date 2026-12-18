@@ -13,9 +13,8 @@ namespace cta::schedulerdb {
 /**
  * A queue is a workload (QueueUseCase) plus a lifecycle stage (QueueStage), and the functions below
  * are the only place its table name and its MOUNT_QUEUE_LAST_FETCH.QUEUE_TYPE value are built.
- * Build them nowhere else. A writer and a reader that each spell QUEUE_TYPE out for themselves can
- * disagree by a single separator, and the heartbeat retirement then matches no row and quietly
- * retires nothing.
+ * Build them nowhere else. Two places spelling QUEUE_TYPE out for themselves can disagree by a
+ * single separator, and a retirement DELETE that matches no row fails silently.
  */
 
 /// The workload a queue carries. Also the prefix every one of its table names starts with.

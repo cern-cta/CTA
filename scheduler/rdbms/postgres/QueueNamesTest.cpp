@@ -33,9 +33,9 @@ bool isRepackUseCase(QueueUseCase useCase) {
 
 }  // namespace
 
-// What this file exists to pin: the QUEUE_TYPE the writer stores and the one the heartbeat
-// retirement matches on are the same string. Both go through queueType(); a disagreement of one
-// separator, say "ARCHIVE_ACTIVE" against "ARCHIVE__ACTIVE", leaves that DELETE matching no row.
+// The QUEUE_TYPE the writer stores and the one the heartbeat retirement matches on have to be the
+// same string, which is why both go through queueType(). One separator of difference, say
+// "ARCHIVE_ACTIVE" against "ARCHIVE__ACTIVE", leaves that DELETE matching no row.
 TEST(QueueNames, WrittenAndMatchedQueueTypeAgree) {
   for (const auto useCase : kAllUseCases) {
     for (const auto stage : {QueueStage::Active, QueueStage::Pending}) {
@@ -43,7 +43,7 @@ TEST(QueueNames, WrittenAndMatchedQueueTypeAgree) {
                                                                            isRepackUseCase(useCase),
                                                                            isArchiveUseCase(useCase));
       EXPECT_EQ(written, cta::schedulerdb::queueType(useCase, stage));
-      // A doubled separator is the mistake this shape of name invites.
+      // A doubled separator is the easy mistake with names built from a prefix.
       EXPECT_EQ(std::string::npos, written.find("__")) << "written=" << written;
     }
   }

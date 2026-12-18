@@ -2408,7 +2408,7 @@ RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR, "In RelationalDB::handleInactiveMountQueues(): Failed cleaned up PENDING table.");
     txn.abort();
-    // selected stays 0, which alone would read as "nothing left"; deferred is what says otherwise.
+    // selected is still 0 here, which on its own would read as "nothing left".
     outcome.deferred = true;
   }
   return outcome;
@@ -2499,7 +2499,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
              "In RelationalDB::handleInactiveMountActiveQueues(): Number of jobs selected for requeueing does not "
              "correspond to number of jobs requeued !");
     }
-    // The two can differ, and only selected == 0 may ever be read as "this queue is empty".
+    // The two can differ, and only selected == 0 means the queue is empty.
     outcome.selected = njobs;
     outcome.committed = nrows;
     outcome.moreToDo = njobs == batchSize;
@@ -2510,7 +2510,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       .log(log::ERR,
            "In RelationalDB::handleInactiveMountActiveQueues(): failed to requeue rows from ACTIVE to PENDING queue.");
     txn.abort();
-    // A failed read says nothing about whether jobs remain, and selected == 0 would read as "none".
+    // selected is still 0 here, which on its own would read as "nothing left".
     outcome.deferred = true;
   }
   return outcome;

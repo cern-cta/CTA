@@ -34,8 +34,7 @@ struct RunTrace {
   std::atomic<bool> sawExecution {false};
 };
 
-// Routine that only records that it ran. A real routine decides for itself how much work one
-// execution does, and reports none of that to the runner, so recording the call is enough here.
+// Routine that only records that it ran.
 class StubRoutine : public IRoutine {
 public:
   StubRoutine(std::string name, RunTrace& trace) : m_name(std::move(name)), m_trace(trace) {}
@@ -58,7 +57,7 @@ protected:
   RunTrace& m_trace;
 };
 
-// A routine whose execution always throws, to pin that safeRunRoutine() contains the failure.
+// A routine whose execution always throws, so a test can check that safeRunRoutine() contains it.
 class ThrowingRoutine : public StubRoutine {
 public:
   ThrowingRoutine(std::string name, RunTrace& trace) : StubRoutine(std::move(name), trace) {}
@@ -69,8 +68,7 @@ public:
   }
 };
 
-// Blocks inside its execution until released, so a test can inspect the runner mid cycle. This is
-// what a routine taking several passes over its work looks like from the runner's side.
+// Blocks inside its execution until released, so a test can inspect the runner mid cycle.
 class BlockingRoutine : public StubRoutine {
 public:
   BlockingRoutine(std::string name, RunTrace& trace) : StubRoutine(std::move(name), trace) {}
@@ -95,9 +93,8 @@ RoutinesConfig shortSleepConfig() {
 
 }  // namespace
 
-// Every cycle runs every routine exactly once, in declaration order, whatever the routines did.
-// The runner is told nothing about a routine's work, so nothing a routine does can change the
-// cadence. This is what keeps every backend on precisely its configured interval.
+// Every cycle runs every routine exactly once, in declaration order, whatever the routines did:
+// the runner is told nothing about their work, so nothing a routine does can change the cadence.
 TEST(RoutineRunner, EveryCycleRunsEveryRoutineOnceInOrder) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
@@ -224,10 +221,9 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
 // judged against max_cycle_duration_secs, never against the sleep interval. Otherwise a long
 // execution would read as "not live" and the probe would restart maintd in the middle of it.
 //
-// The two ceilings are set an hour apart so the difference shows within a second: judged by
-// max_cycle_duration_secs (1s) a blocked execution turns unhealthy almost immediately, while judged
-// by the sleep interval (3600s) it would stay healthy for an hour. Which of the two applies is the
-// whole question, and this needs no long wait to answer.
+// The ceilings here are an hour apart, which is what makes the test quick: against
+// max_cycle_duration_secs (1 s) a blocked execution turns unhealthy at once, against the sleep
+// interval (3600 s) it would stay healthy all hour.
 TEST(RoutineRunner, LivenessDuringAnExecutionUsesTheCycleCeilingNotTheSleepInterval) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
@@ -250,8 +246,7 @@ TEST(RoutineRunner, LivenessDuringAnExecutionUsesTheCycleCeilingNotTheSleepInter
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   const bool reachedExecution = blockerPtr->blocking;
-  // isLive() compares whole seconds, so this takes a second or two of real time, never the hour the
-  // sleep ceiling would allow.
+  // isLive() compares whole seconds, so expect this within a second or two.
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   bool wentUnhealthy = false;
   while (std::chrono::steady_clock::now() < deadline) {
