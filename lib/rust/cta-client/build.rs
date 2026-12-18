@@ -5,8 +5,8 @@
 //!
 //! * `CTA_CLIENT_VERSION`: `CTA_VERSION` when set (as passed to `CMake`), otherwise the local development version of
 //!   as calculated by `ci/utils/cta_version.py` (`<majorVersion>.dev1`, with `majorVersion` read from `project.json`).
-//! * `CTA_CLIENT_PROTOBUF_TAG`: `XROOTD_SSI_PROTOBUF_INTERFACE_VERSION` when set (as passed to `CMake`), otherwise
-//!   the latest tag of the `xrootd-ssi-protobuf-interface` submodule (`git describe --tags --abbrev=0`).
+//! * `CTA_CLIENT_PROTOBUF_TAG`: `CTA_PROTO_VERSION` when set (as passed to `CMake`), otherwise
+//!   the latest tag of the `cta-proto` submodule (`git describe --tags --abbrev=0`).
 
 use std::{
     env,
@@ -74,14 +74,13 @@ fn cta_version(repository: &Path) -> Result<String, Box<dyn Error>> {
 
 /// Get the protobuf interface version
 fn protobuf_tag(repository_path: &Path) -> Result<String, Box<dyn Error>> {
-    // by default, get it from `XROOTD_SSI_PROTOBUF_INTERFACE_VERSION`
-    if let Some(tag) = env_get_and_watch("XROOTD_SSI_PROTOBUF_INTERFACE_VERSION") {
+    // by default, get it from `CTA_PROTO_VERSION`
+    if let Some(tag) = env_get_and_watch("CTA_PROTO_VERSION") {
         return Ok(tag);
     }
 
     // otherwise, let's get it from the protobuf interface submodule version
-    let submodule_path =
-        repository_path.join("lib/schemas/cta-proto");
+    let submodule_path = repository_path.join("lib/schemas/cta-proto");
 
     // helper closure to run `git`
     let git = |args: &[&str]| -> Result<String, Box<dyn Error>> {
@@ -99,7 +98,7 @@ fn protobuf_tag(repository_path: &Path) -> Result<String, Box<dyn Error>> {
     // the tag comes from git
     let tag = git(&["describe", "--tags", "--abbrev=0"]).map_err(|e| {
         format!(
-            "XROOTD_SSI_PROTOBUF_INTERFACE_VERSION is not set and the tag of {} cannot be found \
+            "CTA_PROTO_VERSION is not set and the tag of {} cannot be found \
              (run 'git submodule update --init'): {e}",
             submodule_path.display()
         )

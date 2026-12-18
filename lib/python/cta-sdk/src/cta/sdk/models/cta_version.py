@@ -10,7 +10,7 @@ class ComponentVersion:
 
     Attributes:
         version: CTA version of the component
-        proto_version: Version of the protobuf interface (`xrootd-ssi-protobuf-interface`), if reported
+        proto_version: Version of `cta-proto`, if reported
     """
 
     version: str

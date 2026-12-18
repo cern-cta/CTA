@@ -6,7 +6,6 @@
 #pragma once
 
 #include "commands/CtaAdminCmdParser.hpp"
-#include "version.hpp"
 
 namespace cta::admin {
 
@@ -49,10 +48,6 @@ private:
 
   std::string m_execname;       //!< Executable name of this program
   cta::xrd::Request m_request;  //!< Protocol Buffer for the command and parameters
-
-  const std::string m_ctaVersion = CTA_VERSION;            //!< The version of CTA
-  const std::string m_xrootdSsiProtobufInterfaceVersion =  //!< The xrootd-ssi-protobuf-interface version (=tag)
-    XROOTD_SSI_PROTOBUF_INTERFACE_VERSION;
 
   static std::atomic<bool> is_json;          //!< Display results in JSON format
   static std::atomic<bool> is_json_lines;    //!< Display results in JSON Lines format

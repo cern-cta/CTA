@@ -9,6 +9,7 @@
 #include "common/exception/UserError.hpp"
 #include "common/utils/utils.hpp"
 #include "taped/TapedUtils.hpp"
+#include "version.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -29,7 +30,7 @@ CtaAdminParsedCmd::CtaAdminParsedCmd(int argc, const char* const* const argv) : 
   auto& admincmd = *(m_request.mutable_admincmd());
 
   admincmd.set_client_version(CTA_VERSION);
-  admincmd.set_protobuf_tag(XROOTD_SSI_PROTOBUF_INTERFACE_VERSION);
+  admincmd.set_protobuf_tag(CTA_PROTO_VERSION);
 
   // Strip path from execname
 

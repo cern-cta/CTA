@@ -82,9 +82,7 @@ sys.link.workflow.sync::prepare.default="proto"
 sys.link.workflow.sync::retrieve_failed.default="proto"
 ```
 
-The value `"proto"` for the workflow event handlers is a literal which is used by the MGM and FST to send event handling
-requests via the [XRootD SSI Protocol Buffer interface](https://gitlab.cern.ch/eos/xrootd-ssi-protobuf-interface) used
-by the CTA Frontend.
+The literal value `"proto"` tells EOS to send workflow events to the CTA Workflow Frontend using the message definitions in [cta-proto](https://gitlab.cern.ch/cta/cta-proto).
 
 `sys.acl` user flags are `rwx+dp`. `+d` means the user is allowed to delete the file. `p` means the user has PREPARE permission,
 *i.e.* bring a file online from tape to disk. `z:` is a rule for all non-root users; `z:!u` means that files are not updatable:

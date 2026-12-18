@@ -16,7 +16,7 @@ use crate::{
 pub struct ComponentVersion {
     /// Component version
     pub version: String,
-    /// Version of the protobuf interface (`xrootd-ssi-protobuf-interface`), if reported
+    /// Version of `cta-proto`, if reported
     pub proto_version: Option<String>,
 }
 

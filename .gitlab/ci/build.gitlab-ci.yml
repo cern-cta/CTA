@@ -48,7 +48,7 @@ build-cta:
     # These inputs are available as variables as certain jobs below override them
     CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
     COMPILE_WITH_EXTRA_TELEMETRY: "$[[ inputs.compile-with-extra-telemetry ]]"
-    XRD_SSI_PATH: "lib/schemas/cta-proto"
+    CTA_PROTO_PATH: "lib/schemas/cta-proto"
     DNF_CACHE_DIR: "$CI_PROJECT_DIR/.dnf_cache"
     # Keep downloaded Rust dependencies inside the cacheable project directory.
     CARGO_HOME: "$CI_PROJECT_DIR/.cargo"
@@ -60,11 +60,11 @@ build-cta:
   before_script:
     - !reference [.merge-train-guard, before_script]
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
-    - git -C "$XRD_SSI_PATH" fetch --tags
-    - export XRD_SSI_VERSION=$(git --git-dir=$XRD_SSI_PATH/.git --work-tree=$XRD_SSI_PATH describe --tags --abbrev=0)
+    - git -C "$CTA_PROTO_PATH" fetch --tags
+    - export CTA_PROTO_VERSION=$(git --git-dir=$CTA_PROTO_PATH/.git --work-tree=$CTA_PROTO_PATH describe --tags --abbrev=0)
     - |
-      if [[ -z "$XRD_SSI_VERSION" ]]; then
-        echo "Error: failed to find tag for submodule $XRD_SSI_PATH"
+      if [[ -z "$CTA_PROTO_VERSION" ]]; then
+        echo "Error: failed to find tag for submodule $CTA_PROTO_PATH"
         exit 1
       fi
     - |
@@ -100,7 +100,7 @@ build-cta:
         --build-generator "$[[ inputs.build-generator ]]" \
         --create-build-dir \
         --cta-version "${CTA_PACKAGE_VERSION:?Missing CTA_PACKAGE_VERSION}" \
-        --xrootd-ssi-version ${XRD_SSI_VERSION} \
+        --cta-proto-version ${CTA_PROTO_VERSION} \
         --scheduler-type ${SCHEDULER_TYPE} \
         --oracle-support ${ENABLE_ORACLE_SUPPORT} \
         --cmake-build-type "${CMAKE_BUILD_TYPE}" \

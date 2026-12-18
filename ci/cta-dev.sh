@@ -843,7 +843,7 @@ warn_build_dockerfile_changed() {
 
 # Serialize the effective build configuration as JSON for reuse checks.
 create_build_configuration() {
-  local -r xrootd_ssi_version="$1"
+  local -r cta_proto_version="$1"
   local -r num_jobs="$2"
 
   local project_fingerprint
@@ -865,7 +865,7 @@ create_build_configuration() {
     --arg sanitizers "$sanitizers" \
     --argjson extraTelemetry "$extra_telemetry" \
     --arg ctaVersion "$cta_version" \
-    --arg xrootdSsiVersion "$xrootd_ssi_version" \
+    --arg ctaProtoVersion "$cta_proto_version" \
     --argjson jobs "$num_jobs" \
     --argjson internalRepos "$enable_internal_repos" \
     '{projectFingerprint: $projectFingerprint, platform: $platform, schedulerType: $schedulerType, oracleSupport: $oracleSupport,
@@ -873,7 +873,7 @@ create_build_configuration() {
       enableSccache: $enableSccache, buildTestPackages: $buildTestPackages, buildDebugPackages: ($skipDebugPackages | not),
       sanitizers: $sanitizers, runUnitTests: ($skipUnitTests | not),
       extraTelemetry: $extraTelemetry, ctaVersion: $ctaVersion,
-      xrootdSsiVersion: $xrootdSsiVersion, jobs: $jobs, internalRepos: $internalRepos}'
+      ctaProtoVersion: $ctaProtoVersion, jobs: $jobs, internalRepos: $internalRepos}'
 }
 
 # Atomically record the build configuration and success status.
@@ -903,12 +903,12 @@ build_cta() {
   cd "$project_root"
 
   # Constants
-  local xrootd_ssi_version
-  if ! xrootd_ssi_version=$(git -C "$project_root/lib/schemas/cta-proto" describe --tags --exact-match 2>/dev/null); then
-    log_error "Could not determine the XRootD SSI interface version. Run 'git submodule update --init' and try again."
+  local cta_proto_version
+  if ! cta_proto_version=$(git -C "$project_root/lib/schemas/cta-proto" describe --tags --exact-match 2>/dev/null); then
+    log_error "Could not determine the cta-proto version. Run 'git submodule update --init' and try again."
     return 1
   fi
-  readonly xrootd_ssi_version
+  readonly cta_proto_version
   local -r build_state_file="${project_root}/build/.cta-dev-state/${platform}.json"
   local -r legacy_build_state_file="${project_root}/.cta-dev-build-state.json"
   local -r build_image_name="cta-build-image-${platform}"
@@ -935,7 +935,7 @@ build_cta() {
 
   # Track every option and environment value passed to CMake. Configuration changes can then rebuild
   # the source packages when needed, while a successful unchanged build can safely use --skip-cmake.
-  build_configuration_json=$(create_build_configuration "$xrootd_ssi_version" "$num_jobs")
+  build_configuration_json=$(create_build_configuration "$cta_proto_version" "$num_jobs")
 
   [[ -d "${project_root}/build/${platform}" ]] && build_output_exists=true
 
@@ -1007,7 +1007,7 @@ build_cta() {
         runUnitTests) log_warn "Unit test setting changed: ${old_value} -> ${new_value}" ;;
         sanitizers) log_warn "Sanitizer mode changed: ${old_value} -> ${new_value}" ;;
         ctaVersion) log_warn "CTA version changed: ${old_value} -> ${new_value}" ;;
-        xrootdSsiVersion) log_warn "XRootD SSI interface version changed: ${old_value} -> ${new_value}" ;;
+        ctaProtoVersion) log_warn "cta-proto version changed: ${old_value} -> ${new_value}" ;;
         projectFingerprint) log_warn "Project metadata changed; refreshing source packages and dependencies." ;;
         jobs) log_warn "CMake job count changed: ${old_value} -> ${new_value}" ;;
         internalRepos)
@@ -1017,7 +1017,7 @@ build_cta() {
     done < <(jq -r --argjson desired "$build_configuration_json" '
       ["schedulerType", "oracleSupport", "buildGenerator", "platform", "cmakeBuildType",
        "enableSccache", "buildTestPackages", "buildDebugPackages", "runUnitTests", "sanitizers",
-       "ctaVersion", "xrootdSsiVersion", "jobs", "internalRepos", "projectFingerprint"][] as $field
+       "ctaVersion", "ctaProtoVersion", "jobs", "internalRepos", "projectFingerprint"][] as $field
       | select(.[$field] != $desired[$field])
       | [$field, (.[$field] | tostring), ($desired[$field] | tostring)]
       | @tsv' <<<"$previous_configuration_json")
@@ -1165,7 +1165,7 @@ build_cta() {
     --build-generator "${build_generator}" \
     --create-build-dir \
     --cta-version "${package_version}" \
-    --xrootd-ssi-version "${xrootd_ssi_version}" \
+    --cta-proto-version "${cta_proto_version}" \
     --scheduler-type "${scheduler_type}" \
     --oracle-support "${oracle_support}" \
     --cmake-build-type "${cmake_build_type}" \

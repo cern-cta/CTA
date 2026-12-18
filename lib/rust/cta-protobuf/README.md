@@ -9,7 +9,7 @@ Generated Rust protobuf/gRPC bindings for the [CTA](https://gitlab.cern.ch/cta/C
 frontend interface.
 
 Nothing here is written by hand: the bindings are generated at build time from the
-`.proto` files of the `xrootd-ssi-protobuf-interface` submodule (`lib/protobuf/external/` in
+`.proto` files of the `cta-proto` submodule (`lib/schemas/cta-proto/` in
 the CTA repository), so they always match the C++ frontend of the same checkout.
 
 Initialize the submodules before building:

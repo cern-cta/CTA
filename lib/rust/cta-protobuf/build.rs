@@ -7,9 +7,7 @@
 use std::{env, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let proto_dir = PathBuf::from(
-        "../../../lib/schemas/cta-proto/cta",
-    );
+    let proto_dir = PathBuf::from("../../../lib/schemas/cta-proto/cta");
 
     let descriptor_path = PathBuf::from(env::var("OUT_DIR")?).join("cta_descriptor.bin");
 
