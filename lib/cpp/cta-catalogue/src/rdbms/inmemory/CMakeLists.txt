@@ -6,5 +6,5 @@ add_library(ctacatalogueinmemory SHARED
   InMemoryCatalogueFactory.cpp
   SchemaCreatingSqliteCatalogue.cpp
 )
-target_link_libraries(ctacatalogueinmemory PUBLIC ctacataloguesqlite PRIVATE cta-embedded-catalogue-schema)
+target_link_libraries(ctacatalogueinmemory PUBLIC ctacataloguesqlite PRIVATE cta-catalogue-embedded-schema)
 set_property(SOURCE InMemoryCatalogueFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")

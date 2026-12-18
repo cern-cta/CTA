@@ -55,10 +55,10 @@ def main() -> None:
         required=True,
         type=Path,
         help="Directory containing the current SQL files for Oracle, SQLite and PostgreSQL, "
-        "normally <build>/lib/cpp/cta-embedded-catalogue-schema/cta-catalogue-schema.",
+        "normally <build>/lib/cpp/cta-catalogue-embedded-schema/cta-catalogue-schema.",
     )
     parser.add_argument(
-        "template", type=Path, help="Path to lib/cpp/cta-embedded-catalogue-schema/src/CatalogueSchemaSql.cpp.in."
+        "template", type=Path, help="Path to lib/cpp/cta-catalogue-embedded-schema/src/CatalogueSchemaSql.cpp.in."
     )
     parser.add_argument("output", type=Path, help="Where to write CatalogueSchemaSql.cpp.")
     parser.add_argument(

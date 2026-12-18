@@ -217,7 +217,7 @@ log_task "Checking runtime libraries ($package_format)..."
 # Check versioned runtime libraries without hardcoding the current ABI version.
 # Fedora: https://docs.fedoraproject.org/en-US/packaging-guidelines/#_shared_libraries
 # Debian: https://www.debian.org/doc/debian-policy/ch-sharedlibs.html#run-time-shared-libraries
-for library in libctacommon libctacatalogue libcta-embedded-catalogue-schema libctascheduler libcta-runtime; do
+for library in libctacommon libctacatalogue libcta-catalogue-embedded-schema libctascheduler libcta-runtime; do
   mapfile -t paths < <(grep -E "^${libdir}/${library}\.so\.[0-9]" <<< "$files")
   ((${#paths[@]})) || fail "missing versioned $library in $libdir"
   for path in "${paths[@]}"; do

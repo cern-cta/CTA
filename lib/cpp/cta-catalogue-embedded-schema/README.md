@@ -1,6 +1,6 @@
 # Embedded catalogue schema
 
-`cta-embedded-catalogue-schema` provides SQL for each catalogue version and database.
+`cta-catalogue-embedded-schema` provides SQL for each catalogue version and database.
 The create command and in-memory catalogue use it to initialise databases.
 The verify command passes the expected SQL to the [schema checker](../cta-catalogue/src/schema/).
 

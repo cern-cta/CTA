@@ -6,10 +6,10 @@
 #include "CreateSchemaCmd.hpp"
 
 #include "CreateSchemaCmdLineArgs.hpp"
+#include "catalogue-embedded-schema/CatalogueSchemaSql.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/utils/utils.hpp"
-#include "embedded-catalogue-schema/CatalogueSchemaSql.hpp"
 #include "rdbms/AutocommitMode.hpp"
 #include "rdbms/ConnPool.hpp"
 #include "rdbms/Login.hpp"

@@ -39,8 +39,8 @@ add_custom_command(
   VERBATIM
 )
 
-add_library(cta-embedded-catalogue-schema SHARED "${schema_source}")
-add_public_headers(cta-embedded-catalogue-schema)
-target_link_libraries(cta-embedded-catalogue-schema PRIVATE ctacommon)
-set_target_properties(cta-embedded-catalogue-schema PROPERTIES VERSION "${CTA_LIBVERSION}" SOVERSION "${CTA_SOVERSION}")
-install(TARGETS cta-embedded-catalogue-schema DESTINATION ${CMAKE_INSTALL_LIBDIR})
+add_library(cta-catalogue-embedded-schema SHARED "${schema_source}")
+add_public_headers(cta-catalogue-embedded-schema)
+target_link_libraries(cta-catalogue-embedded-schema PRIVATE ctacommon)
+set_target_properties(cta-catalogue-embedded-schema PROPERTIES VERSION "${CTA_LIBVERSION}" SOVERSION "${CTA_SOVERSION}")
+install(TARGETS cta-catalogue-embedded-schema DESTINATION ${CMAKE_INSTALL_LIBDIR})

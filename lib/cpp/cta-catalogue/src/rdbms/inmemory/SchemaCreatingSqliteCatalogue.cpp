@@ -5,8 +5,8 @@
 
 #include "catalogue/SchemaCreatingSqliteCatalogue.hpp"
 
+#include "catalogue-embedded-schema/CatalogueSchemaSql.hpp"
 #include "common/utils/utils.hpp"
-#include "embedded-catalogue-schema/CatalogueSchemaSql.hpp"
 #include "rdbms/ConnPool.hpp"
 
 namespace cta::catalogue {

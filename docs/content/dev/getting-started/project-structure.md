@@ -26,7 +26,7 @@ This reorganization is not yet complete. The map below describes where code live
 | `rdbms/` | Shared relational database access. This is distinct from catalogue and scheduler implementations in their own `rdbms/` directories. |
 | `lib/` | Shared libraries, grouped by language. |
 | `lib/cpp/cta-catalogue/` | Catalogue interfaces, database backends, schema checks, and tests. |
-| `lib/cpp/cta-embedded-catalogue-schema/` | C++ library providing catalogue SQL by database and schema version. |
+| `lib/cpp/cta-catalogue-embedded-schema/` | C++ library providing catalogue SQL by database and schema version. |
 | `lib/schemas/` | Catalogue schema and migrations, and the logging contract for CTA services. |
 | `tools/` | Administrative and diagnostic command-line tools, including `cta-admin`, `cta-cli`, and `cta-udev`. |
 

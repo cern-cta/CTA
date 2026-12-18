@@ -6,9 +6,9 @@
 #include "VerifySchemaCmd.hpp"
 
 #include "VerifySchemaCmdLineArgs.hpp"
+#include "catalogue-embedded-schema/CatalogueSchemaSql.hpp"
 #include "catalogue/schema/SchemaChecker.hpp"
 #include "common/exception/Exception.hpp"
-#include "embedded-catalogue-schema/CatalogueSchemaSql.hpp"
 #include "rdbms/ConnPool.hpp"
 
 #include <algorithm>
