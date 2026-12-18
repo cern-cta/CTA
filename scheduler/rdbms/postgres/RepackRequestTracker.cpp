@@ -141,7 +141,7 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
   // REPACK_REQUEST_DESTINATION_STATISTICS): inside the combined statement below PostgreSQL gives
   // NO ordering guarantee between the UPSERT_DEST data-modifying CTE and the tracking UPDATE, so
   // without this pre-lock one transaction could take a destination row first while a concurrent
-  // sweep of the same request holds the tracking row and waits on that same destination row - an
+  // sweep of the same request holds the tracking row and waits on that same destination row: an
   // AB-BA deadlock PostgreSQL resolves by aborting one batch (40P01).
   {
     std::set<uint64_t> reqIds;
@@ -166,7 +166,7 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // Draining is the point - nothing to do with each row.
+      // The locks are taken by the query itself; this loop only consumes the result set.
     }
   }
 
@@ -400,7 +400,7 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
       "In RepackRequestTrackingRow::updateRepackRequestFailuresBatch(): Input vector size mismatch.");
   }
   // FAILED_TO_CREATE_ARCHIVE_REQ is per destination copy (TOTAL_FILES_TO_ARCHIVE is counted per
-  // copy at expansion), while failedFiles is per file - the retrieve caller must supply the
+  // copy at expansion), while failedFiles is per file, so the retrieve caller must supply the
   // per-copy count explicitly, and the archive side never touches that counter.
   if (isRetrieve ? (reqIds.size() != preventedArchiveReqs.size()) : !preventedArchiveReqs.empty()) {
     throw cta::exception::Exception(
@@ -471,7 +471,7 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
 
     isRetrieve ? "trk.FAILED_TO_ARCHIVE_FILES" : "trk.FAILED_TO_ARCHIVE_FILES + agg.FAILED_FILES_INC",
 
-    // A retrieve failure means the archive requests can never be created for that file - one per
+    // A retrieve failure means the archive requests can never be created for that file, one per
     // destination copy, matching how TOTAL_FILES_TO_ARCHIVE was counted at expansion. The per-file
     // FAILED_FILES_INC undercounts multi-copy files and strands the request short of completeness.
     isRetrieve ? "trk.FAILED_TO_CREATE_ARCHIVE_REQ + agg.PREVENTED_ARCH_INC" : "trk.FAILED_TO_CREATE_ARCHIVE_REQ",

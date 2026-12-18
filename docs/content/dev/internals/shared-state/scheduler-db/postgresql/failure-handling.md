@@ -144,11 +144,10 @@ Two numbers are easy to mistake for each other:
 They are not two settings for the same thing, and were never meant to match: one bounds a call out
 to the disk system, the other a single `UPDATE`.
 
-What matters is that only one of them has ever been revisited. If a deployment raises
-`flushMaxFiles` much further, raise this one too, because a failure storm is exactly when the
-scheduler should not be making more and smaller database round trips than the success path was
-tuned for. It has caused no trouble so far only because failed jobs also flush on every periodic
-`ReportFlush`.
+Only one of them has ever been revisited, though. If a deployment raises `flushMaxFiles` much
+further, raise this one too: a failure storm is exactly when the scheduler should not be making
+more and smaller database round trips than the success path was tuned for. What has kept that from
+mattering so far is that failed jobs also flush on every periodic `ReportFlush`.
 
 ## Why `failTransfer()`/`failReport()` still exist (as stubs)
 

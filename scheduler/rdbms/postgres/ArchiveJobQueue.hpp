@@ -972,15 +972,14 @@ VALUES )SQL";
    * Sets each given job's STATUS to AJS_ToReportToRepackForSuccess, or straight to ReadyForDeletion
    * for a REQUEST_JOB_COUNT=1 row, which has no siblings to wait for. For a multi-copy file it then
    * counts the siblings in the same (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group that have reached
-   * that status, and promotes the whole group to ReadyForDeletion once every copy has.
+   * that status, locked FOR UPDATE so two copies settling at once serialise, and promotes the whole
+   * group to ReadyForDeletion once every copy has.
    *
    * A sibling that has not settled yet is never touched, nor is one that transfer-failed and sits
    * at AJS_ToReportToRepackForFailure, which only failTransferBatchExceedRetries() writes. This
    * function therefore promotes all-success groups only: a group where one copy failed permanently
    * is swept up instead, its successes included, by getNextFailedArchiveRepackReportBatch()
    * (docs: pgsched failure-handling.md, "Who fails together").
-   *
-   * See the definition for the invariant this relies on, and for the concurrency it does not cover.
    *
    * @param txn        Transaction to use for this query
    * @param jobIDs     List of jobID strings to select

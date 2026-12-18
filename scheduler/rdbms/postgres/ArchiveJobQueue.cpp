@@ -976,14 +976,7 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     }
     sqlpart += piece;
   }
-  /* Settles a repack success against its (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group:
-   * - the whole group goes to ReadyForDeletion once every copy reached
-   *   AJS_ToReportToRepackForSuccess (the shared source file is then deletable);
-   * - otherwise only this copy moves to that status;
-   * - a failed sibling is invisible here; the failure sweep settles mixed groups;
-   * - single-copy jobs settle immediately below, with no locking.
-   * Why: docs, pgsched failure-handling.md, "Who fails together".
-   * Local rules:
+  /* Rules for the statements below; what this settles is in the header doc.
    * - lock the whole group, sorted (lockRepackGroupRows()), before reading completeness in a
    *   fresh statement;
    * - COUNT(DISTINCT JOB_ID), so one call carrying two siblings of one file cannot over-promote;
@@ -1009,7 +1002,7 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
   }
 
   // Multi-copy jobs: find which (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) groups this call touches.
-  // Excludes a target already at ReadyForDeletion - a replay of an already-completed group has
+  // Excludes a target already at ReadyForDeletion: a replay of an already-completed group has
   // nothing left to do, and must not even take this group's lock: the group may legitimately be
   // owned right now by the maintd sweep that is about to delete it.
   std::set<std::pair<uint64_t, uint64_t>> groupKeys;
@@ -1299,10 +1292,8 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
 // The rows to move are named by JOB_ID so the DELETE is a plain primary-key join; probing with
 // EXISTS instead would scan the whole active queue on every sweep.
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
-  /* Moves the whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group of a failed repack copy, including
-   * the copies that succeeded, and only once every copy has settled. Waiting for all of them is
-   * what makes it safe for the caller to delete the shared source file on return
-   * (docs: pgsched failure-handling.md, "Who fails together"). Local rules:
+  /* Rules for the statement below; what it moves, and why it waits for every copy, is in the
+   * header doc.
    * - single-copy groups skip the group machinery entirely;
    * - which groups are complete is worked out first, without locks or a row limit, so :LIMIT2
    *   bounds only how many complete groups are moved and cannot leave a ready group behind an
@@ -1386,7 +1377,7 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
   // :LIMIT and :LIMIT2 are the same batch size, bound separately per this file's convention of
-  // one placeholder name per textual occurrence - they bound two independent, unrelated things
+  // one placeholder name per textual occurrence, and they bound two independent, unrelated things
   // (single-copy rows moved directly vs. multi-copy groups locked after an unbounded eligibility
   // pass), not one shared budget split between them.
   stmt.bindUint64(":LIMIT", limit);
