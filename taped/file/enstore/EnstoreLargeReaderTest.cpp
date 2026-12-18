@@ -22,6 +22,7 @@
 #include <chrono>
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -78,7 +79,7 @@ protected:
     m_drive->rewind();
   }
 
-  std::string readTapeVid(const cta::common::dataStructures::Label::Format labelFormat) {
+  std::optional<std::string> readTapeVid(const cta::common::dataStructures::Label::Format labelFormat) {
     m_drive->rewind();
     m_drive->waitUntilTapeLoaded(std::chrono::seconds(5), /*retryWhenAbsent=*/true);
     return cta::tape::tapeFile::HeaderChecker::checkVolumeLabel(*m_drive, labelFormat);
@@ -96,7 +97,9 @@ TEST_F(EnstoreLargeReaderTest, ReadEnstoreLargeTape) {
 
   using LabelFormat = cta::common::dataStructures::Label::Format;
   const auto labelFormat = LabelFormat::EnstoreLarge;
-  const auto vid = readTapeVid(labelFormat);
+  const auto volumeLabel = readTapeVid(labelFormat);
+  ASSERT_TRUE(volumeLabel.has_value());
+  const auto& vid = *volumeLabel;
 
   cta::tape::daemon::VolumeInfo m_volInfo;
   m_volInfo.vid = vid;

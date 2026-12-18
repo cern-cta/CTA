@@ -7,6 +7,7 @@
 
 #include "common/dataStructures/LabelFormat.hpp"
 
+#include <optional>
 #include <string>
 
 namespace cta {
@@ -72,7 +73,9 @@ public:
   static void checkOSM(const osm::LABEL& osmLabel, const std::string& volId);
 
   using LabelFormat = cta::common::dataStructures::Label::Format;
-  static std::string checkVolumeLabel(drive::DriveInterface& drive, LabelFormat labelFormat);
+  /// Read and validate the volume label. Return nullopt only when the format permits an absent label.
+  /// Invalid labels and read failures throw TapeFormatError.
+  static std::optional<std::string> checkVolumeLabel(drive::DriveInterface& drive, LabelFormat labelFormat);
 
 private:
   enum class HeaderBase { octal, decimal, hexadecimal };

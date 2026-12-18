@@ -350,8 +350,13 @@ std::optional<std::string> DriveCleaner::readVolumeLabel(drive::DriveInterface& 
 
     using LabelFormat = common::dataStructures::Label::Format;
     const LabelFormat labelFormat = m_catalogue.Tape()->getTapeLabelFormat(m_vid);
-    const std::string volumeLabelVSN = tapeFile::HeaderChecker::checkVolumeLabel(drive, labelFormat);
-    params.add("volumeLabelVSN", volumeLabelVSN);
+    const auto volumeLabelVSN = tapeFile::HeaderChecker::checkVolumeLabel(drive, labelFormat);
+    if (!volumeLabelVSN) {
+      m_lc.log(log::INFO,
+               "Cleaner using provided VID for robotic dismount; volume label is optional and was not present");
+      return std::nullopt;
+    }
+    params.add("volumeLabelVSN", *volumeLabelVSN);
     m_lc.log(log::DEBUG, "Cleaner read the VSN from the volume label");
     return volumeLabelVSN;
   } catch (...) {

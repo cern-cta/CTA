@@ -98,8 +98,8 @@ void HeaderChecker::checkUTL1(const UTL1& utl1, const uint32_t fSeq) {
   }
 }
 
-std::string HeaderChecker::checkVolumeLabel(drive::DriveInterface& drive, LabelFormat labelFormat) {
-  std::string volumeLabelVSN;
+std::optional<std::string> HeaderChecker::checkVolumeLabel(drive::DriveInterface& drive, LabelFormat labelFormat) {
+  std::optional<std::string> volumeLabelVSN;
   auto vol1Label = [](drive::DriveInterface& drive, const std::string& expectedLblStandard) {
     tapeFile::VOL1 vol1;
     drive.readExactBlock(reinterpret_cast<void*>(&vol1),
