@@ -6,6 +6,7 @@
 #include "tools/cta-statistics/src/Statistics.hpp"
 
 #include <gtest/gtest.h>
+#include <iomanip>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -19,6 +20,18 @@ TEST(StatisticsJsonTest, EmptyStatisticsHaveNoVoRows) {
   EXPECT_EQ(nlohmann::json::array(), result.at("statisticsPerVo"));
   EXPECT_EQ(0, result.at("totalFiles"));
   EXPECT_EQ(0, result.at("totalBytes"));
+}
+
+TEST(StatisticsJsonTest, StreamWidthDoesNotChangeCompactOutput) {
+  const cta::statistics::Statistics stats;
+  std::ostringstream expected;
+  expected << stats;
+  for (const int width : {4, 256}) {
+    std::ostringstream output;
+    output << std::setw(width) << stats;
+    EXPECT_EQ(expected.str(), output.str());
+    EXPECT_EQ(0, output.width());
+  }
 }
 
 TEST(StatisticsJsonTest, EscapesVoNamesAndPreservesUnsignedCounts) {
