@@ -11,27 +11,19 @@
 
 namespace cta::catalogue::CatalogueSchemaSql {
 
-const std::string* find(std::string_view version, std::string_view database) {
+const std::string& get(std::string_view version, std::string_view database) {
   // Services that never create or verify a catalogue need not allocate the SQL strings.
   using DatabaseSchemas = std::map<std::string_view, std::string>;
   static const std::map<std::string_view, DatabaseSchemas> schemas = @schema_map@;
   const auto schema = schemas.find(version);
   if (schema == schemas.end()) {
-    return nullptr;
+    throw exception::Exception("No such catalogue version " + std::string(version));
   }
   const auto it = schema->second.find(database);
   if (it == schema->second.end()) {
     throw exception::Exception("No schema has been found for database type " + std::string(database));
   }
-  return &it->second;
-}
-
-const std::string& get(std::string_view version, std::string_view database) {
-  const auto* sql = find(version, database);
-  if (!sql) {
-    throw exception::Exception("No such catalogue version " + std::string(version));
-  }
-  return *sql;
+  return it->second;
 }
 
 const std::string& getCurrent(std::string_view database) {

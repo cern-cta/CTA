@@ -23,8 +23,7 @@ def schema_map(versions: dict[str, Path]) -> str:
             if not sql.strip():
                 raise ValueError(f"Empty catalogue schema: {path}")
 
-            # Preserve the SQL returned by earlier CTA releases, which omitted line breaks.
-            literals = "\n      ".join(json.dumps(line, ensure_ascii=False) for line in sql.splitlines())
+            literals = "\n      ".join(json.dumps(line, ensure_ascii=False) for line in sql.splitlines(keepends=True))
             rows.append(f'    {{"{database}", {literals}}},\n')
         rows.append("  }},\n")
     rows.append("}")

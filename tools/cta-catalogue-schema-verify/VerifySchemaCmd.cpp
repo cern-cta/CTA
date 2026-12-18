@@ -66,12 +66,9 @@ int VerifySchemaCmd::exceptionThrowingMain(const int argc, char* const* const ar
   SchemaChecker schemaChecker("catalogue", login.dbType, conn);
   const auto version = schemaChecker.getCatalogueVersion();
   std::cout << "Schema version : " << version << std::endl;
-  const auto* sql = CatalogueSchemaSql::find(version, schemaDatabase(login.dbType));
-  if (!sql) {
-    throw exception::Exception("No schema has been found for version number " + version);
-  }
+  const auto& sql = CatalogueSchemaSql::get(version, schemaDatabase(login.dbType));
 
-  SchemaCheckerResult result = schemaChecker.displayingCompareSchema(*sql, std::cout, std::cerr);
+  SchemaCheckerResult result = schemaChecker.displayingCompareSchema(sql, std::cout, std::cerr);
   result += schemaChecker.warnParallelTables();
   result += schemaChecker.warnSchemaUpgrading();
   result += schemaChecker.warnProcedures();
