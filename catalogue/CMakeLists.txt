@@ -229,10 +229,15 @@ install(TARGETS ctacataloguepostgres DESTINATION ${CMAKE_INSTALL_LIBDIR})
 set(current_schema_version "${CTA_CATALOGUE_SCHEMA_VERSION_MAJOR}.${CTA_CATALOGUE_SCHEMA_VERSION_MINOR}")
 file(GLOB schema_versions CONFIGURE_DEPENDS RELATIVE "${CTA_CATALOGUE_SCHEMA_DIR}"
   "${CTA_CATALOGUE_SCHEMA_DIR}/[0-9]*.[0-9]*")
-# Always use the build's SQL for the current version, even before its source directory exists.
+# Include the current version even if CreateAllSchemasSQL.sh has yet to create its <major>.<minor>/ directory.
 list(REMOVE_ITEM schema_versions "${current_schema_version}")
 list(APPEND schema_versions "${current_schema_version}")
 
+# In lib/schemas/cta-catalogue-schema/, CMake fills in the version in insert_cta_catalogue_version.sql.in.
+# CreateAllSchemasSQL.sh combines that SQL with common_catalogue_schema.sql and each database's header and trailer.
+# For PostgreSQL it uses postgres_catalogue_schema_header.sql and postgres_catalogue_schema_trailer.sql.
+# Use <build>/catalogue/cta-catalogue-schema/postgres_catalogue_schema.sql for the current version.
+# For earlier versions, use the complete files in the submodule, e.g. 14.0/postgres_catalogue_schema.sql.
 set(schema_inputs)
 set(schema_entries "")
 foreach(schema_version IN LISTS schema_versions)
@@ -249,16 +254,17 @@ foreach(schema_version IN LISTS schema_versions)
   endforeach()
 endforeach()
 
-# A changed manifest also invalidates the header when a version is removed.
-set(schema_manifest "${CMAKE_CURRENT_BINARY_DIR}/catalogue-schemas.txt")
-file(GENERATE OUTPUT "${schema_manifest}" CONTENT "${schema_entries}")
+# Depend on the list so removing a version regenerates the header even if the remaining SQL files are unchanged.
+set(schema_list "${CMAKE_CURRENT_BINARY_DIR}/catalogue-schemas.txt")
+file(GENERATE OUTPUT "${schema_list}" CONTENT "${schema_entries}")
+
 set(schema_header "${CMAKE_CURRENT_BINARY_DIR}/generated/AllCatalogueSchema.hpp")
 set(schema_template "${CMAKE_CURRENT_SOURCE_DIR}/AllCatalogueSchema.hpp.in")
 set(schema_generator "${PROJECT_SOURCE_DIR}/ci/build/generate_catalogue_schemas.py")
 add_custom_command(
   OUTPUT "${schema_header}"
-  COMMAND "${Python3_EXECUTABLE}" "${schema_generator}" "${schema_manifest}" "${schema_template}" "${schema_header}"
-  DEPENDS create_all_schemas_SQL ${schema_inputs} "${schema_manifest}" "${schema_template}" "${schema_generator}"
+  COMMAND "${Python3_EXECUTABLE}" "${schema_generator}" "${schema_list}" "${schema_template}" "${schema_header}"
+  DEPENDS create_all_schemas_SQL ${schema_inputs} "${schema_list}" "${schema_template}" "${schema_generator}"
   VERBATIM
 )
 
