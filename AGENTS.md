@@ -97,7 +97,7 @@ Use appropriate schema checks or deployment/system tests when the change require
 
 ## Source constraints
 
-- **Catalogue schema:** `catalogue/cta-catalogue-schema/` is a submodule; changes are exceptional and normally undertaken only at a developer's explicit instruction.
+- **Catalogue schema:** `lib/schemas/cta-catalogue-schema/` is a submodule; changes are exceptional and normally undertaken only at a developer's explicit instruction.
   Implement general features against the existing schema rather than assuming it can be changed.
   If a schema change would significantly improve the solution or simplify the implementation, explain the benefit to the developer before proceeding with that change.
   Schema changes require coordinated Liquibase migration work and deployment testing; follow [Schema Development](docs/content/dev/internals/shared-state/catalogue/schema-development.md).

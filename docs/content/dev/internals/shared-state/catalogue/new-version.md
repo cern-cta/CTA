@@ -30,10 +30,10 @@ In order to make any changes to the CTA Catalogue schema, first a new schema ver
 
 To modify the Catalogue schema, follow these steps:
 
-1. Modify the compile-time constants `CTA_CATALOGUE_SCHEMA_VERSION_MAJOR` and `CTA_CATALOGUE_SCHEMA_VERSION_MINOR`, found in `catalogue/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake`.
+1. Modify the compile-time constants `CTA_CATALOGUE_SCHEMA_VERSION_MAJOR` and `CTA_CATALOGUE_SCHEMA_VERSION_MINOR`, found in `lib/schemas/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake`.
 2. Run the build of cta-catalogue-schema
 ```
-## In the catalogue/cta-catalogue-schema directory
+## In the lib/schemas/cta-catalogue-schema directory
 mkdir build && cd build
 cmake ..
 make
