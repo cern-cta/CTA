@@ -57,27 +57,34 @@ This covers what happens after a transfer has already succeeded: persisting that
 scheduler database, and for user jobs reporting it to the disk system. The accumulation works the
 same way, through `prepareFailReport()`, and produces the same one-statement-per-group SQL.
 
-Two things can fail, and they enter from different places:
+Two things can fail, and they enter from different places. Both then converge on the same question,
+so the outcome depends only on whether the job still has report retries:
 
 ```mermaid
 flowchart TB
-    S1(("setJobBatchTransferred()\nDB write fails")) --> FB["ArchiveMount::failReportBatch()"]
-    S2(("disk report call fails")) -->|"user jobs only"| FB2["RelationalDB::fail(Archive/Retrieve)JobBatchReport()"]
-    FB --> RR["failReportBatchRequeue()\nretries left: report again later"]
-    FB --> EE["failReportBatchExceedRetries()\nretries used up: terminal"]
-    FB2 --> RR
-    FB2 --> EE
+    F1(( )) -->|"bookkeeping write fails<br/>(user and repack)"| M["ArchiveMount::failReportBatch()"]
+    F2(( )) -->|"disk report fails<br/>(user only)"| R["RelationalDB::failArchiveJobBatchReport()<br/>RelationalDB::failRetrieveJobBatchReport()"]
 
+    M --> Q{"report retries left?"}
+    R --> Q
+
+    Q -->|yes| RQ["failReportBatchRequeue()<br/>report again later"]
+    Q -->|no| EX["failReportBatchExceedRetries()<br/>terminal"]
+
+    %% ===== Styles =====
     classDef action fill:#3498db,color:#ffffff,stroke:#333,stroke-width:1px;
-    class FB,FB2,RR,EE action;
+    class M,R,RQ,EX action;
 ```
 
 1. **The bookkeeping write failed.** The tape write and the catalogue update both succeeded, but the
-   mount could not record that in the scheduler database. This is the only route by which a repack
-   job reaches report-failure batching. Retrieve has no equivalent, because it never writes to the
-   catalogue and so has no second write to recover.
+   mount could not record that in the scheduler database. This is an archive-only route: a retrieve
+   never writes to the catalogue, so it has no second write that can fail this way.
 2. **The disk report failed.** The success was already persisted, but the later report to the disk
-   system failed. Only user jobs reach this path.
+   system failed. This is a user-only route: a repack job reports to its repack request's counters
+   rather than to the disk system, so it has nothing to fail here.
+
+The two restrictions have different causes, which is why each route excludes a different thing. A
+repack job can therefore only ever arrive by the first route, and a retrieve job only by the second.
 
 ## Two different batch sizes, on purpose
 
