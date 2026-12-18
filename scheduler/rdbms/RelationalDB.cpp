@@ -2572,9 +2572,6 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   RunOutcome outcome;
   // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
   const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
-  // The user and repack archive queues both hold ARCHIVE_JOB_STATUS values, the two retrieve queues
-  // hold RETRIEVE_JOB_STATUS, so the question is which of the two kinds of queue this is, not which
-  // single use case: binding retrieve statuses against an archive table matches nothing.
   const bool isArchiveQueue =
     useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
   const std::string tbl_prefix = isArchiveQueue ? "ARCHIVE" : "RETRIEVE";
