@@ -72,6 +72,9 @@ lint-bash:
       when: always
     - changes:
         - "**/*.sh"
+        - "**/*.sh.in"
+        - "**/*.bash-completion"
+        - "packaging/deb/*.postinst"
         - ".gitlab-ci.yml"  # For changes in the image
         - ".gitlab/ci/lint.gitlab-ci.yml"
       when: always
@@ -85,9 +88,15 @@ lint-bash:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
   script:
-    - all_shell_scripts=( **/*.sh )
-    - if [ ${#all_shell_scripts[@]} -eq 0 ]; then echo "No shell scripts"; exit 0; fi
-    - shellcheck "${all_shell_scripts[@]}" --format json --severity warning | tee shellcheck.json | jq -C
+    - shopt -s globstar nullglob dotglob
+    - |
+      all_shell_scripts=(
+        **/*.sh
+        **/*.sh.in
+        **/*.bash-completion
+        packaging/deb/*.postinst
+      )
+    - shellcheck --format json --severity warning -- "${all_shell_scripts[@]}" | tee shellcheck.json | jq -C
   artifacts:
     expire_in: 7 days
     reports:

@@ -1263,7 +1263,7 @@ start_namespace_deletion() {
   namespace_deletion_log=$(mktemp --tmpdir "cta-dev-namespace-deletion-XXXXXX.log")
   delete_cta_namespace >"$namespace_deletion_log" 2>&1 &
   namespace_deletion_pid=$!
-  add_trap cleanup_background_namespace_deletion EXIT
+  trap cleanup_background_namespace_deletion EXIT
 
   log_task "Deleting the previous CTA deployment in the background while building..."
 }
@@ -1507,7 +1507,7 @@ install_cta_dev() {
 
   log_task "Setting up git merge driver for .secrets.baseline"
   git -C "$project_root" config merge.detect-secrets.name "Merge driver for detect-secrets baseline"
-  git -C "$project_root" config merge.detect-secrets.driver "$project_root/scripts/git/git-merge-detect-secrets %O %A %B"
+  git -C "$project_root" config merge.detect-secrets.driver "$project_root/scripts/git/git-merge-detect-secrets.sh %O %A %B"
 
   log_success "Installed ${program_name}."
   if [[ ! -r /usr/share/bash-completion/bash_completion \
