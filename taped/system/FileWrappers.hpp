@@ -190,7 +190,7 @@ protected:
   /**
      * This function prepares the replay with compression statistics for
      * LOG SENSE CDB with log page Sequential Access Device Page. We use this
-     * log page for T10000 drives.
+     * log page for MHVTL drives.
      *
      * @param sgio_h  The pointer to the sg_io_hdr_t structure with
      *                ioctl call data
@@ -360,58 +360,6 @@ public:
      * @return       Returns 0 in success and -1 with appropriate errno if an error has occurred.
      */
   virtual int logSensePerformanceCharacteristicsPage(sg_io_hdr_t* sgio_h);
-
-  virtual int ioctlInquiry(sg_io_hdr_t* sgio_h);
-};
-
-/**
-   * Specific st device class for Oracle T10000D.
-   * Used to test vendor specific features.
-   */
-class stOracleT10000Device : public stDeviceFile {
-public:
-  /**
-     * This function handles LOG_SENSE CDB and prepares the replay with
-     * compression data.
-     *
-     * @param sgio_h  The pointer to the sg_io_hdr_t structure with
-     *                ioctl call data
-     * @return        Returns 0 in success and
-     *                -1 with appropriate  errno if an error occurred.
-     */
-  virtual int ioctlLogSense(sg_io_hdr_t* sgio_h);
-
-  /**
-     * Simulates the response of a LogSense ioctl from the drive to ReadErrorsPage.
-     * @param sgio_h The pointer to the sg_io_hdr_t structure with
-                     ioctl call data.
-     * @return       Returns 0 in success and -1 with appropriate errno if an error has occurred.
-     */
-  virtual int logSenseReadErrorsPage(sg_io_hdr_t* sgio_h);
-
-  /**
-     * Simulates the response of a LogSense ioctl from the drive to WriteErrorsPage.
-     * @param sgio_h The pointer to the sg_io_hdr_t structure with
-                     ioctl call data.
-     * @return       Returns 0 in success and -1 with appropriate errno if an error has occurred.
-     */
-  virtual int logSenseWriteErrorsPage(sg_io_hdr_t* sgio_h);
-
-  /**
-     * Simulates the response of a LogSense ioctl from the drive to NonMediumErrorsPage.
-     * @param sgio_h The pointer to the sg_io_hdr_t structure with
-                     ioctl call data.
-     * @return       Returns 0 in success and -1 with appropriate errno if an error has occurred.
-     */
-  virtual int logSenseNonMediumErrorsPage(sg_io_hdr_t* sgio_h);
-
-  /**
-     * Simulates the response of a LogSense ioctl from the drive to VendorUniqueDriveStatisticsPage.
-     * @param sgio_h The pointer to the sg_io_hdr_t structure with
-                     ioctl call data.
-     * @return       Returns 0 in success and -1 with appropriate errno if an error has occurred.
-     */
-  virtual int logSenseVendorUniqueDriveStatisticsPage(sg_io_hdr_t* sgio_h);
 
   virtual int ioctlInquiry(sg_io_hdr_t* sgio_h);
 };

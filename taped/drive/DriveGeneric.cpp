@@ -101,8 +101,8 @@ drive::DriveGeneric::DriveGeneric(const SCSI::DeviceInfo& di, System::virtualWra
 
 void drive::DriveIBM3592::clearCompressionStats() {
   SCSI::Structures::logSelectCDB_t cdb;
-  cdb.PCR = 1;  /* PCR set */
-  cdb.PC = 0x3; /* PC = 11b  for T10000 only*/
+  cdb.PCR = 1; /* PCR set */
+  cdb.PC = 0x3;
   cdb.pageCode = SCSI::logSensePages::blockBytesTransferred;
 
   SCSI::Structures::senseData_t<255> senseBuff;
@@ -118,14 +118,14 @@ void drive::DriveIBM3592::clearCompressionStats() {
   SCSI::ExceptionLauncher(sgh, "SCSI error in clearCompressionStats:");
 }
 
-void drive::DriveT10000::clearCompressionStats() {
+void drive::DriveMHVTL::clearCompressionStats() {
   m_compressionStatsBase = getCompressionStats();
 }
 
 void drive::DriveLTO::clearCompressionStats() {
   SCSI::Structures::logSelectCDB_t cdb;
-  cdb.PCR = 1;  /* PCR set */
-  cdb.PC = 0x3; /* PC = 11b  for T10000 only*/
+  cdb.PCR = 1; /* PCR set */
+  cdb.PC = 0x3;
   cdb.pageCode = SCSI::logSensePages::dataCompression32h;
 
   SCSI::Structures::senseData_t<255> senseBuff;
@@ -162,34 +162,6 @@ drive::deviceInfo drive::DriveGeneric::getDeviceInfo() {
 
   devInfo.product = SCSI::Structures::toString(inquiryData.prodId);
   devInfo.productRevisionLevel = SCSI::Structures::toString(inquiryData.prodRevLvl);
-  devInfo.vendor = SCSI::Structures::toString(inquiryData.T10Vendor);
-  devInfo.serialNumber = getSerialNumber();
-  devInfo.isPIsupported = inquiryData.protect;
-  return devInfo;
-}
-
-drive::deviceInfo drive::DriveT10000::getDeviceInfo() {
-  SCSI::Structures::inquiryCDB_t cdb;
-  SCSI::Structures::inquiryData_t inquiryData;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  SCSI::Structures::LinuxSGIO_t sgh;
-  deviceInfo devInfo;
-
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(inquiryData));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&inquiryData);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getDeviceInfo");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in getDeviceInfo:");
-
-  devInfo.product = SCSI::Structures::toString(inquiryData.prodId);
-  std::string productRevisionMinor = SCSI::Structures::toString(inquiryData.vendorSpecific1).substr(0, 4);
-  devInfo.productRevisionLevel = SCSI::Structures::toString(inquiryData.prodRevLvl) + productRevisionMinor;
   devInfo.vendor = SCSI::Structures::toString(inquiryData.T10Vendor);
   devInfo.serialNumber = getSerialNumber();
   devInfo.isPIsupported = inquiryData.protect;
@@ -311,7 +283,6 @@ drive::positionInfo drive::DriveGeneric::getPositionInfo() {
      * data fields. The application should use the LONG FORM to obtain the
      * current position or the application should use the EXTENDED FORM to
      * obtain the current position and number of bytes in the object buffer.
-     * (note) For T10000 we have only SHORT FORM.
      */
     throw cta::exception::Exception(std::string("An overflow has occurred in getPostitionInfo"));
   }
@@ -435,10 +406,10 @@ void drive::DriveGeneric::setDensityAndCompression(bool compression, unsigned ch
     SCSI::Structures::senseData_t<255> senseBuff;
     SCSI::Structures::LinuxSGIO_t sgh;
 
-    cdb.PF = 1;  // means nothing for IBM, LTO, T10000
+    cdb.PF = 1;  // means nothing for IBM, LTO
     cdb.paramListLength = sizeof(devConfig);
 
-    devConfig.header.modeDataLength = 0;  // must be 0 for IBM, LTO ignored by T10000
+    devConfig.header.modeDataLength = 0;  // must be 0 for IBM, LTO
     if (0 != densityCode) {
       devConfig.blockDescriptor.densityCode = densityCode;
     }
@@ -493,7 +464,7 @@ void drive::DriveGeneric::setLogicalBlockProtection(const unsigned char method,
     SCSI::Structures::senseData_t<255> senseBuff;
     SCSI::Structures::LinuxSGIO_t sgh;
 
-    cdb.PF = 1;  // means nothing for IBM, LTO, T10000
+    cdb.PF = 1;  // means nothing for IBM, LTO
     cdb.paramListLength = sizeof(controlDataProtection.header) + sizeof(controlDataProtection.blockDescriptor)
                           + SCSI::controlDataProtectionModePageLengthAddition
                           + SCSI::Structures::toU16(controlDataProtection.modePage.pageLength);
@@ -503,7 +474,6 @@ void drive::DriveGeneric::setLogicalBlockProtection(const unsigned char method,
                                                   "of controlDataProtection in setLogicalBlockProtection"));
     }
     controlDataProtection.header.modeDataLength = 0;  // must be 0 for IBM, LTO
-                                                      // ignored by T10000
     controlDataProtection.modePage.LBPMethod = method;
     controlDataProtection.modePage.LBPInformationLength = methodLength;
     controlDataProtection.modePage.LBP_W = enableLBPforWrite;
@@ -593,7 +563,7 @@ void drive::DriveGeneric::setEncryptionKey(const std::string& encryption_key) {
      */
     SCSI::Structures::setU16(sps.length, sizeof(SCSI::Structures::encryption::spoutSDEParam_t) - 4);
 
-    sps.nexusScope = SCSI::encryption::encryptionNexusScopes::scopeLocal;  // oracle compatibility
+    sps.nexusScope = SCSI::encryption::encryptionNexusScopes::scopeLocal;
     sps.encryptionMode = SCSI::encryption::encryptionModes::modeEncrypt;
     sps.decryptionMode = SCSI::encryption::decryptionModes::modeMixed;
     sps.algorithmIndex = 0x01;
@@ -631,7 +601,7 @@ bool drive::DriveGeneric::clearEncryptionKey() {
 
   SCSI::Structures::setU16(sps.pageCode, SCSI::encryption::spoutSecurityProtocolSpecificPages::setDataEncryptionPage);
 
-  sps.nexusScope = SCSI::encryption::encryptionNexusScopes::scopeLocal;  // oracle compatibility
+  sps.nexusScope = SCSI::encryption::encryptionNexusScopes::scopeLocal;
   sps.encryptionMode = SCSI::encryption::encryptionModes::modeDisable;
   sps.decryptionMode = SCSI::encryption::decryptionModes::modeDisable;
   sps.algorithmIndex = 0x01;
@@ -717,34 +687,6 @@ bool drive::DriveLTO::isEncryptionCapEnabled() {
   SCSI::ExceptionLauncher(sgh, "SCSI error in DriveLTO::isEncryptionCapEnabled");
 
   return SCSI::Structures::toU16(pl.supportedProtocolListLength) > 1;
-}
-
-bool drive::DriveT10000::isEncryptionCapEnabled() {
-  /*
-   * We are acquiring the encryption capability from the inquiry page on Oracle T10k drives
-   * because the SPIN index page is not available when encryption is disabled from
-   * the Oracle libary interface (invalid cdb error).
-   */
-  SCSI::Structures::LinuxSGIO_t sgh;
-  SCSI::Structures::inquiryCDB_t cdb;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  SCSI::Structures::inquiryDataT10k_t inqData;
-
-  // EVPD and page code set to zero => standard inquiry
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(inqData));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&inqData);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::isEncryptionCapEnabled");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::clearEncryptionKey");
-
-  unsigned char keyManagement = inqData.keyMgmt;  // oracle metric for key management
-
-  return keyManagement != 0x0;
 }
 
 void drive::DriveMHVTL::setEncryptionKey(const std::string& encryption_key) {
@@ -1177,7 +1119,7 @@ void drive::DriveGeneric::SCSI_inquiry() {
             << SCSI::Structures::toString(*reinterpret_cast<SCSI::Structures::inquiryData_t*>(dataBuff));
 }
 
-drive::compressionStats drive::DriveT10000::getCompression() {
+drive::compressionStats drive::DriveMHVTL::getCompression() {
   compressionStats driveCompressionStats = getCompressionStats();
   // Calculate current compression stats
   compressionStats toBeReturned;
@@ -1189,7 +1131,7 @@ drive::compressionStats drive::DriveT10000::getCompression() {
   return toBeReturned;
 }
 
-drive::compressionStats drive::DriveT10000::getCompressionStats() {
+drive::compressionStats drive::DriveMHVTL::getCompressionStats() {
   compressionStats driveCompressionStats;
 
   SCSI::Structures::LinuxSGIO_t sgh;
@@ -1210,8 +1152,8 @@ drive::compressionStats drive::DriveT10000::getCompressionStats() {
 
   /* Manage both system error and SCSI errors. */
   cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getCompression");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::getCompression:");
+                                          "Failed SG_IO ioctl in DriveMHVTL::getCompression");
+  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveMHVTL::getCompression:");
 
   SCSI::Structures::logSenseLogPageHeader_t& logPageHeader =
     *reinterpret_cast<SCSI::Structures::logSenseLogPageHeader_t*>(dataBuff);
@@ -1509,54 +1451,6 @@ std::map<std::string, uint64_t> drive::DriveIBM3592::getTapeWriteErrors() {
   return driveWriteErrorStats;
 }
 
-std::map<std::string, uint64_t> drive::DriveT10000::getTapeWriteErrors() {
-  SCSI::Structures::LinuxSGIO_t sgh;
-  SCSI::Structures::logSenseCDB_t cdb;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  std::map<std::string, uint64_t> driveWriteErrorStats;
-  unsigned char dataBuff[1024];  //big enough to fit all the results
-
-  memset(dataBuff, 0, sizeof(dataBuff));
-
-  cdb.pageCode = SCSI::logSensePages::writeErrors;
-  cdb.PC = 0x01;  // Current Cumulative Values
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(dataBuff));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&dataBuff);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getTapeWriteErrors");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::getTapeWriteErrors");
-
-  SCSI::Structures::logSenseLogPageHeader_t& logPageHeader =
-    *reinterpret_cast<SCSI::Structures::logSenseLogPageHeader_t*>(dataBuff);
-
-  const unsigned char* endPage = dataBuff + SCSI::Structures::toU16(logPageHeader.pageLength) + sizeof(logPageHeader);
-
-  unsigned char* logParameter = dataBuff + sizeof(logPageHeader);
-  while (logParameter < endPage) {
-    SCSI::Structures::logSenseParameter_t& logPageParam =
-      *reinterpret_cast<SCSI::Structures::logSenseParameter_t*>(logParameter);
-    switch (SCSI::Structures::toU16(logPageParam.header.parameterCode)) {
-      case SCSI::writeErrorsDevicePage::totalCorrectedErrors:
-        driveWriteErrorStats["mountTotalCorrectedWriteErrors"] = logPageParam.getU64Value();
-        break;
-      case SCSI::writeErrorsDevicePage::totalProcessed:
-        driveWriteErrorStats["mountTotalWriteBytesProcessed"] = logPageParam.getU64Value();  // already in bytes
-        break;
-      case SCSI::writeErrorsDevicePage::totalUncorrectedErrors:
-        driveWriteErrorStats["mountTotalUncorrectedWriteErrors"] = logPageParam.getU64Value();
-        break;
-    }
-    logParameter += logPageParam.header.parameterLength + sizeof(logPageParam.header);
-  }
-  return driveWriteErrorStats;
-}
-
 std::map<std::string, uint64_t> drive::DriveIBM3592::getTapeReadErrors() {
   SCSI::Structures::LinuxSGIO_t sgh;
   SCSI::Structures::logSenseCDB_t cdb;
@@ -1596,54 +1490,6 @@ std::map<std::string, uint64_t> drive::DriveIBM3592::getTapeReadErrors() {
         break;
       case SCSI::readErrorsDevicePage::totalProcessed:
         driveReadErrorStats["mountTotalReadBytesProcessed"] = logPageParam.getU64Value() << 10;
-        break;
-      case SCSI::readErrorsDevicePage::totalUncorrectedErrors:
-        driveReadErrorStats["mountTotalUncorrectedReadErrors"] = logPageParam.getU64Value();
-        break;
-    }
-    logParameter += logPageParam.header.parameterLength + sizeof(logPageParam.header);
-  }
-  return driveReadErrorStats;
-}
-
-std::map<std::string, uint64_t> drive::DriveT10000::getTapeReadErrors() {
-  SCSI::Structures::LinuxSGIO_t sgh;
-  SCSI::Structures::logSenseCDB_t cdb;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  std::map<std::string, uint64_t> driveReadErrorStats;
-  unsigned char dataBuff[1024];  //big enough to fit all the results
-
-  memset(dataBuff, 0, sizeof(dataBuff));
-
-  cdb.pageCode = SCSI::logSensePages::readErrors;
-  cdb.PC = 0x01;  // Current Cumulative Values
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(dataBuff));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&dataBuff);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getTapeReadErrors");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::getTapeReadErrors");
-
-  SCSI::Structures::logSenseLogPageHeader_t& logPageHeader =
-    *reinterpret_cast<SCSI::Structures::logSenseLogPageHeader_t*>(dataBuff);
-
-  const unsigned char* endPage = dataBuff + SCSI::Structures::toU16(logPageHeader.pageLength) + sizeof(logPageHeader);
-
-  unsigned char* logParameter = dataBuff + sizeof(logPageHeader);
-  while (logParameter < endPage) { /* values in KiBs and we use shift <<10 to get bytes */
-    SCSI::Structures::logSenseParameter_t& logPageParam =
-      *reinterpret_cast<SCSI::Structures::logSenseParameter_t*>(logParameter);
-    switch (SCSI::Structures::toU16(logPageParam.header.parameterCode)) {
-      case SCSI::readErrorsDevicePage::totalCorrectedErrors:
-        driveReadErrorStats["mountTotalCorrectedReadErrors"] = logPageParam.getU64Value();
-        break;
-      case SCSI::readErrorsDevicePage::totalProcessed:
-        driveReadErrorStats["mountTotalReadBytesProcessed"] = logPageParam.getU64Value();  // already in bytes
         break;
       case SCSI::readErrorsDevicePage::totalUncorrectedErrors:
         driveReadErrorStats["mountTotalUncorrectedReadErrors"] = logPageParam.getU64Value();
@@ -1763,72 +1609,6 @@ std::map<std::string, uint32_t> drive::DriveIBM3592::getVolumeStats() {
         break;
       case SCSI::volumeStatisticsPage::MOTPasses:
         volumeStats["lifetimeMOTPasses"] = logPageParam.getU64Value();
-        break;
-    }
-    logParameter += logPageParam.header.parameterLength + sizeof(logPageParam.header);
-  }
-  return volumeStats;
-}
-
-/*
- * This method looks very close to the IBM's implementation but Oracle has partly implemented
- * the SCSI page 0x17. This means that the missing values are defined, but have the value of 0.
- * This is the reason we provide a different method implementation for T10k drives.
- */
-std::map<std::string, uint32_t> drive::DriveT10000::getVolumeStats() {
-  SCSI::Structures::LinuxSGIO_t sgh;
-  SCSI::Structures::logSenseCDB_t cdb;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  std::map<std::string, uint32_t> volumeStats;
-  unsigned char dataBuff[1024];  //big enough to fit all the results
-
-  memset(dataBuff, 0, sizeof(dataBuff));
-
-  cdb.pageCode = SCSI::logSensePages::volumeStatistics;
-  cdb.subPageCode = 0x00;  // 0x01 // for IBM latest revision drives
-  cdb.PC = 0x01;           // Current Cumulative Values
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(dataBuff));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&dataBuff);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getVolumeStats");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::getVolumeStats");
-
-  SCSI::Structures::logSenseLogPageHeader_t& logPageHeader =
-    *reinterpret_cast<SCSI::Structures::logSenseLogPageHeader_t*>(dataBuff);
-
-  const unsigned char* endPage = dataBuff + SCSI::Structures::toU16(logPageHeader.pageLength) + sizeof(logPageHeader);
-
-  unsigned char* logParameter = dataBuff + sizeof(logPageHeader);
-
-  while (logParameter < endPage) {
-    SCSI::Structures::logSenseParameter_t& logPageParam =
-      *reinterpret_cast<SCSI::Structures::logSenseParameter_t*>(logParameter);
-    switch (SCSI::Structures::toU16(logPageParam.header.parameterCode)) {
-      case SCSI::volumeStatisticsPage::validityFlag:
-        volumeStats["validity"] = logPageParam.getU64Value();
-        break;
-      case SCSI::volumeStatisticsPage::volumeMounts:
-        volumeStats["lifetimeVolumeMounts"] = logPageParam.getU64Value();
-        break;
-      case SCSI::volumeStatisticsPage::volumeRecoveredWriteDataErrors:
-        volumeStats["lifetimeVolumeRecoveredWriteErrors"] = logPageParam.getU64Value();
-        break;
-      case SCSI::volumeStatisticsPage::volumeRecoveredReadErrors:
-        volumeStats["lifetimeVolumeRecoveredReadErrors"] = logPageParam.getU64Value();
-        break;
-      case SCSI::volumeStatisticsPage::volumeManufacturingDate:
-        char volumeManufacturingDate[9];
-        for (int i = 0; i < 8; ++i) {
-          volumeManufacturingDate[i] = logPageParam.parameterValue[i];
-        }
-        volumeManufacturingDate[8] = '\0';
-        volumeStats["volumeManufacturingDate"] = std::atoi(volumeManufacturingDate);
         break;
     }
     logParameter += logPageParam.header.parameterLength + sizeof(logPageParam.header);
@@ -2321,58 +2101,6 @@ std::map<std::string, float> drive::DriveLTO::getQualityStats() {
   return qualityStats;
 }
 
-std::map<std::string, float> drive::DriveT10000::getQualityStats() {
-  SCSI::Structures::LinuxSGIO_t sgh;
-  SCSI::Structures::logSenseCDB_t cdb;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  std::map<std::string, float> qualityStats;
-  unsigned char dataBuff[4096];  //big enough to fit all the results
-  memset(dataBuff, 0, sizeof(dataBuff));
-
-  cdb.pageCode = SCSI::logSensePages::vendorUniqueDriveStatistics;
-  cdb.subPageCode = 0x00;
-  cdb.PC = 0x01;  // Current Cumulative Values
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(dataBuff));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&dataBuff);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getQualityStats");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::getQualityStats");
-
-  SCSI::Structures::logSenseLogPageHeader_t& logPageHeader =
-    *reinterpret_cast<SCSI::Structures::logSenseLogPageHeader_t*>(dataBuff);
-
-  const unsigned char* endPage = dataBuff + SCSI::Structures::toU16(logPageHeader.pageLength) + sizeof(logPageHeader);
-
-  unsigned char* logParameter = dataBuff + sizeof(logPageHeader);
-
-  while (logParameter < endPage) {
-    SCSI::Structures::logSenseParameter_t& logPageParam =
-      *reinterpret_cast<SCSI::Structures::logSenseParameter_t*>(logParameter);
-    switch (SCSI::Structures::toU16(logPageParam.header.parameterCode)) {
-      case SCSI::vendorUniqueDriveStatistics::readQualityIndex:
-        qualityStats["mountReadEfficiencyPrct"] = logPageParam.getU64Value() / 160.0;
-        break;
-      case SCSI::vendorUniqueDriveStatistics::writeEfficiency:
-        qualityStats["mountWriteEfficiencyPrct"] = logPageParam.getU64Value() / 10.0;
-        break;
-      case SCSI::vendorUniqueDriveStatistics::tapeEfficiency:
-        qualityStats["lifetimeMediumEfficiencyPrct"] = logPageParam.getU64Value() / 10.0;
-        break;
-      case SCSI::vendorUniqueDriveStatistics::readBackCheckQualityIndex:
-        qualityStats["mountReadBackCheckQualityIndexPrct"] = logPageParam.getU64Value() / 160.0;
-        break;
-    }
-    logParameter += logPageParam.header.parameterLength + sizeof(logPageParam.header);
-  }
-  return qualityStats;
-}
-
 std::map<std::string, uint32_t> drive::DriveIBM3592::getDriveStats() {
   SCSI::Structures::LinuxSGIO_t sgh;
   SCSI::Structures::logSenseCDB_t cdb;
@@ -2636,100 +2364,11 @@ std::map<std::string, uint32_t> drive::DriveLTO::getDriveStats() {
   return driveStats;
 }
 
-std::map<std::string, uint32_t> drive::DriveT10000::getDriveStats() {
-  SCSI::Structures::LinuxSGIO_t sgh;
-  SCSI::Structures::logSenseCDB_t cdb;
-  SCSI::Structures::senseData_t<255> senseBuff;
-  std::map<std::string, uint32_t> driveStats;
-  unsigned char dataBuff[4096];  //big enough to fit all the results
-  memset(dataBuff, 0, sizeof(dataBuff));
-
-  cdb.pageCode = SCSI::logSensePages::vendorUniqueDriveStatistics;
-  cdb.PC = 0x01;  // Current Cumulative Values
-  SCSI::Structures::setU16(cdb.allocationLength, sizeof(dataBuff));
-
-  sgh.setCDB(&cdb);
-  sgh.setDataBuffer(&dataBuff);
-  sgh.setSenseBuffer(&senseBuff);
-  sgh.dxfer_direction = SG_DXFER_FROM_DEV;
-
-  /* Manage both system error and SCSI errors. */
-  cta::exception::Errnum::throwOnMinusOne(m_sysWrapper.ioctl(this->m_tapeFD, SG_IO, &sgh),
-                                          "Failed SG_IO ioctl in DriveT10000::getDriveStats");
-  SCSI::ExceptionLauncher(sgh, "SCSI error in DriveT10000::getDriveStats");
-
-  SCSI::Structures::logSenseLogPageHeader_t& logPageHeader =
-    *reinterpret_cast<SCSI::Structures::logSenseLogPageHeader_t*>(dataBuff);
-
-  const unsigned char* endPage = dataBuff + SCSI::Structures::toU16(logPageHeader.pageLength) + sizeof(logPageHeader);
-
-  unsigned char* logParameter = dataBuff + sizeof(logPageHeader);
-
-  while (logParameter < endPage) {
-    SCSI::Structures::logSenseParameter_t& logPageParam =
-      *reinterpret_cast<SCSI::Structures::logSenseParameter_t*>(logParameter);
-    switch (SCSI::Structures::toU16(logPageParam.header.parameterCode)) {
-      case SCSI::vendorUniqueDriveStatistics::readRecoveryRetries:
-        driveStats["mountTotalReadRetries"] = logPageParam.getU64Value();
-        break;
-      case SCSI::vendorUniqueDriveStatistics::readTransientConditions:
-        driveStats["mountReadTransients"] = logPageParam.getU64Value();
-        break;
-      case SCSI::vendorUniqueDriveStatistics::writeTransientConditions:
-        driveStats["mountWriteTransients"] = logPageParam.getU64Value();
-        break;
-      case SCSI::vendorUniqueDriveStatistics::servoTepomporaries:
-        driveStats["mountServoTemps"] = logPageParam.getU64Value();
-        break;
-      case SCSI::vendorUniqueDriveStatistics::servoTransientConditions:
-        driveStats["mountServoTransients"] = logPageParam.getU64Value();
-        break;
-      case SCSI::vendorUniqueDriveStatistics::writeRecoveryRetries:
-        driveStats["mountTotalWriteRetries"] = logPageParam.getU64Value();
-        break;
-      case SCSI::vendorUniqueDriveStatistics::temporaryDriveErrors:
-        driveStats["mountTemps"] = logPageParam.getU64Value();
-        break;
-    }
-    logParameter += logPageParam.header.parameterLength + sizeof(logPageParam.header);
-  }
-  return driveStats;
-}
-
 std::string drive::DriveGeneric::getDriveFirmwareVersion() {
   return this->getDeviceInfo().productRevisionLevel;
 }
 
-/*
- * Override as not implemented of all SCSI metrics functions for MHVTL virtual drives as SCSI log sense pages
- * are not implemented as vendor(Oracle) specific, but inherits from DriveT10000.
- */
-std::map<std::string, uint64_t> drive::DriveMHVTL::getTapeWriteErrors() {
-  // No available data
-  return std::map<std::string, uint64_t>();
-}
-
-std::map<std::string, uint64_t> drive::DriveMHVTL::getTapeReadErrors() {
-  // No available data
-  return std::map<std::string, uint64_t>();
-}
-
 std::map<std::string, uint32_t> drive::DriveMHVTL::getTapeNonMediumErrors() {
-  // No available data
-  return std::map<std::string, uint32_t>();
-}
-
-std::map<std::string, float> drive::DriveMHVTL::getQualityStats() {
-  // No available data
-  return std::map<std::string, float>();
-}
-
-std::map<std::string, uint32_t> drive::DriveMHVTL::getDriveStats() {
-  // No available data
-  return std::map<std::string, uint32_t>();
-}
-
-std::map<std::string, uint32_t> cta::tape::drive::DriveMHVTL::getVolumeStats() {
   // No available data
   return std::map<std::string, uint32_t>();
 }

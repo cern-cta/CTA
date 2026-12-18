@@ -13,7 +13,6 @@
 #include <gmock/gmock-cardinalities.h>
 #include <gtest/gtest.h>
 #include <memory>
-#include <typeinfo>
 
 using ::testing::_;
 using ::testing::An;
@@ -54,6 +53,20 @@ TEST(cta_tape_drive_Drive, ConfiguredFactoryReportsLookupFailure) {
   EXPECT_EQ("Configured drive lookup failed", stage);
 }
 
+TEST(cta_tape_drive_Drive, RejectsPhysicalT10000) {
+  cta::tape::System::fakeWrapper system;
+  system.setupSLC5();
+  cta::tape::SCSI::DeviceInfo device {};
+  device.nst_dev = "/dev/nst0";
+  device.product = "T10000B";
+  try {
+    cta::tape::drive::createDrive(device, system);
+    FAIL() << "Expected an unsupported drive error";
+  } catch (const cta::exception::Exception& ex) {
+    EXPECT_EQ("Unsupported drive type: T10000B", ex.getMessageValue());
+  }
+}
+
 TEST(cta_tape_drive_Drive, OpensCorrectly) {
   /* Prepare the test harness */
   cta::tape::System::mockWrapper sysWrapper;
@@ -77,24 +90,16 @@ TEST(cta_tape_drive_Drive, OpensCorrectly) {
   /* Test: detect devices, then open the device files */
   cta::tape::SCSI::DeviceVector dl(sysWrapper);
   /* Check we detected things properly */
-  ASSERT_EQ("VL32STK1", dl[0].product);
-  ASSERT_EQ("STK", dl[0].vendor);
-  ASSERT_EQ("0104", dl[0].productRevisionLevel);
-  ASSERT_EQ("T10000B", dl[1].product);
-  ASSERT_EQ("STK", dl[1].vendor);
-  ASSERT_EQ("0104", dl[1].productRevisionLevel);
+  ASSERT_EQ("03584L22", dl[0].product);
+  ASSERT_EQ("IBM", dl[0].vendor);
+  ASSERT_EQ("F030", dl[0].productRevisionLevel);
+  ASSERT_EQ("03592E08", dl[1].product);
+  ASSERT_EQ("IBM", dl[1].vendor);
+  ASSERT_EQ("460E", dl[1].productRevisionLevel);
   for (std::vector<cta::tape::SCSI::DeviceInfo>::iterator i = dl.begin(); i != dl.end(); i++) {
     if (cta::tape::SCSI::Types::tape == i->type) {
       std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(*i, sysWrapper));
-      std::string expected_classid;
-      if (dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get())) {
-        expected_classid = std::string(typeid(cta::tape::drive::DriveIBM3592).name());
-      } else if (dynamic_cast<cta::tape::drive::DriveT10000*>(drive.get())) {
-        expected_classid = std::string(typeid(cta::tape::drive::DriveT10000).name());
-      } else { /* Fill in other vendors in the future here. */
-      }
-      std::string found_classid(typeid(*drive).name());
-      ASSERT_EQ(expected_classid, found_classid);
+      ASSERT_NE(nullptr, dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get()));
     }
   }
 }
@@ -264,122 +269,50 @@ TEST(cta_tape_drive_Drive, getDeviceInfo) {
       EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(2);
       devInfo = drive->getDeviceInfo();
 
-      if (dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get())) {
-        ASSERT_EQ("IBM     ", devInfo.vendor);
-        ASSERT_EQ("03592E08        ", devInfo.product);
-        ASSERT_EQ("460E", devInfo.productRevisionLevel);
-        ASSERT_EQ("XYZZY_A2  ", devInfo.serialNumber);
-      } else if (dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get())) {
-        ASSERT_EQ("STK     ", devInfo.vendor);
-        ASSERT_EQ("T10000B         ", devInfo.product);
-        ASSERT_EQ("0104", devInfo.productRevisionLevel);
-        ASSERT_EQ("XYZZY_A2  ", devInfo.serialNumber);
-      } else { /* Fill in other vendors in the future here. */
-      }
+      ASSERT_EQ("IBM     ", devInfo.vendor);
+      ASSERT_EQ("03592E08        ", devInfo.product);
+      ASSERT_EQ("460E", devInfo.productRevisionLevel);
+      ASSERT_EQ("XYZZY_A2  ", devInfo.serialNumber);
     }
   }
 }
 
 TEST(cta_tape_drive_Drive, getCompressionAndClearCompressionStats) {
-  /* Prepare the test harness */
-  cta::tape::System::mockWrapper sysWrapper;
-  sysWrapper.fake.setupSLC5();
-  sysWrapper.delegateToFake();
+  // Use the shared compression pages. IBM's vendor handler interprets LTO page 0x32 as write errors.
+  struct CompressionDevice : cta::tape::System::stIBM3592DeviceFile {
+    int ioctlLogSense(sg_io_hdr_t* request) override { return stDeviceFile::ioctlLogSense(request); }
 
-  /* We expect the following calls: */
-  EXPECT_CALL(sysWrapper, opendir(_)).Times(AtLeast(4));
-  EXPECT_CALL(sysWrapper, readdir(_)).Times(AtLeast(30));
-  EXPECT_CALL(sysWrapper, closedir(_)).Times(AtLeast(3));
-  EXPECT_CALL(sysWrapper, realpath(_, _)).Times(6);
-  EXPECT_CALL(sysWrapper, open(_, _)).Times(44);
-  EXPECT_CALL(sysWrapper, read(_, _, _)).Times(76);
-  EXPECT_CALL(sysWrapper, write(_, _, _)).Times(0);
-  EXPECT_CALL(sysWrapper, ioctl(_, _, An<mtget*>())).Times(0);
-  EXPECT_CALL(sysWrapper, close(_)).Times(44);
-  EXPECT_CALL(sysWrapper, readlink(_, _, _)).Times(6);
-  EXPECT_CALL(sysWrapper, stat(_, _)).Times(14);
+    bool countersResetOnDevice() const { return clearCompressionStats; }
+  } file;
 
-  /* Test: detect devices, then open the device files */
-  cta::tape::SCSI::DeviceVector dl(sysWrapper);
-  for (std::vector<cta::tape::SCSI::DeviceInfo>::iterator i = dl.begin(); i != dl.end(); i++) {
-    /*
-     * The second condition relates to the fact that LTO drives and IBM 3592 have the same
-     * logSense page code for different metrics.
-     * The current test is written in such a way that does not really use vfs files. So, there
-     * is no need take into consideration the IBM tapes at all.
-     */
-    if (cta::tape::SCSI::Types::tape == i->type && i->product != "03592E08") {
-      cta::tape::drive::DriveGeneric* drive;
-      cta::tape::drive::compressionStats comp;
+  cta::tape::System::fakeWrapper system;
+  cta::tape::SCSI::DeviceInfo device {};
+  device.nst_dev = "/dev/nst0";
+  system.m_files[device.nst_dev] = &file;
 
-      {
-        drive = new cta::tape::drive::DriveT10000(*i, sysWrapper);
+  const auto checkCounters =
+    [&](const std::string& product, uint64_t fromHost, uint64_t toHost, uint64_t fromTape, uint64_t toTape) {
+      SCOPED_TRACE(product);
+      device.product = product;
+      auto drive = cta::tape::drive::createDrive(device, system);
+      auto comp = drive->getCompression();
+      EXPECT_EQ(fromHost, comp.fromHost);
+      EXPECT_EQ(toHost, comp.toHost);
+      EXPECT_EQ(fromTape, comp.fromTape);
+      EXPECT_EQ(toTape, comp.toTape);
 
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        comp = drive->getCompression();
-        ASSERT_EQ(0xABCDEF1122334455ULL, comp.fromHost);
-        ASSERT_EQ(0x2233445566778899ULL, comp.toHost);
-        ASSERT_EQ(0x99AABBCCDDEEFF11ULL, comp.fromTape);
-        ASSERT_EQ(0x1122334455667788ULL, comp.toTape);
+      drive->clearCompressionStats();
+      EXPECT_EQ(product != "MHVTL", file.countersResetOnDevice());
+      comp = drive->getCompression();
+      EXPECT_EQ(0U, comp.fromHost);
+      EXPECT_EQ(0U, comp.toHost);
+      EXPECT_EQ(0U, comp.fromTape);
+      EXPECT_EQ(0U, comp.toTape);
+    };
 
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        drive->clearCompressionStats();
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        comp = drive->getCompression();
-        ASSERT_EQ(0U, comp.fromHost);
-        ASSERT_EQ(0U, comp.toHost);
-        ASSERT_EQ(0U, comp.fromTape);
-        ASSERT_EQ(0U, comp.toTape);
-
-        delete drive;
-      }
-      {
-        drive = new cta::tape::drive::DriveIBM3592(*i, sysWrapper);
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        comp = drive->getCompression();
-        ASSERT_EQ(0x4488CD1000ULL, comp.fromHost);
-        ASSERT_EQ(0x15599DE2000ULL, comp.toHost);
-        ASSERT_EQ(0x377BBFC4400ULL, comp.fromTape);
-        ASSERT_EQ(0x266AAEF3000ULL, comp.toTape);
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        drive->clearCompressionStats();
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        comp = drive->getCompression();
-        ASSERT_EQ(0U, comp.fromHost);
-        ASSERT_EQ(0U, comp.toHost);
-        ASSERT_EQ(0U, comp.fromTape);
-        ASSERT_EQ(0U, comp.toTape);
-
-        delete drive;
-      }
-      {
-        drive = new cta::tape::drive::DriveLTO(*i, sysWrapper);
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        comp = drive->getCompression();
-        ASSERT_EQ(0x209DB2BE187D9ULL, comp.fromHost);
-        ASSERT_EQ(0x105707026D088ULL, comp.toHost);
-        ASSERT_EQ(0x928C54DFC8A11ULL, comp.fromTape);
-        ASSERT_EQ(0xA2D3009B64262ULL, comp.toTape);
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        drive->clearCompressionStats();
-
-        EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(1);
-        comp = drive->getCompression();
-        ASSERT_EQ(0U, comp.fromHost);
-        ASSERT_EQ(0U, comp.toHost);
-        ASSERT_EQ(0U, comp.fromTape);
-        ASSERT_EQ(0U, comp.toTape);
-
-        delete drive;
-      }
-    }
-  }
+  checkCounters("MHVTL", 0xABCDEF1122334455ULL, 0x2233445566778899ULL, 0x99AABBCCDDEEFF11ULL, 0x1122334455667788ULL);
+  checkCounters("03592E08", 0x4488CD1000ULL, 0x15599DE2000ULL, 0x377BBFC4400ULL, 0x266AAEF3000ULL);
+  checkCounters("ULT3580", 0x209DB2BE187D9ULL, 0x105707026D088ULL, 0x928C54DFC8A11ULL, 0xA2D3009B64262ULL);
 }
 
 TEST(cta_tape_drive_Drive, getLBPInfo) {
@@ -634,7 +567,7 @@ TEST(cta_tape_drive_Drive, getVolumeStats) {
       EXPECT_CALL(sysWrapper, read(_, _, _)).Times(AtLeast(76));
       EXPECT_CALL(sysWrapper, write(_, _, _)).Times(0);
       EXPECT_CALL(sysWrapper, ioctl(_, _, An<mtget*>())).Times(0);
-      EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(6);
+      EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(8);
       EXPECT_CALL(sysWrapper, close(_)).Times(AtLeast(42));
       EXPECT_CALL(sysWrapper, readlink(_, _, _)).Times(AtLeast(6));
       EXPECT_CALL(sysWrapper, stat(_, _)).Times(AtLeast(14));
@@ -644,18 +577,16 @@ TEST(cta_tape_drive_Drive, getVolumeStats) {
       for (std::vector<cta::tape::SCSI::DeviceInfo>::iterator i = dl.begin(); i != dl.end(); i++) {
         if (cta::tape::SCSI::Types::tape == i->type) {
           std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(*i, sysWrapper));
-          if (cta::tape::drive::DriveIBM3592* ibm_drive = dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get())) {
-            std::map<std::string, uint32_t> volumeStats = ibm_drive->getVolumeStats();
-            ASSERT_EQ(true, volumeStats["validity"]);
-            ASSERT_EQ(18886754, volumeStats["lifetimeVolumeMounts"]);
-            ASSERT_EQ(16843223, volumeStats["lifetimeVolumeRecoveredReadErrors"]);
-            ASSERT_EQ(514, volumeStats["lifetimeVolumeUnrecoveredReadErrors"]);
-            ASSERT_EQ(16909057, volumeStats["lifetimeVolumeRecoveredWriteErrors"]);
-            ASSERT_EQ(1, volumeStats["lifetimeVolumeUnrecoveredWriteErrors"]);
-            ASSERT_EQ(20140815, volumeStats["volumeManufacturingDate"]);
-            ASSERT_EQ(33752868, volumeStats["lifetimeBOTPasses"]);
-            ASSERT_EQ(16908566, volumeStats["lifetimeMOTPasses"]);
-          }
+          std::map<std::string, uint32_t> volumeStats = drive->getVolumeStats();
+          ASSERT_EQ(true, volumeStats["validity"]);
+          ASSERT_EQ(18886754, volumeStats["lifetimeVolumeMounts"]);
+          ASSERT_EQ(16843223, volumeStats["lifetimeVolumeRecoveredReadErrors"]);
+          ASSERT_EQ(514, volumeStats["lifetimeVolumeUnrecoveredReadErrors"]);
+          ASSERT_EQ(16909057, volumeStats["lifetimeVolumeRecoveredWriteErrors"]);
+          ASSERT_EQ(1, volumeStats["lifetimeVolumeUnrecoveredWriteErrors"]);
+          ASSERT_EQ(20140815, volumeStats["volumeManufacturingDate"]);
+          ASSERT_EQ(33752868, volumeStats["lifetimeBOTPasses"]);
+          ASSERT_EQ(16908566, volumeStats["lifetimeMOTPasses"]);
         }
       }
     }
@@ -682,7 +613,7 @@ TEST(cta_tape_drive_Drive, getQualityStats) {
       EXPECT_CALL(sysWrapper, read(_, _, _)).Times(AtLeast(76));
       EXPECT_CALL(sysWrapper, write(_, _, _)).Times(0);
       EXPECT_CALL(sysWrapper, ioctl(_, _, An<mtget*>())).Times(0);
-      EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(14);
+      EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(20);
       EXPECT_CALL(sysWrapper, close(_)).Times(AtLeast(42));
       EXPECT_CALL(sysWrapper, readlink(_, _, _)).Times(AtLeast(6));
       EXPECT_CALL(sysWrapper, stat(_, _)).Times(AtLeast(14));
@@ -693,34 +624,21 @@ TEST(cta_tape_drive_Drive, getQualityStats) {
         if (cta::tape::SCSI::Types::tape == i->type) {
           std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(*i, sysWrapper));
           std::map<std::string, float> qualityStats = drive->getQualityStats();
-          /*
-           * Assertions for common metrics are moved inside the special cases
-           * due to different scales and representation of the same quality metrics.
-           */
-          if (dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get())) {
-            ASSERT_EQ(68, (int) qualityStats["lifetimeDriveEfficiencyPrct"]);
-            ASSERT_EQ(68, (int) qualityStats["lifetimeInterfaceEfficiency0Prct"]);
-            ASSERT_EQ(68, (int) qualityStats["lifetimeInterfaceEfficiency1Prct"]);
-            ASSERT_EQ(68, (int) qualityStats["lifetimeLibraryEfficiencyPrct"]);
-            ASSERT_EQ(96, (int) qualityStats["lifetimeReadEfficiencyPrct"]);
-            ASSERT_EQ(98, (int) qualityStats["lifetimeWriteEfficiencyPrct"]);
-            ASSERT_EQ(68, (int) qualityStats["lifetimeMediumEfficiencyPrct"]);
+          ASSERT_EQ(68, (int) qualityStats["lifetimeDriveEfficiencyPrct"]);
+          ASSERT_EQ(68, (int) qualityStats["lifetimeInterfaceEfficiency0Prct"]);
+          ASSERT_EQ(68, (int) qualityStats["lifetimeInterfaceEfficiency1Prct"]);
+          ASSERT_EQ(68, (int) qualityStats["lifetimeLibraryEfficiencyPrct"]);
+          ASSERT_EQ(96, (int) qualityStats["lifetimeReadEfficiencyPrct"]);
+          ASSERT_EQ(98, (int) qualityStats["lifetimeWriteEfficiencyPrct"]);
+          ASSERT_EQ(68, (int) qualityStats["lifetimeMediumEfficiencyPrct"]);
 
-            ASSERT_EQ(68, (int) qualityStats["mountDriveEfficiencyPrct"]);
-            ASSERT_EQ(68, (int) qualityStats["mountInterfaceEfficiency0Prct"]);
-            ASSERT_EQ(68, (int) qualityStats["mountInterfaceEfficiency1Prct"]);
-            ASSERT_EQ(68, (int) qualityStats["mountLibraryEfficiencyPrct"]);
-            ASSERT_EQ(96, (int) qualityStats["mountReadEfficiencyPrct"]);
-            ASSERT_EQ(98, (int) qualityStats["mountWriteEfficiencyPrct"]);
-            ASSERT_EQ(68, (int) qualityStats["mountMediumEfficiencyPrct"]);
-          } else if (dynamic_cast<cta::tape::drive::DriveT10000*>(drive.get())) {
-            ASSERT_EQ(87, (int) qualityStats["mountReadEfficiencyPrct"]);
-            ASSERT_EQ(100, (int) qualityStats["mountWriteEfficiencyPrct"]);
-            ASSERT_EQ(99, (int) qualityStats["lifetimeMediumEfficiencyPrct"]);
-            ASSERT_EQ(100, (int) qualityStats["mountReadBackCheckQualityIndexPrct"]);
-          } else {
-            // write test code in case quality statistics are populated of other vendors
-          }
+          ASSERT_EQ(68, (int) qualityStats["mountDriveEfficiencyPrct"]);
+          ASSERT_EQ(68, (int) qualityStats["mountInterfaceEfficiency0Prct"]);
+          ASSERT_EQ(68, (int) qualityStats["mountInterfaceEfficiency1Prct"]);
+          ASSERT_EQ(68, (int) qualityStats["mountLibraryEfficiencyPrct"]);
+          ASSERT_EQ(96, (int) qualityStats["mountReadEfficiencyPrct"]);
+          ASSERT_EQ(98, (int) qualityStats["mountWriteEfficiencyPrct"]);
+          ASSERT_EQ(68, (int) qualityStats["mountMediumEfficiencyPrct"]);
         }
       }
     }
@@ -747,7 +665,7 @@ TEST(cta_tape_drive_Drive, getDriveStats) {
       EXPECT_CALL(sysWrapper, read(_, _, _)).Times(AtLeast(76));
       EXPECT_CALL(sysWrapper, write(_, _, _)).Times(0);
       EXPECT_CALL(sysWrapper, ioctl(_, _, An<mtget*>())).Times(0);
-      EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(12);
+      EXPECT_CALL(sysWrapper, ioctl(_, _, An<sg_io_hdr_t*>())).Times(16);
       EXPECT_CALL(sysWrapper, close(_)).Times(AtLeast(42));
       EXPECT_CALL(sysWrapper, readlink(_, _, _)).Times(AtLeast(6));
       EXPECT_CALL(sysWrapper, stat(_, _)).Times(AtLeast(14));
@@ -758,31 +676,13 @@ TEST(cta_tape_drive_Drive, getDriveStats) {
         if (cta::tape::SCSI::Types::tape == i->type) {
           std::unique_ptr<cta::tape::drive::DriveInterface> drive(cta::tape::drive::createDrive(*i, sysWrapper));
           std::map<std::string, uint32_t> driveStats = drive->getDriveStats();
-
-          /*
-           * Assertions for common metrics are moved inside the special cases
-           * due to different scales. Moreover, ibm gathers the statistics from multiple source
-           * So, this distinction aims to deduplicate as far as possible the tests of different
-           * drives in order for future changes to be easier to test.
-           */
-
-          if (dynamic_cast<cta::tape::drive::DriveIBM3592*>(drive.get())) {
-            ASSERT_EQ(687, driveStats["mountServoTemps"]);
-            ASSERT_EQ(771, driveStats["mountServoTransients"]);
-            ASSERT_EQ(753, driveStats["mountTemps"]);
-            ASSERT_EQ(497, driveStats["mountReadTransients"]);
-            ASSERT_EQ(258, driveStats["mountWriteTransients"]);
-            ASSERT_EQ(273, driveStats["mountTotalReadRetries"]);
-            ASSERT_EQ(306, driveStats["mountTotalWriteRetries"]);
-          } else if (dynamic_cast<cta::tape::drive::DriveT10000*>(drive.get())) {
-            ASSERT_EQ(531, driveStats["mountServoTemps"]);
-            ASSERT_EQ(137743, driveStats["mountServoTransients"]);
-            ASSERT_EQ(16777217, driveStats["mountTemps"]);
-            ASSERT_EQ(65794, driveStats["mountReadTransients"]);
-            ASSERT_EQ(16843266, driveStats["mountWriteTransients"]);
-            ASSERT_EQ(16909060, driveStats["mountTotalReadRetries"]);
-            ASSERT_EQ(65535, driveStats["mountTotalWriteRetries"]);
-          }
+          ASSERT_EQ(687, driveStats["mountServoTemps"]);
+          ASSERT_EQ(771, driveStats["mountServoTransients"]);
+          ASSERT_EQ(753, driveStats["mountTemps"]);
+          ASSERT_EQ(497, driveStats["mountReadTransients"]);
+          ASSERT_EQ(258, driveStats["mountWriteTransients"]);
+          ASSERT_EQ(273, driveStats["mountTotalReadRetries"]);
+          ASSERT_EQ(306, driveStats["mountTotalWriteRetries"]);
         }
       }
     }

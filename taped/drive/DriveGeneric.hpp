@@ -236,47 +236,22 @@ protected:
   virtual void receiveRAO(std::list<SCSI::Structures::RAO::blockLims>& files);
 };
 
-/// StorageTek T10000 drive with vendor-specific counters and encryption support.
-class DriveT10000 : public DriveGeneric {
-protected:
-  compressionStats m_compressionStatsBase;  ///< Counter snapshot used to emulate reset without clearing drive logs.
-  /// Read raw T10000 byte counters before subtracting the saved reset baseline.
-  compressionStats getCompressionStats();
-
-public:
-  /// Open the device through the borrowed system wrapper using the T10000 adapter.
-  DriveT10000(const SCSI::DeviceInfo& di, System::virtualWrapper& sw) : DriveGeneric(di, sw) {
-    cta::tape::SCSI::Structures::zeroStruct(&m_compressionStatsBase);
-  }
-
-  /// Return host and tape byte counters relative to the last saved reset baseline.
-  compressionStats getCompression() override;
-
-  /// Save the current counters as the baseline for subsequent compression statistics.
-  void clearCompressionStats() override;
-
-  bool isEncryptionCapEnabled() override;
-
-  std::map<std::string, uint64_t> getTapeWriteErrors() override;
-
-  std::map<std::string, uint64_t> getTapeReadErrors() override;
-
-  std::map<std::string, uint32_t> getVolumeStats() override;
-
-  std::map<std::string, float> getQualityStats() override;
-
-  std::map<std::string, uint32_t> getDriveStats() override;
-
-  drive::deviceInfo getDeviceInfo() override;
-};
-
 /// @brief MHVTL adapter that avoids unsupported vendor log pages.
 ///
 /// Logical block protection, encryption and enterprise RAO cannot be enabled.
-class DriveMHVTL : public DriveT10000 {
+class DriveMHVTL : public DriveGeneric {
+  compressionStats m_compressionStatsBase;
+  compressionStats getCompressionStats();
+
 public:
   /// Open the device through the borrowed system wrapper using the MHVTL adapter.
-  DriveMHVTL(const SCSI::DeviceInfo& di, System::virtualWrapper& sw) : DriveT10000(di, sw) {}
+  DriveMHVTL(const SCSI::DeviceInfo& di, System::virtualWrapper& sw) : DriveGeneric(di, sw) {}
+
+  /// Return byte counters relative to the last saved baseline.
+  compressionStats getCompression() override;
+
+  /// Save the current counters without resetting the drive's log page.
+  void clearCompressionStats() override;
 
   /// Do nothing because MHVTL has no logical block protection to disable.
   void disableLogicalBlockProtection() override;
@@ -309,22 +284,7 @@ public:
   bool isEncryptionCapEnabled() override;
 
   /// Return no metrics because MHVTL does not support the corresponding vendor log pages.
-  std::map<std::string, uint64_t> getTapeWriteErrors() override;
-
-  /// Return no metrics because MHVTL does not support the corresponding vendor log pages.
-  std::map<std::string, uint64_t> getTapeReadErrors() override;
-
-  /// Return no metrics because MHVTL does not support the corresponding vendor log pages.
   std::map<std::string, uint32_t> getTapeNonMediumErrors() override;
-
-  /// Return no metrics because MHVTL does not support the corresponding vendor log pages.
-  std::map<std::string, float> getQualityStats() override;
-
-  /// Return no metrics because MHVTL does not support the corresponding vendor log pages.
-  std::map<std::string, uint32_t> getDriveStats() override;
-
-  /// Return no metrics because MHVTL does not support the corresponding vendor log pages.
-  std::map<std::string, uint32_t> getVolumeStats() override;
 
   drive::deviceInfo getDeviceInfo() override;
 
