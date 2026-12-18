@@ -388,6 +388,8 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
 // concatenation: d.failure_log (bound from row->failureLogs.value_or("")) already has
 // what a.FAILURE_LOG held plus the new entry appended in memory (updateJobRowFailureLog()), so
 // concatenating again here would duplicate the stored part.
+// The sibling count is DISTINCT: one batch can hold two copies of the same request, and each
+// would otherwise be joined once per copy and counted twice.
 uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                                                             const std::vector<ArchiveJobQueueRow*>& jobs,
                                                             bool isRepack) {
@@ -469,9 +471,6 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
   } else {
     sql += R"SQL(
   ,
-  -- DISTINCT: this batch can itself carry two siblings of the same multi-copy request (e.g. two
-  -- copies on different drives both exceeding retries in the same poll), which would otherwise join
-  -- per_job to ARCHIVE_ACTIVE_QUEUE once per per_job row sharing that request and double-count.
   sibling_presence AS (
     SELECT d.archive_request_id AS archive_request_id, COUNT(DISTINCT aj.JOB_ID) AS present_count
     FROM per_job d
@@ -606,6 +605,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
   return nrows;
 }
 
+// The sibling count is DISTINCT, for the same reason as failTransferBatchExceedRetries().
 uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
                                                           const std::vector<ArchiveJobQueueRow*>& jobs,
                                                           bool isRepack) {
@@ -702,9 +702,6 @@ uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
   sql += values_rows;
   sql += R"SQL(
   ),
-  -- DISTINCT: this batch can itself carry two siblings of the same multi-copy request, which would
-  -- otherwise join per_job to ARCHIVE_ACTIVE_QUEUE once per per_job row sharing that request and
-  -- double-count.
   sibling_presence AS (
     SELECT d.archive_request_id AS archive_request_id, COUNT(DISTINCT aj.JOB_ID) AS present_count
     FROM per_job d
@@ -1299,6 +1296,8 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   return nrows;
 }
 
+// The rows to move are named by JOB_ID so the DELETE is a plain primary-key join; probing with
+// EXISTS instead would scan the whole active queue on every sweep.
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
   /* Moves a failed repack copy's whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group, surviving
    * successes included, but only once every copy has settled: the caller deletes the shared
@@ -1366,10 +1365,6 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
         GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
         HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
     ),
-    -- The delete set as explicit JOB_IDs, so the DELETE is a plain PK join. An OR of two
-    -- EXISTS probes here instead forces a full scan of REPACK_ARCHIVE_ACTIVE_QUEUE per sweep
-    -- call. A complete group's rows are by definition all settled and locked, so
-    -- locked_multi_siblings already holds exactly the rows to move.
     doomed AS (
         SELECT JOB_ID FROM single_copy_candidates
         UNION ALL

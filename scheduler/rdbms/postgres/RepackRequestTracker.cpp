@@ -132,6 +132,8 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestWithExpansionStats(
  * FOR NO KEY UPDATE does not conflict with FOR KEY SHARE yet still conflicts with itself, so
  * concurrent counter updates stay serialized - and it is exactly the lock the following UPDATE
  * takes anyway, since only non-key columns are written. FOR UPDATE was stronger than needed.
+ * Rows are sorted before locking so concurrent batches over overlapping requests take their
+ * locks in the same order rather than deadlocking.
  */
 rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& txn,
                                                                    const std::vector<RepackRequestProgress>& updates) {
@@ -218,7 +220,6 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
                    upd.ARCHIVED_FILES, upd.ARCHIVED_BYTES
                FROM UPDATE_TABLE upd
                WHERE upd.DEST_VID IS NOT NULL AND upd.DEST_VID <> ''
-               -- Consistent upsert (and so row-lock) order across concurrent batches.
                ORDER BY upd.REPACK_REQUEST_ID, upd.DEST_VID
                ON CONFLICT (REPACK_REQUEST_ID, VID) DO UPDATE
                SET
@@ -264,8 +265,6 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
              FROM REPACK_REQUEST_TRACKING trk
              JOIN AGG agg ON trk.REPACK_REQUEST_ID = agg.REPACK_REQUEST_ID
              WHERE trk.IS_COMPLETE = FALSE
-             -- Sorted before locking, so concurrent batches over overlapping requests acquire
-             -- their row locks in the same order instead of deadlocking A-then-B vs B-then-A.
              ORDER BY trk.REPACK_REQUEST_ID
              FOR NO KEY UPDATE of trk
            )
@@ -344,6 +343,7 @@ uint64_t RepackRequestTrackingRow::updateRRRetrieveCreationFailures(Transaction&
   return stmt.getNbAffectedRows();
 }
 
+// Sorted to match updateRepackRequestsProgress(), so the two take destination rows in one order.
 uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
                                                                const std::vector<uint64_t>& reqIds,
                                                                const std::vector<std::string>& vids,
@@ -370,8 +370,6 @@ uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
     INSERT INTO REPACK_REQUEST_DESTINATION_STATISTICS (REPACK_REQUEST_ID, VID, ARCHIVED_FILES, ARCHIVED_BYTES)
     SELECT REPACK_REQUEST_ID, VID, ARCHIVED_FILES, ARCHIVED_BYTES
     FROM DEST_TABLE
-    -- Consistent upsert (and so row-lock) order across concurrent batches, matching
-    -- updateRepackRequestsProgress()'s UPSERT_DEST.
     ORDER BY REPACK_REQUEST_ID, VID
     ON CONFLICT (REPACK_REQUEST_ID, VID) DO UPDATE
     SET ARCHIVED_FILES = REPACK_REQUEST_DESTINATION_STATISTICS.ARCHIVED_FILES + EXCLUDED.ARCHIVED_FILES,
@@ -390,6 +388,8 @@ uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
   return stmt.getNbAffectedRows();
 }
 
+// FOR NO KEY UPDATE, not FOR UPDATE: it must not conflict with the FOR KEY SHARE locks that
+// child-table inserts take on this row through their foreign keys.
 uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction& txn,
                                                                     const std::vector<uint64_t>& reqIds,
                                                                     const std::vector<uint64_t>& failedFiles,
@@ -518,10 +518,6 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
       JOIN AGG agg
         ON trk.REPACK_REQUEST_ID = agg.REPACK_REQUEST_ID
       WHERE trk.IS_COMPLETE = FALSE
-      -- FOR NO KEY UPDATE, not FOR UPDATE - same reason as updateRepackRequestsProgress(): must
-      -- not conflict with the FOR KEY SHARE locks that FK child-table inserts take on this row
-      -- if a caller ever merges the failed-queue move into this transaction. Sorted before
-      -- locking so concurrent batches acquire their row locks in a consistent order.
       ORDER BY trk.REPACK_REQUEST_ID
       FOR NO KEY UPDATE OF trk
     )

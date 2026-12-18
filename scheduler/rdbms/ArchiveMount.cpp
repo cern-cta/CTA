@@ -405,7 +405,7 @@ void ArchiveMount::failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJo
   // Under-budget jobs get IS_REPORTING reset for another attempt; over-budget ones go terminal.
   // Repack always takes the exceed branch, which for it is the updateRepackJobSuccess() recovery,
   // safe on every attempt. The split is on isRepack and the counters, never reportType, which is
-  // a stale NoReportRequired for every job here (docs: pgsched failure-handling.md, note 1).
+  // a stale NoReportRequired for every job here.
   if (batch.empty()) {
     return;
   }
