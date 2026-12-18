@@ -24,6 +24,7 @@
 #include "scheduler/rdbms/postgres/RepackRequestTracker.hpp"
 #include "scheduler/rdbms/postgres/RetrieveJobSummary.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
+#include "telemetry/metrics/SchedulerMetrics.hpp"
 
 #include <charconv>
 #include <chrono>
