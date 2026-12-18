@@ -22,10 +22,14 @@ Inspect specific build logs, generated files and staged installation output when
 ## Build and validation
 
 Use `ci/cta-dev.sh build` by default so the agent and developer reuse the same build.
-Check `build/.cta-dev-state/<platform>.json` and match the previous build options unless the task requires a change.
-Changing the scheduler, Oracle support or generator cleans the platform build directory, as does missing or invalid state with existing output.
-The default build compiles the test runners. Include `--enable-unit-tests` on the first invocation when the full `cta-unit-tests-short` target is needed.
-Never configure or rebuild `build/<platform>/` by hand. RPM builds use an extracted source copy.
+Respect the developer's defaults in `ci/.cta-dev.env`. The saved state in `build/.cta-dev-state/<platform>.json` records previous build options but does not restore them automatically.
+Before reusing an existing build, compare the effective scheduler, Oracle support and generator with the saved configuration.
+If any of these settings differ or the saved state is missing or invalid, investigate before building. In these cases, `cta-dev.sh` automatically cleans the platform build directory.
+
+The default build compiles the C++ test runners and checks the example configurations.
+Include `--enable-unit-tests` to run `cta-unit-tests-short` (C++ and Rust unit tests). Cargo may compile additional test artifacts.
+Never configure or rebuild `build/<platform>/` by hand.
+The build compiles an extracted source copy of the checkout, so edits only reach it through another `cta-dev.sh build`.
 For options, consult [CTA development environment](docs/content/dev/guides/tools-and-environment/cta-dev.md) and `ci/cta-dev.sh build --help`.
 Verify missing-include diagnostics in the configured build environment before changing source code.
 
@@ -34,15 +38,16 @@ Verify missing-include diagnostics in the configured build environment before ch
 For filtered tests, reuse the runner from a successful build that includes the current changes.
 Find the container with `podman ps -a --filter name=cta-build` and check that it matches the checkout and platform.
 Inside the container, locate the runner with `find /shared/CTA/build/<platform> -path '*/tests/cta-unit-tests' -type f`.
-From the corresponding compile tree, run e.g. `tests/cta-unit-tests --gtest_filter='ValidateJwtTestFixture.*'`.
+Run filtered tests from the compile tree containing `tests/`. For example, on EL9 run `tests/cta-unit-tests --gtest_filter='ValidateJwtTestFixture.*'` from `/shared/CTA/build/el9/RPM/BUILD/cta/build`.
 Use `--gtest_list_tests` to discover tests. There is no `ctest` registration.
 Unit tests are compiled into shared libraries linked into `tests/cta-unit-tests`.
 Add new test files to the relevant unit-test library in the component's `CMakeLists.txt`.
 
 ### Separate C++ compile trees
 
-Use an existing compatible live-source tree for focused builds when it saves time.
-Create a separate tree only when a second configuration or repeated targeted builds justify the initial compile.
+The `cta-dev.sh` compile tree above is not a live-source tree, so use it only to run tests, not to iterate on edits.
+For repeated targeted builds against the live sources, reuse an existing `build/dev-<platform>` tree when its settings are compatible.
+Create a new tree only when a second configuration or repeated targeted builds justify the initial compile.
 Reuse the same container, user and cache environment as `cta-dev.sh`.
 Check the tree's build type, scheduler, sanitizer and `ENABLE_SCCACHE` settings in `CMakeCache.txt`.
 Discover build targets with `ninja -t targets all` in the compile tree.
@@ -55,7 +60,9 @@ Match the intended build type and scheduler; use `CTA_SANITIZERS=none` unless sa
 
 The scheduler backend is a build-time choice (`CTA_USE_PGSCHED` in the root `CMakeLists.txt`), and code differs between the objectstore and PostgreSQL configurations.
 The PostgreSQL scheduler is replacing the objectstore scheduler, but the objectstore scheduler is still in production: do not regress or remove its support.
-When changing `scheduler/` or code that depends on it, also build and test a second compile tree configured with the other value when relevant.
+Build and test the developer's configured scheduler (`CTA_DEV_SCHEDULER_TYPE` or the platform default) with `cta-dev.sh` first.
+When changing `scheduler/` or code that depends on it, also build and test the other scheduler when relevant, in a separate `build/dev-<platform>-<scheduler>` tree with `CTA_USE_PGSCHED` set accordingly.
+Never run `cta-dev.sh build --scheduler-type <other>` for this: it cleans and replaces the developer's `build/<platform>/`.
 
 ### Deployment and system tests
 
