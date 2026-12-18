@@ -358,7 +358,7 @@ install_rpm_build_dependencies() {
     || compgen -G "$srpm_dir/*.rpm" >/dev/null \
     || die "No source RPMs found in $srpm_dir."
 
-  "$project_root/ci/project-json/generate_versionlock.py" --platform "$platform" >/etc/yum/pluginconf.d/versionlock.list
+  "$project_root/scripts/project-json/generate_versionlock.py" --platform "$platform" >/etc/yum/pluginconf.d/versionlock.list
   local repo_dir="${project_root}/packaging/rpm/repos/${platform}"
   cp -f "$repo_dir/public/"*.repo /etc/yum.repos.d/
   if [[ "$use_internal_repos" == true ]]; then

@@ -60,7 +60,7 @@ CMake runs two scripts:
    The outputs are `oracle_catalogue_schema.sql`, `postgres_catalogue_schema.sql` and `sqlite_catalogue_schema.sql` in the build directory.
    Each contains the statements needed to create a catalogue in that database, including its tables, indexes and schema-version record.
 
-2. **Embed SQL for each version.** `ci/build/generate_catalogue_schemas.py` reads the three files generated in step 1 for the current version.
+2. **Embed SQL for each version.** `lib/cpp/cta-catalogue-embedded-schema/scripts/generate_catalogue_schemas.py` reads the three files generated in step 1 for the current version.
    For each other version, it reads the complete creation scripts already present in the schema submodule, for example `lib/schemas/cta-catalogue-schema/14.0/postgres_catalogue_schema.sql`.
    These versioned scripts are embedded as they are, without rebuilding them from the current table definitions.
 

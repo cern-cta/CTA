@@ -3,8 +3,8 @@
 
 //! Build script: sets the versions sent with admin commands, the same way the CTA packaging builds do.
 //!
-//! * `CTA_CLIENT_VERSION`: `CTA_VERSION` when set (as passed to `CMake`), otherwise the local development version of
-//!   as calculated by `ci/utils/cta_version.py` (`<majorVersion>.dev1`, with `majorVersion` read from `project.json`).
+//! * `CTA_CLIENT_VERSION`: `CTA_VERSION` when set (as passed to `CMake`), otherwise the local development version
+//!   as calculated by `scripts/build/cta_version.py` (`<majorVersion>.dev1`, with `majorVersion` read from `project.json`).
 //! * `CTA_CLIENT_PROTOBUF_TAG`: `CTA_PROTO_VERSION` when set (as passed to `CMake`), otherwise
 //!   the version of the `cta-proto` checkout (`git describe --tags --always`).
 

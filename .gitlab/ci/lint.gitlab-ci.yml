@@ -602,7 +602,7 @@ validate-project-json:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   script:
-    - uv run --locked --only-group scripts python ci/project-json/validate_project_json.py
+    - uv run --locked --only-group scripts python scripts/project-json/validate_project_json.py
 
 validate-python-lock:
   stage: lint

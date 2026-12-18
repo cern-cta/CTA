@@ -294,16 +294,7 @@ if(NOT CTA_BUILD_MODE STREQUAL "compile")
     # This is important for e.g. the caching directories in the gitlab CI
     "/[.]"
     "${CMAKE_BINARY_DIR}/"
-    # Package builds still need ci/project-json and the Python build helpers in ci/build.
-    # This is something to be refined in the future so that we can just ignore ci/ entirely.
-    "${CMAKE_SOURCE_DIR}/ci/build/[^/]*[.]sh$"
-    "${CMAKE_SOURCE_DIR}/ci/checks/"
-    "${CMAKE_SOURCE_DIR}/ci/danger/"
-    "${CMAKE_SOURCE_DIR}/ci/docs/"
-    "${CMAKE_SOURCE_DIR}/ci/orchestration/"
-    "${CMAKE_SOURCE_DIR}/ci/release/"
-    "${CMAKE_SOURCE_DIR}/ci/sbom/"
-    "${CMAKE_SOURCE_DIR}/ci/system_tests/"
+    "${CMAKE_SOURCE_DIR}/ci/"
     "${CMAKE_SOURCE_DIR}/build/"
     "${CMAKE_SOURCE_DIR}/docker/"
     "/pod_logs/"

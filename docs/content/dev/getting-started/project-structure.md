@@ -34,6 +34,7 @@ This reorganization is not yet complete. The map below describes where code live
 | `CMakeLists.txt`, `cmake/`, and `project.json` | Build configuration, helpers, and shared project metadata. Components also have their own `CMakeLists.txt`. |
 | `packaging/` | Package templates and service integration files, such as systemd units. |
 | `docker/` | Platform-specific CTA images in `cta/`, shared CI images in `pipeline/`, and container registry configuration. |
+| `scripts/` | Shared build utilities and generators for `project.json`. Component-specific generators live in the owning component’s `scripts/` directory. |
 | `ci/` | Development tooling, builds, deployment orchestration, and automation. `ci/cta-dev.sh` is the local development entry point. |
 | `tests/` | Shared C++ test runners in `runners/`, helpers in `support/`, and dynamic-analysis infrastructure in `analysis/`. Component tests also live beside their implementation or in component-local test directories. |
 | `ci/system_tests/` | Python/pytest tests for deployed CTA instances. |

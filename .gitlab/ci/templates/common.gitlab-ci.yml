@@ -50,7 +50,7 @@
         - "LICENSES/GPL-3.0-or-later.txt"
         - "docker/pipeline/**/*"
         - "ci/docs/**/*"
-        - "ci/project-json/schema.json"
+        - "scripts/project-json/schema.json"
         - "lib/schemas/cta-proto"
         - "lib/python/**/*"
         - "lib/schemas/logging/**/*"

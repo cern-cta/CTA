@@ -7,7 +7,6 @@ This directory contains all the files necessary for development and automation w
 * `danger/`: Configuration for the Danger bot that runs on Merge Requests
 * `docs/`: Documentation CI environment, publication, authentication, and publication tests
 * `orchestration/`: Files to set up a local development cluster
-* `project-json/`: Files related to the project.json in the root of the repository
 * `release/`: Scripts used by the CI pipeline when doing a new release of the CTA software
 * `sbom/`: Utility scripts used during the generating of a Software Bill of Materials for CTA
 * `system_tests/`: Pytest based system test for CTA

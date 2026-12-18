@@ -19,7 +19,7 @@ import pytest
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
-from ci.build.bundle_logging_schema import bundle
+from lib.schemas.logging.scripts.bundle_logging_schema import bundle
 
 DIRECTORY = Path(__file__).resolve().parents[1]
 ENTRY = DIRECTORY / "cta-logging.schema.json"

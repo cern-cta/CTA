@@ -31,9 +31,9 @@ RUN printf 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https
     rm -rf /var/lib/apt/lists/*
 
 COPY project.json /opt/cta/project.json
-COPY ci/project-json/generate_build_requires.py /opt/cta/ci/project-json/generate_build_requires.py
+COPY scripts/project-json/generate_build_requires.py /opt/cta/scripts/project-json/generate_build_requires.py
 RUN apt-get update && apt-get satisfy -y --no-install-recommends \
-      "$(python3 /opt/cta/ci/project-json/generate_build_requires.py --platform debian13)" && \
+      "$(python3 /opt/cta/scripts/project-json/generate_build_requires.py --platform debian13)" && \
     rm -rf /var/lib/apt/lists/*
 
 # Use the same nightly Rust channel and pinned cargo-cyclonedx/sccache versions as EL9.

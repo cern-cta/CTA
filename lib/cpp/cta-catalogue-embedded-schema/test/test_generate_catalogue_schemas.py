@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-GENERATOR = Path(__file__).resolve().parents[1] / "generate_catalogue_schemas.py"
-TEMPLATE = GENERATOR.parents[2] / "lib/cpp/cta-catalogue-embedded-schema/src/CatalogueSchemaSql.cpp.in"
+COMPONENT = Path(__file__).resolve().parents[1]
+GENERATOR = COMPONENT / "scripts/generate_catalogue_schemas.py"
+TEMPLATE = COMPONENT / "src/CatalogueSchemaSql.cpp.in"
 DATABASES = ("oracle", "postgres", "sqlite")
 
 
