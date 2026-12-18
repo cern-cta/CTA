@@ -4,7 +4,8 @@ Use this guide to implement the shared [logging](logging.md) and [metrics](metri
 
 ## Logging
 
-CTA's logging framework lives in `common/log/`. Use the `cta::log::LogContext` supplied by the calling code so request and service context follows the operation.
+The logging and instrumentation headers live under `lib/cpp/cta-common/include/` and use the `common/` include prefix.
+Use the `cta::log::LogContext` supplied by the calling code so request and service context follows the operation.
 
 ### Emit a log message
 
@@ -34,7 +35,7 @@ Reuse log-attribute and event constants from `common/semconv/Logging.hpp`. These
 
 ### Test logging
 
-Use `cta::log::StringLogger` with a `LogContext` to capture output in C++ tests; see `common/log/StringLoggerTest.cpp` and `LogContextTest.cpp` for examples. Check meaningful message content, severity filtering, required attributes, and scoped-context cleanup. Avoid matching an entire rendered line containing timestamps or source locations.
+Use `cta::log::StringLogger` with a `LogContext` to capture output in C++ tests; see `lib/cpp/cta-common/test/log/StringLoggerTest.cpp` and `LogContextTest.cpp` for examples. Check meaningful message content, severity filtering, required attributes, and scoped-context cleanup. Avoid matching an entire rendered line containing timestamps or source locations.
 
 ## Metrics
 

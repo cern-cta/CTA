@@ -15,6 +15,7 @@
 #include "common/log/Logger.hpp"
 #include "common/utils/Base64.hpp"
 #include "common/utils/utils.hpp"
+#include "config/Config.hpp"
 #include "utils.hpp"
 
 #include <cstdlib>  // for getenv
@@ -66,7 +67,7 @@ void CtaAdminGrpcCmd::setupKrb5AuthenticatedAdminCall(std::shared_ptr<grpc::Chan
 
 // Implement the send() method here, by wrapping the Admin rpc call
 void CtaAdminGrpcCmd::send(const CtaAdminParsedCmd& parsedCmd, const std::string& configFile) const {
-  cta::common::Config config(configFile);
+  Config config(configFile);
   const auto& request = parsedCmd.getRequest();
   // Validate the Protocol Buffer
   try {

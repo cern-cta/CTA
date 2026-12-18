@@ -31,7 +31,6 @@
 #include "common/dataStructures/TapeSessionState.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/log/LogContext.hpp"
-#include "common/remoteFS/RemotePathAndStatus.hpp"
 #include "disk/DiskSystem.hpp"
 #include "rdbms/Conn.hpp"
 #include "rdbms/Rset.hpp"

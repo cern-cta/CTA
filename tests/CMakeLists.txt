@@ -10,6 +10,7 @@ endif()
 # Link Google Test and Mock in the runners only.
 # Static copies in multiple shared test libraries destroy the same global state more than once.
 add_executable(cta-unit-tests ${CTA_UNIT_TEST_SOURCES})
+target_sources(cta-unit-tests PRIVATE ${PROJECT_SOURCE_DIR}/tools/cta-admin/config/ConfigGetOptionValueUIntTests.cpp)
 
 set (CTA_UNIT_TEST_LIBS
   ctacataloguecmdlineunittests
@@ -23,6 +24,8 @@ set (CTA_UNIT_TEST_LIBS
   cta-grpc-server-unit-tests
   cta-service-resources-unit-tests
   cta-admin-api-unit-tests
+  cta-admin-config
+  cta-unit-test-helper
   cta-workflow-api-unit-tests
   ctainmemorycatalogueunittests
   ctainmemoryconnunittests
@@ -69,7 +72,7 @@ target_link_libraries(cta-unit-tests-rdbms
 
 add_executable(cta-unit-tests-multiprocess
   ${CTA_UNIT_TEST_SOURCES}
-  ${PROJECT_SOURCE_DIR}/common/process/threading/SubProcessTests.cpp)
+  ${PROJECT_SOURCE_DIR}/lib/cpp/cta-common/test/process/threading/SubProcessTests.cpp)
 
 target_link_libraries(cta-unit-tests-multiprocess
   ctacommon
@@ -86,8 +89,9 @@ endif()
 
 add_library(cta-unit-test-helper
   support/TempFile.cpp support/TempDirectory.cpp)
+target_link_libraries(cta-unit-test-helper PRIVATE ctacommon)
 target_link_libraries(cta-runtime-unit-tests PRIVATE cta-unit-test-helper)
-target_link_libraries(ctacommonunittests cta-unit-test-helper)
+target_link_libraries(ctacommonunittests PRIVATE cta-unit-test-helper)
 target_link_libraries(cta-grpc-server-unit-tests cta-unit-test-helper)
 
 # Tests register through shared-library initializers, without direct symbol references.

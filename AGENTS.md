@@ -12,7 +12,7 @@ Build defaults, the C++ language version and platform configuration live in `pro
 The default Python interpreter is selected by `.python-version`; Python dependencies and compatibility settings live in `pyproject.toml`.
 
 The intended layout places reusable libraries under `lib/<language>/`, command-line tools under `tools/`, and service applications under `app/`.
-This layout is still being adopted: substantial code remains in top-level directories such as `common/`, `scheduler/` and `taped/`.
+This layout is still being adopted: substantial code remains in top-level directories such as `scheduler/` and `taped/`.
 Consult [Project Structure](docs/content/dev/getting-started/project-structure.md) and inspect the checkout for current locations; do not infer that code has moved to its intended destination.
 
 Scope searches to relevant source directories and read targeted symbols or line ranges rather than entire large files.
@@ -108,7 +108,7 @@ Use appropriate schema checks or deployment/system tests when the change require
   Config fields use snake_case matching the TOML keys; keep `memberCount()` equal to the number of data members.
   Follow [Optional fields and feature activation](docs/content/dev/internals/service-runtime.md#optional-fields-and-feature-activation) when designing or changing configuration fields, defaults, feature gates and their consumers.
 - **Errors:** user/configuration errors throw `cta::exception::UserError` with actionable context such as the file path and offending value.
-  Shared exceptions belong in `common/exception/`; module-specific exceptions belong beside the code that throws them.
+  Shared exceptions belong in `lib/cpp/cta-common/include/common/exception/`; module-specific exceptions belong beside the code that throws them.
 - **Test helpers:** prefer `tests/support/TempFile.hpp` and `tests/support/Argv.hpp`, in namespace `unitTests`, over hand-rolled equivalents.
 - **Helm configuration:** when a value appears repeatedly in a template, bind it to a template variable once, as with `$jwtRevokeListPath` in `workflow-api`.
 

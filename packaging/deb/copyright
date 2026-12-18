@@ -8,17 +8,17 @@ Copyright: 1990-2026 CERN
  2021, 2024 DESY
 License: GPL-3.0-or-later
 
-Files: common/jwt-cpp/*
+Files: lib/cpp/cta-grpc-server/third_party/jwt-cpp/*
 Copyright: 2018 Dominik Thalhammer
 License: MIT
 Comment: https://github.com/Thalhammer/jwt-cpp
 
-Files: common/jwt-cpp/include/picojson/*
+Files: lib/cpp/cta-grpc-server/third_party/jwt-cpp/include/picojson/*
 Copyright: 2009-2010 Cybozu Labs, Inc.
  2011-2014 Kazuho Oku
 License: BSD-2-Clause
 
-Files: common/jwt-cpp/cmake/HunterGate.cmake
+Files: lib/cpp/cta-grpc-server/third_party/jwt-cpp/cmake/HunterGate.cmake
 Copyright: 2013-2019 Ruslan Baratov
 License: BSD-2-Clause
 
