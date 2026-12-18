@@ -6,7 +6,6 @@
 #include "DropSchemaCmd.hpp"
 
 #include "DropSchemaCmdLineArgs.hpp"
-#include "catalogue/SchemaChecker.hpp"
 #include "common/exception/Exception.hpp"
 #include "rdbms/ConnPool.hpp"
 

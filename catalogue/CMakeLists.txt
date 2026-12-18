@@ -1,9 +1,6 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-
-add_subdirectory(${CTA_CATALOGUE_SCHEMA_DIR} cta-catalogue-schema)
-
 include_directories (${PostgreSQL_INCLUDE_DIRS})
 
 if(CTA_WITH_ORACLE)
@@ -17,7 +14,6 @@ set(CATALOGUE_LIB_SRC_FILES
   ArchiveFileRow.cpp
   ArchiveFileRowWithoutTimestamps.cpp
   CatalogueFactoryFactory.cpp
-  CatalogueSchema.cpp
   CmdLineTool.cpp
   dummy/DummyAdminUserCatalogue.cpp
   dummy/DummyArchiveFileCatalogue.cpp
@@ -169,7 +165,6 @@ set(CATALOGUE_SQLITE_LIB_SRC_FILES
   rdbms/sqlite/SqliteTapeFileCatalogue.cpp
   rdbms/sqlite/SqliteTapePoolCatalogue.cpp
   rdbms/sqlite/SqliteVirtualOrganizationCatalogue.cpp
-  SchemaCreatingSqliteCatalogue.cpp
 )
 
 add_library (ctacataloguesqlite SHARED
@@ -177,13 +172,14 @@ add_library (ctacataloguesqlite SHARED
 set_property(TARGET ctacataloguesqlite PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctacataloguesqlite PROPERTY   VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries (ctacataloguesqlite ctardbmssqlite ctacatalogue ctaschemachecker)
+target_link_libraries (ctacataloguesqlite ctardbmssqlite ctacatalogue)
 
 install(TARGETS ctacataloguesqlite DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 # IN_MEMORY
 set(CATALOGUE_IN_MEMORY_LIB_SRC_FILES
   InMemoryCatalogue.cpp
+  SchemaCreatingSqliteCatalogue.cpp
   InMemoryCatalogueFactory.cpp
 )
 
@@ -193,7 +189,7 @@ set_property(TARGET ctacatalogueinmemory PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctacatalogueinmemory PROPERTY   VERSION "${CTA_LIBVERSION}")
 
 set_property(SOURCE InMemoryCatalogueFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
-target_link_libraries (ctacatalogueinmemory ctacataloguesqlite)
+target_link_libraries(ctacatalogueinmemory PUBLIC ctacataloguesqlite PRIVATE cta-catalogue-embedded-schema)
 
 install(TARGETS ctacatalogueinmemory DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
@@ -227,73 +223,6 @@ target_link_libraries (ctacataloguepostgres
 install(TARGETS ctacataloguepostgres DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 
-add_custom_command(
-  OUTPUT AllCatalogueSchema.hpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" bash ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh
-    ${CMAKE_CURRENT_SOURCE_DIR} ${CTA_CATALOGUE_SCHEMA_DIR}
-  DEPENDS
-    create_all_schemas_SQL
-    ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh
-    ${CMAKE_CURRENT_SOURCE_DIR}/AllCatalogueSchema.hpp.in
-)
-
-add_custom_target(create_all_catalogue_schema_header
-  DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/AllCatalogueSchema.hpp)
-add_dependencies(cta-generated-headers create_all_catalogue_schema_header)
-
-add_custom_command(
-  OUTPUT sqlite_catalogue_schema.cpp postgres_catalogue_schema.cpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" sed 's/^/\ \ \"/' cta-catalogue-schema/sqlite_catalogue_schema.sql | sed 's/$$/\"/' > sqlite_catalogue_schema.cpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" sed 's/^/\ \ \"/' cta-catalogue-schema/postgres_catalogue_schema.sql | sed 's/$$/\"/' > postgres_catalogue_schema.cpp
-  DEPENDS
-    create_all_schemas_SQL
-    ${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema/sqlite_catalogue_schema.sql
-    ${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema/postgres_catalogue_schema.sql
-)
-
-add_custom_command(
-  OUTPUT SqliteCatalogueSchema.cpp PostgresCatalogueSchema.cpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" sed '/CTA_SQL_SCHEMA/r sqlite_catalogue_schema.cpp' ${CMAKE_CURRENT_SOURCE_DIR}/SqliteCatalogueSchema.before_SQL.cpp > SqliteCatalogueSchema.cpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" sed '/CTA_SQL_SCHEMA/r postgres_catalogue_schema.cpp' ${CMAKE_CURRENT_SOURCE_DIR}/PostgresCatalogueSchema.before_SQL.cpp > PostgresCatalogueSchema.cpp
-  DEPENDS
-    ${CMAKE_CURRENT_SOURCE_DIR}/SqliteCatalogueSchema.before_SQL.cpp sqlite_catalogue_schema.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/PostgresCatalogueSchema.before_SQL.cpp postgres_catalogue_schema.cpp
-)
-
-add_custom_target(create_pre_sqlit_and_postgres_catalogue_schema_cpp ALL
-  DEPENDS
-    ${CMAKE_CURRENT_BINARY_DIR}/PostgresCatalogueSchema.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/SqliteCatalogueSchema.cpp
-)
-
-if(CTA_WITH_ORACLE)
-  set(ORACLE_SCHEMA_CPP ${CMAKE_CURRENT_BINARY_DIR}/oracle_catalogue_schema.cpp)
-  set(ORACLE_CATALOGUE_SCHEMA_CPP ${CMAKE_CURRENT_BINARY_DIR}/OracleCatalogueSchema.cpp)
-
-  add_custom_command(
-    OUTPUT ${ORACLE_SCHEMA_CPP}
-    COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" sed 's/^/\ \ \"/' ${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema/oracle_catalogue_schema.sql | sed 's/$$/\"/' > ${ORACLE_SCHEMA_CPP}
-    DEPENDS
-      create_all_schemas_SQL
-      ${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema/oracle_catalogue_schema.sql
-    COMMENT "Creating oracle_catalogue_schema.cpp"
-  )
-
-  add_custom_command(
-    OUTPUT ${ORACLE_CATALOGUE_SCHEMA_CPP}
-    COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" sed '/CTA_SQL_SCHEMA/r ${ORACLE_SCHEMA_CPP}' ${CMAKE_CURRENT_SOURCE_DIR}/OracleCatalogueSchema.before_SQL.cpp > ${ORACLE_CATALOGUE_SCHEMA_CPP}
-    DEPENDS
-      ${ORACLE_SCHEMA_CPP}
-      ${CMAKE_CURRENT_SOURCE_DIR}/OracleCatalogueSchema.before_SQL.cpp
-    COMMENT "Creating OracleCatalogueSchema.cpp"
-  )
-
-  add_custom_target(create_pre_oracle_catalogue_schema_cpp ALL
-    DEPENDS
-      ${ORACLE_CATALOGUE_SCHEMA_CPP}
-  )
-endif ()
-
 set(CATALOGUE_MODULES_TESTS_SRC_FILES
   tests/modules/AdminUserCatalogueTest.cpp
   tests/modules/ArchiveFileCatalogueTest.cpp
@@ -322,7 +251,6 @@ set(IN_MEMORY_CATALOGUE_UNIT_TESTS_LIB_SRC_FILES
   ${CATALOGUE_MODULES_TESTS_SRC_FILES}
   TapeDrivesCatalogueStateTest.cpp
   TapeItemWrittenPointerTest.cpp
-  SqliteCatalogueSchema.cpp
   tests/CatalogueTestUtils.cpp
   tests/InMemoryCatalogueTest.cpp
   tests/InMemoryVersionOfCatalogueTest.cpp
@@ -376,25 +304,13 @@ install (FILES cta-catalogue.example.conf
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
 
 set (SCHEMA_CHECKER_LIB_SRC_FILES
-  AllCatalogueSchema.hpp
   SQLiteSchemaInserter.cpp
-  SchemaSqlStatementsReader.cpp
-  SchemaComparer.cpp
   SQLiteSchemaComparer.cpp
   DbToSQLiteStatementTransformer.cpp
   SchemaCheckerResult.cpp
   SchemaChecker.cpp
   DatabaseMetadataGetter.cpp
-  CatalogueSchema.cpp
-  SqliteCatalogueSchema.cpp
-  PostgresCatalogueSchema.cpp
 )
-
-if(CTA_WITH_ORACLE)
-  set (SCHEMA_CHECKER_LIB_SRC_FILES
-    ${SCHEMA_CHECKER_LIB_SRC_FILES}
-    OracleCatalogueSchema.cpp)
-endif()
 
 add_library (ctaschemachecker SHARED
    ${SCHEMA_CHECKER_LIB_SRC_FILES})
@@ -404,8 +320,5 @@ set_property(TARGET ctaschemachecker PROPERTY VERSION "${CTA_LIBVERSION}")
 
 # Record runtime dependencies on the library itself, not only on its executable consumers.
 target_link_libraries(ctaschemachecker ctacatalogue ctardbms)
-
-add_dependencies(ctaschemachecker
-  create_all_catalogue_schema_header)
 
 install (TARGETS ctaschemachecker DESTINATION ${CMAKE_INSTALL_LIBDIR})

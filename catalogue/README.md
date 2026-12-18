@@ -5,6 +5,7 @@ The catalogue stores tape and file metadata, archive routes, mount policies, and
 - `Catalogue.hpp`: catalogue interface.
 - `interfaces/`: interfaces for individual catalogue entities.
 - `rdbms/`: shared relational implementation and database backends.
+- [Embedded catalogue SQL](../lib/cpp/cta-catalogue-embedded-schema/)
 - [`cta-catalogue-schema/`](../lib/schemas/cta-catalogue-schema/): schema and migration submodule.
 - `tests/`: catalogue tests.
 

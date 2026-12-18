@@ -3,10 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "SQLiteSchemaComparer.hpp"
+#include "catalogue/SQLiteSchemaComparer.hpp"
 
-#include "SQLiteSchemaInserter.hpp"
-#include "common/log/DummyLogger.hpp"
+#include "catalogue/SQLiteSchemaInserter.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -14,68 +13,19 @@
 namespace cta::catalogue {
 
 SQLiteSchemaComparer::SQLiteSchemaComparer(const std::string& databaseToCheckName,
-                                           DatabaseMetadataGetter& catalogueMetadataGetter)
-    : SchemaComparer(databaseToCheckName, catalogueMetadataGetter) {
-  log::DummyLogger dl("dummy", "dummy");
-  auto login = rdbms::Login::parseString("in_memory");
-  //Create SQLite connection
-  m_sqliteConnPool.reset(new rdbms::ConnPool(login, 1));
-  m_sqliteConn = m_sqliteConnPool->getConn();
-  //Create the Metadata getter
-  auto sqliteCatalogueMetadataGetter = std::make_unique<SQLiteDatabaseMetadataGetter>(m_sqliteConn);
-  //Create the Schema Metadata Getter that will filter the SQLite schema metadata according to the catalogue database type we would like to compare
-  m_schemaMetadataGetter.reset(
-    new SchemaMetadataGetter(std::move(sqliteCatalogueMetadataGetter), catalogueMetadataGetter.getDbType()));
-}
-
-SQLiteSchemaComparer::~SQLiteSchemaComparer() {
-  //Release the connection before the connPool is deleted
-  m_sqliteConn.reset();
-  m_sqliteConnPool.reset();
-}
-
-SchemaCheckerResult SQLiteSchemaComparer::compareAll() {
-  insertSchemaInSQLite();
-  SchemaCheckerResult res;
-  res += compareTables();
-  res += compareIndexes();
-  return res;
-}
-
-SchemaCheckerResult SQLiteSchemaComparer::compareTables() {
-  insertSchemaInSQLite();
-  auto catalogueTables = m_databaseMetadataGetter.getTableNames();
-  auto schemaTables = m_schemaMetadataGetter->getTableNames();
-  SchemaCheckerResult res = compareTables(catalogueTables, schemaTables);
-  return res;
-}
-
-SchemaCheckerResult SQLiteSchemaComparer::compareTablesLocatedInSchema() {
-  insertSchemaInSQLite();
-  auto databaseTables = m_databaseMetadataGetter.getTableNames();
-  auto schemaTables = m_schemaMetadataGetter->getTableNames();
-  std::erase_if(databaseTables, [&schemaTables](const auto& catalogueTable) {
-    return std::ranges::find(schemaTables, catalogueTable) == schemaTables.end();
-  });
-  SchemaCheckerResult res = compareTables(databaseTables, schemaTables);
-  return res;
-}
-
-void SQLiteSchemaComparer::insertSchemaInSQLite() {
-  if (!m_isSchemaInserted) {
-    if (m_schemaSqlStatementsReader != nullptr) {
-      cta::catalogue::SQLiteSchemaInserter schemaInserter(m_sqliteConn);
-      schemaInserter.insert(m_schemaSqlStatementsReader->getStatements());
-    } else {
-      throw cta::exception::Exception("In SQLiteSchemaComparer::insertSchemaInSQLite(): unable to insert schema in "
-                                      "sqlite because no SchemaSqlStatementReader has been set.");
-    }
-  }
-  m_isSchemaInserted = true;
+                                           DatabaseMetadataGetter& catalogueMetadataGetter,
+                                           std::string_view sql)
+    : m_databaseToCheckName(databaseToCheckName),
+      m_databaseMetadataGetter(catalogueMetadataGetter),
+      m_sqliteConnPool(std::make_unique<rdbms::ConnPool>(rdbms::Login::parseString("in_memory"), 1)),
+      m_sqliteConn(m_sqliteConnPool->getConn()),
+      m_schemaMetadataGetter(
+        std::make_unique<SchemaMetadataGetter>(std::make_unique<SQLiteDatabaseMetadataGetter>(m_sqliteConn),
+                                               catalogueMetadataGetter.getDbType())) {
+  SQLiteSchemaInserter(m_sqliteConn).insert(sql);
 }
 
 SchemaCheckerResult SQLiteSchemaComparer::compareIndexes() {
-  insertSchemaInSQLite();
   const Items catalogueIndexes = m_databaseMetadataGetter.getIndexNames();
   const Items schemaIndexes = m_schemaMetadataGetter->getIndexNames();
   return compareItems("INDEX",
@@ -115,27 +65,22 @@ SchemaCheckerResult SQLiteSchemaComparer::compareItems(const std::string& itemTy
   return result;
 }
 
-SchemaCheckerResult SQLiteSchemaComparer::compareTables(const std::vector<std::string>& databaseTables,
-                                                        const std::vector<std::string>& schemaTables) {
+SchemaCheckerResult SQLiteSchemaComparer::compareTables() {
   SchemaCheckerResult result;
-  std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> databaseTableColumns;
-  std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>> schemaTableColumns;
-  std::map<std::string, std::vector<std::string>, std::less<>> databaseTableConstraints;
-  std::map<std::string, std::vector<std::string>, std::less<>> schemaTableConstraints;
+  TableColumns databaseTableColumns;
+  TableColumns schemaTableColumns;
+  std::map<std::string, Items, std::less<>> databaseTableConstraints;
 
-  for (auto& databaseTable : databaseTables) {
-    databaseTableColumns[databaseTable] = m_databaseMetadataGetter.getColumns(databaseTable);
-    databaseTableConstraints[databaseTable] = m_databaseMetadataGetter.getConstraintNames(databaseTable);
+  for (const auto& table : m_databaseMetadataGetter.getTableNames()) {
+    databaseTableColumns[table] = m_databaseMetadataGetter.getColumns(table);
+    databaseTableConstraints[table] = m_databaseMetadataGetter.getConstraintNames(table);
   }
 
-  for (auto& schemaTable : schemaTables) {
-    schemaTableColumns[schemaTable] = m_schemaMetadataGetter->getColumns(schemaTable);
-    if (m_compareTableConstraints) {
-      schemaTableConstraints[schemaTable] = m_schemaMetadataGetter->getConstraintNames(schemaTable);
-      const LoggedItems databaseConstrains = std::make_tuple(databaseTableConstraints[schemaTable], Level::Error);
-      const LoggedItems schemaConstrains = std::make_tuple(schemaTableConstraints[schemaTable], Level::Error);
-      result += compareItems("IN TABLE " + schemaTable + ", CONSTRAINT", databaseConstrains, schemaConstrains);
-    }
+  for (const auto& table : m_schemaMetadataGetter->getTableNames()) {
+    schemaTableColumns[table] = m_schemaMetadataGetter->getColumns(table);
+    result += compareItems("IN TABLE " + table + ", CONSTRAINT",
+                           {databaseTableConstraints[table], Level::Error},
+                           {m_schemaMetadataGetter->getConstraintNames(table), Level::Error});
   }
 
   result +=

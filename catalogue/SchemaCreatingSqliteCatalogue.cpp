@@ -5,8 +5,7 @@
 
 #include "catalogue/SchemaCreatingSqliteCatalogue.hpp"
 
-#include "catalogue/SqliteCatalogueSchema.hpp"
-#include "common/dataStructures/VirtualOrganization.hpp"
+#include "catalogue-embedded-schema/CatalogueSchemaSql.hpp"
 #include "common/utils/utils.hpp"
 #include "rdbms/ConnPool.hpp"
 
@@ -27,9 +26,8 @@ SchemaCreatingSqliteCatalogue::SchemaCreatingSqliteCatalogue(log::Logger& log,
 // createCatalogueSchema
 //------------------------------------------------------------------------------
 void SchemaCreatingSqliteCatalogue::createCatalogueSchema() const {
-  const SqliteCatalogueSchema schema;
   auto conn = m_connPool->getConn();
-  executeNonQueries(conn, schema.sql);
+  executeNonQueries(conn, CatalogueSchemaSql::getCurrent("sqlite"));
 }
 
 //------------------------------------------------------------------------------

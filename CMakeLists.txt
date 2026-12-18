@@ -111,7 +111,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   # Applications attach their example configuration checks to this target.
   add_custom_target(cta-example-config-checks)
 
-  # Directories generating headers (protobuf, gRPC, catalogue schema) attach them to this target, so that
+  # Directories generating headers (protobuf, gRPC) attach them to this target, so that
   # IDEs can resolve the generated includes without a full build
   add_custom_target(cta-generated-headers)
 
@@ -225,6 +225,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   add_subdirectory(lib/cpp/cta-mediachanger-client)
   add_subdirectory(lib/cpp/cta-grpc-server)
   add_subdirectory(lib/cpp/cta-service-resources)
+  add_subdirectory(lib/cpp/cta-catalogue-embedded-schema)
   add_subdirectory(catalogue)
   add_subdirectory(lib/cpp/cta-disk)
 

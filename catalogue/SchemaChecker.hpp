@@ -4,146 +4,58 @@
  */
 
 #pragma once
-#include "CatalogueSchema.hpp"
-#include "SchemaCheckerResult.hpp"
-#include "SchemaComparer.hpp"
-#include "rdbms/Conn.hpp"
-#include "rdbms/Login.hpp"
+
+#include "catalogue/DatabaseMetadataGetter.hpp"
+#include "catalogue/SchemaCheckerResult.hpp"
+
+#include <iosfwd>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace cta::catalogue {
 
-/**
- * This class allows to check the catalogue schema validity running in a specific database
- * The database is identified thanks to its connection
- *
- * The checking of the database consists of
- * 1. comparing the schema running in the database with the one
- * defined in the catalogue/schema_version directory
- * 2. checking if the database contains tables that have been set as PARALLEL
- *
- * The comparing part of the checking is done by a SchemaComparer class that will tell the differences between
- * the schema defined by the user and the one in the catalogue database.
- */
+/// Compare a database with the expected schema and report configuration and upgrade issues.
 class SchemaChecker {
 public:
-  /**
-   * Constructor of the SchemaChecker class
-   * @param dbType the type of the database to check against
-   * @param conn the connection of the database to check
-   */
   SchemaChecker(const std::string& databaseToCheckName, rdbms::Login::DbType dbType, cta::rdbms::Conn& conn);
 
-  /**
-   * Destructor
-   */
   virtual ~SchemaChecker() = default;
 
-  /**
-   * Compare the schema by using a SchemaComparer and output what it is doing and errors
-   * @throws Exception if no SchemaComparer has been set.
-   * @return a SchemaCheckerResult
-   */
-  SchemaCheckerResult displayingCompareSchema(std::ostream& stdout, std::ostream& stderr);
+  std::string getCatalogueVersion() const;
 
-  /**
-   * Checks if the catalogue database contains PARALLEL tables
-   * It will display a warning with the table name if this is the case
-   * @return a SchemaCheckerResult containing the warnings
-   */
+  /// Compare the connected database with the supplied schema SQL using an in-memory SQLite database.
+  SchemaCheckerResult displayingCompareSchema(std::string_view sql, std::ostream& out, std::ostream& err);
+
+  /// Warn about tables with parallel execution enabled.
   SchemaCheckerResult warnParallelTables();
 
-  /**
-   * Checks if the catalogue database schema is upgrading or not
-   * @return a SchemaCheckerResult containing the warnings
-   */
+  /// Warn if a schema upgrade is in progress.
   SchemaCheckerResult warnSchemaUpgrading();
 
-  /**
-   * Compare the schema tables whose names are located in the tableList parameter
-   * @param tableList the table names we would like to compare
-   * @return a SchemaCheckerResult containing the errors
-   */
-  SchemaCheckerResult compareTablesLocatedInSchema();
-
-  /**
-   * Checks if the table tableName contains the columns whose names are in the columnNames list
-   * @param tableName the tableName to check
-   * @param columnNames the columnName the tableName is supposed to have
-   * @return a SchemaCheckerResult containing the errors
-   */
+  /// Report a missing table or any missing columns as errors.
   SchemaCheckerResult checkTableContainsColumns(const std::string& tableName,
                                                 const std::vector<std::string>& columnNames);
 
-  /**
-   * Checks if there are stored procedures in the database.
-   * @return a SchemaCheckerResult containing warnings if there are stored procedures.
-   */
+  /// Warn about stored procedures in the catalogue.
   SchemaCheckerResult warnProcedures();
 
-  /**
-   * Checks if there are synonyms in the database.
-   * @return a SchemaCheckerResult containing warnings if there are synonyms
-   */
+  /// Warn about synonyms in the catalogue.
   SchemaCheckerResult warnSynonyms();
 
-  /**
-   * Checks if there are types in the database
-   * @return a SchemaCheckerResult containing warnings if there are types in the database
-   */
+  /// Warn about user-defined types in the catalogue.
   SchemaCheckerResult warnTypes();
 
-  /**
-   * Checks if there are error logging tables in the database
-   * @return a SchemaCheckerResult containing warnings if there are error logging tables in the database
-   */
+  /// Warn about error logging tables in the catalogue.
   SchemaCheckerResult warnErrorLoggingTables();
 
-  /**
-   * Checks that all foreign key constraints have an index on both sides of the constraint
-   * @return a SchemaCheckerResult containing warnings if there are missing indexes
-   */
+  /// Warn about foreign key columns without an index.
   SchemaCheckerResult warnMissingIndexes();
-
-  class Builder {
-  public:
-    Builder(const std::string& databaseToCheckName, const cta::rdbms::Login::DbType& dbType, cta::rdbms::Conn& conn);
-    Builder& useSQLiteSchemaComparer();
-    Builder& useDirectorySchemaReader(const std::string& allSchemasVersionsDirectory);
-    Builder& useMapStatementsReader();
-    Builder& useCppSchemaStatementsReader(const cta::catalogue::CatalogueSchema& schema);
-    std::unique_ptr<SchemaChecker> build();
-
-  private:
-    const std::string m_databaseToCheckName;
-    cta::rdbms::Login::DbType m_dbType;
-    cta::rdbms::Conn& m_catalogueConn;
-    std::unique_ptr<SchemaComparer> m_schemaComparer;
-    std::unique_ptr<DatabaseMetadataGetter> m_databaseMetadataGetter;
-    std::unique_ptr<SchemaSqlStatementsReader> m_schemaSqlStatementsReader;
-  };
 
 private:
   const std::string m_databaseToCheckName;
-  /**
-   * Catalogue-to-check database type
-   */
-  cta::rdbms::Login::DbType m_dbType;
-  /**
-   * Catalogue-to-check database connection
-   */
-  cta::rdbms::Conn& m_catalogueConn;
-  /**
-   * SchemaComparer class to compare the database schema
-   */
-  std::unique_ptr<SchemaComparer> m_schemaComparer;
-
-  /**
-   * Catalogue metadata getter that allows to query the
-   * metadatas of the catalogue database
-   */
   std::unique_ptr<DatabaseMetadataGetter> m_databaseMetadataGetter;
-
-  void checkSchemaComparerNotNull(const std::string& methodName);
 };
 
 }  // namespace cta::catalogue

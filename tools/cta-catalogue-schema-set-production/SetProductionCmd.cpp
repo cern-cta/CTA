@@ -7,6 +7,7 @@
 
 #include "SetProductionCmdLineArgs.hpp"
 #include "catalogue/SchemaChecker.hpp"
+#include "rdbms/ConnPool.hpp"
 #include "rdbms/Login.hpp"
 
 namespace cta::catalogue {
@@ -57,10 +58,8 @@ void SetProductionCmd::printUsage(std::ostream& os) {
 //------------------------------------------------------------------------------
 bool SetProductionCmd::isProductionSettable(const cta::rdbms::Login& login, cta::rdbms::Conn& conn) const {
   //Check that the IS_PRODUCTION column is there
-  cta::catalogue::SchemaChecker::Builder builder("catalogue", login.dbType, conn);
-  auto schemaChecker = builder.build();
-  cta::catalogue::SchemaCheckerResult res =
-    schemaChecker->checkTableContainsColumns("CTA_CATALOGUE", {"IS_PRODUCTION"});
+  SchemaChecker schemaChecker("catalogue", login.dbType, conn);
+  cta::catalogue::SchemaCheckerResult res = schemaChecker.checkTableContainsColumns("CTA_CATALOGUE", {"IS_PRODUCTION"});
   return (res.getStatus() == cta::catalogue::SchemaCheckerResult::Status::SUCCESS);
 }
 
