@@ -71,6 +71,9 @@ CreateSchemaCmdLineArgs::CreateSchemaCmdLineArgs(const int argc, char* const* co
     throw ex;
   }
 
+  if (catalogueVersion == "latest") {
+    catalogueVersion.reset();
+  }
   dbConfigPath = argv[optind];
 }
 

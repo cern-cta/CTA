@@ -6,6 +6,7 @@
 #include "CreateSchemaCmdLineArgs.hpp"
 
 #include "common/exception/Exception.hpp"
+#include "tests/support/Argv.hpp"
 
 #include <gtest/gtest.h>
 #include <list>
@@ -126,6 +127,14 @@ TEST_F(cta_catalogue_CreateSchemaCmdLineArgsTest, version_long) {
   ASSERT_EQ(cmdLine.catalogueVersion.value(), "4.5");
 }
 
+TEST_F(cta_catalogue_CreateSchemaCmdLineArgsTest, latest_uses_default_version) {
+  Argv args {"cta-catalogue-schema-create", "--version", "latest", "dbConfigPath"};
+  const cta::catalogue::CreateSchemaCmdLineArgs cmdLine(args.count, args.data());
+
+  EXPECT_FALSE(cmdLine.catalogueVersion.has_value());
+  EXPECT_EQ("dbConfigPath", cmdLine.dbConfigPath);
+}
+
 TEST_F(cta_catalogue_CreateSchemaCmdLineArgsTest, dbConfigPath) {
   using namespace cta::catalogue;
 
@@ -140,6 +149,7 @@ TEST_F(cta_catalogue_CreateSchemaCmdLineArgsTest, dbConfigPath) {
   CreateSchemaCmdLineArgs cmdLine(args->argc, args->argv);
 
   ASSERT_FALSE(cmdLine.help);
+  ASSERT_FALSE(cmdLine.catalogueVersion.has_value());
   ASSERT_EQ(std::string("dbConfigPath"), cmdLine.dbConfigPath);
 }
 
