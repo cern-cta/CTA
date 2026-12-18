@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/TapeFileCatalogueTest.hpp"
+#include "TapeFileCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueItor.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/InsertFileRecycleLog.hpp"
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DeleteArchiveRequest.hpp"
 #include "common/dataStructures/FileRecycleLog.hpp"
 #include "common/dataStructures/RequesterActivityMountRule.hpp"

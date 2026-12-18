@@ -3,14 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/InMemoryCatalogue.hpp"
 #include "catalogue/MediaType.hpp"
-#include "catalogue/SchemaCreatingSqliteCatalogue.hpp"
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/JobQueueType.hpp"
 #include "common/dataStructures/LogicalLibrary.hpp"
@@ -31,7 +30,6 @@
 #include "taped/session/archive/MigrationReportPacker.hpp"
 #include "taped/session/retrieve/RecallReportPacker.hpp"
 #include "tests/support/TempDirectory.hpp"
-#include "tests/support/TempFile.hpp"
 #include "tests/support/TestsCompileTimeSwitches.hpp"
 
 #include <algorithm>
@@ -177,7 +175,6 @@ public:
     // default (cta.catalogue.numberofconnections 10) gives them room to actually run concurrently.
     const uint64_t nbConns = 10;
     const uint64_t nbArchiveFileListingConns = 10;
-    //m_catalogue = std::make_unique<catalogue::SchemaCreatingSqliteCatalogue>(m_tempSqliteFile.path(), nbConns);
     m_catalogue = std::make_unique<catalogue::InMemoryCatalogue>(m_dummyLog, nbConns, nbArchiveFileListingConns);
     // Get the SchedulerDatabase from the factory
     auto sdb = factory.create(m_catalogue);
@@ -392,8 +389,6 @@ protected:
   const uint64_t s_minRetrieveRequestAge = 4;
   const uint64_t s_mediaTypeCapacityInBytes = 10;
   const std::string s_vo = "vo";
-  //TempFile m_tempSqliteFile;
-
 };  // class SchedulerTest
 
 /**

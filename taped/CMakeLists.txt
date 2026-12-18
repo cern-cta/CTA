@@ -42,7 +42,7 @@ add_library(ctatapedunittests SHARED
 )
 set_property(TARGET ctatapedunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctatapedunittests PROPERTY VERSION "${CTA_LIBVERSION}")
-target_link_libraries(ctatapedunittests PRIVATE ctataped cta-unit-test-helper)
+target_link_libraries(ctatapedunittests PRIVATE cta-catalogue-test-support ctataped cta-unit-test-helper)
 if(CTA_BUILD_TEST_PACKAGES)
   install(TARGETS ctatapedunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()

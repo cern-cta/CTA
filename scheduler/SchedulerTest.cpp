@@ -9,7 +9,6 @@
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/InMemoryCatalogue.hpp"
 #include "catalogue/MediaType.hpp"
-#include "catalogue/SchemaCreatingSqliteCatalogue.hpp"
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
 #include "catalogue/TapePool.hpp"
@@ -38,7 +37,6 @@
 #include "taped/session/retrieve/RecallReportPacker.hpp"
 #include "tests/support/BackendRadosTestSwitch.hpp"
 #include "tests/support/TempDirectory.hpp"
-#include "tests/support/TempFile.hpp"
 #include "tests/support/TestsCompileTimeSwitches.hpp"
 
 #include <Scheduler.hpp>
@@ -150,7 +148,6 @@ public:
     const auto& factory = GetParam().m_dbFactory;
     const uint64_t nbConns = 1;
     const uint64_t nbArchiveFileListingConns = 1;
-    //m_catalogue = std::make_unique<catalogue::SchemaCreatingSqliteCatalogue>(m_tempSqliteFile.path(), nbConns);
     m_catalogue = std::make_unique<catalogue::InMemoryCatalogue>(m_dummyLog, nbConns, nbArchiveFileListingConns);
     // Get the OStore DB from the factory
     auto osdb = factory.create(m_catalogue);
@@ -422,8 +419,6 @@ protected:
   const std::string s_vo = "vo";
   const std::string s_repack_vo = "repack_vo";
   const std::string s_schedulerBackendName = "schedulerBackendName";
-  //TempFile m_tempSqliteFile;
-
 };  // class SchedulerTest
 
 /**

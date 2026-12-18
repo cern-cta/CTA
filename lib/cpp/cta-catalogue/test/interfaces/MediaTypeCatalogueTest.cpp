@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/MediaTypeCatalogueTest.hpp"
+#include "MediaTypeCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/MediaType.hpp"
 #include "catalogue/MediaTypeWithLogs.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/dataStructures/VirtualOrganization.hpp"

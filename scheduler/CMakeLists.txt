@@ -107,10 +107,7 @@ else()
     rdbms/TemporaryPostgresInstanceTest.cpp)
 endif()
 
-target_link_libraries (ctaschedulerunittests ctascheduler)
-if(CTA_USE_PGSCHED)
-  target_include_directories(ctaschedulerunittests PRIVATE "${PROJECT_SOURCE_DIR}/lib/cpp/cta-catalogue/test/include")
-endif()
+target_link_libraries(ctaschedulerunittests PRIVATE ctascheduler ctacatalogueinmemory cta-catalogue-test-support)
 
 set_property(TARGET ctaschedulerunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctaschedulerunittests PROPERTY   VERSION "${CTA_LIBVERSION}")

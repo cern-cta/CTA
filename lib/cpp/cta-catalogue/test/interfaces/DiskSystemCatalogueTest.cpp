@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/DiskSystemCatalogueTest.hpp"
+#include "DiskSystemCatalogueTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/log/LogContext.hpp"
 #include "disk/DiskSystem.hpp"
 

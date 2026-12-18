@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/StorageClassCatalogueTest.hpp"
+#include "StorageClassCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/SchemaVersion.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/Constants.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"

@@ -13,28 +13,6 @@ add_library(ctacatalogue SHARED
   src/ArchiveFileRowWithoutTimestamps.cpp
   src/CatalogueFactoryFactory.cpp
   src/CmdLineTool.cpp
-  src/dummy/DummyAdminUserCatalogue.cpp
-  src/dummy/DummyArchiveFileCatalogue.cpp
-  src/dummy/DummyArchiveRouteCatalogue.cpp
-  src/dummy/DummyCatalogue.cpp
-  src/dummy/DummyDiskInstanceCatalogue.cpp
-  src/dummy/DummyDiskInstanceSpaceCatalogue.cpp
-  src/dummy/DummyDiskSystemCatalogue.cpp
-  src/dummy/DummyDriveConfigCatalogue.cpp
-  src/dummy/DummyDriveStateCatalogue.cpp
-  src/dummy/DummyFileRecycleLogCatalogue.cpp
-  src/dummy/DummyLogicalLibraryCatalogue.cpp
-  src/dummy/DummyMediaTypeCatalogue.cpp
-  src/dummy/DummyMountPolicyCatalogue.cpp
-  src/dummy/DummyRequesterActivityMountRuleCatalogue.cpp
-  src/dummy/DummyRequesterGroupMountRuleCatalogue.cpp
-  src/dummy/DummyRequesterMountRuleCatalogue.cpp
-  src/dummy/DummySchemaCatalogue.cpp
-  src/dummy/DummyStorageClassCatalogue.cpp
-  src/dummy/DummyTapeCatalogue.cpp
-  src/dummy/DummyTapeFileCatalogue.cpp
-  src/dummy/DummyTapePoolCatalogue.cpp
-  src/dummy/DummyVirtualOrganizationCatalogue.cpp
   src/rdbms/RdbmsAdminUserCatalogue.cpp
   src/rdbms/RdbmsArchiveFileCatalogue.cpp
   src/rdbms/RdbmsArchiveRouteCatalogue.cpp
@@ -129,83 +107,7 @@ set_target_properties(${catalogue_libraries} PROPERTIES
 install(TARGETS ${catalogue_libraries} DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 add_subdirectory(src/schema)
-set(CATALOGUE_MODULES_TESTS_SRC_FILES
-  test/modules/AdminUserCatalogueTest.cpp
-  test/modules/ArchiveFileCatalogueTest.cpp
-  test/modules/ArchiveRouteCatalogueTest.cpp
-  test/modules/DiskInstanceCatalogueTest.cpp
-  test/modules/DiskInstanceSpaceCatalogueTest.cpp
-  test/modules/DiskSystemCatalogueTest.cpp
-  test/modules/DriveStateCatalogueTest.cpp
-  test/modules/FileRecycleLogCatalogueTest.cpp
-  test/modules/LogicalLibraryCatalogueTest.cpp
-  test/modules/MediaTypeCatalogueTest.cpp
-  test/modules/MountPolicyCatalogueTest.cpp
-  test/modules/PhysicalLibraryCatalogueTest.cpp
-  test/modules/RequesterActivityMountRuleTest.cpp
-  test/modules/RequesterGroupMountRuleCatalogueTest.cpp
-  test/modules/RequesterMountRuleTest.cpp
-  test/modules/SchemaCatalogueTest.cpp
-  test/modules/StorageClassCatalogueTest.cpp
-  test/modules/TapeCatalogueTest.cpp
-  test/modules/TapeFileCatalogueTest.cpp
-  test/modules/TapePoolCatalogueTest.cpp
-  test/modules/VirtualOrganizationCatalogueTest.cpp
-)
-
-set(IN_MEMORY_CATALOGUE_UNIT_TESTS_LIB_SRC_FILES
-  ${CATALOGUE_MODULES_TESTS_SRC_FILES}
-  test/TapeDrivesCatalogueStateTest.cpp
-  test/TapeItemWrittenPointerTest.cpp
-  test/CatalogueTestUtils.cpp
-  test/InMemoryCatalogueTest.cpp
-  test/InMemoryVersionOfCatalogueTest.cpp
-)
-
-add_library (ctainmemorycatalogueunittests SHARED
-  ${IN_MEMORY_CATALOGUE_UNIT_TESTS_LIB_SRC_FILES})
-set_property(TARGET ctainmemorycatalogueunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctainmemorycatalogueunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
-# The test "filesWrittenToTape_many_archive_files" is over 1000 lines long and exceeds the variable tracking size limit.
-# We switch off this compiler option for this file to avoid compiling it twice.
-target_compile_options(ctainmemorycatalogueunittests PRIVATE -fno-var-tracking-assignments)
-
-# GCC 14 LTO reports false string overflows in gMock's EXPECT_CALL diagnostic construction.
-# Compile only this test without LTO, preserving overflow diagnostics and LTO for production code.
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 14
-   AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
-  set_property(SOURCE test/TapeDrivesCatalogueStateTest.cpp APPEND PROPERTY COMPILE_OPTIONS -fno-lto)
-endif()
-
-target_include_directories(ctainmemorycatalogueunittests PRIVATE test/include)
-target_link_libraries (ctainmemorycatalogueunittests
-  ctacatalogue ctadisk ctacatalogueinmemory)
-
-if(CTA_BUILD_TEST_PACKAGES)
-  install (TARGETS ctainmemorycatalogueunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
-endif()
-
-set (DBCONFIG_CATALOGUE_UNIT_TESTS_LIB_SRC_FILES
-  ${CATALOGUE_MODULES_TESTS_SRC_FILES}
-  test/CatalogueTestUtils.cpp
-  test/DbConfigVersionOfCatalogueTest.cpp
-)
-
-add_library (ctadbconfigcatalogueunittests SHARED
-  ${DBCONFIG_CATALOGUE_UNIT_TESTS_LIB_SRC_FILES})
-set_property(TARGET ctadbconfigcatalogueunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctadbconfigcatalogueunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
-# The test "filesWrittenToTape_many_archive_files" is over 1000 lines long and exceeds the variable tracking size limit.
-# We switch off this compiler option for this file to avoid compiling it twice.
-target_compile_options(ctadbconfigcatalogueunittests PRIVATE -fno-var-tracking-assignments)
-
-target_include_directories(ctadbconfigcatalogueunittests PRIVATE test/include)
-target_link_libraries (ctadbconfigcatalogueunittests
-  ctacatalogue)
-
-if(CTA_BUILD_TEST_PACKAGES)
-  install (TARGETS ctadbconfigcatalogueunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
-endif()
+add_subdirectory(test)
 
 install(FILES cta-catalogue.example.conf
   DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cta-lib-catalogue/examples
