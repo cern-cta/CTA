@@ -55,8 +55,8 @@ int CreateSchemaCmd::exceptionThrowingMain(const int argc, char* const* const ar
       return 1;
     case rdbms::Login::DBTYPE_POSTGRESQL:
       executeNonQueries(conn,
-                        version && *version != "latest" ? CatalogueSchemaSql::get(*version, "postgres") :
-                                                          CatalogueSchemaSql::getCurrent("postgres"));
+                        version ? CatalogueSchemaSql::get(*version, "postgres") :
+                                  CatalogueSchemaSql::getCurrent("postgres"));
       break;
     case rdbms::Login::DBTYPE_ORACLE:
 #ifdef SUPPORT_OCCI
