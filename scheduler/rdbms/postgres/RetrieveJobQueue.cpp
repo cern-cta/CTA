@@ -301,9 +301,9 @@ void RetrieveJobQueueRow::updateRetryCounts(uint64_t mountId) {
 };
 
 // The SQL below selects d.failure_log with a plain reference, no SQL-side concatenation:
-// d.failure_log (bound from row->failureLogs.value_or("")) already contains m.FAILURE_LOG's old
-// text plus the new entry, since updateJobRowFailureLog() appends onto a field that was itself
-// loaded from this same column, so concatenating again here would duplicate what is stored.
+// d.failure_log (bound from row->failureLogs.value_or("")) already contains what m.FAILURE_LOG
+// held plus the new entry, since updateJobRowFailureLog() appends onto a field that was itself
+// loaded from this same column, so concatenating again here would duplicate the stored part.
 uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                                                        const std::vector<RetrieveJobQueueRow*>& jobs,
                                                        bool isRepack) {
