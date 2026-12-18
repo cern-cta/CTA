@@ -5,7 +5,7 @@
 
 #include "catalogue/SchemaCreatingSqliteCatalogue.hpp"
 
-#include "catalogue/SqliteCatalogueSchema.hpp"
+#include "catalogue/schema/CurrentCatalogueSchemas.hpp"
 #include "common/dataStructures/VirtualOrganization.hpp"
 #include "common/utils/utils.hpp"
 #include "rdbms/ConnPool.hpp"

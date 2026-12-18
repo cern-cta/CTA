@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include "catalogue/CatalogueSchema.hpp"
 #include "catalogue/CmdLineTool.hpp"
 #include "rdbms/Conn.hpp"
 #include "rdbms/Login.hpp"

@@ -5,21 +5,14 @@
 
 #include "SchemaSqlStatementsReader.hpp"
 
-#include "PostgresCatalogueSchema.hpp"
-#include "SqliteCatalogueSchema.hpp"
-
-#include <fstream>
-#include <list>
-#include <map>
-#include <memory>
-#include <string>
-#ifdef SUPPORT_OCCI
-#include "OracleCatalogueSchema.hpp"
-#endif
-#include "catalogue/generated/AllCatalogueSchema.hpp"
+#include "catalogue/schema/CatalogueSchemaSql.hpp"
+#include "catalogue/schema/CurrentCatalogueSchemas.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/utils/utils.hpp"
+
+#include <memory>
+#include <string>
 
 namespace cta::catalogue {
 
@@ -87,42 +80,13 @@ std::string SchemaSqlStatementsReader::getDatabaseType() const {
   }
 }
 
-//////////////////////////////////////////////////////////////////
-// DirectoryVersionsSqlStatementsReader
-//////////////////////////////////////////////////////////////////
-std::string DirectoryVersionsSqlStatementsReader::readSchemaFromFile() const {
-  std::string schemaFilePath = getSchemaFilePath();
-  std::ifstream schemaFile(schemaFilePath);
-  if (schemaFile.fail()) {
-    throw cta::exception::Exception(
-      "In DirectoryVersionsSqlStatementsReader::readSchemaFromFile(), unable to open the file located in "
-      + schemaFilePath);
-  }
-  std::string content((std::istreambuf_iterator<char>(schemaFile)), (std::istreambuf_iterator<char>()));
-  return content;
-}
-
-//////////////////////////////////////////////////////////////////
-// MapSqlStatementsReader
-//////////////////////////////////////////////////////////////////
 std::vector<std::string> MapSqlStatementsReader::getStatements() {
-  std::map<std::string, std::string, std::less<>> mapVersionSchemas;
-  try {
-    mapVersionSchemas = AllCatalogueSchema::mapSchema.at(m_catalogueVersion);
-  } catch (const std::out_of_range&) {
-    throw cta::exception::Exception("No schema has been found for version number " + m_catalogueVersion);
+  const auto* sql = CatalogueSchemaSql::find(m_catalogueVersion, getDatabaseType());
+  if (!sql) {
+    throw exception::Exception("No schema has been found for version number " + m_catalogueVersion);
   }
-  try {
-    std::string schema = mapVersionSchemas.at(getDatabaseType());
-    return getAllStatementsFromSchema(schema);
-  } catch (const std::out_of_range&) {
-    throw cta::exception::Exception("No schema has been found for database type " + getDatabaseType());
-  }
+  return getAllStatementsFromSchema(*sql);
 }
-
-//////////////////////////////////////////////////////////////////
-// CppSchemaStatementsReader
-//////////////////////////////////////////////////////////////////
 
 CppSchemaStatementsReader::CppSchemaStatementsReader(const cta::catalogue::CatalogueSchema& schema)
     : m_schema(schema) {}

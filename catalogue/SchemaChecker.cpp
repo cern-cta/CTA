@@ -159,15 +159,6 @@ SchemaChecker::Builder& SchemaChecker::Builder::useSQLiteSchemaComparer() {
   return *this;
 }
 
-SchemaChecker::Builder&
-SchemaChecker::Builder::useDirectorySchemaReader(const std::string& allSchemasVersionsDirectory) {
-  m_schemaSqlStatementsReader.reset(new DirectoryVersionsSqlStatementsReader(
-    m_dbType,
-    m_databaseMetadataGetter->getCatalogueVersion().getSchemaVersion<std::string>(),
-    allSchemasVersionsDirectory));
-  return *this;
-}
-
 SchemaChecker::Builder& SchemaChecker::Builder::useMapStatementsReader() {
   m_schemaSqlStatementsReader.reset(
     new MapSqlStatementsReader(m_dbType,

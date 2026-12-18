@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/CatalogueSchema.hpp"
+#include "catalogue/schema/CatalogueSchema.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/utils/Regex.hpp"

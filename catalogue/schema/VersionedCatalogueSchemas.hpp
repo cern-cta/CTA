@@ -5,23 +5,19 @@
 
 #pragma once
 
-#include "CatalogueSchema.hpp"
+#include "catalogue/schema/CatalogueSchema.hpp"
 
 #include <string>
 
 namespace cta::catalogue {
 
+/** SQL for creating a specific version of the Oracle catalogue schema. */
 struct OracleVersionedCatalogueSchema : public CatalogueSchema {
-  /**
-   * Constructor
-   */
   explicit OracleVersionedCatalogueSchema(const std::string& catalogueVersion);
 };
 
+/** SQL for creating a specific version of the PostgreSQL catalogue schema. */
 struct PostgresVersionedCatalogueSchema : public CatalogueSchema {
-  /**
-   * Constructor
-   */
   explicit PostgresVersionedCatalogueSchema(const std::string& catalogueVersion);
 };
 

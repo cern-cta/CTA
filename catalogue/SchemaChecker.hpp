@@ -4,38 +4,19 @@
  */
 
 #pragma once
-#include "CatalogueSchema.hpp"
 #include "SchemaCheckerResult.hpp"
 #include "SchemaComparer.hpp"
+#include "catalogue/schema/CatalogueSchema.hpp"
 #include "rdbms/Conn.hpp"
 #include "rdbms/Login.hpp"
 
 namespace cta::catalogue {
 
-/**
- * This class allows to check the catalogue schema validity running in a specific database
- * The database is identified thanks to its connection
- *
- * The checking of the database consists of
- * 1. comparing the schema running in the database with the one
- * defined in the catalogue/schema_version directory
- * 2. checking if the database contains tables that have been set as PARALLEL
- *
- * The comparing part of the checking is done by a SchemaComparer class that will tell the differences between
- * the schema defined by the user and the one in the catalogue database.
- */
+/** Compare a database with the expected schema and report configuration and upgrade issues. */
 class SchemaChecker {
 public:
-  /**
-   * Constructor of the SchemaChecker class
-   * @param dbType the type of the database to check against
-   * @param conn the connection of the database to check
-   */
   SchemaChecker(const std::string& databaseToCheckName, rdbms::Login::DbType dbType, cta::rdbms::Conn& conn);
 
-  /**
-   * Destructor
-   */
   virtual ~SchemaChecker() = default;
 
   /**
@@ -108,7 +89,8 @@ public:
   public:
     Builder(const std::string& databaseToCheckName, const cta::rdbms::Login::DbType& dbType, cta::rdbms::Conn& conn);
     Builder& useSQLiteSchemaComparer();
-    Builder& useDirectorySchemaReader(const std::string& allSchemasVersionsDirectory);
+
+    /** Use the embedded SQL for the schema version recorded in the catalogue database. */
     Builder& useMapStatementsReader();
     Builder& useCppSchemaStatementsReader(const cta::catalogue::CatalogueSchema& schema);
     std::unique_ptr<SchemaChecker> build();

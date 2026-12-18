@@ -6,12 +6,8 @@
 #include "CreateSchemaCmd.hpp"
 
 #include "CreateSchemaCmdLineArgs.hpp"
-#ifdef SUPPORT_OCCI
-#include "catalogue/OracleCatalogueSchema.hpp"
-#endif
-#include "catalogue/PostgresCatalogueSchema.hpp"
-#include "catalogue/SqliteCatalogueSchema.hpp"
-#include "catalogue/VersionedCatalogueSchemas.hpp"
+#include "catalogue/schema/CurrentCatalogueSchemas.hpp"
+#include "catalogue/schema/VersionedCatalogueSchemas.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/utils/utils.hpp"
