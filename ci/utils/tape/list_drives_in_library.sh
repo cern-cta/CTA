@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2024 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-source "$(dirname "${BASH_SOURCE[0]}")/../log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/log_utils.sh"
 
 # Function to show usage information
 usage() {

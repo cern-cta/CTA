@@ -92,7 +92,7 @@ stage_durations=()
 namespace_deletion_pid=""
 namespace_deletion_log=""
 
-source "${script_dir}/utils/log_utils.sh"
+source "${project_root}/scripts/lib/log_utils.sh"
 
 # Check whether an explicit container image tag has a valid format.
 cta_image_tag_is_valid() {
@@ -1156,11 +1156,11 @@ build_cta() {
   local package_version
   package_version=$(python3 "${project_root}/scripts/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
 
-  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version"
+  bash "${project_root}/scripts/build/build_python.sh" --cta-version "$cta_version"
 
   # Forward terminal input, including Ctrl-C, while preserving Ninja's progress display.
   podman exec --interactive --tty "${build_container_name}" \
-    .${mount_basedir}/ci/build/build_packages.sh "${package_command}" \
+    .${mount_basedir}/scripts/build/build_packages.sh "${package_command}" \
     --build-dir "${mount_basedir}/build" \
     --build-generator "${build_generator}" \
     --create-build-dir \
@@ -1229,7 +1229,7 @@ images_cta() {
   [[ $oracle_support == true ]] && extra_image_build_options+=(--enable-oracle-support)
   [[ $enable_debug_image == true ]] && extra_image_build_options+=(--enable-debug-image)
   cd "${project_root}"
-  ./ci/build/build_images.sh \
+  ./scripts/build/build_images.sh \
     --tag "${cta_image_tag}" \
     --package-src "${package_source}" \
     --python-src "${python_source}" \
@@ -1514,7 +1514,7 @@ install_cta_dev() {
 
   log_task "Setting up git merge driver for .secrets.baseline"
   git -C "$project_root" config merge.detect-secrets.name "Merge driver for detect-secrets baseline"
-  git -C "$project_root" config merge.detect-secrets.driver "$project_root/scripts/git-merge-detect-secrets %O %A %B"
+  git -C "$project_root" config merge.detect-secrets.driver "$project_root/scripts/git/git-merge-detect-secrets %O %A %B"
 
   log_success "Installed ${program_name}."
   if [[ ! -r /usr/share/bash-completion/bash_completion \

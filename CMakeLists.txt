@@ -298,6 +298,11 @@ if(NOT CTA_BUILD_MODE STREQUAL "compile")
     "${CMAKE_SOURCE_DIR}/ci/"
     "${CMAKE_SOURCE_DIR}/build/"
     "${CMAKE_SOURCE_DIR}/docker/"
+    # Keep the Python version helper while excluding checkout-only scripts.
+    "${CMAKE_SOURCE_DIR}/scripts/build/[^/]*[.]sh$"
+    "${CMAKE_SOURCE_DIR}/scripts/git/"
+    "${CMAKE_SOURCE_DIR}/scripts/git-merge-detect-secrets$"
+    "${CMAKE_SOURCE_DIR}/scripts/lib/"
     "/pod_logs/"
     "/test_logs/"
     "${CMAKE_SOURCE_DIR}/tmp/"

@@ -5,7 +5,7 @@
 
 set -e
 
-source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log_utils.sh"
 
 # Match CI runtime behaviour for tests executed during packaging; allow explicit overrides.
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"

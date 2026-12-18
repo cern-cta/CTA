@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 set -euo pipefail
-source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log_utils.sh"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 

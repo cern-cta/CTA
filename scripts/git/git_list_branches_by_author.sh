@@ -5,7 +5,7 @@
 
 set -e
 
-source "$(dirname "${BASH_SOURCE[0]}")/log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/log_utils.sh"
 
 usage() {
   echo "Usage: $0 [--all]"

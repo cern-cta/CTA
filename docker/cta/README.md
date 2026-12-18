@@ -32,7 +32,7 @@ The helper script requires Podman and builds all image targets in parallel.
 Example:
 
 ```bash
-./ci/build/build_images.sh \
+./scripts/build/build_images.sh \
   --tag dev \
   --rpm-src build/el9/RPM/RPMS/x86_64 \
   --python-src build/python
@@ -54,7 +54,7 @@ cta/ctageneric/cta-tools:dev
 To enable internal CERN repositories:
 
 ```bash
-./ci/build/build_images.sh \
+./scripts/build/build_images.sh \
   --tag dev \
   --rpm-src build/el9/RPM/RPMS/x86_64 \
   --python-src build/python \

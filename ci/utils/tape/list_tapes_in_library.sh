@@ -5,7 +5,7 @@
 
 set -e
 
-source "$(dirname "${BASH_SOURCE[0]}")/../log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../../scripts/lib/log_utils.sh"
 
 # Function to show usage information
 usage() {

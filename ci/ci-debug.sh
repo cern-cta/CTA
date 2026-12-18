@@ -21,7 +21,7 @@ readonly CACHE_DIR="${HOME}/.cache/cta/ci-debug"
 script_dir="$(dirname "$(realpath "${BASH_SOURCE[0]}")")"
 readonly script_dir
 
-source "${script_dir}/utils/log_utils.sh"
+source "${script_dir}/../scripts/lib/log_utils.sh"
 
 # =========================================================================
 #  Globals

@@ -16,7 +16,7 @@ readonly script_dir
 repository_dir="$(realpath "${script_dir}/..")"
 readonly repository_dir
 
-source "${script_dir}/utils/log_utils.sh"
+source "${repository_dir}/scripts/lib/log_utils.sh"
 
 job_id=""
 output_dir=""
