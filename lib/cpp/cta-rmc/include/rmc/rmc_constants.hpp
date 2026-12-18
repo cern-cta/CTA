@@ -17,13 +17,15 @@ enum RMCConstant {
 };
 
 enum RMCRequestType {
-  RMC_GETGEOM = 1,   //!< Get robot geometry
-  RMC_FINDCART = 2,  //!< Find cartridge(s)
-  RMC_READELEM = 3,  //!< Read element status
-  RMC_MOUNT = 4,     //!< Mount request
-  RMC_UNMOUNT = 5,   //!< Unmount request
-  RMC_EXPORT = 6,    //!< Export tape request
-  RMC_IMPORT = 7     //!< Import tape request
+  RMC_GETGEOM = 1,        //!< Get robot geometry
+  RMC_FINDCART = 2,       //!< Find cartridge(s)
+  RMC_READELEM = 3,       //!< Read element status
+  RMC_MOUNT = 4,          //!< Mount request
+  RMC_UNMOUNT = 5,        //!< Unmount request
+  RMC_EXPORT = 6,         //!< Export tape request
+  RMC_IMPORT = 7,         //!< Import tape request
+  RMC_GENERICMOUNT = 8,   //!< Generic (SCSI or ACS) mount request
+  RMC_GENERICUNMOUNT = 9  //!< Generic (SCSI or ACS) mount request
 };
 
 enum SMCReplyType { MSG_ERR = 1, MSG_DATA = 2, RMC_RC = 3 };
