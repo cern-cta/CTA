@@ -131,6 +131,8 @@ protected:
   /// Log a metrics heading, or an unavailable message when the metric count is zero.
   void logSCSIStats(std::string_view logTitle, std::string_view eventName, size_t metricsHashLength) {
     if (metricsHashLength == 0) {
+      cta::log::ScopedParamContainer params(m_logContext);
+      params.add("statistics_type", eventName);
       m_logContext.log(cta::log::INFO, "SCSI Statistics could not be acquired from drive");
       return;
     }

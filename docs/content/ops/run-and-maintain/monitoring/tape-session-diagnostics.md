@@ -97,6 +97,7 @@ Collecting a nonzero hardware error or retry count does not itself mark the tape
 The session's recorded operation failures determine its outcome; corrected hardware errors can coexist with a successful session.
 These statistics are collected before physical cleanup and therefore do not describe the outcome of the subsequent unload or unmount.
 
-Collection is best effort: an unavailable statistics group produces `SCSI Statistics could not be acquired from drive`, and a failed query can produce an `Exception in logging ... statistics` message.
+When a statistics group is unavailable, the daemon logs `SCSI Statistics could not be acquired from drive` with the corresponding event name in `statistics_type` (for example, `tape_volume_statistics`).
+A failed query can produce an `Exception in logging ... statistics` message.
 The daemon still attempts the other groups and physical cleanup when a statistics query fails.
 Missing statistics do not mean that the corresponding counters were zero.

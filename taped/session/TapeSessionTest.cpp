@@ -4355,10 +4355,15 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
 
   // FakeDrive reports mount and drive counters but has no volume statistics.
   EXPECT_EQ(1, countLogMessages(logToCheck, "SCSI Statistics could not be acquired from drive"));
-  EXPECT_EQ(0, countLogMessages(logToCheck, "tape_volume_statistics"));
+  EXPECT_EQ(0, countLogMessages(logToCheck, R"(event_name="tape_volume_statistics")"));
   auto logLines = cta::utils::splitStringToVector(logToCheck, '\n');
 
-  // Check if any of the lines contains all of these substrings
+  EXPECT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
+    return cta::utils::containsAllSubStrings(
+      line,
+      {"SCSI Statistics could not be acquired from drive", R"(statistics_type="tape_volume_statistics")"});
+  }));
+
   ASSERT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
     return cta::utils::containsAllSubStrings(line,
                                              {
