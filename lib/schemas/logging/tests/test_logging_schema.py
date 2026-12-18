@@ -61,7 +61,8 @@ def record(program: str) -> dict[str, Any]:
 
 def test_emitted_version() -> None:
     """Check that the version in the C++ source template matches the schema."""
-    assert f'LOG_SCHEMA_VERSION[] = "{VERSION}"' in (DIRECTORY.parents[2] / "version.cpp.in").read_text()
+    template = DIRECTORY.parents[1] / "cpp/cta-version/src/version.cpp.in"
+    assert f'LOG_SCHEMA_VERSION[] = "{VERSION}"' in template.read_text()
 
 
 @pytest.mark.parametrize("program", PROGRAMS)

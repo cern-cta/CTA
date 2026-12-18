@@ -64,7 +64,7 @@ The corresponding source file defines and registers it:
 #include "common/semconv/Metrics.hpp"
 #include "telemetry/metrics/InstrumentRegistry.hpp"
 #include "telemetry/metrics/MetricsUtils.hpp"
-#include "version.hpp"
+#include "cta/version.hpp"
 
 namespace cta::telemetry::metrics {
 std::unique_ptr<opentelemetry::metrics::Histogram<uint64_t>> ctaMaintdRoutineDuration;

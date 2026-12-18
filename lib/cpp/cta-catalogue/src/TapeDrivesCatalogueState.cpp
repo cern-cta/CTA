@@ -13,8 +13,8 @@
 #include "common/dataStructures/TapeDriveStatistics.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/Logger.hpp"
+#include "cta/version.hpp"
 #include "telemetry/metrics/DriveState.hpp"
-#include "version.hpp"
 
 #include <algorithm>
 #include <chrono>

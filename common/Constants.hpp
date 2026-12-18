@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "version.hpp"
+#include "cta/version.hpp"
 
 #include <string>
 

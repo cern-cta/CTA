@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "version.hpp"
+#include "cta/version.hpp"
 
 // Populated by CMake configure_file
 const char CTA_VERSION[] = "@CTA_VERSION@";

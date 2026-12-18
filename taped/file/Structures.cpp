@@ -6,7 +6,7 @@
 #include "Structures.hpp"
 
 #include "common/exception/Exception.hpp"
-#include "version.hpp"
+#include "cta/version.hpp"
 
 #include <stdio.h>
 #include <time.h>

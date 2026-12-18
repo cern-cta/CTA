@@ -7,9 +7,9 @@
 #include "common/semconv/Attributes.hpp"
 #include "common/semconv/Meter.hpp"
 #include "common/semconv/Metrics.hpp"
+#include "cta/version.hpp"
 #include "telemetry/metrics/InstrumentRegistry.hpp"
 #include "telemetry/metrics/MetricsUtils.hpp"
-#include "version.hpp"
 
 #include <array>
 #include <opentelemetry/metrics/provider.h>

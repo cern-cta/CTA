@@ -42,7 +42,7 @@ version = 1
     ".gitattributes",
     ".gitmodules",
     ".git-blame-ignore-revs",
-    ".cppcheck-suppressions.txt",
+    "ci/checks/cppcheck-suppressions.txt",
     ".secrets.baseline",
     "docs/content/dev/internals/shared-state/catalogue/cta_catalogue_class_diagram.png",
     "rdbms/cta_rdbms_class_diagram.svg",

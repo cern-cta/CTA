@@ -18,11 +18,11 @@
 #include "common/utils/utils.hpp"
 #include "config/CommonConfig.hpp"
 #include "config/ConfigLoader.hpp"
+#include "cta/version.hpp"
 #include "health/HealthServer.hpp"
 #include "signals/SignalReactor.hpp"
 #include "signals/SignalReactorBuilder.hpp"
 #include "telemetry/OtelInit.hpp"
-#include "version.hpp"
 
 #include <algorithm>
 #include <concepts>

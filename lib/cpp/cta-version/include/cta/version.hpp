@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include <cstdint>
+#include <cstddef>
 #include <set>
 
 // External declarations for values defined in version.cpp

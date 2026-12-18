@@ -4,7 +4,7 @@
  */
 #include "telemetry/metrics/MetricsUtils.hpp"
 
-#include "version.hpp"
+#include "cta/version.hpp"
 
 #include <opentelemetry/metrics/provider.h>
 #include <opentelemetry/sdk/metrics/meter_provider.h>

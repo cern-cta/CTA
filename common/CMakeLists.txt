@@ -123,6 +123,7 @@ install (TARGETS ctacommon DESTINATION ${CMAKE_INSTALL_LIBDIR})
 target_link_libraries (ctacommon
   PRIVATE ctaversioninfo
   PUBLIC
+  ctaversionheaders
   uuid
   cap
   json-c

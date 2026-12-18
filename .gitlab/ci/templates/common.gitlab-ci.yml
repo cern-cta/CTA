@@ -54,7 +54,7 @@
         - "lib/schemas/cta-proto"
         - "lib/python/**/*"
         - "lib/schemas/logging/**/*"
-        - "version.cpp.in"
+        - "lib/cpp/cta-version/src/version.cpp.in"
         - "project.json"
         - "tools/{cta-cli,cta-udev}/**/*"
         - "uv.lock"

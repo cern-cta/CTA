@@ -21,6 +21,7 @@ lint-cpp:
         - "**/*.h"
         - "**/*.cpp"
         - "**/*.hpp"
+        - "ci/checks/cppcheck-suppressions.txt"
         - ".gitlab-ci.yml"  # For changes in the image
         - ".gitlab/ci/lint.gitlab-ci.yml"
         - ".python-version"
@@ -44,7 +45,7 @@ lint-cpp:
         --enable=warning,performance \
         --inline-suppr \
         --check-level=exhaustive \
-        --suppressions-list=.cppcheck-suppressions.txt \
+        --suppressions-list=ci/checks/cppcheck-suppressions.txt \
         . 2> cppcheck_out.xml
     - uv run --no-sync cppcheck-codequality --input-file=cppcheck_out.xml --output-file=cppcheck.json
     - |

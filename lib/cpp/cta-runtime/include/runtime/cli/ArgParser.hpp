@@ -8,7 +8,7 @@
 #include "CommonCliOptions.hpp"
 #include "common/exception/UserError.hpp"
 #include "common/utils/utils.hpp"
-#include "version.hpp"
+#include "cta/version.hpp"
 
 #include <algorithm>
 #include <cassert>
