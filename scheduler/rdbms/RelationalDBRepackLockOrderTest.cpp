@@ -166,7 +166,7 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
 // Cancellation's functional contract, which is all the scheduler promises: deleting the tracking
 // row removes every queue row of the request through the ON DELETE CASCADE foreign keys. No lock
 // pre-ordering is attempted, so a cancel racing a report sweep on the same request may abort with a
-// deadlock; both sides retry (see repack-workflows.md, Cancellation).
+// deadlock; both sides retry (docs: pgsched repack-workflows.md, "Cancellation").
 TEST_P(RelationalDBTest, repackCancelDeletesTrackingAndCascadesQueueRows) {
   using namespace cta;
 

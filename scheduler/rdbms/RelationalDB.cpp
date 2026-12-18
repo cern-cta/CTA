@@ -1128,11 +1128,10 @@ common::dataStructures::RepackInfo RelationalDB::getRepackInfo(const std::string
 void RelationalDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
   schedulerdb::Transaction txn(m_connPool, lc);
   try {
-    // The tracking row is deleted and the ON DELETE CASCADE foreign keys remove every row in the
-    // REPACK_* queue tables (cancelRepack() pre-locks them first - see its lock-order note). A still
-    // running session's later statements against the deleted jobs are tolerated: its batch updates
-    // and requeues simply match no rows (logged, as the mismatch could also mean disk problems), and
-    // the repack report sweeps no longer find anything to transform or settle - which is the point.
+    // Deleting the tracking row cascades to every row of the request in the REPACK_* queue tables.
+    // A still running session's later statements against those jobs are tolerated: its batch updates
+    // and requeues match no rows (logged, since a mismatch can also mean disk problems), and the
+    // repack report sweeps find nothing left to transform or settle, which is the intent.
     uint64_t cancelledRepackRequests = schedulerdb::postgres::RepackRequestTrackingRow::cancelRepack(txn, vid);
     log::ScopedParamContainer(lc).add("VID", vid);
     if (cancelledRepackRequests > 1) {
@@ -1869,14 +1868,11 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
       // nrows affected = every row this batch moved, whichever bucket it landed in
       nrows += flcnts.back() + arcnts.back();
     }
-    // The queue move and the counter update commit together, in this one transaction: the two
-    // used to be two separate commits with deleteDiskFiles() in between, so a crash in that
-    // window left rows durably out of REPACK_ACTIVE_QUEUE with their counts never applied -
-    // permanently short, since nothing ever revisits an already-moved row to re-apply a missed
-    // count. deleteDiskFiles() runs after this commit instead: it is not a DB operation, so it
-    // does not need to share this transaction, and running it before the counters were durable
-    // bought nothing - a crash during deletion itself is already handled (logged, moves on; see
-    // below) without risking the counters.
+    // The queue move and the counter update must commit together: nothing ever revisits an
+    // already-moved row to apply a missed count, so a crash between the two would leave the
+    // request permanently short. deleteDiskFiles() therefore runs after this commit rather than
+    // between the two: it touches no database state, and a crash during the deletion itself is
+    // already handled (logged, moves on; see below).
     uint64_t counterRows = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestFailuresBatch(txn,
                                                                                                              rrIDs,
                                                                                                              flcnts,

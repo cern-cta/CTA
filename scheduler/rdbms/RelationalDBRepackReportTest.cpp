@@ -162,10 +162,10 @@ TEST_P(RelationalDBTest, repackArchiveJobStartTimeIsResetWhenRetrieveJobIsTransf
 }
 
 // AddCopiesOnly rows never list their recalled copy in REPACK_REARCHIVE_COPY_NBS (read, not
-// rearchived), so BASE_INSERT fires for neither row below. Deriving retrieve progress from
-// BASE_INSERTED_COUNT therefore credited zero, and the user-provided (never-mounted) row in the
-// same batch underflowed the unsigned subtraction, failing the BIGINT bind with "value out of
-// range for type bigint".
+// rearchived), so BASE_INSERT fires for neither row below and BASE_INSERTED_COUNT is zero for the
+// whole batch. Retrieve progress must be counted from the rows themselves: subtracting the
+// never-mounted row from that zero underflows the unsigned count and fails the BIGINT bind with
+// "value out of range for type bigint".
 TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDoesNotOverflow) {
   using namespace cta;
 
@@ -201,7 +201,7 @@ TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDo
     auto conn = db.getRelationalDB().getConn();
     // Row 1: a genuinely retrieved file (MOUNT_ID set, as a real tape mount would leave it).
     // Row 2: a user-provided file (MOUNT_ID NULL, pre-staged rather than recalled from tape) -
-    // the combination that used to trigger the BIGINT overflow.
+    // the combination that underflows the count if row 2 is treated as retrieved.
     // Two distinct placeholder names per shared value (:REPACK_REQUEST_ID/2, :STATUS/2,
     // :STORAGE_CLASS/2, :VID/2) - ParamNameToIdx rejects a repeated :name as a duplicate even
     // across two different VALUES tuples of the same INSERT, so each textual occurrence needs its
@@ -229,7 +229,7 @@ TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDo
     stmt.executeNonQuery();
   }
 
-  // Before the fix, this call throws "value out of range for type bigint" instead of returning.
+  // An underflowed count never reaches the assertions below: it fails this call's BIGINT bind.
   ASSERT_NO_THROW(db.getNextSuccessfulRetrieveRepackReportBatch(lc));
 
   auto conn = db.getRelationalDB().getConn();
@@ -244,8 +244,8 @@ TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDo
     ASSERT_FALSE(rset.next());
   }
   {
-    // Only the genuinely retrieved row (row 1) counts - the user-provided one (row 2) must not,
-    // and must not have corrupted the count via the old subtraction either.
+    // Only the genuinely retrieved row (row 1) counts; the user-provided row 2 was never mounted,
+    // so it must leave this counter untouched rather than shift it in either direction.
     auto stmt = conn.createStmt("SELECT RETRIEVED_FILES FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = :ID");
     stmt.bindUint64(":ID", repackRequestId);
     auto rset = stmt.executeQuery();
@@ -1155,9 +1155,9 @@ TEST_P(RelationalDBTest, repackTransformMoveOnlyQueuesExactlyTheMovedCopy) {
 // AddCopiesOnly: Scheduler::expandRepackRequest()'s moved-copy block is guarded on
 // (MoveAndAddCopies || MoveOnly), so copyNbsToRearchive holds only the MISSING copies and the
 // retrieved copy must not be re-archived - it is already on tape and totalFilesToArchive was never
-// incremented for it. Regression test: BASE_INSERT used to fire unconditionally, queueing a second
-// archive job for the existing copy and leaving REQUEST_JOB_COUNT (1) one short of the two rows
-// inserted. A REQUEST_JOB_COUNT below the real group size makes every multi-copy completeness check
+// incremented for it. Were BASE_INSERT to fire unconditionally, it would queue a second archive job
+// for that existing copy, leaving REQUEST_JOB_COUNT (1) one short of the two rows inserted. A
+// REQUEST_JOB_COUNT below the real group size makes every multi-copy completeness check
 // (updateRepackJobSuccess(), moveFailedRepackJobBatchToFailedQueueTable()) pass on the first copy to
 // settle, releasing the shared repack buffer file while the other copy is still being written.
 TEST_P(RelationalDBTest, repackTransformAddCopiesOnlyQueuesOnlyTheMissingCopy) {
@@ -1880,10 +1880,10 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureRecoversMultiCopyC
   ASSERT_EQ(2 * sizeInBytes, repackInfo.archivedBytes);
 }
 
-// Regression test for updateRepackJobSuccess() settling on bare ARCHIVE_FILE_ID with no STATUS
-// guard. Unlike the test above, where copy 2 still sits in the PENDING table when copy 1 settles,
-// this dispatches BOTH copies into REPACK_ARCHIVE_ACTIVE_QUEUE first - before the fix, copy 1's
-// settlement then marked the still-transferring copy 2 AJS_ToReportToRepackForSuccess purely for
+// Pins the STATUS guard in updateRepackJobSuccess(): matching on a bare ARCHIVE_FILE_ID is not
+// enough. Unlike the test above, where copy 2 still sits in the PENDING table when copy 1 settles,
+// this dispatches BOTH copies into REPACK_ARCHIVE_ACTIVE_QUEUE first, so an unguarded settlement
+// of copy 1 would mark the still-transferring copy 2 AJS_ToReportToRepackForSuccess purely for
 // sharing its ARCHIVE_FILE_ID.
 TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureDoesNotTouchInFlightSibling) {
   using namespace cta;
