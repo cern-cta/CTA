@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "CreateSchemaCmdLineArgs.hpp"
+#include "tools/cta-catalogue-schema-create/src/CreateSchemaCmdLineArgs.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "tests/support/Argv.hpp"

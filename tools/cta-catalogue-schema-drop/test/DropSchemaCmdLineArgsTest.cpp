@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "DropSchemaCmdLineArgs.hpp"
+#include "tools/cta-catalogue-schema-drop/src/DropSchemaCmdLineArgs.hpp"
 
 #include "common/exception/Exception.hpp"
 

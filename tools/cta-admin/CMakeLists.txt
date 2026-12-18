@@ -2,19 +2,14 @@
 # SPDX-FileCopyrightText: 2021 DESY
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-
-# Compiled protocol buffers
-include_directories(${CMAKE_BINARY_DIR}/lib/cpp/cta-protobuf ${PROTOBUF3_INCLUDE_DIRS})
-
 add_executable(cta-admin
-  config/Config.cpp
-  CtaAdminGrpcCmd.cpp
-  CtaAdminParsedCmd.cpp
-  CtaAdminTextFormatter.cpp
-  ClientNegotiationRequestHandler.cpp
-  utils.cpp
-)
-target_include_directories(cta-admin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  src/config/Config.cpp
+  src/CtaAdminGrpcCmd.cpp
+  src/CtaAdminParsedCmd.cpp
+  src/CtaAdminTextFormatter.cpp
+  src/ClientNegotiationRequestHandler.cpp
+  src/utils.cpp)
+target_include_directories(cta-admin PRIVATE src)
 
 target_link_libraries(cta-admin
   cta-admin-api-cmd-parser
@@ -50,3 +45,8 @@ add_manpage(cta-admin SOURCE "${CTA_ADMIN_MANPAGE_MARKDOWN}")
 
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cta-admin.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)
 install(FILES cta-admin.example.conf DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/doc/cta-admin/examples)
+
+add_library(cta-admin-unit-tests OBJECT
+  src/config/Config.cpp
+  test/ConfigGetOptionValueUIntTests.cpp)
+target_link_libraries(cta-admin-unit-tests PRIVATE ctacommon cta-unit-test-helper)

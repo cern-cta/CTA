@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_executable(cta-tape-label
-  TapeLabelCmd.cpp
-  TapeLabelCmdLineArgs.cpp
-  TapeLabelCmdMain.cpp)
+  src/TapeLabelCmd.cpp
+  src/TapeLabelCmdLineArgs.cpp
+  src/TapeLabelCmdMain.cpp)
 
 if(CTA_SANITIZERS MATCHES "(^|,)address(,|$)")
   target_compile_definitions(cta-tape-label PRIVATE CTA_TAPE_LABEL_ASAN)
 endif()
 
-target_link_libraries (cta-tape-label
+target_link_libraries(cta-tape-label
   ctacommon
   ctatapedutils
   ctatapeddrive
@@ -18,18 +18,15 @@ target_link_libraries (cta-tape-label
   ctatapedsession
   cta-mediachanger-client
   ctacatalogue
-  ctascsi
-)
+  ctascsi)
 
 add_library(ctatapelabelunittests SHARED
-  TapeLabelCmdLineArgs.cpp
-  TapeLabelCmdLineArgsTest.cpp)
-target_link_libraries(ctatapelabelunittests PRIVATE ctacommon)
-
+  src/TapeLabelCmdLineArgs.cpp
+  test/TapeLabelCmdLineArgsTest.cpp)
 target_link_libraries(ctatapelabelunittests PRIVATE ctacommon)
 
 set_property(TARGET ctatapelabelunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
-set_property(TARGET ctatapelabelunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
+set_property(TARGET ctatapelabelunittests PROPERTY VERSION "${CTA_LIBVERSION}")
 
 add_manpage(cta-tape-label)
 

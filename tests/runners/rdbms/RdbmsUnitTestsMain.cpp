@@ -5,7 +5,7 @@
 
 #include "catalogue/CatalogueFactory.hpp"
 #include "catalogue/CatalogueFactoryFactory.hpp"
-#include "tools/cta-catalogue-schema-drop/DropSchemaCmd.hpp"
+#include "tools/cta-catalogue-schema-drop/src/DropSchemaCmd.hpp"
 #ifdef STDOUT_LOGGING
 #include "common/log/StdoutLogger.hpp"
 #else
