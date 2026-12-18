@@ -40,6 +40,7 @@ set (CTA_UNIT_TEST_LIBS
   gtest
   gmock
   pthread
+  sqlite3
   ctatapedraounittests)
 
 if(NOT CTA_USE_PGSCHED)
