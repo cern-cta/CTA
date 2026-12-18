@@ -11,7 +11,6 @@ set (STATISTICS_LIB_SRC_FILES
   DatabaseStatisticsService.cpp
   DatabaseStatisticsServiceFactory.cpp
   StatisticsServiceFactory.cpp
-  JsonStatisticsService.cpp
 )
 
 add_library (ctastatistics SHARED

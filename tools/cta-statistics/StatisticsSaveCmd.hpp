@@ -12,9 +12,7 @@
 
 namespace cta::statistics {
 
-/**
- * Command-line tool for verifying the catalogue schema
- */
+/// Export catalogue statistics as JSON to standard output.
 class StatisticsSaveCmd : public catalogue::CmdLineTool {
   using catalogue::CmdLineTool::CmdLineTool;
 

@@ -13,24 +13,10 @@
 
 namespace cta::statistics {
 
-/**
- * Factory to instanciate a StatisticsService
- */
+/// Create a statistics service for the catalogue database.
 class StatisticsServiceFactory {
 public:
-  /**
-   * Creates a StatisticsService to perform Statistics operations
-   * @param connection the database connection
-   * @param dbType the database type of the database connection
-   * @return a unique_ptr containing the StatisticsService
-   */
   static std::unique_ptr<StatisticsService> create(cta::rdbms::Conn* connection, cta::rdbms::Login::DbType dbType);
-
-  /**
-   * Creates a StatisticsService to perform Statistics operations
-   * @return a unique_ptr containing the StatisticsService
-   */
-  static std::unique_ptr<StatisticsService> create(std::ostream& ostream);
 };
 
 }  // namespace cta::statistics
