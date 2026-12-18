@@ -966,7 +966,7 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
    * - otherwise only this copy moves to that status;
    * - a failed sibling is invisible here; the failure sweep settles mixed groups;
    * - single-copy jobs settle immediately below, with no locking.
-   * Why: docs, pgsched failure-handling.md, "Who fails together" and the invariants section.
+   * Why: docs, pgsched failure-handling.md, "Who fails together".
    * Local rules:
    * - lock the whole group, sorted (lockRepackGroupRows()), before reading completeness in a
    *   fresh statement;

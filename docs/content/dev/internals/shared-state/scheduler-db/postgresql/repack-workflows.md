@@ -12,7 +12,7 @@ Repack expansion selects the copies to write; the PostgreSQL scheduler records t
 | `AddCopiesOnly` | The missing copies required by the storage class. |
 | `MoveAndAddCopies` | The copy on the repacked tape and any missing copies required by the storage class. |
 
-Missing copies are found by comparing the storage class's required copy count with the file's catalogue copies, and routed via the archive routes — which must map distinct copy numbers to distinct tape pools, or expansion rejects the request. `AddCopiesOnly` skips files that already have enough copies and leaves existing copies in place.
+Missing copies are found by comparing the storage class's required copy count with the file's catalogue copies, and routed via the archive routes, which must map distinct copy numbers to distinct tape pools or expansion rejects the request. `AddCopiesOnly` skips files that already have enough copies and leaves existing copies in place.
 
 ## Queue the retrieve and archive jobs
 
@@ -24,7 +24,7 @@ flowchart LR
     T -- "ALTERNATE_INSERT:<br>every other destination copy" --> Q
 ```
 
-The retrieve row identifies the source copy by VID, file sequence and block ID. For `AddCopiesOnly` the source copy is outside the destination set, so the subrequest's internal job list can be empty — it still carries normal retry limits. Reading copy 1 to add copies 2 and 3 queues two archive jobs, each with `REQUEST_JOB_COUNT` 2; `BASE_INSERT` fires only for the Move* types, where the source copy is itself rewritten.
+The retrieve row identifies the source copy by VID, file sequence and block ID. For `AddCopiesOnly` the source copy is outside the destination set, so the subrequest's internal job list can be empty, though it still carries normal retry limits. Reading copy 1 to add copies 2 and 3 queues two archive jobs, each with `REQUEST_JOB_COUNT` 2; `BASE_INSERT` fires only for the Move* types, where the source copy is itself rewritten.
 
 ## Complete a multi-copy request
 
@@ -40,19 +40,13 @@ stateDiagram-v2
 
 A sibling still being written is never touched by another copy's settlement; only the last report moves the whole group to `ReadyForDeletion`, which is what allows the source file's deletion from the disk buffer.
 
-!!! warning "One job per sibling group per reported batch"
-
-    The completeness check counts each settled sibling once per target row in the batch, so two targets from one group would inflate the count and the group would never complete. This holds today because a batch comes from one mount, a mount serves one tape pool, and distinct copy numbers never share a tape pool. Deduplicate the sibling count before relaxing that routing rule.
-
-!!! note "Limits of the current settlement"
-
-    The invariant does not serialize two mounts settling different siblings of one group concurrently — each can read the other's copy as unfinished and park, stranding the group short of `ReadyForDeletion`. The completeness count is success-only, and the failed-archive sweep deletes its jobs' source buffer files without consulting sibling state. The broader settlement rework addressing these limits is prepared on the failure-batching branch.
+Two mounts settling different copies of one group at the same time are serialised: the group's rows are locked, in a fixed order, before completeness is read, so neither can see the other's copy as unfinished and park. The completeness count is per distinct job, so one batch carrying two copies of the same file cannot inflate it. A group that ends up with both successes and failures is moved aside by the failure sweep, which takes the whole group rather than deleting one copy's source file on its own.
 
 ## Record progress
 
 Retrieved files and bytes are counted from the completed retrieve rows; a user-provided file already in the disk buffer has no retrieve mount ID and contributes only to archive work. Archive totals come from the rows actually inserted into the archive queue.
 
-The retrieve-to-archive transform and its progress update commit in one transaction, and the progress statement locks the tracking row `FOR NO KEY UPDATE`: the same transaction's child-queue inserts hold `FOR KEY SHARE` locks on that row through their foreign keys, which `FOR UPDATE` conflicts with — two workers on the same repack request would deadlock.
+The retrieve-to-archive transform and its progress update commit in one transaction, and the progress statement locks the tracking row `FOR NO KEY UPDATE`: the same transaction's child-queue inserts hold `FOR KEY SHARE` locks on that row through their foreign keys, which `FOR UPDATE` conflicts with, so two workers on the same repack request would deadlock.
 
 A per-file subrequest creation failure only increments the request's failure counters. Check `FAILED_TO_CREATE_ARCHIVE_REQ` when testing expansion, since the expansion call returns normally after recording it.
 

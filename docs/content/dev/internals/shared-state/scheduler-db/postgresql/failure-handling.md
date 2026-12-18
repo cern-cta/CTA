@@ -131,7 +131,8 @@ write to tape for a request that failed. One statement therefore settles every c
 **A repack copy settles on its own.** The copies of one repacked file read the same buffer file.
 That file is released only when *every* copy succeeds. A copy with no more transfer retries
 therefore settles alone, and its siblings continue. The counters of the request record the
-failure.
+failure. The failure sweep moves a group with successes and failures to the failed queue, and
+records for each copy what reached tape, so no partial result looks complete.
 
 **A retrieve failure stays with one file.** There is one row per file, so there are no sibling rows
 to settle. The file's other tape copies are listed in that row's `ALTERNATE_VIDS` column and serve
