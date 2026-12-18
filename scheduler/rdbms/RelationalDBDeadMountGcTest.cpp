@@ -4,6 +4,7 @@
  */
 
 #include "scheduler/rdbms/RelationalDBTestFixture.hpp"
+#include "scheduler/rdbms/postgres/QueueNames.hpp"
 
 #include <chrono>
 #include <string>
@@ -133,7 +134,10 @@ TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) 
     insertUserArchiveActiveJob(conn, jobId, deadMountId, 981011, "V-ORPHAN-2", "df-981011");
   }
 
-  const auto outcome = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, true, false, lc);
+  const auto outcome = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId},
+                                                                            100,
+                                                                            cta::schedulerdb::QueueUseCase::Archive,
+                                                                            lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_EQ(1u, outcome.committed);
   ASSERT_FALSE(outcome.deferred);
@@ -175,19 +179,22 @@ TEST_P(RelationalDBTest, archiveDeadMountGcDrainsFullThenShortThenEmptyBatch) {
   }
 
   // Full batch: 2 of 3, backlog remains.
-  const auto b1 = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, true, false, lc);
+  const auto b1 =
+    db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(2u, b1.selected);
   EXPECT_EQ(2u, b1.committed);
   EXPECT_FALSE(b1.deferred);
 
   // Short batch: last 1, ends the drain.
-  const auto b2 = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, true, false, lc);
+  const auto b2 =
+    db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(1u, b2.selected);
   EXPECT_EQ(1u, b2.committed);
   EXPECT_FALSE(b2.deferred);
 
   // Empty, clean check: selected 0 lets the caller retire the heartbeat.
-  const auto b3 = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, true, false, lc);
+  const auto b3 =
+    db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(0u, b3.selected);
   EXPECT_EQ(0u, b3.committed);
   EXPECT_FALSE(b3.deferred);
@@ -420,7 +427,10 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   };
 
   // Per-mount retirement: the empty mount's heartbeat goes, the one that still owns a job stays.
-  db.getRelationalDB().cleanMountLastFetchTimes({mountWithJob, mountEmpty}, true, false, false, lc);
+  db.getRelationalDB().cleanMountLastFetchTimes({mountWithJob, mountEmpty},
+                                                cta::schedulerdb::QueueUseCase::Archive,
+                                                cta::schedulerdb::QueueStage::Active,
+                                                lc);
   ASSERT_EQ(1u, heartbeatCount(mountWithJob));
   ASSERT_EQ(0u, heartbeatCount(mountEmpty));
 
@@ -483,12 +493,16 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   }
 
   // The locked page looks empty, selected 0 and not deferred, and retirement is then requested...
-  const auto blocked = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, true, false, lc);
+  const auto blocked =
+    db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(0u, blocked.selected);
   EXPECT_EQ(0u, blocked.committed);
   EXPECT_FALSE(blocked.deferred);
   // ...but the NOT EXISTS guard sees the locked row and keeps the heartbeat.
-  db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, true, lc);
+  db.getRelationalDB().cleanMountLastFetchTimes({mountId},
+                                                cta::schedulerdb::QueueUseCase::Archive,
+                                                cta::schedulerdb::QueueStage::Pending,
+                                                lc);
   {
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = :M");
@@ -501,11 +515,15 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   conn1.rollback();
 
   // Next pass recovers the job (mount pin cleared); only then does the heartbeat retire.
-  const auto recovered = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, true, false, lc);
+  const auto recovered =
+    db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(1u, recovered.selected);
   EXPECT_EQ(1u, recovered.committed);
   EXPECT_FALSE(recovered.deferred);
-  db.getRelationalDB().cleanMountLastFetchTimes({mountId}, true, false, true, lc);
+  db.getRelationalDB().cleanMountLastFetchTimes({mountId},
+                                                cta::schedulerdb::QueueUseCase::Archive,
+                                                cta::schedulerdb::QueueStage::Pending,
+                                                lc);
   auto conn = db.getRelationalDB().getConn();
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS N FROM MOUNT_QUEUE_LAST_FETCH WHERE MOUNT_ID = :M");
@@ -555,7 +573,7 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
   }
 
   const auto outcome =
-    db.getRelationalDB().deleteOldFailedQueues(3600, 100, RelationalDB::FailedQueueTable::Archive, lc);
+    db.getRelationalDB().deleteOldFailedQueues(3600, 100, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(1u, outcome.selected);
   EXPECT_EQ(1u, outcome.committed);
   EXPECT_FALSE(outcome.moreToDo);  // a short batch: nothing left, so the drain stops here
@@ -608,14 +626,14 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
 
   // Failed-queue retention, batch size 2: full, then short, then empty.
   const auto failedFirst =
-    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(2u, failedFirst.selected);
   EXPECT_EQ(2u, failedFirst.committed);
   EXPECT_TRUE(failedFirst.moreToDo);
   EXPECT_TRUE(failedFirst.hasBacklog());  // the sleep-skip signal for the maintd runner
 
   const auto failedSecond =
-    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(1u, failedSecond.selected);
   EXPECT_EQ(1u, failedSecond.committed);
   EXPECT_TRUE(failedSecond.madeProgress());
@@ -623,7 +641,7 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_FALSE(failedSecond.hasBacklog());  // a short batch clears the backlog
 
   const auto failedThird =
-    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(0u, failedThird.committed);
   EXPECT_TRUE(failedThird.isCleanAndEmpty());
   EXPECT_FALSE(failedThird.hasBacklog());
@@ -690,7 +708,7 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   }
 
   // The broken table's own batch is deferred and commits nothing, so its drain ends here.
-  const auto broken = db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Retrieve, lc);
+  const auto broken = db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Retrieve, lc);
   EXPECT_TRUE(broken.deferred);
   EXPECT_EQ(0u, broken.committed);
   EXPECT_FALSE(broken.moreToDo);
@@ -698,13 +716,13 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
 
   // The healthy table is untouched by that failure: it reports a full batch and keeps draining.
   const auto healthyFirst =
-    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_FALSE(healthyFirst.deferred);
   EXPECT_EQ(2u, healthyFirst.committed);
   EXPECT_TRUE(healthyFirst.hasBacklog());
 
   const auto healthySecond =
-    db.getRelationalDB().deleteOldFailedQueues(3600, 2, RelationalDB::FailedQueueTable::Archive, lc);
+    db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_FALSE(healthySecond.deferred);
   EXPECT_EQ(1u, healthySecond.committed);
   EXPECT_FALSE(healthySecond.hasBacklog());
@@ -826,7 +844,10 @@ TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
     stmt.executeNonQuery();
   }
 
-  const auto outcome = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId}, 100, false, false, lc);
+  const auto outcome = db.getRelationalDB().handleInactiveMountActiveQueues({deadMountId},
+                                                                            100,
+                                                                            cta::schedulerdb::QueueUseCase::Retrieve,
+                                                                            lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_EQ(1u, outcome.committed);
   ASSERT_FALSE(outcome.deferred);
@@ -870,7 +891,10 @@ TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) 
     stmt.executeNonQuery();
   }
 
-  const auto outcome = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 100, true, false, lc);
+  const auto outcome = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId},
+                                                                             100,
+                                                                             cta::schedulerdb::QueueUseCase::Archive,
+                                                                             lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_EQ(1u, outcome.committed);
   ASSERT_FALSE(outcome.deferred);
@@ -920,17 +944,26 @@ TEST_P(RelationalDBTest, archivePendingDeadMountGcDrainsFullThenShortThenEmptyBa
     }
   }
 
-  const auto b1 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  const auto b1 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId},
+                                                                        2,
+                                                                        cta::schedulerdb::QueueUseCase::Archive,
+                                                                        lc);
   EXPECT_EQ(2u, b1.selected);
   EXPECT_EQ(2u, b1.committed);
   EXPECT_FALSE(b1.deferred);
 
-  const auto b2 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  const auto b2 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId},
+                                                                        2,
+                                                                        cta::schedulerdb::QueueUseCase::Archive,
+                                                                        lc);
   EXPECT_EQ(1u, b2.selected);
   EXPECT_EQ(1u, b2.committed);
   EXPECT_FALSE(b2.deferred);
 
-  const auto b3 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId}, 2, true, false, lc);
+  const auto b3 = db.getRelationalDB().handleInactiveMountPendingQueues({deadMountId},
+                                                                        2,
+                                                                        cta::schedulerdb::QueueUseCase::Archive,
+                                                                        lc);
   EXPECT_EQ(0u, b3.selected);
   EXPECT_EQ(0u, b3.committed);
   EXPECT_FALSE(b3.deferred);
