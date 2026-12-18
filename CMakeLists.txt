@@ -160,7 +160,7 @@ include(cmake/CTAVersions.cmake)
 # -----------------------------------------------------------------------------
 if(CTA_BUILD_MODE STREQUAL "compile")
   set(CMAKE_DISABLE_SOURCE_CHANGES ON)
-  list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
+  list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/modules")
   if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Installation prefix" FORCE)
   endif()
