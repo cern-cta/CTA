@@ -1,0 +1,33 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Second-scale cleanup cadence for tests/dead_mount_gc_test.py. The default cadence (15 min sleep,
+# 30 min collection age) is operator-scale; the test seeds dead-mount jobs and needs all four
+# queue-cleanup routine groups (user/repack x active/pending) to pick them up within seconds.
+# userActiveQueueCleanup also carries the stuck-reporting resubmit. schedulerMaintenanceCleanup
+# (daily cycle, 14-day retention in the dev preset) is likewise brought down to seconds so the
+# failed-queue aging test can observe it.
+maintd:
+  routines:
+    userActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
+    userPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
+    repackActiveQueueCleanup:
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
+    repackPendingQueueCleanup:
+      config:
+        sleepIntervalSecs: 5
+        ageForCollectionSecs: 5
+    schedulerMaintenanceCleanup:
+      config:
+        sleepIntervalSecs: 5
+        ageForDeletionSecs: 5
+    repackReport:
+      replicas: 0
