@@ -185,12 +185,30 @@ TEST_F(EncryptionControlTest, InvalidKeyFileFailsWithoutExposingContents) {
   }
 }
 
+TEST(EncryptionKeyStoreTest, RejectsDuplicateNamesWithoutExposingValues) {
+  unitTests::TempFile file;
+  EncryptionKeyStore store(file.path());
+  for (const auto* input : {R"({"key":"secret1","key":"secret2"})",
+                            R"({"key":"secret1","\u006bey":"secret2"})",
+                            R"({"key":"valid","other":"secret1","other":"secret1"})"}) {
+    file.stringFill(input);
+    try {
+      store.getKey("key");
+      FAIL() << "Duplicate encryption key name accepted";
+    } catch (const exception::UserError& error) {
+      EXPECT_THAT(error.what(), testing::HasSubstr(file.path()));
+      EXPECT_THAT(error.what(), testing::HasSubstr("duplicate encryption key name"));
+      EXPECT_THAT(error.what(), testing::Not(testing::HasSubstr("secret")));
+    }
+  }
+}
+
 TEST(EncryptionKeyStoreTest, RejectsRawNulAndEscapedNulInOtherEntries) {
   unitTests::TempFile file(R"({"key":"valid"})", ".json");
   EncryptionKeyStore store(file.path());
   file.stringAppend(std::string(1, '\0') + "trailing");
   EXPECT_THROW(store.getKey("key"), exception::UserError);
-  file.stringFill(R"({"key":"valid","other":"bad\u0000","other":"ok"})");
+  file.stringFill(R"({"key":"valid","other":"bad\u0000"})");
   EXPECT_THROW(store.getKey("key"), exception::UserError);
 }
 
