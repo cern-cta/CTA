@@ -100,9 +100,9 @@ void DeadMountArchiveRescue::partitionCandidates() {
 }
 
 void DeadMountArchiveRescue::preLockTouchedGroups(Transaction& txn) {
-  // Pre-lock every affected group's rows in the canonical order BEFORE touching either bucket.
+  // Pre-lock every affected group's rows in the canonical order before touching either bucket.
   // Otherwise the requeue bucket could lock a higher-id sibling first, then the replay's group
-  // lock would ask for a lower-id sibling - the reverse of the order a concurrent live settlement
+  // lock would ask for a lower-id sibling, the reverse of the order a concurrent live settlement
   // uses, deadlocking (AB-BA). Taken in the established order, the later per-row requeue and the
   // replay's own group locks are re-entrant, and no settler can interleave in reverse.
   if (!m_groupLockJobIds.empty()) {
@@ -165,7 +165,7 @@ void DeadMountArchiveRescue::buildConfirmedBuckets() {
 
 void DeadMountArchiveRescue::applyVidCorrections(Transaction& txn) {
   // Correct the VID of any revalidated copy found catalogued on a tape OTHER than the one it
-  // targeted, BEFORE the completion replay settles it: the success sweep groups archived counts and
+  // targeted, before the completion replay settles it: the success sweep groups archived counts and
   // bytes by the row's VID, so without this it would credit a tape that never received the copy.
   std::vector<std::pair<uint64_t, std::string>> vidFixes;
   for (const auto& [jobId, vid] : m_vidCorrections) {
@@ -199,7 +199,7 @@ void DeadMountArchiveRescue::applyVidCorrections(Transaction& txn) {
 
 uint64_t DeadMountArchiveRescue::requeueUnconfirmed(Transaction& txn) {
   // Requeue bucket: re-select BY ID, revalidating mount, status and IS_REPORTING under
-  // FOR UPDATE SKIP LOCKED - a row that moved on or is held elsewhere simply drops out and is
+  // FOR UPDATE SKIP LOCKED: a row that moved on or is held elsewhere simply drops out and is
   // examined again on a later pass, never requeued unchecked.
   uint64_t nrequeued = 0;
   if (!m_requeueCandidateIdList.empty()) {
@@ -240,7 +240,7 @@ uint64_t DeadMountArchiveRescue::requeueUnconfirmed(Transaction& txn) {
 uint64_t DeadMountArchiveRescue::replayCompletions(Transaction& txn) {
   // Completion replays. Single-copy is a guarded in-place flip (mount + status revalidated in
   // the statement itself); multi-copy and repack go through the settlement functions, whose group
-  // locks were already taken above in the canonical order (re-entrant here) - their monotonic
+  // locks were already taken above in the canonical order, re-entrant here, so their monotonic
   // guards make a replay of an already-settled group a no-op, and a row that moved on no longer
   // matches.
   uint64_t ncompleted = 0;

@@ -49,15 +49,19 @@ The steps in detail:
 - **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared: a fresh transfer, as before.
 - **Replay** drives the transition the dead session would have written: single-copy jobs flip to `AJS_ToReportToUserForSuccess`, multi-copy groups go through `updateMultiCopyJobSuccess()`, repack jobs through `updateRepackJobSuccess()`.
 
-There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job can sit idle in the active table. The defer (a failed identity read, or an unreachable catalogue leaving no evidence either way) is transient: it is a *retry* of the whole batch (the mount heartbeat is kept), not a resting state, and clears the moment the catalogue answers.
+There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job sits idle in the active table. The defer shown above, which a failed identity read or an unreachable catalogue causes, is a retry of the whole batch rather than a resting state: the mount heartbeat is kept and the batch is re-found as soon as the catalogue answers.
 
 Three rules keep this reconciliation correct:
 
-- **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFileByIds()` call covers the whole batch.
+- **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk-file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFileByIds()` call covers the whole batch.
 - **The row's `VID` is corrected** when the confirmed copy sits on a tape other than the one targeted, so the success sweep credits the tape that really holds it.
 - **Existing placement is accepted**, by policy. The catalogued tape may belong to a different pool than the job's stored destination (route edited between attempts, tape moved pools). The catalogue *can* replace a copy, recycling the old tape file in the replacement transaction, so relocation would be possible. The rescue never spends a second tape write on an already durable copy: a batched tape lookup logs a WARN per mismatch for the operator to act on. The goal of repack is to move all copies off the source tape so it can be reclaimed, not to guarantee that every copy lands in its configured destination pool.
 
-The replay does not reimplement the multi-copy group accounting. It calls the same settlement functions a live session calls when reporting success, where "settlement" means recording a job's final outcome and, for a multi-copy group, deciding when the whole request is finished: the single-copy status flip to `AJS_ToReportToUserForSuccess`, `updateMultiCopyJobSuccess()` and `updateRepackJobSuccess()`. Calling them again is safe because their updates only move a status forward: a repeated call either matches no rows (the row already left the expected status) or re-applies the final status the row already has, so it changes nothing. The same guard makes replaying an already committed rescue a no op: the row has left its transfer status and no longer matches. One rescue transaction can touch two siblings of a multi-copy group across both buckets, so it pre locks every affected group in the canonical `(request id, JOB_ID)` order that the settlement functions use, preventing an AB BA deadlock against a concurrent live settlement.
+The replay does not reimplement the multi-copy group accounting. It calls the same settlement functions a live session calls when reporting success: the single-copy status flip to `AJS_ToReportToUserForSuccess`, `updateMultiCopyJobSuccess()` and `updateRepackJobSuccess()`. Settling means recording a job's final outcome and, for a multi-copy group, deciding when the whole request is finished.
+
+Calling them again is safe because their updates only move a status forward. A repeated call either matches no rows, the row having left the expected status, or re-applies the status the row already has. That is also what makes replaying an already committed rescue a no-op.
+
+One rescue transaction can touch two siblings of a group across both buckets, so it pre-locks every affected group in the canonical `(request id, JOB_ID)` order the settlement functions use, which is what keeps it from deadlocking against a concurrent live settlement.
 
 ## Every crash-reachable state has a collector
 
@@ -135,7 +139,7 @@ The remaining candidates are dead: no process can still be changing their rows. 
 
 ### A dead mount cannot write
 
-This is the invariant the cleanup paths rest on, which is why they need no per row ownership or status guards of their own. Four code paths establish it:
+This is the invariant the cleanup paths rest on, which is why they need no per-row ownership or status guards of their own. Four code paths establish it:
 
 1. **Both conditions are required.** `getDeadMounts` keeps a candidate only if its heartbeat is stale **and** its mount id is absent from the catalogue's `DRIVE_STATE` session ids (`removeActiveIds` over all eight queue buckets). A slow but alive mount keeps its session and is never a candidate.
 2. **The session id outlives the writes.** `TapeSession` joins the report packer as its **last** worker join, `DriveSession` then destroys the mount object, and only then publishes `Up`/`Down`, which is what NULLs `SESSION_ID`. So a mount the catalogue no longer reports has already committed its final scheduler write. `Finalizing` and `Finished` do not touch the row at all.
@@ -144,7 +148,7 @@ This is the invariant the cleanup paths rest on, which is why they need no per r
 
 Together these mean GC requeueing a job, another mount claiming it, and the original mount reporting on it cannot overlap. The only deliverers of a transfer failure are the live sessions' report packers, so there is no actor left that could write to a job after recovery has touched it.
 
-Two residual gaps are outside the scheduler's control and are operator level: `cta-admin drive rm --force` deletes the `DRIVE_STATE` row mid session, and two concurrent `cta-taped` instances for one drive name recreate it with a NULL session id. Both additionally require the live session to fall silent past the full inactivity window before any overlap could occur.
+Two residual gaps are outside the scheduler's control and are operator level issues: `cta-admin drive rm --force` deletes the `DRIVE_STATE` row mid-session, and two concurrent `cta-taped` instances for one drive name recreate it with a NULL session id. Both additionally require the live session to fall silent past the full inactivity window before any overlap could occur.
 
 Do not confuse this with the **reporting resubmit** (`ResubmitInactiveReportingRoutine`), which reads neither the heartbeat nor `DRIVE_STATE`, only the row's own `LAST_UPDATE_TIME` age. It keeps working after a heartbeat is retired.
 

@@ -18,7 +18,7 @@
 namespace unitTests {
 
 // Inserts a user archive job sitting in ARCHIVE_ACTIVE_QUEUE at its transfer status, owned by a
-// mount - the shape a crashed mount session leaves behind for the dead-mount GC.
+// mount, the shape a crashed mount session leaves behind for the dead-mount GC.
 void insertUserArchiveActiveJob(cta::rdbms::Conn& conn,
                                 uint64_t jobId,
                                 uint64_t mountId,
@@ -107,7 +107,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   }
   {
     // And it is gone from the active queue: no job lingers. (Separate scope so the previous result
-    // set is closed first - one connection serves one query at a time.)
+    // set is closed first: one connection serves one query at a time.)
     auto activeStmt = conn.createStmt("SELECT COUNT(*) AS N FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :JOB_ID");
     activeStmt.bindUint64(":JOB_ID", jobLost);
     auto activeRset = activeStmt.executeQuery();
@@ -117,7 +117,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
 }
 
 // With a catalogue backend that cannot serve tape-file lookups (the dummy catalogue used here
-// throws NotImplementedException), the dead-mount GC must fall back to the plain requeue of old -
+// throws NotImplementedException), the dead-mount GC must fall back to the plain requeue:
 // nothing can be catalogued on such a backend, so there is nothing to protect.
 TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) {
   using namespace cta;
@@ -206,7 +206,7 @@ TEST_P(RelationalDBTest, archiveDeadMountGcDrainsFullThenShortThenEmptyBatch) {
 // A confirmed-catalogued copy of a USER MULTI-COPY request must go through the group settlement,
 // not a blind status flip: with its sibling still unfinished (requeued for a fresh transfer here),
 // the replayed copy parks at AJS_WaitReplicasBeforeReportingSuccessToDisk, exactly where the live
-// session's own bookkeeping would have left it - the sibling's eventual settlement resolves the
+// session's own bookkeeping would have left it, and the sibling's eventual settlement resolves the
 // group.
 TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSiblingSettles) {
   using namespace cta;
@@ -274,7 +274,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
 
 // A confirmed-catalogued REPACK copy replays through updateRepackJobSuccess(): a single-copy
 // repack job settles straight to ReadyForDeletion, so the repack success sweep can collect it and
-// credit the request - never a second tape write.
+// credit the request, never a second tape write.
 TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
   using namespace cta;
 
@@ -386,8 +386,8 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedT
   ASSERT_EQ("V-ORPHAN-RPK-REAL", rset.columnString("VID"));
 }
 
-// A mount's heartbeat (the only dead-mount discovery record) must be retired ONLY when the mount
-// genuinely owns no more rows: the NOT EXISTS guard sees every row, locked ones included, so a
+// A mount's heartbeat, the only dead-mount discovery record, must be retired only once the mount
+// owns no more rows: the NOT EXISTS guard sees every row, locked ones included, so a
 // cleanup pass that returned zero merely because rows were SKIP-LOCKED (or rolled back) cannot
 // strand them. Covers both the per-mount (cleanMountLastFetchTimes) and age-based
 // (cleanOldMountLastFetchTimes) retirement paths.
@@ -436,8 +436,8 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   EXPECT_FALSE(ageBased.hasBacklog());
 }
 
-// A pending-cleanup pass whose every row is locked elsewhere returns selected == 0 (NOT deferred:
-// SKIP LOCKED makes the page look empty) and the routine then requests heartbeat retirement - the
+// A pending-cleanup pass whose every row is locked elsewhere returns selected == 0, not deferred:
+// SKIP LOCKED makes the page look empty) and the routine then requests heartbeat retirement, so the
 // SQL NOT EXISTS guard, which sees locked rows, is what keeps the heartbeat. Once the lock is
 // released, the next pass recovers the job and only then may the heartbeat retire.
 TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
@@ -482,7 +482,7 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
     ASSERT_TRUE(rset.next());
   }
 
-  // The locked page looks empty - selected 0, NOT deferred - and retirement is then requested...
+  // The locked page looks empty, selected 0 and not deferred, and retirement is then requested...
   const auto blocked = db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, true, false, lc);
   EXPECT_EQ(0u, blocked.selected);
   EXPECT_EQ(0u, blocked.committed);
@@ -753,7 +753,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
   stmt.bindUint64(":J", jobId);
   auto rset = stmt.executeQuery();
   ASSERT_TRUE(rset.next());
-  // Left untouched (NOT flipped to a report status) - the live attempt is not settled by the stale result.
+  // Left untouched, not flipped to a report status: the live attempt is not settled by the stale result.
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser), rset.columnString("STATUS"));
 }
 
@@ -841,7 +841,7 @@ TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
 }
 
 // The pending-queue half of the dead-mount GC: a job requeued to its own (now dead) mount with
-// retries left would never be claimed by anyone else - the routine frees it by nulling MOUNT_ID.
+// retries left would never be claimed by anyone else, so the routine frees it by nulling MOUNT_ID.
 TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) {
   using namespace cta;
 
