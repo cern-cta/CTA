@@ -56,6 +56,6 @@ ignore: |
   build_*/
   ci/orchestration/helm/**/templates
   common/jwt-cpp/
-  catalogue/cta-catalogue-schema/
+  lib/schemas/cta-catalogue-schema/
   eos_cta/grpc-proto/
   lib/protobuf/external/xrootd-ssi-protobuf-interface/

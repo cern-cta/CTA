@@ -121,7 +121,7 @@
     "tmp",
     "**/protobuf_generated",
     "lib/protobuf/external",
-    "catalogue/cta-catalogue-schema",
+    "lib/schemas/cta-catalogue-schema",
     "common/jwt-cpp",
   ]
 
@@ -252,7 +252,7 @@
     "tmp",
     "**/protobuf_generated",
     "lib/protobuf/external",
-    "catalogue/cta-catalogue-schema",
+    "lib/schemas/cta-catalogue-schema",
     "common/jwt-cpp",
   ]
   reportImplicitOverride = "error"

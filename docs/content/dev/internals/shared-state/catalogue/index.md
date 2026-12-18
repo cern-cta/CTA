@@ -86,7 +86,7 @@ The main design goal is to implement the majority of the database persistency lo
 
 Starting at the bottom of the three layers, the database schema of the CTA catalogue is visualised in [Catalogue Description](#catalogue-description) above.
 
-The source of the schema is located in the `catalogue/cta-catalogue-schema/` submodule:
+The source of the schema is located in the `lib/schemas/cta-catalogue-schema/` submodule:
 
   1. `common_catalogue_schema.sql`
   2. `oracle_catalogue_schema_header.sql`

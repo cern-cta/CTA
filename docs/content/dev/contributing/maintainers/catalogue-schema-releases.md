@@ -1,6 +1,6 @@
 # Catalogue Schema Releases
 
-Catalogue schemas are released from the separate `cta-catalogue-schema` repository, included in CTA at `catalogue/cta-catalogue-schema`. Validate the candidate schema commit with CTA before tagging it. Tag that reviewed and tested commit, then reference its tag in the final CTA release. The CTA `release` tool does not create schema tags.
+Catalogue schemas are released from the separate `cta-catalogue-schema` repository, included in CTA at `lib/schemas/cta-catalogue-schema`. Validate the candidate schema commit with CTA before tagging it. Tag that reviewed and tested commit, then reference its tag in the final CTA release. The CTA `release` tool does not create schema tags.
 
 For authoring schema changes and migrations, see [Schema Development](../../internals/shared-state/catalogue/schema-development.md).
 
@@ -37,9 +37,9 @@ On a CTA contribution branch, update the submodule to the published schema tag. 
 
 ```bash
 # Fetch the published schema release.
-git -C catalogue/cta-catalogue-schema fetch origin --tags
+git -C lib/schemas/cta-catalogue-schema fetch origin --tags
 # Select the schema tag to include in CTA (replace the example version).
-git -C catalogue/cta-catalogue-schema switch --detach 16.0
+git -C lib/schemas/cta-catalogue-schema switch --detach 16.0
 ```
 
 Update `project.json`: set `catalogueVersion` to the new schema version and list the supported schema **major** versions in `supportedCatalogueVersions`. For a transition from `15.0` to `16.0`, use the following values, provided CTA has been validated against both:
