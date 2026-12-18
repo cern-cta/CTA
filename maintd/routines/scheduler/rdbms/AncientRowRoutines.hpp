@@ -7,53 +7,58 @@
 
 #include "common/log/LogContext.hpp"
 #include "maintd/IRoutine.hpp"
-#include "rdbms/Conn.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
-
-#include <unordered_map>
 
 namespace cta::maintd {
 
 /**
- * @brief Periodic routine that deletes stale jobs from failed queue tables.
- *
- * Removes jobs that have remained in archive/retrieve/repack failed queues
- * longer than the configured inactivity limit (e.g. two weeks).
+ * Deletes jobs past their retention from ONE failed queue, draining it in bounded batches until
+ * soft_timeout_secs runs out. One instance per queue, so a queue whose delete fails holds up only
+ * itself.
  */
 class DeleteOldFailedQueuesRoutine final : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  void execute() final;
 
   virtual ~DeleteOldFailedQueuesRoutine() = default;
 
-  DeleteOldFailedQueuesRoutine(log::LogContext& lc, RelationalDB& pgs, size_t batchSize, uint64_t inactiveTimeLimit);
+  DeleteOldFailedQueuesRoutine(log::LogContext& lc,
+                               RelationalDB& pgs,
+                               size_t batchSize,
+                               uint64_t inactiveTimeLimit,
+                               uint32_t softTimeoutSecs,
+                               schedulerdb::QueueUseCase useCase);
 
 private:
   cta::log::LogContext& m_lc;
   cta::RelationalDB& m_RelationalDB;
   size_t m_batchSize;
-  const std::string m_routineName = "DeleteOldFailedQueuesRoutine";
+  const schedulerdb::QueueUseCase m_useCase;
+  // The table is part of the name, so logs and metrics are attributed per table.
+  const std::string m_routineName;
   uint64_t m_inactiveTimeLimit;
+  const uint32_t m_softTimeoutSecs;
 };
 
 /**
- * @brief Periodic routine that cleans stale mount last-fetch tracking entries.
- *
- * Deletes entries from the MOUNT_QUEUE_LAST_FETCH table for mounts that
- * have been inactive for a very long time (e.g. several weeks), exceeding
- * the inactivity limits used by inactive mount cleanup routines.
+ * Deletes heartbeats of mounts inactive far longer than the cleanup routines' own limits, as a last
+ * sweep for rows those routines never retired.
  */
 class CleanMountLastFetchTimeRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  void execute() final;
 
   virtual ~CleanMountLastFetchTimeRoutine() = default;
 
-  CleanMountLastFetchTimeRoutine(log::LogContext& lc, RelationalDB& pgs, size_t batchSize, uint64_t inactiveTimeLimit);
+  CleanMountLastFetchTimeRoutine(log::LogContext& lc,
+                                 RelationalDB& pgs,
+                                 size_t batchSize,
+                                 uint64_t inactiveTimeLimit,
+                                 uint32_t softTimeoutSecs);
 
 private:
   cta::log::LogContext& m_lc;
@@ -61,6 +66,7 @@ private:
   size_t m_batchSize;
   const std::string m_routineName = "CleanMountLastFetchTimeRoutine";
   uint64_t m_inactiveTimeLimit;
+  const uint32_t m_softTimeoutSecs;
 };
 
 }  // namespace cta::maintd

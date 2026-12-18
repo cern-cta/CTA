@@ -9,6 +9,8 @@
 #include "MaintdConfig.hpp"
 #include "common/log/LogContext.hpp"
 
+#include <atomic>
+#include <stop_token>
 #include <vector>
 
 namespace cta::maintd {
@@ -18,6 +20,9 @@ namespace cta::maintd {
  * 1. for all registered routines, execute the routine (synchronously)
  * 2. sleep
  * 3. Go to 1.
+ *
+ * A routine with a time budget of its own may work for as long as that budget allows, so
+ * max_cycle_duration_secs has to be larger than the enabled routines' budgets added together.
  */
 class RoutineRunner final {
 public:
@@ -25,8 +30,7 @@ public:
 
   ~RoutineRunner() = default;
 
-  void registerRoutine(std::unique_ptr<IRoutine> routine);
-
+  /// Requests shutdown. Honoured even if it arrives before run(), which then does nothing.
   void stop();
 
   /**
@@ -44,6 +48,11 @@ private:
   const RoutinesConfig& m_config;
   const std::vector<std::unique_ptr<IRoutine>> m_routines;
 
+  /// Latched stop request, so a stop arriving before run() cannot be lost. Both the cycle loop and
+  /// the inter-cycle sleep watch its token.
+  std::stop_source m_stopSource;
+
+  /// True while run() is executing, for isReady()/isLive() only.
   std::atomic<bool> m_running = false;
 
   std::atomic<int64_t> m_executionStartTime {0};

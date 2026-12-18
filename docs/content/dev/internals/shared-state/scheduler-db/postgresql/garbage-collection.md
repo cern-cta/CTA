@@ -61,6 +61,13 @@ stateDiagram-v2
 
 The remaining candidates are dead: no process can still be changing their rows. Once a routine has cleaned up a (`MOUNT_ID`, `QUEUE_TYPE`) pair, it deletes the matching `MOUNT_QUEUE_LAST_FETCH` row so the pair is not processed again.
 
+### Retiring a heartbeat
+
+A heartbeat row is the only record by which a dead mount's leftover jobs are found again, so it may be deleted only once the mount owns none of them. Two deletions have to respect that:
+
+- The targeted deletion, which a cleanup routine makes once it has emptied a queue, runs only if that routine's last batch both succeeded and came back empty. A batch that failed, rolled back or stopped on its time budget reports zero rows too, and retiring the heartbeat on one of those would strand whatever is left.
+- The age-based deletion of ancient heartbeats checks ownership in the statement itself: a row whose mount still has jobs in the matching queue table is skipped, however old it is. Jobs locked by another transaction count as owned, since that check reads every row and not only the unlocked ones.
+
 ### Heartbeat refresh on report
 
 A mount can spend longer than the inactive limit writing and reporting a batch it has already fetched, without fetching again. If only fetches refreshed the heartbeat, such a busy mount would look inactive, and the active-table routine could requeue jobs it is still reporting, so they would be transferred again and counted twice. `setJobBatchTransferred()` and `setRepackJobBatchTransferred()` of the archive and retrieve mounts therefore also refresh the heartbeat, through the same `updateMountQueueLastFetch()` UPSERT used on fetch, via each mount's `refreshMountLivenessHeartbeat()`.

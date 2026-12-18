@@ -53,6 +53,7 @@ set (CTA_SCHEDULER_PG_SRC_FILES ${CTA_SCHEDULER_SRC_FILES}
   rdbms/TapeMountDecisionInfo.cpp
   rdbms/TemporaryPostgresInstance.cpp
   rdbms/postgres/CommonQueueUtils.cpp
+  rdbms/postgres/QueueNames.cpp
   rdbms/postgres/ArchiveJobQueue.cpp
   rdbms/postgres/RetrieveJobQueue.cpp
   rdbms/postgres/RepackRequestTracker.cpp
@@ -102,6 +103,7 @@ else()
     batching/OpportunisticQueueBatcherTest.cpp
     rdbms/RelationalDBTestFixture.cpp
     rdbms/RelationalDBTest.cpp
+    rdbms/postgres/QueueNamesTest.cpp
     rdbms/TemporaryPostgresInstanceTest.cpp)
 endif()
 

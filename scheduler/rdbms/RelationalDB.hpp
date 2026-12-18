@@ -25,6 +25,8 @@
 #include "rdbms/Login.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
+#include "scheduler/rdbms/RunOutcome.hpp"
+#include "scheduler/rdbms/postgres/QueueNames.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
 #include <cstdint>
@@ -402,115 +404,62 @@ public:
    */
   cta::common::dataStructures::DeadMountCandidateIDs getDeadMounts(uint64_t inactiveTimeLimit, log::LogContext& lc);
   /**
-   * @brief Builds the queue type prefix for archive/retrieve and repack modes.
-   *
-   * Constructs the common queue name prefix used in scheduler tables,
-   * e.g. "ARCHIVE_", "RETRIEVE_", "REPACK_ARCHIVE_", etc.
-   *
-   * @param isArchive  True for archive queues, false for retrieve queues.
-   * @param isRepack   True for repack queues.
-   *
-   * @return Queue type prefix string.
+   * The cleanup methods below each run ONE bounded batch on ONE queue and report it as a
+   * cta::RunOutcome, which the calling maintenance routine uses to decide whether to run another
+   * batch and whether a mount's heartbeat may be retired. One queue per call so that a queue whose
+   * transaction fails holds up only itself. See RunOutcome.hpp for what the fields mean, and
+   * QueueNames.hpp for how a queue is named.
    */
-  std::string getQueueTypePrefix(bool isArchive, bool isRepack);
 
   /**
-   * @brief Cleans up pending queues for inactive mounts.
-   *
-   * For jobs in PENDING queues that are still assigned to inactive mounts,
-   * clears the MOUNT_ID field so that jobs can be rescheduled to new mounts.
-   * Processing is done in batches and protected by a named DB lock.
-   *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
-   * @param lc           Logging context.
-   *
-   * @return Number of jobs updated.
+   * Clears the MOUNT_ID of pending jobs still assigned to a dead mount, so they stop waiting on a
+   * mount that is never coming back.
    */
-  uint64_t handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                            size_t batchSize,
-                                            bool isArchive,
-                                            bool isRepack,
-                                            log::LogContext& lc);
+  RunOutcome handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                              size_t batchSize,
+                                              schedulerdb::QueueUseCase useCase,
+                                              log::LogContext& lc);
 
   /**
-   * @brief Requeues jobs from active queues associated with inactive mounts.
-   *
-   * Selects jobs from ACTIVE queues that belong to inactive mounts and are
-   * in a transferable state, then requeues them back to the corresponding
-   * PENDING queues. Operations are performed in batches and guarded by
-   * named DB locks.
-   *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param batchSize    Maximum number of jobs to process in one batch.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
-   * @param lc           Logging context.
-   *
-   * @return Number of jobs selected for requeueing.
+   * Requeues a dead mount's unfinished transfers back to the pending queue, so another mount can
+   * take them. Jobs already being reported are left alone; the reporting cleanup owns those.
    */
-  uint64_t handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                           size_t batchSize,
-                                           bool isArchive,
-                                           bool isRepack,
-                                           log::LogContext& lc);
+  RunOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                             size_t batchSize,
+                                             schedulerdb::QueueUseCase useCase,
+                                             log::LogContext& lc);
 
   /**
-   * @brief Deletes old entries from failed job queue tables.
-   *
-   * Removes jobs from ARCHIVE/RETRIEVE/REPACK failed queue tables whose last update
-   * time is older than the specified age. Deletion is performed in batches
-   * and uses row-level locking to avoid contention.
-   *
-   * @param deletionAge  Age threshold in seconds.
-   * @param batchSize    Maximum number of rows to delete per batch.
-   * @param lc           Logging context.
+   * Deletes failed jobs past their retention. They are kept only so operators can inspect them, so
+   * the age threshold is how long that inspection window lasts.
    */
-  void deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome deleteOldFailedQueues(uint64_t deletionAge,
+                                   uint64_t batchSize,
+                                   schedulerdb::QueueUseCase useCase,
+                                   log::LogContext& lc);
 
   /**
-   * @brief Reactivates rows for reporting
-   *
-   * Updated IS_REPORTING state back to false to make rows eligible
-   * to be picked up by reporting again in case of dead reporting process.
-   * @param deletionAge  Age threshold in seconds.
-   * @param batchSize    Maximum number of rows to delete per batch.
-   * @param lc           Logging context.
+   * Clears IS_REPORTING on rows a dead reporting process claimed but never reported, so reporting
+   * picks them up again instead of the client waiting forever.
    */
-  void resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome resubmitInactiveReporting(uint64_t deletionAge,
+                                       uint64_t batchSize,
+                                       schedulerdb::QueueUseCase useCase,
+                                       log::LogContext& lc);
 
   /**
-   * @brief Removes stale mount last-fetch records.
-   *
-   * Deletes entries from the MOUNT_QUEUE_LAST_FETCH table that are older
-   * than the specified age. Used as a general garbage-collection mechanism
-   * for obsolete mount activity records.
-   *
-   * @param deletionAge  Age threshold in seconds.
-   * @param batchSize    Maximum number of rows to delete per batch.
-   * @param lc           Logging context.
+   * Deletes long-dead mount heartbeats, but never one whose mount still owns rows: that heartbeat
+   * is the only record those rows would ever be found by again.
    */
-  void cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
+  RunOutcome cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc);
 
   /**
-   * @brief Deletes mount last-fetch records for specific dead mounts and queue types.
-   *
-   * Removes entries from the MOUNT_QUEUE_LAST_FETCH table corresponding to
-   * the provided mount IDs and the specified queue type (archive/retrieve/repack,
-   * pending/active).
-   *
-   * @param deadMountIds  List of inactive mount IDs.
-   * @param isArchive    True for archive queues, false for retrieve queues.
-   * @param isRepack     True for repack queues.
-   * @param isPending    True for pending queues, false for active queues.
-   * @param lc           Logging context.
+   * Retires the heartbeats of mounts whose queue is now empty. Only safe once a batch both succeeded
+   * and came back empty: deleting the row is what stops the mount from ever being looked at again.
    */
   void cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
-                                bool isArchive,
-                                bool isRepack,
-                                bool isPending,
+                                schedulerdb::QueueUseCase useCase,
+                                schedulerdb::QueueStage stage,
                                 log::LogContext& lc);
 
 private:

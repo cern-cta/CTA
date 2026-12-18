@@ -20,6 +20,9 @@ namespace cta::maintd {
 struct DiskReportRoutineConfig final {
   uint32_t batch_size = 500;
   uint32_t soft_timeout_secs = 30;
+  /// Pause between reporting rounds, off by default. Use it to hand a large backlog to the disk
+  /// system at a rate it can keep up with: with the PostgreSQL scheduler this routine can pull
+  /// reports out of the database faster than EOS accepts them.
   uint32_t iter_sleep_ms = 0;
 
   static constexpr std::size_t memberCount() { return 3; }
@@ -85,12 +88,18 @@ struct QueueCleanupRoutineConfig final {
 
 #else
 
-/// Batch size and age threshold for collecting PostgreSQL active or pending queue entries.
+/// Batch size, age threshold and per-execution budget for collecting PostgreSQL active or pending
+/// queue entries.
+template<uint32_t DefaultCollectionAgeSecs>
 struct ActivePendingQueueCleanupRoutineConfig final {
-  uint32_t batch_size = 500;
-  uint32_t age_for_collection_secs = 900;
+  uint32_t batch_size = 2000;
+  uint32_t age_for_collection_secs = DefaultCollectionAgeSecs;
+  /// Budget for one execution: the routine keeps running batches until one comes back short or
+  /// this elapses, overshooting only by the batch in flight. See max_cycle_duration_secs for the
+  /// limit all the enabled routines' budgets have to respect together.
+  uint32_t soft_timeout_secs = 30;
 
-  static constexpr std::size_t memberCount() { return 2; }
+  static constexpr std::size_t memberCount() { return 3; }
 
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
@@ -100,16 +109,24 @@ struct ActivePendingQueueCleanupRoutineConfig final {
     if (age_for_collection_secs == 0) {
       result.addError("age_for_collection_secs", "must be greater than zero");
     }
+    if (soft_timeout_secs == 0) {
+      result.addError("soft_timeout_secs", "must be greater than zero");
+    }
     return result;
   }
 };
 
-/// Batch size and retention period for cleaning PostgreSQL scheduler maintenance entries.
+/// Batch size, retention period and per-execution budget for cleaning PostgreSQL scheduler
+/// maintenance entries.
 struct SchedulerMaintenanceCleanupRoutineConfig final {
-  uint32_t batch_size = 500;
-  uint32_t age_for_deletion_secs = 1209600;
+  uint32_t batch_size = 2000;
+  uint32_t age_for_deletion_secs = 604800;
+  /// Budget for one execution: the routine keeps running batches until one comes back short or
+  /// this elapses, overshooting only by the batch in flight. See max_cycle_duration_secs for the
+  /// limit all the enabled routines' budgets have to respect together.
+  uint32_t soft_timeout_secs = 30;
 
-  static constexpr std::size_t memberCount() { return 2; }
+  static constexpr std::size_t memberCount() { return 3; }
 
   cta::runtime::ValidationResult validate() const {
     cta::runtime::ValidationResult result;
@@ -118,6 +135,9 @@ struct SchedulerMaintenanceCleanupRoutineConfig final {
     }
     if (age_for_deletion_secs == 0) {
       result.addError("age_for_deletion_secs", "must be greater than zero");
+    }
+    if (soft_timeout_secs == 0) {
+      result.addError("soft_timeout_secs", "must be greater than zero");
     }
     return result;
   }
@@ -148,7 +168,12 @@ struct RoutinesConfig final {
   // All declared routines run unless explicitly deselected.
   std::vector<std::string> enabled_routines = cta::runtime::featureNames(routines);
   uint32_t cycle_sleep_interval_secs = 10;
-  uint32_t max_cycle_duration_secs = 900;
+  /// Cycle duration after which the health endpoint reports the process unhealthy. It interrupts
+  /// nothing. A cycle runs every enabled routine to its own soft_timeout_secs, so this has to be
+  /// larger than those budgets added together, which already exceed 900 s with all routines at
+  /// their defaults. That same sum also has to fit the service file's stop timeout, since a routine
+  /// in mid execution does not see SIGTERM.
+  uint32_t max_cycle_duration_secs = 1800;
 
   std::optional<DiskReportRoutineConfig> disk_report_archive = DiskReportRoutineConfig {};
   std::optional<DiskReportRoutineConfig> disk_report_retrieve = DiskReportRoutineConfig {};
@@ -161,14 +186,14 @@ struct RoutinesConfig final {
 
   static constexpr std::size_t memberCount() { return 8; }
 #else
-  std::optional<ActivePendingQueueCleanupRoutineConfig> user_active_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig> repack_active_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig> user_pending_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
-  std::optional<ActivePendingQueueCleanupRoutineConfig> repack_pending_queue_cleanup =
-    ActivePendingQueueCleanupRoutineConfig {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<1800>> user_active_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<1800> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<1800>> repack_active_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<1800> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<900>> user_pending_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<900> {};
+  std::optional<ActivePendingQueueCleanupRoutineConfig<900>> repack_pending_queue_cleanup =
+    ActivePendingQueueCleanupRoutineConfig<900> {};
   std::optional<SchedulerMaintenanceCleanupRoutineConfig> scheduler_maintenance_cleanup =
     SchedulerMaintenanceCleanupRoutineConfig {};
 

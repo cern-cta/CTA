@@ -5,16 +5,24 @@
 
 #include "AncientRowRoutines.hpp"
 
+#include "common/utils/Timer.hpp"
+
 namespace cta::maintd {
 
 DeleteOldFailedQueuesRoutine::DeleteOldFailedQueuesRoutine(log::LogContext& lc,
                                                            RelationalDB& pgs,
                                                            size_t batchSize,
-                                                           uint64_t inactiveTimeLimit)
+                                                           uint64_t inactiveTimeLimit,
+                                                           uint32_t softTimeoutSecs,
+                                                           schedulerdb::QueueUseCase useCase)
     : m_lc(lc),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
-      m_inactiveTimeLimit(inactiveTimeLimit) {
+      m_useCase(useCase),
+      m_routineName(std::string("DeleteOldFailedQueuesRoutine:")
+                    + schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Failed)),
+      m_inactiveTimeLimit(inactiveTimeLimit),
+      m_softTimeoutSecs(softTimeoutSecs) {
   log::ScopedParamContainer params(m_lc);
   params.add("batchSize", m_batchSize);
   params.add("inactiveTimeLimit", m_inactiveTimeLimit);
@@ -24,11 +32,13 @@ DeleteOldFailedQueuesRoutine::DeleteOldFailedQueuesRoutine(log::LogContext& lc,
 CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& lc,
                                                                RelationalDB& pgs,
                                                                size_t batchSize,
-                                                               uint64_t inactiveTimeLimit)
+                                                               uint64_t inactiveTimeLimit,
+                                                               uint32_t softTimeoutSecs)
     : m_lc(lc),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
-      m_inactiveTimeLimit(inactiveTimeLimit) {
+      m_inactiveTimeLimit(inactiveTimeLimit),
+      m_softTimeoutSecs(softTimeoutSecs) {
   log::ScopedParamContainer params(m_lc);
   params.add("batchSize", m_batchSize);
   params.add("inactiveTimeLimit", m_inactiveTimeLimit);
@@ -36,13 +46,23 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
 };
 
 void DeleteOldFailedQueuesRoutine::execute() {
-  // only rows older than 2 weeks will be deleted from the FAILED tables
-  m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_lc);
+  // Failed jobs can pile up faster than one batch per cycle deletes them, so keep deleting while
+  // the database reports more, within this routine's time budget.
+  // hasBacklog() is false on a short, empty or deferred batch, so the loop cannot spin.
+  cta::utils::Timer totalTime;
+  RunOutcome outcome;
+  do {
+    outcome = m_RelationalDB.deleteOldFailedQueues(m_inactiveTimeLimit, m_batchSize, m_useCase, m_lc);
+  } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
 };
 
 void CleanMountLastFetchTimeRoutine::execute() {
-  // Cleaning MOUNT_QUEUE_LAST_FETCH table from MOUNT IDs which were inactive for more than m_inactiveTimeLimit
-  m_RelationalDB.cleanOldMountLastFetchTimes(m_inactiveTimeLimit, m_batchSize, m_lc);
+  // Retires heartbeats of long-inactive mounts that own no jobs.
+  cta::utils::Timer totalTime;
+  RunOutcome outcome;
+  do {
+    outcome = m_RelationalDB.cleanOldMountLastFetchTimes(m_inactiveTimeLimit, m_batchSize, m_lc);
+  } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
 };
 
 }  // namespace cta::maintd

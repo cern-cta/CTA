@@ -17,6 +17,7 @@ DeleteExpiredDiskSystemSleepEntriesRoutine::DeleteExpiredDiskSystemSleepEntriesR
 void DeleteExpiredDiskSystemSleepEntriesRoutine::execute() {
   // Removes the entries of the disk systems whose sleep time has elapsed. The rows to delete are
   // selected by the database from the values they hold, hence no age has to be passed here.
+  // Deliberately no drain loop: this DELETE takes no batch size, so one statement clears the lot.
   m_RelationalDB.deleteExpiredDiskSystemSleepEntries(m_lc);
 };
 

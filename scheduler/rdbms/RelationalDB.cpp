@@ -2340,28 +2340,16 @@ cta::common::dataStructures::DeadMountCandidateIDs RelationalDB::getDeadMounts(u
   return scheduledMountIDs;
 }
 
-std::string RelationalDB::getQueueTypePrefix(bool isArchive, bool isRepack) {
-  std::string prefix;
-
-  if (isRepack) {
-    prefix += "REPACK_";
-  }
-
-  prefix += isArchive ? "ARCHIVE_" : "RETRIEVE_";
-
-  return prefix;
-}
-
-uint64_t RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
-                                                        size_t batchSize,
-                                                        bool isArchive,
-                                                        bool isRepack,
-                                                        log::LogContext& lc) {
+RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64_t>& deadMountIds,
+                                                          size_t batchSize,
+                                                          schedulerdb::QueueUseCase useCase,
+                                                          log::LogContext& lc) {
+  RunOutcome outcome;
   uint64_t njobs = 0;
   if (deadMountIds.empty()) {
-    return njobs;
+    return outcome;
   }
-  std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
+  std::string queueTypePrefix = schedulerdb::queuePrefix(useCase);
   // Cleaning up the PENDING tables
   // TO-DO look at the ARCHIVE_PENDING_QUEUE for
   // any jobs with assigned MOUNT_ID for which there are no active MOUNTS and sets their
@@ -2410,26 +2398,36 @@ uint64_t RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint64
       .add("nrows", njobs)
       .add("queueTypePrefix", queueTypePrefix)
       .log(cta::log::INFO, "In RelationalDB::handleInactiveMountQueues(): Cleaned up PENDING table.");
-    return njobs;
+    // The UPDATE touches exactly what its LIMIT'd selection returned, so a full batch means more.
+    outcome.selected = njobs;
+    outcome.committed = njobs;
+    outcome.moreToDo = njobs == batchSize;
+    return outcome;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR, "In RelationalDB::handleInactiveMountQueues(): Failed cleaned up PENDING table.");
     txn.abort();
+    // selected is still 0 here, which on its own would read as "nothing left".
+    outcome.deferred = true;
   }
-  return njobs;
+  return outcome;
 }
 
-uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
-                                                       size_t batchSize,
-                                                       bool isArchive,
-                                                       bool isRepack,
-                                                       log::LogContext& lc) {
+RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
+                                                         size_t batchSize,
+                                                         schedulerdb::QueueUseCase useCase,
+                                                         log::LogContext& lc) {
+  RunOutcome outcome;
   uint64_t njobs = 0;
   if (deadMountIds.empty()) {
-    return njobs;
+    return outcome;
   }
-  std::string queueTypePrefix = getQueueTypePrefix(isArchive, isRepack);
+  std::string queueTypePrefix = schedulerdb::queuePrefix(useCase);
+  const bool isArchive =
+    useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
+  const bool isRepack =
+    useCase == schedulerdb::QueueUseCase::RepackArchive || useCase == schedulerdb::QueueUseCase::RepackRetrieve;
   // Getting the JOB IDs of dead mounts to requeue from ACTIVE to PENDING TABLE
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {
@@ -2501,158 +2499,197 @@ uint64_t RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint64_
              "In RelationalDB::handleInactiveMountActiveQueues(): Number of jobs selected for requeueing does not "
              "correspond to number of jobs requeued !");
     }
-    return njobs;
+    // The two can differ, and only selected == 0 means the queue is empty.
+    outcome.selected = njobs;
+    outcome.committed = nrows;
+    outcome.moreToDo = njobs == batchSize;
+    return outcome;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(log::ERR,
            "In RelationalDB::handleInactiveMountActiveQueues(): failed to requeue rows from ACTIVE to PENDING queue.");
     txn.abort();
+    // selected is still 0 here, which on its own would read as "nothing left".
+    outcome.deferred = true;
   }
-  return njobs;
+  return outcome;
 }
 
-void RelationalDB::deleteOldFailedQueues(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
-  std::vector<std::string> failedTables = {"ARCHIVE_FAILED_QUEUE",
-                                           "REPACK_ARCHIVE_FAILED_QUEUE",
-                                           "REPACK_RETRIEVE_FAILED_QUEUE",
-                                           "RETRIEVE_FAILED_QUEUE"};
-
-  std::string sql;
-  uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
-  for (const auto& tbl : failedTables) {
-    schedulerdb::Transaction txn(m_connPool, lc);
-    txn.takeNamedLock(tbl + "deleteOldFailedQueues");
-    try {
-      sql = R"SQL(
-        DELETE FROM )SQL"
-            + tbl;
-      sql += R"SQL(
-          WHERE JOB_ID IN ( SELECT JOB_ID FROM )SQL"
-             + tbl;
-      sql += R"SQL( WHERE LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
+RunOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
+                                               uint64_t batchSize,
+                                               schedulerdb::QueueUseCase useCase,
+                                               log::LogContext& lc) {
+  RunOutcome outcome;
+  const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Failed);
+  const uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
+  schedulerdb::Transaction txn(m_connPool, lc);
+  txn.takeNamedLock(tbl + "deleteOldFailedQueues");
+  try {
+    std::string sql = "DELETE FROM " + tbl + R"SQL(
+        WHERE JOB_ID IN ( SELECT JOB_ID FROM )SQL"
+                      + tbl + R"SQL( WHERE LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
                      ORDER BY PRIORITY DESC, JOB_ID
                      LIMIT :LIMIT
                      FOR UPDATE SKIP LOCKED )
        )SQL";
-      auto stmt = txn.getConn().createStmt(sql);
-      stmt.bindUint64(":OLDER_THAN_TIMESTAMP", olderThanTimestamp);
-      stmt.bindUint64(":LIMIT", batchSize);
-      txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteFailedQueues);
-      stmt.executeNonQuery();
-      auto nrows = stmt.getNbAffectedRows();
-      txn.setRowCountForTelemetry(nrows);
-      txn.commit();
-      cta::log::ScopedParamContainer(lc)
-        .add("deletedRowsFromTable", tbl)
-        .add("deletedRows", nrows)
-        .add("olderThanTimestamp", olderThanTimestamp)
-        .log(cta::log::INFO,
-             "In RelationalDB::deleteOldFailedQueues(): Deleted old rows from failed queue tables successfully.");
-    } catch (exception::Exception& ex) {
-      log::ScopedParamContainer(lc)
-        .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR,
-             "In RelationalDB::deleteOldFailedQueues(): Failed to delete old rows from failed queue tables: ");
-      txn.abort();
-    }
+    auto stmt = txn.getConn().createStmt(sql);
+    stmt.bindUint64(":OLDER_THAN_TIMESTAMP", olderThanTimestamp);
+    stmt.bindUint64(":LIMIT", batchSize);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteFailedQueues);
+    stmt.executeNonQuery();
+    auto nrows = stmt.getNbAffectedRows();
+    txn.setRowCountForTelemetry(nrows);
+    txn.commit();
+    // The DELETE removes exactly the rows its LIMIT'd selection returned, so selected and
+    // committed coincide and a full batch means more may be left to delete.
+    outcome.selected = nrows;
+    outcome.committed = nrows;
+    outcome.moreToDo = nrows == batchSize;
+    cta::log::ScopedParamContainer(lc)
+      .add("deletedRowsFromTable", tbl)
+      .add("deletedRows", nrows)
+      .add("olderThanTimestamp", olderThanTimestamp)
+      .log(cta::log::INFO, "In RelationalDB::deleteOldFailedQueues(): Deleted old rows from the failed queue table.");
+  } catch (exception::Exception& ex) {
+    log::ScopedParamContainer(lc)
+      .add(semconv::log::exceptionMessage, ex.getMessageValue())
+      .add("table", tbl)
+      .log(log::ERR,
+           "In RelationalDB::deleteOldFailedQueues(): Failed to delete old rows from the failed queue table.");
+    txn.abort();
+    // Only this table's batch is deferred to the next cycle. The other failed tables are driven by
+    // their own routines, so they keep making progress.
+    outcome.deferred = true;
   }
+  return outcome;
 }
 
-void RelationalDB::resubmitInactiveReporting(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
-  std::vector<std::string> activeTables = {"ARCHIVE_ACTIVE_QUEUE", "RETRIEVE_ACTIVE_QUEUE"};
-
-  uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
-  for (const auto& tbl : activeTables) {
-    std::vector<std::string> statusVec;
-    std::string tbl_prefix = "";
-    if (tbl == "ARCHIVE_ACTIVE_QUEUE") {
-      tbl_prefix = "ARCHIVE";
-      statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForSuccess));
-      statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
-    } else {
-      tbl_prefix = "RETRIEVE";
-      statusVec.emplace_back(to_string(schedulerdb::RetrieveJobStatus::RJS_ToReportToUserForSuccess));
-      statusVec.emplace_back(to_string(schedulerdb::RetrieveJobStatus::RJS_ToReportToUserForFailure));
-    }
-    schedulerdb::Transaction txn(m_connPool, lc);
-    txn.takeNamedLock(tbl + "_resubmitInactiveReporting");
-    try {
-      std::string sql = R"SQL(
+RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
+                                                   uint64_t batchSize,
+                                                   schedulerdb::QueueUseCase useCase,
+                                                   log::LogContext& lc) {
+  RunOutcome outcome;
+  // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
+  const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
+  const bool isArchiveQueue =
+    useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
+  const std::string tbl_prefix = isArchiveQueue ? "ARCHIVE" : "RETRIEVE";
+  std::vector<std::string> statusVec;
+  if (isArchiveQueue) {
+    statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForSuccess));
+    statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
+  } else {
+    statusVec.emplace_back(to_string(schedulerdb::RetrieveJobStatus::RJS_ToReportToUserForSuccess));
+    statusVec.emplace_back(to_string(schedulerdb::RetrieveJobStatus::RJS_ToReportToUserForFailure));
+  }
+  const uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
+  schedulerdb::Transaction txn(m_connPool, lc);
+  txn.takeNamedLock(tbl + "_resubmitInactiveReporting");
+  try {
+    std::string sql = R"SQL(
       WITH SET_SELECTION AS (
         SELECT JOB_ID FROM )SQL";
-      sql += tbl_prefix + "_ACTIVE_QUEUE";
-      sql += R"SQL(
+    sql += tbl;
+    sql += R"SQL(
         WHERE STATUS = ANY(ARRAY[
       )SQL";
-      // we can move this to new bindArray method for stmt
-      std::vector<std::string> placeholderVec;
-      for (size_t i = 0; i < statusVec.size(); ++i) {
-        std::string plch = std::string(":STATUS") + std::to_string(i + 1);
-        placeholderVec.emplace_back(plch);
-        sql += plch;
-        if (i + 1 < statusVec.size()) {
-          sql += std::string(",");
-        }
+    // we can move this to new bindArray method for stmt
+    std::vector<std::string> placeholderVec;
+    for (size_t i = 0; i < statusVec.size(); ++i) {
+      std::string plch = std::string(":STATUS") + std::to_string(i + 1);
+      placeholderVec.emplace_back(plch);
+      sql += plch;
+      if (i + 1 < statusVec.size()) {
+        sql += std::string(",");
       }
-      sql += "]::" + tbl_prefix + "_JOB_STATUS[])";
-      sql += R"SQL(
+    }
+    sql += "]::" + tbl_prefix + "_JOB_STATUS[])";
+    sql += R"SQL(
          AND IS_REPORTING IS TRUE AND LAST_UPDATE_TIME < :NOW_MINUS_DELAY
         LIMIT :LIMIT FOR UPDATE SKIP LOCKED)
       UPDATE
       )SQL";
-      sql += tbl_prefix + "_ACTIVE_QUEUE";
-      sql += R"SQL( SET IS_REPORTING = FALSE
+    sql += tbl;
+    sql += R"SQL( SET IS_REPORTING = FALSE
         FROM SET_SELECTION
         WHERE
      )SQL";
-      sql += tbl_prefix + "_ACTIVE_QUEUE.JOB_ID = SET_SELECTION.JOB_ID";
-      auto stmt = txn.getConn().createStmt(sql);
-      // we can move the array binding to new bindArray method for STMT
-      size_t sz = statusVec.size();
-      for (size_t i = 0; i < sz; ++i) {
-        stmt.bindString(placeholderVec[i], statusVec[i]);
-      }
-      stmt.bindUint64(":LIMIT", batchSize);
-      stmt.bindUint64(":NOW_MINUS_DELAY", olderThanTimestamp);
-      txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateInactiveReport);
-      stmt.executeNonQuery();
-      auto nrows = stmt.getNbAffectedRows();
-      txn.commit();
-      cta::log::ScopedParamContainer(lc)
-        .add("reactivatedReportsInTable", tbl)
-        .add("reactivatedReports", nrows)
-        .add("olderThanTimestamp", olderThanTimestamp)
-        .log(cta::log::INFO,
-             "In RelationalDB::resubmitInactiveReporting(): Reactivated reports for reporting to disk successfully.");
-    } catch (exception::Exception& ex) {
-      log::ScopedParamContainer(lc)
-        .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR,
-             "In RelationalDB::resubmitInactiveReporting(): Failed to reactivated reports for reporting to disk.");
-      txn.abort();
+    sql += tbl + ".JOB_ID = SET_SELECTION.JOB_ID";
+    auto stmt = txn.getConn().createStmt(sql);
+    // we can move the array binding to new bindArray method for STMT
+    for (size_t i = 0; i < statusVec.size(); ++i) {
+      stmt.bindString(placeholderVec[i], statusVec[i]);
     }
+    stmt.bindUint64(":LIMIT", batchSize);
+    stmt.bindUint64(":NOW_MINUS_DELAY", olderThanTimestamp);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateInactiveReport);
+    stmt.executeNonQuery();
+    auto nrows = stmt.getNbAffectedRows();
+    txn.commit();
+    // The UPDATE touches exactly the rows its LIMIT'd selection returned, so selected and committed
+    // coincide and a full batch means more may be left to reset.
+    outcome.selected = nrows;
+    outcome.committed = nrows;
+    outcome.moreToDo = nrows == batchSize;
+    cta::log::ScopedParamContainer(lc)
+      .add("reactivatedReportsInTable", tbl)
+      .add("reactivatedReports", nrows)
+      .add("olderThanTimestamp", olderThanTimestamp)
+      .log(cta::log::INFO, "In RelationalDB::resubmitInactiveReporting(): Reactivated reports for reporting to disk.");
+  } catch (exception::Exception& ex) {
+    log::ScopedParamContainer(lc)
+      .add(semconv::log::exceptionMessage, ex.getMessageValue())
+      .add("table", tbl)
+      .log(log::ERR, "In RelationalDB::resubmitInactiveReporting(): Failed to reactivate reports for reporting.");
+    txn.abort();
+    // Only this table's batch is deferred; see deleteOldFailedQueues() for the reasoning.
+    outcome.deferred = true;
   }
+  return outcome;
 }
 
-void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
+  RunOutcome outcome;
   std::string sql;
   uint64_t olderThanTimestamp = (uint64_t) cta::utils::getCurrentEpochTime() - deletionAge;
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanOldMountLastFetchTimes");
   try {
+    // Even an ancient heartbeat must not be deleted while its mount still owns jobs: it is the only
+    // record those jobs would be found by again (docs: pgsched garbage-collection.md, "Retiring a heartbeat").
+    // The guard sits INSIDE the LIMIT'd selection so protected rows cannot starve eligible ones, and
+    // is generated per queue so a QUEUE_TYPE and the table it guards cannot name different queues.
+    std::string ownershipGuard;
+    for (const auto useCase : schedulerdb::allQueueUseCases()) {
+      for (const auto stage : {schedulerdb::QueueStage::Active, schedulerdb::QueueStage::Pending}) {
+        if (!ownershipGuard.empty()) {
+          ownershipGuard += "\n         OR ";
+        }
+        ownershipGuard += "(mh.QUEUE_TYPE = '" + schedulerdb::queueType(useCase, stage) + "' AND EXISTS (SELECT 1 FROM "
+                          + schedulerdb::queueTable(useCase, stage) + " q WHERE q.MOUNT_ID = mh.MOUNT_ID";
+        if (stage == schedulerdb::QueueStage::Active) {
+          ownershipGuard += " AND q.IS_REPORTING IS FALSE";
+        }
+        ownershipGuard += "))";
+      }
+    }
     sql = R"SQL(
         WITH ROWS_TO_DELETE AS (
-          SELECT MOUNT_ID, QUEUE_TYPE
-          FROM MOUNT_QUEUE_LAST_FETCH
-          WHERE LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
-          ORDER BY LAST_UPDATE_TIME
+          SELECT mh.MOUNT_ID, mh.QUEUE_TYPE
+          FROM MOUNT_QUEUE_LAST_FETCH mh
+          WHERE mh.LAST_UPDATE_TIME < :OLDER_THAN_TIMESTAMP
+          AND NOT (
+            )SQL"
+          + ownershipGuard + R"SQL(
+            )
+          ORDER BY mh.LAST_UPDATE_TIME
           LIMIT :LIMIT
           FOR UPDATE SKIP LOCKED
         )
-        DELETE FROM MOUNT_QUEUE_LAST_FETCH mh
+        DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
         USING ROWS_TO_DELETE r
-        WHERE (mh.MOUNT_ID, mh.QUEUE_TYPE) = (r.MOUNT_ID, r.QUEUE_TYPE)
+        WHERE (mf.MOUNT_ID, mf.QUEUE_TYPE) = (r.MOUNT_ID, r.QUEUE_TYPE)
        )SQL";
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindUint64(":OLDER_THAN_TIMESTAMP", olderThanTimestamp);
@@ -2662,6 +2699,11 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
     auto nrows = stmt.getNbAffectedRows();
     txn.setRowCountForTelemetry(nrows);
     txn.commit();
+    // The DELETE removes exactly the heartbeats its LIMIT'd selection returned, so selected and
+    // committed coincide and a full batch means more may be eligible.
+    outcome.selected = nrows;
+    outcome.committed = nrows;
+    outcome.moreToDo = nrows == batchSize;
     cta::log::ScopedParamContainer(lc)
       .add("deletedRows", nrows)
       .add("olderThanTimestamp", olderThanTimestamp)
@@ -2674,20 +2716,17 @@ void RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t ba
         log::ERR,
         "In RelationalDB::cleanOldMountLastFetchTimes(): Failed to delete old rows from mount last fetch time table.");
     txn.abort();
+    outcome.deferred = true;
   }
+  return outcome;
 }
 
 void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
-                                            bool isArchive,
-                                            bool isRepack,
-                                            bool isPending,
+                                            schedulerdb::QueueUseCase useCase,
+                                            schedulerdb::QueueStage stage,
                                             log::LogContext& lc) {
-  std::string queue_type = getQueueTypePrefix(isArchive, isRepack);
-  if (isPending) {
-    queue_type += "_PENDING";
-  } else {
-    queue_type += "_ACTIVE";
-  }
+  // Same function the writer uses, so the value matched here cannot drift from the value stored.
+  const std::string queue_type = schedulerdb::queueType(useCase, stage);
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {
     const auto& deadMountId = deadMountIds[i];

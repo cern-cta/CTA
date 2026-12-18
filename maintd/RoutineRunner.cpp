@@ -8,23 +8,39 @@
 #include "common/exception/Errnum.hpp"
 #include "common/exception/UserError.hpp"
 #include "common/semconv/Attributes.hpp"
+#include "common/utils/InterruptibleSleep.hpp"
 #include "common/utils/Timer.hpp"
 #include "rdbms/Login.hpp"
 #include "telemetry/metrics/MaintdMetrics.hpp"
 
 #include <chrono>
+#include <opentelemetry/common/attribute_value.h>
 #include <opentelemetry/context/runtime_context.h>
+#include <opentelemetry/nostd/string_view.h>
 #include <signal.h>
 #include <string>
 #include <sys/prctl.h>
-#include <thread>
+#include <utility>
+#include <vector>
 
 namespace cta::maintd {
+
+namespace {
 
 // Don't say this out loud
 int64_t nowSecs() {
   return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+
+void logProgramStopping(cta::log::LogContext& lc) {
+  lc.logger()(cta::log::INFO,
+              std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
+              {
+                {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
+  });
+}
+
+}  // namespace
 
 RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<std::unique_ptr<IRoutine>> routines)
     : m_config(routinesConfig),
@@ -35,32 +51,45 @@ RoutineRunner::RoutineRunner(const RoutinesConfig& routinesConfig, std::vector<s
 //------------------------------------------------------------------------------
 void RoutineRunner::stop() {
   m_running = false;
+  // Also wakes an in-progress inter-cycle sleep, so shutdown does not wait out the interval.
+  m_stopSource.request_stop();
 }
 
 void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) const {
   log::ScopedParamContainer params(lc);
   params.add("routine", routine.getName());
+  cta::utils::Timer t;
+  // Set only on a throw, so a successful run records no error.type at all.
+  const char* errorType = nullptr;
   try {
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine started");
-    cta::utils::Timer t;
     routine.execute();
     lc.log(log::INFO, "In RoutineRunner::safeRunRoutine(): Routine finished");
-    cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
-      t.msecs(),
-      {
-        {cta::semconv::attr::kCtaRoutineName, routine.getName()}
-    },
-      opentelemetry::context::RuntimeContext::GetCurrent());
   } catch (cta::exception::Exception& ex) {
+    errorType = cta::semconv::attr::ErrorTypeValues::kException;
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
     lc.logBacktrace(log::INFO, ex.backtrace());
   } catch (std::exception& ex) {
+    errorType = cta::semconv::attr::ErrorTypeValues::kException;
     params.add(semconv::log::exceptionMessage, ex.what());
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received a std::exception.");
   } catch (...) {
+    errorType = cta::semconv::attr::ErrorTypeValues::kException;
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
+  using Attribute = std::pair<opentelemetry::nostd::string_view, opentelemetry::common::AttributeValue>;
+  const auto routineName = routine.getName();
+  std::vector<Attribute> attributes;
+  attributes.reserve(2);
+  attributes.emplace_back(cta::semconv::attr::kCtaRoutineName, routineName);
+  if (errorType != nullptr) {
+    attributes.emplace_back(cta::semconv::attr::kErrorType, errorType);
+  }
+  // Recorded on every path, so the histogram count is also the run count.
+  cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(t.msecs(),
+                                                            attributes,
+                                                            opentelemetry::context::RuntimeContext::GetCurrent());
 }
 
 //------------------------------------------------------------------------------
@@ -71,35 +100,36 @@ void RoutineRunner::run(cta::log::LogContext& lc) {
   if (m_routines.empty()) {
     throw exception::UserError("No routines enabled.");
   }
+  const std::stop_token stopToken = m_stopSource.get_token();
+  // A stop() between construction and here must not be overwritten by m_running = true, or a whole
+  // cycle runs after shutdown was already asked for.
+  if (stopToken.stop_requested()) {
+    logProgramStopping(lc);
+    return;
+  }
   m_running = true;
   lc.logger()(cta::log::INFO,
               std::string("Started ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
               {
                 {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStarted}
   });
-  while (m_running) {
+  while (!stopToken.stop_requested()) {
     m_executionStartTime = nowSecs();
     lc.log(log::DEBUG, "In RoutineRunner::run(): Executing all routines.");
     for (const auto& routine : m_routines) {
       safeRunRoutine(*routine, lc);
-      if (!m_running) {
-        lc.logger()(cta::log::INFO,
-                    std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
-                    {
-                      {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
-        });
+      if (stopToken.stop_requested()) {
+        m_running = false;
+        logProgramStopping(lc);
         return;
       }
     }
+    // isLive() tells executing from sleeping by whichever of the two timestamps is newer.
     m_sleepStartTime = nowSecs();
-    std::this_thread::sleep_for(std::chrono::seconds(m_config.cycle_sleep_interval_secs));
+    cta::utils::interruptibleSleep(stopToken, std::chrono::seconds(m_config.cycle_sleep_interval_secs));
   }
-  lc.logger()(cta::log::INFO,
-              std::string("Stopping ") + cta::semconv::attr::ServiceNameValues::kCtaMaintd,
-              {
-                {cta::semconv::log::eventName, cta::semconv::log::EventNameValues::kProgramStopping}
-  });
-  return;
+  m_running = false;
+  logProgramStopping(lc);
 }
 
 /**

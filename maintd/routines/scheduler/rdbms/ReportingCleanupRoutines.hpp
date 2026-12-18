@@ -7,38 +7,39 @@
 
 #include "common/log/LogContext.hpp"
 #include "maintd/IRoutine.hpp"
-#include "rdbms/Conn.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"
-
-#include <unordered_map>
 
 namespace cta::maintd {
 
 /**
- * @brief Periodic routine that reactivated for reporting rows which are stale
- *
- * Updated IS_REPORTING state back to false to make rows eligible
- * to be picked up by reporting again in case of dead reporting process.
+ * Clears IS_REPORTING on rows a dead reporting process claimed but never reported, so reporting
+ * picks them up again. One instance per queue, drained in bounded batches like the retention
+ * routine.
  */
 class ResubmitInactiveReportingRoutine : public IRoutine {
 public:
   std::string getName() const final { return m_routineName; };
 
-  void execute();
+  void execute() final;
 
   virtual ~ResubmitInactiveReportingRoutine() = default;
 
   ResubmitInactiveReportingRoutine(log::LogContext& lc,
                                    RelationalDB& pgs,
                                    size_t batchSize,
-                                   uint64_t inactiveTimeLimit);
+                                   uint64_t inactiveTimeLimit,
+                                   uint32_t softTimeoutSecs,
+                                   schedulerdb::QueueUseCase useCase);
 
 private:
   cta::log::LogContext& m_lc;
   cta::RelationalDB& m_RelationalDB;
   const size_t m_batchSize;
-  const std::string m_routineName = "ResubmitInactiveReportingRoutine";
+  const schedulerdb::QueueUseCase m_useCase;
+  // The table is part of the name, so logs and metrics are attributed per table.
+  const std::string m_routineName;
   const uint64_t m_inactiveTimeLimit;
+  const uint32_t m_softTimeoutSecs;
 };
 
 }  // namespace cta::maintd

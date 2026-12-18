@@ -5,20 +5,23 @@
 
 #include "InactiveMountQueueRoutines.hpp"
 
+#include "common/exception/Exception.hpp"
+#include "common/utils/Timer.hpp"
+
 namespace cta::maintd {
 
 InactiveMountQueueRoutineBase::InactiveMountQueueRoutineBase(log::LogContext& lc,
-                                                             catalogue::Catalogue& catalogue,
                                                              RelationalDB& pgs,
                                                              size_t batchSize,
                                                              const std::string& routineName,
-                                                             uint64_t inactiveTimeLimit)
+                                                             uint64_t inactiveTimeLimit,
+                                                             uint32_t softTimeoutSecs)
     : m_lc(lc),
-      m_catalogue(catalogue),
       m_RelationalDB(pgs),
       m_batchSize(batchSize),
       m_routineName(routineName),
-      m_inactiveTimeLimit(inactiveTimeLimit) {
+      m_inactiveTimeLimit(inactiveTimeLimit),
+      m_softTimeoutSecs(softTimeoutSecs) {
   log::ScopedParamContainer params(m_lc);
   params.add("batchSize", m_batchSize);
   params.add("inactiveTimeLimit", m_inactiveTimeLimit);
@@ -27,175 +30,190 @@ InactiveMountQueueRoutineBase::InactiveMountQueueRoutineBase(log::LogContext& lc
 
 std::vector<uint64_t>&
 InactiveMountQueueRoutineBase::getDeadMountVector(cta::common::dataStructures::DeadMountCandidateIDs& deadMounts,
-                                                  bool isArchive,
-                                                  bool isRepack,
-                                                  bool isPending) {
-  if (isArchive) {
-    if (isRepack) {
-      return isPending ? deadMounts.archiveRepackPending : deadMounts.archiveRepackActive;
-    } else {
+                                                  schedulerdb::QueueUseCase useCase,
+                                                  schedulerdb::QueueStage stage) {
+  const bool isPending = stage == schedulerdb::QueueStage::Pending;
+  switch (useCase) {
+    case schedulerdb::QueueUseCase::Archive:
       return isPending ? deadMounts.archivePending : deadMounts.archiveActive;
-    }
-  } else {  // Retrieve queue
-    if (isRepack) {
-      return isPending ? deadMounts.retrieveRepackPending : deadMounts.retrieveRepackActive;
-    } else {
+    case schedulerdb::QueueUseCase::Retrieve:
       return isPending ? deadMounts.retrievePending : deadMounts.retrieveActive;
-    }
+    case schedulerdb::QueueUseCase::RepackArchive:
+      return isPending ? deadMounts.archiveRepackPending : deadMounts.archiveRepackActive;
+    case schedulerdb::QueueUseCase::RepackRetrieve:
+      return isPending ? deadMounts.retrieveRepackPending : deadMounts.retrieveRepackActive;
+  }
+  throw cta::exception::Exception("In InactiveMountQueueRoutineBase::getDeadMountVector(): unknown QueueUseCase.");
+}
+
+void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase useCase) {
+  cta::utils::Timer totalTime;
+  // Once per execution rather than once per batch: it is the expensive query, and a mount that
+  // dies while this runs is picked up by the next cycle anyway.
+  cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
+    m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
+  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, useCase, schedulerdb::QueueStage::Active);
+  if (deadMountIds.empty()) {
+    return;
+  }
+  // A dead mount abandons its whole queue at once, so keep running batches here instead of leaving
+  // all but the first to later cycles.
+  RunOutcome outcome;
+  do {
+    outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, useCase, m_lc);
+  } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
+  // Only a batch that both succeeded and came back empty proves the queue is drained: a failed
+  // batch also reports no rows, and one cut short by the budget leaves a full page behind.
+  if (outcome.isCleanAndEmpty()) {
+    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Active, m_lc);
   }
 }
 
-void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(bool isArchive, bool isRepack) {
+void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase useCase) {
+  cta::utils::Timer totalTime;
   cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
     m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
-  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, false /* isPending */);
-  uint64_t njobs = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
-  if (njobs == 0 && !deadMountIds.empty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, false /* isPending */, m_lc);
+  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, useCase, schedulerdb::QueueStage::Pending);
+  if (deadMountIds.empty()) {
+    return;
   }
-}
-
-void InactiveMountQueueRoutineBase::handleInactiveMountPendingQueueRoutine(bool isArchive, bool isRepack) {
-  cta::common::dataStructures::DeadMountCandidateIDs deadCandidates =
-    m_RelationalDB.getDeadMounts(m_inactiveTimeLimit, m_lc);
-  std::vector<uint64_t> deadMountIds = getDeadMountVector(deadCandidates, isArchive, isRepack, true /* isPending */);
-  uint64_t njobs =
-    m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, isArchive, isRepack, m_lc);
-  if (njobs == 0 && !deadMountIds.empty()) {
-    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, isArchive, isRepack, true /* isPending */, m_lc);
+  RunOutcome outcome;
+  do {
+    outcome = m_RelationalDB.handleInactiveMountPendingQueues(deadMountIds, m_batchSize, useCase, m_lc);
+  } while (outcome.hasBacklog() && totalTime.secs() < m_softTimeoutSecs);
+  // See the active-queue handler for why only a clean, empty batch may retire the heartbeat.
+  if (outcome.isCleanAndEmpty()) {
+    m_RelationalDB.cleanMountLastFetchTimes(deadMountIds, useCase, schedulerdb::QueueStage::Pending, m_lc);
   }
 }
 
 ArchiveInactiveMountActiveQueueRoutine::ArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                                                               catalogue::Catalogue& catalogue,
                                                                                RelationalDB& pgs,
                                                                                size_t batchSize,
-                                                                               uint64_t inactiveTimeLimit)
+                                                                               uint64_t inactiveTimeLimit,
+                                                                               uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "ArchiveInactiveMountActiveQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void ArchiveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(true /* isArchive */, false /* isRepack */);
-};
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::Archive);
+}
 
 RetrieveInactiveMountActiveQueueRoutine::RetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
-                                                                                 catalogue::Catalogue& catalogue,
                                                                                  RelationalDB& pgs,
                                                                                  size_t batchSize,
-                                                                                 uint64_t inactiveTimeLimit)
+                                                                                 uint64_t inactiveTimeLimit,
+                                                                                 uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RetrieveInactiveMountActiveQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void RetrieveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(false /* isArchive */, false /* isRepack */);
-};
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::Retrieve);
+}
 
-RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActiveQueueRoutine(
-  log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
-  RelationalDB& pgs,
-  size_t batchSize,
-  uint64_t inactiveTimeLimit)
+RepackRetrieveInactiveMountActiveQueueRoutine::RepackRetrieveInactiveMountActiveQueueRoutine(log::LogContext& lc,
+                                                                                             RelationalDB& pgs,
+                                                                                             size_t batchSize,
+                                                                                             uint64_t inactiveTimeLimit,
+                                                                                             uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackRetrieveInactiveMountActiveQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void RepackRetrieveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(false /* isArchive */, true /* isRepack */);
-};
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::RepackRetrieve);
+}
 
-RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQueueRoutine(
-  log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
-  RelationalDB& pgs,
-  size_t batchSize,
-  uint64_t inactiveTimeLimit)
+RepackArchiveInactiveMountActiveQueueRoutine::RepackArchiveInactiveMountActiveQueueRoutine(log::LogContext& lc,
+                                                                                           RelationalDB& pgs,
+                                                                                           size_t batchSize,
+                                                                                           uint64_t inactiveTimeLimit,
+                                                                                           uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackArchiveInactiveMountActiveQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void RepackArchiveInactiveMountActiveQueueRoutine::execute() {
-  handleInactiveMountActiveQueueRoutine(true /* isArchive */, true /* isRepack */);
-};
+  handleInactiveMountActiveQueueRoutine(schedulerdb::QueueUseCase::RepackArchive);
+}
 
 ArchiveInactiveMountPendingQueueRoutine::ArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                                                 catalogue::Catalogue& catalogue,
                                                                                  RelationalDB& pgs,
                                                                                  size_t batchSize,
-                                                                                 uint64_t inactiveTimeLimit)
+                                                                                 uint64_t inactiveTimeLimit,
+                                                                                 uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "ArchiveInactiveMountPendingQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void ArchiveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(true /* isArchive */, false /* isRepack */);
-};
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::Archive);
+}
 
 RetrieveInactiveMountPendingQueueRoutine::RetrieveInactiveMountPendingQueueRoutine(log::LogContext& lc,
-                                                                                   catalogue::Catalogue& catalogue,
                                                                                    RelationalDB& pgs,
                                                                                    size_t batchSize,
-                                                                                   uint64_t inactiveTimeLimit)
+                                                                                   uint64_t inactiveTimeLimit,
+                                                                                   uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RetrieveInactiveMountPendingQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void RetrieveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(false /* isArchive */, false /* isRepack */);
-};
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::Retrieve);
+}
 
 RepackRetrieveInactiveMountPendingQueueRoutine::RepackRetrieveInactiveMountPendingQueueRoutine(
   log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
   RelationalDB& pgs,
   size_t batchSize,
-  uint64_t inactiveTimeLimit)
+  uint64_t inactiveTimeLimit,
+  uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackRetrieveInactiveMountPendingQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void RepackRetrieveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(false /* isArchive */, true /* isRepack */);
-};
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::RepackRetrieve);
+}
 
-RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(
-  log::LogContext& lc,
-  catalogue::Catalogue& catalogue,
-  RelationalDB& pgs,
-  size_t batchSize,
-  uint64_t inactiveTimeLimit)
+RepackArchiveInactiveMountPendingQueueRoutine::RepackArchiveInactiveMountPendingQueueRoutine(log::LogContext& lc,
+                                                                                             RelationalDB& pgs,
+                                                                                             size_t batchSize,
+                                                                                             uint64_t inactiveTimeLimit,
+                                                                                             uint32_t softTimeoutSecs)
     : InactiveMountQueueRoutineBase(lc,
-                                    catalogue,
                                     pgs,
                                     batchSize,
                                     "RepackArchiveInactiveMountPendingQueueRoutine",
-                                    inactiveTimeLimit) {}
+                                    inactiveTimeLimit,
+                                    softTimeoutSecs) {}
 
 void RepackArchiveInactiveMountPendingQueueRoutine::execute() {
-  handleInactiveMountPendingQueueRoutine(true /* isArchive */, true /* isRepack */);
-};
+  handleInactiveMountPendingQueueRoutine(schedulerdb::QueueUseCase::RepackArchive);
+}
 
 }  // namespace cta::maintd

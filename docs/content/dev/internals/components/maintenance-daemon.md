@@ -10,6 +10,10 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 `maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 
+A routine with a `soft_timeout_secs` keeps working until it runs out of work or until that budget elapses, so one execution can make several passes. The runner runs it once per cycle either way, which is why `routines.max_cycle_duration_secs` has to be larger than the enabled routines' budgets added together.
+
+A `SIGTERM` is observed between routines and also interrupts the inter-cycle sleep, so shutdown does not have to wait out the sleep interval. A routine already executing is not interrupted.
+
 `maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines.
 
 
@@ -78,6 +82,10 @@ These routines are available with both scheduler backends.
 
 ### PostgreSQL routines
 
+**One routine per table.** A cleanup group spanning several independent tables is registered as one routine per table, each with its own transaction, so a table whose delete fails cannot hold up the others. The table is part of the routine name, which is what logs and the `cta.routine.name` metrics attribute are keyed on.
+
+**A batch that touched no rows is ambiguous.** A check that ran and found nothing means the queue is drained. A batch that failed or rolled back reports zero rows as well, while proving nothing. Only the first may retire a mount's `MOUNT_QUEUE_LAST_FETCH` heartbeat, which is the only record by which a dead mount is rediscovered.
+
 #### Inactive mounts
 
 Active-queue routines move jobs belonging to dead mounts back to the corresponding pending queues, provided reporting has not started. Pending-queue routines clear stale mount assignments so another mount can pick up the jobs. Once cleanup for a `(MOUNT_ID, QUEUE_TYPE)` pair is complete, its `MOUNT_QUEUE_LAST_FETCH` tracking entry is removed.
@@ -99,8 +107,8 @@ See [PostgreSQL Garbage Collection](../shared-state/scheduler-db/postgresql/garb
 
 | Routine | Purpose |
 | --- | --- |
-| `ResubmitInactiveReportingRoutine` | Resets stale `IS_REPORTING` flags so jobs can be picked up for reporting after a reporting process dies. Enabled with the user active-queue cleanup group. |
-| `DeleteOldFailedQueuesRoutine` | Deletes jobs from failed queues after the configured retention period. |
+| `ResubmitInactiveReportingRoutine:<table>` | Resets stale `IS_REPORTING` flags so jobs can be picked up for reporting after a reporting process dies. One instance per active queue table, archive and retrieve. Enabled with the user active-queue cleanup group. |
+| `DeleteOldFailedQueuesRoutine:<table>` | Deletes jobs from one failed queue table after the configured retention period. One instance per failed queue table, so a table whose delete fails does not throttle the others. |
 | `CleanMountLastFetchTimeRoutine` | Deletes old `MOUNT_QUEUE_LAST_FETCH` entries for inactive mounts. |
 | `DeleteExpiredDiskSystemSleepEntriesRoutine` | Deletes expired disk-system sleep entries. Mount decisions already ignore expired entries; this routine removes the leftover rows. |
 
