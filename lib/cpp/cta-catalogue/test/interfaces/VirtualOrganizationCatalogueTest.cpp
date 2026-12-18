@@ -6,8 +6,8 @@
 #include "VirtualOrganizationCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/dataStructures/StorageClass.hpp"

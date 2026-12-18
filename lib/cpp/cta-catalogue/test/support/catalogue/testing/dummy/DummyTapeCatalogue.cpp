@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyTapeCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyTapeCatalogue.hpp"
 
 #include "catalogue/CatalogueItor.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"

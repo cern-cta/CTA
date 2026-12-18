@@ -6,11 +6,11 @@
 #include "MediaTypeCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/MediaType.hpp"
 #include "catalogue/MediaTypeWithLogs.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/dataStructures/VirtualOrganization.hpp"

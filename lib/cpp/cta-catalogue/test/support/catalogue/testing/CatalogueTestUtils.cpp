@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/CatalogueTestUtils.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
 #include "catalogue/CatalogueItor.hpp"

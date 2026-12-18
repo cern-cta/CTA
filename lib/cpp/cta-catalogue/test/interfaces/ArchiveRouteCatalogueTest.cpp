@@ -6,8 +6,8 @@
 #include "ArchiveRouteCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/ArchiveRoute.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"

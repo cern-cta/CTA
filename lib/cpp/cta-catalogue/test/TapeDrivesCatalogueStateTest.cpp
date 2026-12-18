@@ -5,7 +5,7 @@
 
 #include "catalogue/TapeDrivesCatalogueState.hpp"
 
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/DesiredDriveState.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/log/LogContext.hpp"

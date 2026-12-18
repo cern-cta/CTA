@@ -5,7 +5,7 @@
 
 #include "RecallReportPacker.hpp"
 
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/log/StringLogger.hpp"
 #include "scheduler/testingMocks/MockRetrieveJob.hpp"

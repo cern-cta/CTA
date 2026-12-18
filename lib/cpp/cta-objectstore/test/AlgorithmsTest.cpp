@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/JobQueueType.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "objectstore/Agent.hpp"

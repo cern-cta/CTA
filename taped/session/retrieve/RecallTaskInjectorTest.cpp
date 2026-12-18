@@ -7,7 +7,7 @@
 
 #include "DiskWriteThreadPool.hpp"
 #include "TapeReadSingleThread.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/exception/NotImplementedException.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "common/log/StringLogger.hpp"

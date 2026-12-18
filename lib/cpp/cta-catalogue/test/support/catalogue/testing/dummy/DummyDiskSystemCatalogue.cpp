@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyDiskSystemCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyDiskSystemCatalogue.hpp"
 
-#include "catalogue/dummy/DummyDiskInstanceSpaceCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyDiskInstanceSpaceCatalogue.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"
 #include "disk/DiskSystem.hpp"

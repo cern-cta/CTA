@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyFileRecycleLogCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyFileRecycleLogCatalogue.hpp"
 
 #include "catalogue/CatalogueItor.hpp"
 #include "common/exception/Exception.hpp"

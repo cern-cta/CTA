@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyRequesterMountRuleCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyRequesterMountRuleCatalogue.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"

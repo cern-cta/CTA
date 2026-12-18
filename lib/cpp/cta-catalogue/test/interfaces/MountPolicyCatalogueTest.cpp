@@ -6,9 +6,9 @@
 #include "MountPolicyCatalogueTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/MountPolicy.hpp"
 #include "common/log/LogContext.hpp"
 

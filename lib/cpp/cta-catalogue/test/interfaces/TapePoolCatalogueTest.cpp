@@ -6,10 +6,10 @@
 #include "TapePoolCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/MediaType.hpp"
 #include "catalogue/TapePool.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/Constants.hpp"
 #include "common/dataStructures/ArchiveRoute.hpp"
 #include "common/dataStructures/DiskInstance.hpp"

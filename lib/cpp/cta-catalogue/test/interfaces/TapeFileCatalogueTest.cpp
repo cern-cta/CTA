@@ -7,11 +7,11 @@
 
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueItor.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/InsertFileRecycleLog.hpp"
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DeleteArchiveRequest.hpp"
 #include "common/dataStructures/FileRecycleLog.hpp"
 #include "common/dataStructures/RequesterActivityMountRule.hpp"

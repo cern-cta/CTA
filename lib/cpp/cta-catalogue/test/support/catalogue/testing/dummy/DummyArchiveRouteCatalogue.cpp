@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyArchiveRouteCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyArchiveRouteCatalogue.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyDiskInstanceCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyDiskInstanceCatalogue.hpp"
 
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/exception/Exception.hpp"

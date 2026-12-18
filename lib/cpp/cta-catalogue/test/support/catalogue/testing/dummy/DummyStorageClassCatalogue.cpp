@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyStorageClassCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyStorageClassCatalogue.hpp"
 
 #include "common/dataStructures/StorageClass.hpp"
 #include "common/exception/Exception.hpp"

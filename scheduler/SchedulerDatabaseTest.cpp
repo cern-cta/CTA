@@ -5,7 +5,7 @@
 
 #include "scheduler/SchedulerDatabase.hpp"
 
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "scheduler/RetrieveMount.hpp"

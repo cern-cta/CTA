@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyTapePoolCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyTapePoolCatalogue.hpp"
 
 #include "catalogue/TapePool.hpp"
 #include "catalogue/TapePoolSearchCriteria.hpp"

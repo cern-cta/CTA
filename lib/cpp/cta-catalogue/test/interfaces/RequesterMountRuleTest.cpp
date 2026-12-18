@@ -6,9 +6,9 @@
 #include "RequesterMountRuleTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/RequesterActivityMountRule.hpp"
 #include "common/dataStructures/RequesterMountRule.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"

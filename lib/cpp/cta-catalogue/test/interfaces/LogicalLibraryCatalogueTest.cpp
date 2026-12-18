@@ -6,9 +6,9 @@
 #include "LogicalLibraryCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/MediaType.hpp"
 #include "catalogue/TapePool.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/EntryLog.hpp"
 #include "common/dataStructures/LogicalLibrary.hpp"

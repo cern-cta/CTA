@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyVirtualOrganizationCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyVirtualOrganizationCatalogue.hpp"
 
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/dataStructures/VirtualOrganization.hpp"

@@ -6,8 +6,8 @@
 #include "DiskInstanceSpaceCatalogueTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstanceSpace.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/log/LogContext.hpp"

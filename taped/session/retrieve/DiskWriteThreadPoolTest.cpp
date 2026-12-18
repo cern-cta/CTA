@@ -6,7 +6,7 @@
 
 #include "RecallReportPacker.hpp"
 #include "RecallTaskInjector.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/exception/NotImplementedException.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/StringLogger.hpp"

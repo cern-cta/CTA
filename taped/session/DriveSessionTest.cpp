@@ -6,7 +6,7 @@
 #include "taped/session/DriveSession.hpp"
 
 #include "catalogue/TapeDrivesCatalogueState.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/log/StringLogger.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "taped/SchedulerContext.hpp"

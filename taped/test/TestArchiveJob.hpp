@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "scheduler/ArchiveJob.hpp"
 
 namespace unitTests {

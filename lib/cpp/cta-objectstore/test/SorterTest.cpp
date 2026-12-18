@@ -6,7 +6,7 @@
 #include "objectstore/Sorter.hpp"
 
 #include "ObjectStoreFixture.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/log/DummyLogger.hpp"

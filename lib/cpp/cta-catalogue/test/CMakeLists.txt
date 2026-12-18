@@ -2,30 +2,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_library(cta-catalogue-test-support STATIC
-  support/catalogue/CatalogueTestUtils.cpp
-  support/catalogue/dummy/DummyAdminUserCatalogue.cpp
-  support/catalogue/dummy/DummyArchiveFileCatalogue.cpp
-  support/catalogue/dummy/DummyArchiveRouteCatalogue.cpp
-  support/catalogue/dummy/DummyCatalogue.cpp
-  support/catalogue/dummy/DummyDiskInstanceCatalogue.cpp
-  support/catalogue/dummy/DummyDiskInstanceSpaceCatalogue.cpp
-  support/catalogue/dummy/DummyDiskSystemCatalogue.cpp
-  support/catalogue/dummy/DummyDriveConfigCatalogue.cpp
-  support/catalogue/dummy/DummyDriveStateCatalogue.cpp
-  support/catalogue/dummy/DummyFileRecycleLogCatalogue.cpp
-  support/catalogue/dummy/DummyLogicalLibraryCatalogue.cpp
-  support/catalogue/dummy/DummyMediaTypeCatalogue.cpp
-  support/catalogue/dummy/DummyMountPolicyCatalogue.cpp
-  support/catalogue/dummy/DummyRequesterActivityMountRuleCatalogue.cpp
-  support/catalogue/dummy/DummyRequesterGroupMountRuleCatalogue.cpp
-  support/catalogue/dummy/DummyRequesterMountRuleCatalogue.cpp
-  support/catalogue/dummy/DummySchemaCatalogue.cpp
-  support/catalogue/dummy/DummyStorageClassCatalogue.cpp
-  support/catalogue/dummy/DummyTapeCatalogue.cpp
-  support/catalogue/dummy/DummyTapeFileCatalogue.cpp
-  support/catalogue/dummy/DummyTapePoolCatalogue.cpp
-  support/catalogue/dummy/DummyVirtualOrganizationCatalogue.cpp
+  support/catalogue/testing/CatalogueTestUtils.cpp
+  support/catalogue/testing/dummy/DummyAdminUserCatalogue.cpp
+  support/catalogue/testing/dummy/DummyArchiveFileCatalogue.cpp
+  support/catalogue/testing/dummy/DummyArchiveRouteCatalogue.cpp
+  support/catalogue/testing/dummy/DummyCatalogue.cpp
+  support/catalogue/testing/dummy/DummyDiskInstanceCatalogue.cpp
+  support/catalogue/testing/dummy/DummyDiskInstanceSpaceCatalogue.cpp
+  support/catalogue/testing/dummy/DummyDiskSystemCatalogue.cpp
+  support/catalogue/testing/dummy/DummyDriveConfigCatalogue.cpp
+  support/catalogue/testing/dummy/DummyDriveStateCatalogue.cpp
+  support/catalogue/testing/dummy/DummyFileRecycleLogCatalogue.cpp
+  support/catalogue/testing/dummy/DummyLogicalLibraryCatalogue.cpp
+  support/catalogue/testing/dummy/DummyMediaTypeCatalogue.cpp
+  support/catalogue/testing/dummy/DummyMountPolicyCatalogue.cpp
+  support/catalogue/testing/dummy/DummyRequesterActivityMountRuleCatalogue.cpp
+  support/catalogue/testing/dummy/DummyRequesterGroupMountRuleCatalogue.cpp
+  support/catalogue/testing/dummy/DummyRequesterMountRuleCatalogue.cpp
+  support/catalogue/testing/dummy/DummySchemaCatalogue.cpp
+  support/catalogue/testing/dummy/DummyStorageClassCatalogue.cpp
+  support/catalogue/testing/dummy/DummyTapeCatalogue.cpp
+  support/catalogue/testing/dummy/DummyTapeFileCatalogue.cpp
+  support/catalogue/testing/dummy/DummyTapePoolCatalogue.cpp
+  support/catalogue/testing/dummy/DummyVirtualOrganizationCatalogue.cpp
 )
+# Expose shared test helpers under catalogue/testing/ to targets linking this library.
 target_include_directories(cta-catalogue-test-support PUBLIC support)
 target_link_libraries(cta-catalogue-test-support PUBLIC ctacatalogue)
 

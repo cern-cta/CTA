@@ -6,8 +6,8 @@
 #include "DiskSystemCatalogueTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
+#include "catalogue/testing/CatalogueTestUtils.hpp"
 #include "common/log/LogContext.hpp"
 #include "disk/DiskSystem.hpp"
 

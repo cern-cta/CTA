@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyMediaTypeCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyMediaTypeCatalogue.hpp"
 
 #include "catalogue/MediaType.hpp"
 #include "catalogue/MediaTypeWithLogs.hpp"

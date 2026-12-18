@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyDriveStateCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyDriveStateCatalogue.hpp"
 
 #include "catalogue/CatalogueExceptions.hpp"
 #include "common/dataStructures/DesiredDriveState.hpp"

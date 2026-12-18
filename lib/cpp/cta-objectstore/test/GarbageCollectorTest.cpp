@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyCatalogue.hpp"
-#include "catalogue/dummy/DummyTapeCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyTapeCatalogue.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/dataStructures/JobQueueType.hpp"
 #include "common/exception/Exception.hpp"

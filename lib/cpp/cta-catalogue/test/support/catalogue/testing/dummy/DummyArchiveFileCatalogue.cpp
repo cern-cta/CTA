@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/dummy/DummyArchiveFileCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyArchiveFileCatalogue.hpp"
 
 #include "catalogue/CatalogueItor.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
