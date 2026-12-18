@@ -972,9 +972,11 @@ VALUES )SQL";
    * STATUS becomes AJS_ToReportToRepackForSuccess, or ReadyForDeletion for a
    * REQUEST_JOB_COUNT=1 row. For a multi-copy file, the whole (REPACK_REQUEST_ID,
    * ARCHIVE_FILE_ID) group moves to ReadyForDeletion only when all its copies have the success
-   * status. This function does not touch a sibling that did not settle, or that failed. A group
-   * with a permanent failure goes to moveFailedRepackJobBatchToFailedQueueTable() instead, with
-   * its successes (docs: pgsched failure-handling.md, "Who fails together").
+   * status. A FOR UPDATE lock protects that count, so two copies that settle at the same time
+   * run one after the other. This function does not touch a sibling that did not settle, or
+   * that failed. A group with a permanent failure goes to
+   * moveFailedRepackJobBatchToFailedQueueTable() instead, with its successes
+   * (docs: pgsched failure-handling.md, "Who fails together").
    *
    * See the definition for the invariant this relies on, and for the concurrency it does not cover.
    *

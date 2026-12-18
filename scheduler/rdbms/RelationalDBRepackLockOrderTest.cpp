@@ -21,8 +21,8 @@ namespace unitTests {
 // Two-connection regression test for the lock order of updateRepackRequestsProgress(): a batch
 // spanning several repack requests must lock their tracking rows in REPACK_REQUEST_ID order
 // (ORDER BY before FOR NO KEY UPDATE), or two concurrent batches over overlapping requests can
-// deadlock A-then-B against B-then-A. Connection 1 pre-locks the HIGHER id - where an ordered
-// worker comes to wait - so once the worker blocks, a NOWAIT probe of the LOWER id must fail
+// deadlock A-then-B against B-then-A. Connection 1 pre-locks the HIGHER id, where an ordered
+// worker comes to wait, so once the worker blocks, a NOWAIT probe of the LOWER id must fail
 // (the ordered worker already holds it). An unordered worker waiting on the higher id would hold
 // nothing, the probe would succeed, and a deadlock-aborted batch would additionally fail the
 // final counter checks.
@@ -93,7 +93,7 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
     ASSERT_TRUE(rset.next());
   }
 
-  // The worker transforms both rows and updates both tracking rows in one transaction - the
+  // The worker transforms both rows and updates both tracking rows in one transaction: the
   // production path through updateRepackRequestsProgress(). It must block on the higher id.
   // catch (...) so an unexpected exception fails this test via the counter checks below instead
   // of escaping the thread and std::terminate()ing the whole test binary.
@@ -106,7 +106,7 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
   });
 
   // Wait until a session blocked BY conn1 sits in a row-lock wait (no gtest assertions while the
-  // thread runs and locks are held - every exit path below must still rollback and join).
+  // thread runs and locks are held: every exit path below must still rollback and join).
   // Polled from a separate autocommit connection: activity views are snapshotted per transaction,
   // so polling inside conn1's open transaction would keep re-reading the first poll's snapshot.
   // pg_blocking_pids() scopes the wait to OUR worker, not any unrelated session's.
@@ -147,7 +147,7 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
   EXPECT_TRUE(probeThrew) << "worker waited on the higher REPACK_REQUEST_ID without holding the lower one - "
                              "tracking-row locks are not taken in id order";
 
-  // Both requests credited - this would also catch a deadlock-aborted batch.
+  // Both requests credited: this would also catch a deadlock-aborted batch.
   {
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt("SELECT RETRIEVED_FILES FROM REPACK_REQUEST_TRACKING "
@@ -270,12 +270,12 @@ TEST_P(RelationalDBTest, repackRetrieveRequestRejectsDestinationPoolNameWithComm
 }
 
 // The failure sweep and the success batch both touch the same REPACK_REQUEST_TRACKING row and -
-// for a swept successful sibling - the same REPACK_REQUEST_DESTINATION_STATISTICS row. PostgreSQL
+// for a swept successful sibling: the same REPACK_REQUEST_DESTINATION_STATISTICS row. PostgreSQL
 // gives no ordering guarantee for the success path's UPSERT_DEST data-modifying CTE relative to
 // its tracking UPDATE, so both paths take the tracking-row lock explicitly FIRST and only then
 // touch destination rows. This test holds the tracking row from a second connection while the
 // failure sweep runs: the sweep must block on the tracking row WITHOUT already holding the
-// destination row - holding it (an upsert-first order) is exactly the AB-BA half that deadlocks
+// destination row, holding it (an upsert-first order) is exactly the AB-BA half that deadlocks
 // (40P01) against a success batch holding tracking and waiting on that same destination row.
 TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationStatistics) {
   using namespace cta;
@@ -371,7 +371,7 @@ TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationSta
     } catch (...) {}
   });
 
-  // Wait until a session blocked BY conn1 sits in a row-lock wait - same technique as
+  // Wait until a session blocked BY conn1 sits in a row-lock wait: same technique as
   // repackProgressBatchLocksTrackingRowsInRequestIdOrder above (fresh autocommit connection,
   // pg_blocking_pids scoped to our blocker).
   bool sawLockWait = false;
@@ -394,7 +394,7 @@ TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationSta
   // While the sweep waits on the tracking row it must NOT already hold the destination row: the
   // success batch (which holds tracking, like conn1 here) takes it next, and NOWAIT proves it is
   // free. A sweep that upserted the destination row before locking tracking makes this probe
-  // throw lock_not_available - the AB-BA deadlock this test guards against.
+  // throw lock_not_available: the AB-BA deadlock this test guards against.
   bool destRowWasFree = false;
   if (sawLockWait) {
     try {

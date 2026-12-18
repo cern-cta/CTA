@@ -1681,7 +1681,7 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   }
 
   if (statUpdates.empty()) {
-    // Nothing moved, or nothing changed enough to update progress - no disk work needed either.
+    // Nothing moved, or nothing changed enough to update progress, so no disk work is needed either.
     return ret;
   }
 
@@ -1690,7 +1690,7 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   // ------------------------------------------
   // Best-effort, same as deleteDiskFiles()/the buffer rmdir() below: the scheduler progress this
   // batch computed is already durable at this point regardless of what happens here, and nothing
-  // about marking a tape dirty can be meaningfully retried by replaying this whole function - a
+  // about marking a tape dirty can be meaningfully retried by replaying this whole function: a
   // failure here is logged and left for the operator, not retried inline.
   for (const auto& vid : vidsToMarkDirty) {
     try {
@@ -1745,11 +1745,10 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
   std::vector<uint64_t> flcnts;
   std::vector<uint64_t> flbytes;
   std::vector<uint64_t> prevcnts;
-  // The queue move and the counter update commit together, in this one transaction - there is no
-  // disk I/O for a retrieve failure to run in between (unlike the archive equivalent's
-  // deleteDiskFiles()), so nothing stops them sharing one commit. Splitting them, as this used to,
-  // left a crash window where the move was durable but the counts it should have carried into
-  // REPACK_REQUEST_TRACKING never landed - permanently short, since nothing revisits an
+  // The queue move and the counter update commit together, in this one transaction: a retrieve
+  // failure has no disk I/O to run in between, unlike the archive equivalent's deleteDiskFiles(),
+  // so nothing stops them sharing one commit. They have to share it, because a crash between the
+  // two would leave the move durable and its counts never applied, and nothing revisits an
   // already-moved row to re-apply a missed count.
   try {
     auto batch_rset = schedulerdb::postgres::RetrieveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(
