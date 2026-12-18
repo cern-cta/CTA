@@ -56,7 +56,9 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 30.
     soft_timeout_secs = 30
 
-    # Pause in milliseconds between iterations; 0 means no pause.
+    # Pause in milliseconds between reporting rounds; 0 means no pause.
+    # A throttle, not a pacing knob: raise it only if the disk system cannot absorb reports as fast
+    # as this routine pulls them out of the database.
     # Type: integer; default: 0.
     iter_sleep_ms = 0
 
@@ -70,7 +72,9 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 30.
     soft_timeout_secs = 30
 
-    # Pause in milliseconds between iterations; 0 means no pause.
+    # Pause in milliseconds between reporting rounds; 0 means no pause.
+    # A throttle, not a pacing knob: raise it only if the disk system cannot absorb reports as fast
+    # as this routine pulls them out of the database.
     # Type: integer; default: 0.
     iter_sleep_ms = 0
 

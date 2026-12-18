@@ -20,6 +20,9 @@ namespace cta::maintd {
 struct DiskReportRoutineConfig final {
   uint32_t batch_size = 500;
   uint32_t soft_timeout_secs = 30;
+  /// Throttle, off by default: a pause between reporting rounds so a large backlog is handed to EOS
+  /// at a rate it can absorb. It matters for the PostgreSQL scheduler, whose reporting routine can
+  /// pull an avalanche of jobs out of the database faster than the disk system will take them.
   uint32_t iter_sleep_ms = 0;
 
   static constexpr std::size_t memberCount() { return 3; }
