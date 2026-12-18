@@ -245,7 +245,7 @@ test-cta-rpm-install:
       when: on_success
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
-        - tools/cta-release/**/*
+        - tools/cta-versionlock/**/*
         - tools/cta-udev/**/*
         - project.json
         - packaging/**/*

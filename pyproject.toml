@@ -136,8 +136,8 @@
   # Keep these helpers compatible with the Python installed in their runtime environments.
   [tool.ruff.per-file-target-version]
     # Installed cta-udev and cta-versionlock use /usr/bin/python3 (Python 3.9 on EL9).
-    "tools/cta-udev/**/*.py"    = "py39"
-    "tools/cta-release/**/*.py" = "py39"
+    "tools/cta-udev/**/*.py"        = "py39"
+    "tools/cta-versionlock/**/*.py" = "py39"
     # Native builds and the host-side launcher use distribution Python.
     "scripts/build/**/*.py"                                 = "py39"
     "scripts/project-json/**/*.py"                          = "py39"
@@ -246,7 +246,7 @@
   # Pyright selects the first matching directory, so keep the repository fallback last.
   executionEnvironments = [
     { root = "tools/cta-udev", pythonVersion = "3.9" },
-    { root = "tools/cta-release", pythonVersion = "3.9" },
+    { root = "tools/cta-versionlock", pythonVersion = "3.9" },
     { root = "scripts/build", pythonVersion = "3.9" },
     { root = "scripts/project-json", pythonVersion = "3.9" },
     { root = "lib/cpp/cta-catalogue-embedded-schema/scripts", pythonVersion = "3.9" },
