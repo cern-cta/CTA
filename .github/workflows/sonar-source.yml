@@ -109,13 +109,13 @@ jobs:
 
       - name: Run build-wrapper
         run: |
-          XROOTD_SSI_PROTOBUF_INTERFACE_VERSION=$(git -C lib/protobuf/external/xrootd-ssi-protobuf-interface describe --tags --abbrev=0)
+          CTA_PROTO_VERSION=$(git -C lib/schemas/cta-proto --git-dir=.git describe --tags --always)
           dnf config-manager --set-enabled crb
           dnf builddep --nogpgcheck -y build/${PLATFORM}/RPM/SRPMS/*
           cmake -S . -B "build/${PLATFORM}" \
             -DCTA_BUILD_MODE:STRING=compile \
             -DCTA_VERSION:STRING="${CTA_PACKAGE_VERSION}" \
-            -DXROOTD_SSI_PROTOBUF_INTERFACE_VERSION:STRING="${XROOTD_SSI_PROTOBUF_INTERFACE_VERSION}" \
+            -DCTA_PROTO_VERSION:STRING="${CTA_PROTO_VERSION}" \
             -DCTA_USE_PGSCHED:BOOL="${CTA_USE_PGSCHED}" \
             -DCTA_WITH_ORACLE:BOOL="${CTA_WITH_ORACLE}" \
             -DCTA_RUN_UNIT_TESTS:BOOL=OFF

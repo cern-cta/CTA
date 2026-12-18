@@ -25,7 +25,7 @@ usage() {
   echo "  --cmake-build-type <type>               Release, Debug, RelWithDebInfo, or MinSizeRel."
   echo
   echo "Required for binary and all:"
-  echo "  --xrootd-ssi-version <version>          XRootD SSI protobuf interface version."
+  echo "  --cta-proto-version <version>           cta-proto version."
   echo
   echo "General options:"
   echo "  -j, --jobs <number>                     Number of parallel build jobs."
@@ -72,7 +72,7 @@ build_generator=""
 cta_version=""
 scheduler_type=""
 cmake_build_type=""
-xrootd_ssi_version=""
+cta_proto_version=""
 source_package_dir=""
 
 num_jobs=$(nproc --ignore=2)
@@ -95,7 +95,7 @@ sbom_path=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-dir | --build-generator | --scheduler-type | --cta-version | \
-      --cmake-build-type | --xrootd-ssi-version | --source-package-dir | -j | --jobs | --oracle-support |\
+      --cmake-build-type | --cta-proto-version | --source-package-dir | -j | --jobs | --oracle-support |\
       --sanitizers | --sbom-path)
       [[ $# -gt 1 ]] || error_usage "$1 requires an argument"
       option="$1"
@@ -108,7 +108,7 @@ while [[ $# -gt 0 ]]; do
         --scheduler-type) scheduler_type="$value" ;;
         --cta-version) cta_version="$value" ;;
         --cmake-build-type) cmake_build_type="$value" ;;
-        --xrootd-ssi-version) xrootd_ssi_version="$value" ;;
+        --cta-proto-version) cta_proto_version="$value" ;;
         --source-package-dir) source_package_dir=$(realpath -m "$value") ;;
         -j | --jobs) num_jobs="$value" ;;
         --oracle-support)
@@ -162,8 +162,8 @@ if [[ "$build_generator" != "Ninja" && "$build_generator" != "Unix Makefiles" ]]
   log_warn "Build generator $build_generator is not officially supported. Compilation might not succeed."
 fi
 
-if [[ "$command" != "source" && "$command" != "deps" && -z "$xrootd_ssi_version" ]]; then
-  die_usage "Missing mandatory argument --xrootd-ssi-version"
+if [[ "$command" != "source" && "$command" != "deps" && -z "$cta_proto_version" ]]; then
+  die_usage "Missing mandatory argument --cta-proto-version"
 fi
 if [[ ( "$command" == "source" || "$command" == "deps" ) && "$skip_cmake" == true ]]; then
   die_usage "--skip-cmake is only valid with binary"
@@ -263,8 +263,8 @@ configure_build() {
     -D "CTA_USE_PGSCHED:BOOL=$([[ "$scheduler_type" == pgsched ]] && echo ON || echo OFF)"
     -D "JOBS_COUNT:INT=${num_jobs}"
   )
-  if [[ -n "$xrootd_ssi_version" ]]; then
-    cmake_options+=(-D "XROOTD_SSI_PROTOBUF_INTERFACE_VERSION:STRING=${xrootd_ssi_version}")
+  if [[ -n "$cta_proto_version" ]]; then
+    cmake_options+=(-D "CTA_PROTO_VERSION:STRING=${cta_proto_version}")
   fi
 
   if [[ "$package_mode" == "binary" ]]; then

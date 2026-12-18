@@ -151,11 +151,11 @@ void toProto(const common::dataStructures::PhysicalLibrary& library,
 
 /// @brief What the version command reports: the versions of the client and of the server, and of the catalogue
 struct VersionInfo {
-  /// @brief Versions of one side: the CTA version and the version of the xrootd-ssi-protobuf-interface
+  /// @brief Versions of one side: the CTA version and the version of the cta-proto
   struct Versions {
     /// CTA version, major.minor
     std::string ctaVersion;
-    /// xrootd-ssi-protobuf-interface version/tag
+    /// cta-proto tag
     std::string protobufTag;
   };
 

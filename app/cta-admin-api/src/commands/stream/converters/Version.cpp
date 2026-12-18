@@ -20,7 +20,7 @@ VersionInfo loadVersion(catalogue::Catalogue& catalogue,
   versionInfo.client.protobufTag = adminCmd.protobuf_tag();
 
   versionInfo.server.ctaVersion = CTA_VERSION;
-  versionInfo.server.protobufTag = XROOTD_SSI_PROTOBUF_INTERFACE_VERSION;
+  versionInfo.server.protobufTag = CTA_PROTO_VERSION;
 
   const auto schemaVersion = catalogue.Schema()->getSchemaVersion();
   versionInfo.catalogueConnectionString = catalogueConnString;

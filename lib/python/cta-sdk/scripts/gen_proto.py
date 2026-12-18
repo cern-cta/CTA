@@ -19,7 +19,7 @@ from pathlib import Path
 from grpc_tools import protoc
 
 ROOT = Path(__file__).parent.parent.resolve()
-PROTO_DIRS = [ROOT.parents[1] / "protobuf" / "external" / "xrootd-ssi-protobuf-interface" / "eos_cta" / "protobuf"]
+PROTO_DIRS = [ROOT.parents[1] / "schemas" / "cta-proto" / "cta"]
 OUT_DIR = ROOT / "src" / "cta" / "sdk" / "client" / "grpc" / "protobuf_generated"
 
 
@@ -28,7 +28,7 @@ def ensure_submodule() -> None:
     if not any(PROTO_DIRS[0].glob("*.proto")):
         raise RuntimeError(
             "Missing CTA protocol sources. Run git submodule update --init "
-            "lib/protobuf/external/xrootd-ssi-protobuf-interface from the repository root."
+            "lib/schemas/cta-proto from the repository root."
         )
 
 

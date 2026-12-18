@@ -32,7 +32,6 @@ Copyright: 2024 CERN
 License: GPL-3.0-or-later
 
 Files: cmake/FindProtobuf3.cmake
- lib/protobuf/external/xrootd-ssi-protobuf-interface/test/cmake/FindProtobuf3.cmake
 Copyright: 2008 Esben Mose Hansen, Ange Optimization ApS
  2009 Kitware, Inc.
  2009-2011 Philip Lowman <philip@yhbt.com>

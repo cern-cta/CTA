@@ -152,6 +152,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
 endif()
 
 # Share version metadata with packaging; create its library only in compile mode.
+set(CTA_PROTO_DIR "${PROJECT_SOURCE_DIR}/lib/schemas/cta-proto")
 include(cmake/CTAVersions.cmake)
 
 # -----------------------------------------------------------------------------
@@ -204,11 +205,6 @@ if(CTA_BUILD_MODE STREQUAL "compile")
     find_package(librados2 REQUIRED)
   endif()
 
-  #
-  # Location of git submodule containing the XRootD SSI Protocol Buffer bindings
-  #
-  set(XRD_SSI_PB_DIR ${PROJECT_SOURCE_DIR}/lib/protobuf/external/xrootd-ssi-protobuf-interface)
-
   # ---------------------------------------------------------------------------
   # Components
   # ---------------------------------------------------------------------------
@@ -260,7 +256,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   # to project.json and git without them, which fails in the packaging builds (an extracted source tree, without git).
   list(APPEND CTA_RUST_BUILD_ENV
     "CTA_VERSION=${CTA_VERSION}"
-    "XROOTD_SSI_PROTOBUF_INTERFACE_VERSION=${XROOTD_SSI_PROTOBUF_INTERFACE_VERSION}")
+    "CTA_PROTO_VERSION=${CTA_PROTO_VERSION}")
   foreach(crate IN LISTS CTA_RUST_CRATES)
     corrosion_set_env_vars(${crate} ${CTA_RUST_BUILD_ENV})
   endforeach()

@@ -51,7 +51,7 @@
         - "ci/docker/pipeline/**/*"
         - "ci/docs/**/*"
         - "ci/project-json/schema.json"
-        - "lib/protobuf/external/xrootd-ssi-protobuf-interface"
+        - "lib/schemas/cta-proto"
         - "lib/python/**/*"
         - "lib/schemas/logging/**/*"
         - "version.cpp.in"
@@ -66,4 +66,4 @@
     GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.merge-train-guard, before_script]
-    - git submodule update --init lib/protobuf/external/xrootd-ssi-protobuf-interface
+    - git submodule update --init lib/schemas/cta-proto

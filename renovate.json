@@ -44,7 +44,8 @@
     "ci/build/development/**",
     "lib/schemas/cta-catalogue-schema/**",
     "common/jwt-cpp/**",
-    "lib/protobuf/external/**"
+    "lib/protobuf/external/**",
+    "lib/schemas/cta-proto/**"
   ],
   "dockerfile": {
     "managerFilePatterns": [

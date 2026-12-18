@@ -16,7 +16,7 @@ See the [Python API reference](../../../api/python/index.md) for classes and fun
 Run from the repository root:
 
 ```bash
-git submodule update --init lib/protobuf/external/xrootd-ssi-protobuf-interface
+git submodule update --init lib/schemas/cta-proto
 uv sync --locked --all-packages --all-extras --group dev
 uv run --no-sync cta --help
 ```

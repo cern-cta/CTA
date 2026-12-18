@@ -19,7 +19,8 @@ CtaRpcImpl::Delete()       | processDELETE()
 CtaRpcImpl::Retrieve()     | processPREPARE()
 CtaRpcImpl::CancelRetrieve | processABORT_PREPARE()
 
-Processing the request message is done by the process method of the `RequestMessage` class (defined in XrdSsiCtaRequestMessage) and handling of the request is done by the methods defined in the `WorkFlowEvent` class, which fill in the response:
+The `WorkFlowEvent` methods populate the response.
+
 ```mermaid
 classDiagram
 class WorkFlowEvent {

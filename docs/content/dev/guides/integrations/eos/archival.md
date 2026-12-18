@@ -84,21 +84,9 @@ else if (gOFS->mTapeEnabled && method == "proto") {
 }
 ```
 
-The `sync::create` workflow event is handled by `WFE::Job::HandleProtoMethodCreateEvent()`. This method populates a Google
-Protocol Buffer with the file metadata and sends it to CTA using the [XRootD SSIv2](http://xrootd.org/doc/dev42/ssi_reference.htm)
-protocol.
-
-The protocol buffer message format is defined in the Git submodule [xrootd-ssi-protobuf-interface](https://gitlab.cern.ch/eos/xrootd-ssi-protobuf-interface),
-which is shared by EOS and CTA.
-
-The SSI Protobuf wrapper API is also implemented in this submodule. The `Send()` method sends a protocol buffer across the
-SSI transport layer and  adds synchronisation to the asynchronous SSI protocol. It is called from `WFE::Job::SendProtoWFRequest()`:
-
-```
-service.Send(request, response);
-```
-
-The `request` message contains the file metadata, including the Storage Class (inherited from the directory if not explicitly defined).
+`WFE::Job::HandleProtoMethodCreateEvent()` handles the `sync::create` workflow event.
+EOS sends a gRPC request to the CTA Workflow Frontend using the message definitions in [cta-proto](https://gitlab.cern.ch/cta/cta-proto).
+The request contains the file metadata, including the Storage Class inherited from the directory unless explicitly set on the file.
 
 #### CTA Frontend
 

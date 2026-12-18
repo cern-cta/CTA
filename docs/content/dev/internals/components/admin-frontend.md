@@ -32,8 +32,6 @@ flowchart LR
   H --> I[CtaAdminServerWriteReactor]
 ```
 
-<!-- void RequestMessage::process(const cta::xrd::Request& request, cta::xrd::Response& response, XrdSsiStream*& stream) -->
-
 <!-- ```mermaid
 classDiagram
 class FrontendService {

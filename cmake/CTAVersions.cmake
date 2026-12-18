@@ -11,8 +11,21 @@ if(NOT CTA_VERSION MATCHES "^[A-Za-z0-9._+~^]+-[A-Za-z0-9._+~^]+$")
     "using only letters, numbers, '.', '_', '+', '~', or '^'; for example 6~dev1-1.")
 endif()
 
-set(XROOTD_SSI_PROTOBUF_INTERFACE_VERSION "v0.0" CACHE STRING
-  "XRootD SSI protobuf interface version")
+set(CTA_PROTO_VERSION "" CACHE STRING "Override the version detected from the cta-proto checkout")
+if(CTA_PROTO_VERSION STREQUAL "")
+  # Keep the detected version out of the cache so reconfiguration picks up submodule changes.
+  execute_process(
+    COMMAND git --git-dir=.git describe --tags --always
+    WORKING_DIRECTORY "${CTA_PROTO_DIR}"
+    OUTPUT_VARIABLE CTA_PROTO_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+  )
+  if(CTA_PROTO_VERSION STREQUAL "")
+    message(WARNING "Could not determine the cta-proto version in ${CTA_PROTO_DIR}. Set -DCTA_PROTO_VERSION to supply it.")
+    set(CTA_PROTO_VERSION "unknown")
+  endif()
+endif()
 
 # Catalogue Schema Version
 set(CTA_CATALOGUE_SCHEMA_DIR ${PROJECT_SOURCE_DIR}/lib/schemas/cta-catalogue-schema)

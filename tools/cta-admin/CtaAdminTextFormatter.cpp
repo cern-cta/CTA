@@ -1084,9 +1084,9 @@ void TextFormatter::print(const VirtualOrganizationLsItem& vols_item) {
 void TextFormatter::printVersionHeader() {
   push_back("HEADER");
   push_back("CTA Admin",
-            "Client xrd-ssi-protobuf",
+            "Client cta-proto",
             "CTA Frontend",
-            "Server xrd-ssi-protobuf",
+            "Server cta-proto",
             "Catalogue Schema",
             "DB Connection String",
             "Instance Name",

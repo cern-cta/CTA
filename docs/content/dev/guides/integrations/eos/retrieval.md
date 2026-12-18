@@ -69,7 +69,7 @@ standard XRootD FileSystem call, which passes it to the MGM OFS plugin. Here the
 
 1. Check if the file exists and the requester has permission to retrieve it. If not, skip it and move to next file.
 1. Dispatch the file to a handler function in the EOS WorkFlow Engine (WFE): `WFE::Job::HandleProtoMethodPrepareEvent()`
-1. The WFE handler function generates a Google protocol buffer which is transmitted to the CTA Frontend (across the SSI interface).
+1. The WFE handler function sends a gRPC request to the CTA Workflow Frontend.
 This call returns synchronously with success or an error message for each file.
 1. If there is an error for any file, skip it and move to the next file
 
