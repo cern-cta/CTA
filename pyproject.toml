@@ -98,7 +98,7 @@
     "tmp/*",
     ".venv/*",
     "**/venv/*",
-    "lib/protobuf/external/*",
+    "lib/schemas/eos-grpc-proto/*",
     "lib/schemas/cta-proto/*",
   ]
 
@@ -121,7 +121,7 @@
   extend-exclude = [
     "tmp",
     "**/protobuf_generated",
-    "lib/protobuf/external",
+    "lib/schemas/eos-grpc-proto",
     "lib/schemas/cta-proto",
     "lib/schemas/cta-catalogue-schema",
     "common/jwt-cpp",
@@ -253,7 +253,7 @@
     "build",
     "tmp",
     "**/protobuf_generated",
-    "lib/protobuf/external",
+    "lib/schemas/eos-grpc-proto",
     "lib/schemas/cta-proto",
     "lib/schemas/cta-catalogue-schema",
     "common/jwt-cpp",

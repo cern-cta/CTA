@@ -60,7 +60,7 @@ flowchart LR
 
 Parsing remains available without expansion, including for already-resolved text and literal data such as JWT revocation files.
 
-The only thing the developer needs to take care of is that the structure of the config struct matches the structure of TOML files. Both in terms of types and in terms of hierarchy and names. See e.g. `maintd/` for an example of what this looks like.
+The only thing the developer needs to take care of is that the structure of the config struct matches the structure of TOML files. Both in terms of types and in terms of hierarchy and names. See e.g. `app/cta-maintd/` for an example of what this looks like.
 
 Configuration checking is split into three layers with distinct responsibilities:
 
@@ -324,4 +324,4 @@ Leaving the live file absent is intentional: a fresh installation then fails clo
 - `test/ApplicationTest.cpp`: application integration tests.
 - `test/config/`, `test/cli/`, `test/signals/`, and `test/health/`: focused tests of the shared infrastructure.
 
-Paths above are relative to `lib/cpp/cta-runtime/`. When changing lifecycle behavior, cover startup failure, shutdown, and cleanup in the affected tests. Use `maintd/` as a working application example. Packaging and deployment rules belong in [RPM SPEC and Service Integration](../guides/conventions/rpm-packaging.md).
+Paths above are relative to `lib/cpp/cta-runtime/`. When changing lifecycle behavior, cover startup failure, shutdown, and cleanup in the affected tests. Use `app/cta-maintd/` as a working application example. Packaging and deployment rules belong in [RPM SPEC and Service Integration](../guides/conventions/rpm-packaging.md).

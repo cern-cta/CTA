@@ -8,13 +8,13 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
+`app/cta-maintd/src/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
 
 A routine with a `soft_timeout_secs` keeps working until it runs out of work or until that budget elapses, so one execution can make several passes. The runner runs it once per cycle either way, which is why `routines.max_cycle_duration_secs` has to be larger than the enabled routines' budgets added together.
 
 A `SIGTERM` is observed between routines and also interrupts the inter-cycle sleep, so shutdown does not have to wait out the sleep interval. A routine already executing is not interrupted.
 
-`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines.
+`app/cta-maintd/src/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `app/cta-maintd/src/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines.
 
 
 ```mermaid
@@ -60,7 +60,7 @@ classDef hidden display: none;
 
 ## Routine inventory
 
-The tables below list all concrete routines registered by `RoutineRunnerFactory`. Configuration controls which routines or groups are enabled and supplies batch sizes, timeouts, and retention limits. See `maintd/MaintdConfig.hpp` and [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md) for these settings.
+The tables below list all concrete routines registered by `RoutineRunnerFactory`. Configuration controls which routines or groups are enabled and supplies batch sizes, timeouts, and retention limits. See `app/cta-maintd/src/MaintdConfig.hpp` and [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md) for these settings.
 
 ### Shared routines
 

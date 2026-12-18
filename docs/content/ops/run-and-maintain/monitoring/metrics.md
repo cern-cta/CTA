@@ -176,6 +176,6 @@ Configure histogram boundaries in each metric's unit, as listed in [Supported Me
 
     ```yaml
     --8<--
-    lib/telemetry/cta-otel.example.yaml
+    lib/cpp/cta-telemetry/cta-otel.example.yaml
     --8<--
     ```

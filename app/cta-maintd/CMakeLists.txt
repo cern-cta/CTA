@@ -1,21 +1,23 @@
 # SPDX-FileCopyrightText: 2021 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-add_subdirectory(routines/disk)
-add_subdirectory(routines/repack)
+include_directories(${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+add_subdirectory(src/routines/disk)
+add_subdirectory(src/routines/repack)
 
 add_library(ctamaintd
-  MaintdApp.cpp
-  RoutineRunner.cpp
-  RoutineRunnerFactory.cpp
+  src/MaintdApp.cpp
+  src/RoutineRunner.cpp
+  src/RoutineRunnerFactory.cpp
 )
 
 
 if(NOT CTA_USE_PGSCHED)
-    add_subdirectory(routines/scheduler/objectstore)
+    add_subdirectory(src/routines/scheduler/objectstore)
     set(SCHEDROUTINES ctaosdbroutines)
 else()
-    add_subdirectory(routines/scheduler/rdbms)
+    add_subdirectory(src/routines/scheduler/rdbms)
     set(SCHEDROUTINES ctardbroutines)
 endif()
 
@@ -32,8 +34,8 @@ target_link_libraries(ctamaintd
 )
 
 add_library(ctamaintdunittests SHARED
-  MaintdConfigTest.cpp
-  RoutineRunnerTest.cpp
+  test/MaintdConfigTest.cpp
+  test/RoutineRunnerTest.cpp
 )
 target_link_libraries(ctamaintdunittests
   ctacommon
@@ -46,7 +48,7 @@ if(CTA_BUILD_TEST_PACKAGES)
   install(TARGETS ctamaintdunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})
 endif()
 
-add_executable (cta-maintd cta-maintd.cpp)
+add_executable (cta-maintd src/cta-maintd.cpp)
 target_link_libraries(cta-maintd ctamaintd cta-runtime)
 
 if(NOT CTA_USE_PGSCHED)

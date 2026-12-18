@@ -44,7 +44,7 @@
     "ci/build/development/**",
     "lib/schemas/cta-catalogue-schema/**",
     "common/jwt-cpp/**",
-    "lib/protobuf/external/**",
+    "lib/schemas/eos-grpc-proto/**",
     "lib/schemas/cta-proto/**"
   ],
   "dockerfile": {

@@ -4,9 +4,9 @@ This page is for developers changing telemetry initialization and lifecycle. To 
 
 ## Implementation entry points
 
-- `lib/telemetry/include/telemetry/` exposes initialization and component instruments.
-- `lib/telemetry/src/metrics/` contains instrument definitions and the registry implementation.
-- `lib/telemetry/src/OtelInit.cpp` initializes and cleans up the SDK using declarative configuration.
+- `lib/cpp/cta-telemetry/include/telemetry/` exposes initialization and component instruments.
+- `lib/cpp/cta-telemetry/src/metrics/` contains instrument definitions and the registry implementation.
+- `lib/cpp/cta-telemetry/src/OtelInit.cpp` initializes and cleans up the SDK using declarative configuration.
 - `common/semconv/` holds the shared metric and attribute definitions.
 
 Keep initialization changes consistent with the service runtime and the supported configuration path. Do not initialize a new provider in ordinary application code merely to add a metric.
