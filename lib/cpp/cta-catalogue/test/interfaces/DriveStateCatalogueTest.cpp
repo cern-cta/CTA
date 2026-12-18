@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/DriveStateCatalogueTest.hpp"
+#include "DriveStateCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/TapeDrivesCatalogueState.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DesiredDriveState.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/dataStructures/PhysicalLibrary.hpp"

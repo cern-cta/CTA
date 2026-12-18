@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/LogicalLibraryCatalogueTest.hpp"
+#include "LogicalLibraryCatalogueTest.hpp"
 
 #include "catalogue/Catalogue.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/MediaType.hpp"
 #include "catalogue/TapePool.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/EntryLog.hpp"
 #include "common/dataStructures/LogicalLibrary.hpp"

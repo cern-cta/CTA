@@ -28,7 +28,8 @@ set(CTATAPEDFILE_LIBRARY_SRCS
 add_executable(cta-test-basic-read-write
   BasicReadWriteTest.cpp)
 
-target_link_libraries(cta-test-basic-read-write
+target_link_libraries(cta-test-basic-read-write PRIVATE
+  cta-catalogue-test-support
   ctatapedfile
   ctatapeddrive
   cta-mediachanger-client
@@ -57,7 +58,8 @@ add_library(ctatapedfileunittests SHARED
 
 target_include_directories(ctatapedfileunittests PRIVATE ${XROOTD_INCLUDE_DIR})
 
-target_link_libraries(ctatapedfileunittests
+target_link_libraries(ctatapedfileunittests PRIVATE
+  cta-catalogue-test-support
   ctatapedfile
   ctadisk
 )
@@ -73,7 +75,8 @@ endif()
 add_executable(cta-test-osm-reader
   OsmReaderTest.cpp)
 
-target_link_libraries(cta-test-osm-reader
+target_link_libraries(cta-test-osm-reader PRIVATE
+  cta-catalogue-test-support
   ctacommon
   ctatapedsession
   ctatapedfile

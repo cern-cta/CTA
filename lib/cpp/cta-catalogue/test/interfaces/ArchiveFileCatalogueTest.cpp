@@ -3,17 +3,17 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/ArchiveFileCatalogueTest.hpp"
+#include "ArchiveFileCatalogueTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
 #include "catalogue/CatalogueItor.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/TapeFileSearchCriteria.hpp"
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
 #include "catalogue/TapePool.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/AdminUser.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/dataStructures/ArchiveFileQueueCriteria.hpp"

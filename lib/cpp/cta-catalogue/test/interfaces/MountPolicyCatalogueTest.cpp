@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/tests/modules/MountPolicyCatalogueTest.hpp"
+#include "MountPolicyCatalogueTest.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateMountPolicyAttributes.hpp"
 #include "catalogue/rdbms/CommonExceptions.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
 #include "common/dataStructures/MountPolicy.hpp"
 #include "common/log/LogContext.hpp"
 

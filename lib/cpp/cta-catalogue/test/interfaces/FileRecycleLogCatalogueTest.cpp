@@ -5,8 +5,10 @@
 
 #include "catalogue/interfaces/FileRecycleLogCatalogue.hpp"
 
+#include "FileRecycleLogCatalogueTest.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueItor.hpp"
+#include "catalogue/CatalogueTestUtils.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/InsertFileRecycleLog.hpp"
 #include "catalogue/MediaType.hpp"
@@ -14,8 +16,6 @@
 #include "catalogue/TapeFileWritten.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
 #include "catalogue/rdbms/RdbmsCatalogue.hpp"
-#include "catalogue/tests/CatalogueTestUtils.hpp"
-#include "catalogue/tests/modules/FileRecycleLogCatalogueTest.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
 #include "common/dataStructures/DeleteArchiveRequest.hpp"
 #include "common/dataStructures/FileRecycleLog.hpp"

@@ -48,14 +48,15 @@ add_library(ctatapeddriveunittests SHARED
 set_property(TARGET ctatapeddriveunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctatapeddriveunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries(ctatapeddriveunittests
+target_link_libraries(ctatapeddriveunittests PRIVATE
+  cta-catalogue-test-support
   cta-unit-test-helper
   ctatapedsession
   ctatapedsystem
   ctatapeddrive
 )
 if(NOT CTA_USE_PGSCHED)
-  target_link_libraries(ctatapeddriveunittests ctaobjectstore)
+  target_link_libraries(ctatapeddriveunittests PRIVATE ctaobjectstore)
 endif()
 
 if(CTA_BUILD_TEST_PACKAGES)
