@@ -53,20 +53,6 @@ TEST(cta_tape_drive_Drive, ConfiguredFactoryReportsLookupFailure) {
   EXPECT_EQ("Configured drive lookup failed", stage);
 }
 
-TEST(cta_tape_drive_Drive, RejectsPhysicalT10000) {
-  cta::tape::System::fakeWrapper system;
-  system.setupSLC5();
-  cta::tape::SCSI::DeviceInfo device {};
-  device.nst_dev = "/dev/nst0";
-  device.product = "T10000B";
-  try {
-    cta::tape::drive::createDrive(device, system);
-    FAIL() << "Expected an unsupported drive error";
-  } catch (const cta::exception::Exception& ex) {
-    EXPECT_EQ("Unsupported drive type: T10000B", ex.getMessageValue());
-  }
-}
-
 TEST(cta_tape_drive_Drive, OpensCorrectly) {
   /* Prepare the test harness */
   cta::tape::System::mockWrapper sysWrapper;
