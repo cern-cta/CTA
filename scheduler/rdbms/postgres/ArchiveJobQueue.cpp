@@ -233,6 +233,9 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
   /* One statement, so the group settles exactly once and the reporter needs no completeness check:
    * siblings at a wait status or terminally failed count toward REQUEST_JOB_COUNT; an incomplete
    * group parks only the target rows, a complete one widens the UPDATE to the whole request.
+   *
+   * The sibling tally counts DISTINCT: one call's batch can hold two copies of the same request,
+   * and each would otherwise join the third sibling again and inflate the count.
    */
   std::string sql = R"SQL(
       WITH target_success_multicopy AS (
@@ -244,9 +247,6 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
   sql += R"SQL( )
       ),
       sibling_settlement AS (
-        -- COUNT/BOOL_OR(DISTINCT ...): the batch passed into this call can itself carry two
-        -- siblings of the same multi-copy request (two copies succeeding in the same poll), which
-        -- would otherwise join a third sibling once per such target row below and double-count it.
         SELECT combined.ARCHIVE_REQUEST_ID,
                COUNT(DISTINCT combined.JOB_ID) AS settled_count,
                MAX(combined.REQUEST_JOB_COUNT) AS expected_count,
