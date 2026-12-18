@@ -116,8 +116,10 @@ every copy sharing the `ARCHIVE_REQUEST_ID`. Both budgets behave this way.
 
 **A repack copy is settled on its own.** Copies of one repacked file all write from the same buffer
 file, and that file is released only once *every* copy has succeeded. A copy that runs out of
-transfer retries is therefore settled by itself and its siblings keep going, and the request's own
-counters record the failure.
+transfer retries is therefore settled by itself and its siblings keep going; the request's own
+counters record the failure. A group that ends up with both successes and failures is moved aside
+by the failure sweep, which records per copy what actually reached tape, so a partial result is
+never reported as if it were complete.
 
 **A retrieve failure stays with one file.** There is one row per file, so there are no sibling rows
 to settle. The file's other tape copies are listed in that row's `ALTERNATE_VIDS` column and serve

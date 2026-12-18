@@ -572,7 +572,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
   // EOS-retry caller: the row is already at a ToReport status, which stays correct.
   // Bookkeeping-failure caller (ArchiveMount::failReportBatch()): the row is still at
   // AJS_ToTransferFor*, invisible to the reporter; it parks for the dead-mount rescue, which
-  // replays the completion against the catalogue (docs: pgsched failure-handling.md, note 1).
+  // replays the completion against the catalogue.
   std::string sql = R"SQL(
   WITH per_job(job_id, total_report_retries, report_failure_log) AS (
     VALUES )SQL";
@@ -689,8 +689,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
   lockArchiveRequestGroupRows(txn, requestIds);
 
   // Two statements on purpose: a chained UPDATE...RETURNING -> DELETE skips deleting rows the
-  // same statement updated (TM_SelfModified) and would strand them (docs: pgsched
-  // failure-handling.md, invariants).
+  // same statement updated (TM_SelfModified) and would strand them.
   // Statement 1 expands to the whole ARCHIVE_REQUEST_ID. sibling_presence mirrors
   // failTransferBatchExceedRetries(): rows go terminal only when all REQUEST_JOB_COUNT siblings
   // are present, otherwise they park. Rows already at a ToReport status never park: for that
@@ -983,7 +982,7 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
    * - otherwise only this copy moves to that status;
    * - a failed sibling is invisible here; the failure sweep settles mixed groups;
    * - single-copy jobs settle immediately below, with no locking.
-   * Why: docs, pgsched failure-handling.md, "Who fails together" and the invariants section.
+   * Why: docs, pgsched failure-handling.md, "Who fails together".
    * Local rules:
    * - lock the whole group, sorted (lockRepackGroupRows()), before reading completeness in a
    *   fresh statement;
