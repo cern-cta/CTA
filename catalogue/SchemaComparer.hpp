@@ -11,9 +11,8 @@
 
 #pragma once
 
-#include "DatabaseMetadataGetter.hpp"
-#include "SchemaCheckerResult.hpp"
-#include "SchemaSqlStatementsReader.hpp"
+#include "catalogue/DatabaseMetadataGetter.hpp"
+#include "catalogue/SchemaCheckerResult.hpp"
 #include "rdbms/ConnPool.hpp"
 
 namespace cta::catalogue {
@@ -55,16 +54,10 @@ public:
    * @return a SchemaComparerResult that will contain the differences if there are some
    */
   virtual SchemaCheckerResult compareTablesLocatedInSchema() = 0;
-  /**
-   * Sets the way the schema sql statements will be read to do the schemas comparison
-   * @param schemaSqlStatementsReader the reader used to get the schema sql statements in order to do schema comparison
-   */
-  void setSchemaSqlStatementsReader(std::unique_ptr<SchemaSqlStatementsReader> schemaSqlStatementsReader);
 
 protected:
   const std::string m_databaseToCheckName;
   cta::catalogue::DatabaseMetadataGetter& m_databaseMetadataGetter;
-  std::unique_ptr<SchemaSqlStatementsReader> m_schemaSqlStatementsReader;
   bool m_compareTableConstraints = true;
 };
 

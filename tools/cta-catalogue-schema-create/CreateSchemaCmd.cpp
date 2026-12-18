@@ -6,12 +6,7 @@
 #include "CreateSchemaCmd.hpp"
 
 #include "CreateSchemaCmdLineArgs.hpp"
-#ifdef SUPPORT_OCCI
-#include "catalogue/OracleCatalogueSchema.hpp"
-#endif
-#include "catalogue/PostgresCatalogueSchema.hpp"
-#include "catalogue/SqliteCatalogueSchema.hpp"
-#include "catalogue/VersionedCatalogueSchemas.hpp"
+#include "catalogue-embedded-schema/CatalogueSchemaSql.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/utils/utils.hpp"
@@ -50,6 +45,7 @@ int CreateSchemaCmd::exceptionThrowingMain(const int argc, char* const* const ar
     return 1;
   }
 
+  const auto& version = cmdLineArgs.catalogueVersion;
   switch (login.dbType) {
     case rdbms::Login::DBTYPE_IN_MEMORY:
       std::cerr << "Creating the database schema for an in_memory database is not supported" << std::endl;
@@ -57,26 +53,17 @@ int CreateSchemaCmd::exceptionThrowingMain(const int argc, char* const* const ar
     case rdbms::Login::DBTYPE_SQLITE:
       std::cerr << "Creating the database schema for an sqlite database is not supported" << std::endl;
       return 1;
-    case rdbms::Login::DBTYPE_POSTGRESQL: {
-      if (cmdLineArgs.catalogueVersion && cmdLineArgs.catalogueVersion.value() != "latest") {
-        PostgresVersionedCatalogueSchema schema(cmdLineArgs.catalogueVersion.value());
-        executeNonQueries(conn, schema.sql);
-      } else {
-        PostgresCatalogueSchema schema;
-        executeNonQueries(conn, schema.sql);
-      }
-    } break;
+    case rdbms::Login::DBTYPE_POSTGRESQL:
+      executeNonQueries(conn,
+                        version && *version != "latest" ? CatalogueSchemaSql::get(*version, "postgres") :
+                                                          CatalogueSchemaSql::getCurrent("postgres"));
+      break;
     case rdbms::Login::DBTYPE_ORACLE:
 #ifdef SUPPORT_OCCI
-    {
-      if (cmdLineArgs.catalogueVersion) {
-        OracleVersionedCatalogueSchema schema(cmdLineArgs.catalogueVersion.value());
-        executeNonQueries(conn, schema.sql);
-      } else {
-        OracleCatalogueSchema schema;
-        executeNonQueries(conn, schema.sql);
-      }
-    } break;
+      executeNonQueries(conn,
+                        version ? CatalogueSchemaSql::get(*version, "oracle") :
+                                  CatalogueSchemaSql::getCurrent("oracle"));
+      break;
 #else
       throw exception::NoSupportedDB("Oracle Catalogue Schema is not supported. Compile CTA with Oracle support.");
 #endif

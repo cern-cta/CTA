@@ -5,39 +5,22 @@
 
 #pragma once
 
-#include "rdbms/ConnPool.hpp"
-#include "rdbms/Login.hpp"
+#include "rdbms/Conn.hpp"
 
-#include <vector>
+#include <string_view>
 
 namespace cta::catalogue {
 
-/**
-   * This class is used to create a InMemory SQLiteSchema from sql statements
-   *
-   * @param sqliteConn the connection of the InMemory SQLite schema
-   */
+/** Populate the SQLite database used as the reference for schema comparisons. */
 class SQLiteSchemaInserter {
 public:
-  /**
-     * Constructor
-     * @param sqliteConn the connection of the InMemory SQLite schema
-     */
   explicit SQLiteSchemaInserter(rdbms::Conn& sqliteConn);
-  /**
-     * Transform and insert the schema statements passed in parameter into the
-     * InMemory SQLite database
-     */
-  void insert(const std::vector<std::string>& schemaStatements);
-  virtual ~SQLiteSchemaInserter() = default;
+
+  /** Translate and execute semicolon-terminated catalogue statements. */
+  void insert(std::string_view sql);
 
 private:
-  cta::rdbms::Conn& m_sqliteCatalogueConn;
-  /**
-     * Execute all the statements passed in parameter against the InMemory SQLite database
-     * @param statements the statements to execute in the InMemory SQLite database
-     */
-  void executeStatements(const std::vector<std::string>& statements);
+  rdbms::Conn& m_sqliteCatalogueConn;
 };
 
 }  // namespace cta::catalogue

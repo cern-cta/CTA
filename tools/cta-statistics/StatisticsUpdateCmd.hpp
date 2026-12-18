@@ -6,7 +6,6 @@
 #pragma once
 
 #include "StatisticsUpdateCmdLineArgs.hpp"
-#include "catalogue/CatalogueSchema.hpp"
 #include "catalogue/CmdLineTool.hpp"
 #include "rdbms/Conn.hpp"
 #include "rdbms/Login.hpp"

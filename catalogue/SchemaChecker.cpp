@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "SchemaChecker.hpp"
+#include "catalogue/SchemaChecker.hpp"
 
-#include "SQLiteSchemaComparer.hpp"
+#include "catalogue/SQLiteSchemaComparer.hpp"
 
 namespace cta::catalogue {
 
@@ -13,32 +13,23 @@ SchemaChecker::SchemaChecker(const std::string& databaseToCheckName,
                              rdbms::Login::DbType dbType,
                              cta::rdbms::Conn& conn)
     : m_databaseToCheckName(databaseToCheckName),
-      m_dbType(dbType),
-      m_catalogueConn(conn) {
-  m_databaseMetadataGetter.reset(DatabaseMetadataGetterFactory::create(m_dbType, m_catalogueConn));
+      m_databaseMetadataGetter(DatabaseMetadataGetterFactory::create(dbType, conn)) {}
+
+std::string SchemaChecker::getCatalogueVersion() const {
+  return m_databaseMetadataGetter->getCatalogueVersion().getSchemaVersion<std::string>();
 }
 
-void SchemaChecker::checkSchemaComparerNotNull(const std::string& methodName) {
-  if (m_schemaComparer == nullptr) {
-    std::string exceptionMsg =
-      "In " + methodName
-      + ", No schema comparer used. Please specify the schema comparer by using the methods useXXXXSchemaComparer()";
-    throw cta::exception::Exception(exceptionMsg);
-  }
-}
-
-SchemaCheckerResult SchemaChecker::displayingCompareSchema(std::ostream& stdOut, std::ostream& stdErr) {
-  checkSchemaComparerNotNull(__PRETTY_FUNCTION__);
+SchemaCheckerResult
+SchemaChecker::displayingCompareSchema(std::string_view sql, std::ostream& stdOut, std::ostream& stdErr) {
+  SQLiteSchemaComparer comparer(m_databaseToCheckName, *m_databaseMetadataGetter, sql);
   SchemaCheckerResult totalResult;
-  stdOut << "Schema version : " << m_databaseMetadataGetter->getCatalogueVersion().getSchemaVersion<std::string>()
-         << std::endl;
   stdOut << "Checking indexes..." << std::endl;
-  SchemaCheckerResult resIndex = m_schemaComparer->compareIndexes();
+  SchemaCheckerResult resIndex = comparer.compareIndexes();
   totalResult += resIndex;
   resIndex.displayErrors(stdErr);
   stdOut << "  " << SchemaCheckerResult::statusToString(resIndex.getStatus()) << std::endl;
   stdOut << "Checking tables, columns and constraints..." << std::endl;
-  SchemaCheckerResult resTables = m_schemaComparer->compareTables();
+  SchemaCheckerResult resTables = comparer.compareTables();
   totalResult += resTables;
   resTables.displayErrors(stdErr);
   stdOut << "  " << SchemaCheckerResult::statusToString(resTables.getStatus()) << std::endl;
@@ -67,11 +58,6 @@ SchemaCheckerResult SchemaChecker::warnSchemaUpgrading() {
     res.addWarning(warning);
   }
   return res;
-}
-
-SchemaCheckerResult SchemaChecker::compareTablesLocatedInSchema() {
-  checkSchemaComparerNotNull(__PRETTY_FUNCTION__);
-  return m_schemaComparer->compareTablesLocatedInSchema();
 }
 
 SchemaCheckerResult SchemaChecker::checkTableContainsColumns(const std::string& tableName,
@@ -140,54 +126,6 @@ SchemaCheckerResult SchemaChecker::warnMissingIndexes() {
     res.addWarning(warning);
   }
   return res;
-}
-
-/////////////////////////////////////////
-// SchemaChecker::Builder
-/////////////////////////////////////////
-SchemaChecker::Builder::Builder(const std::string& databaseToCheckName,
-                                const cta::rdbms::Login::DbType& dbType,
-                                cta::rdbms::Conn& conn)
-    : m_databaseToCheckName(databaseToCheckName),
-      m_dbType(dbType),
-      m_catalogueConn(conn) {
-  m_databaseMetadataGetter.reset(DatabaseMetadataGetterFactory::create(m_dbType, m_catalogueConn));
-}
-
-SchemaChecker::Builder& SchemaChecker::Builder::useSQLiteSchemaComparer() {
-  m_schemaComparer.reset(new SQLiteSchemaComparer(m_databaseToCheckName, *m_databaseMetadataGetter));
-  return *this;
-}
-
-SchemaChecker::Builder&
-SchemaChecker::Builder::useDirectorySchemaReader(const std::string& allSchemasVersionsDirectory) {
-  m_schemaSqlStatementsReader.reset(new DirectoryVersionsSqlStatementsReader(
-    m_dbType,
-    m_databaseMetadataGetter->getCatalogueVersion().getSchemaVersion<std::string>(),
-    allSchemasVersionsDirectory));
-  return *this;
-}
-
-SchemaChecker::Builder& SchemaChecker::Builder::useMapStatementsReader() {
-  m_schemaSqlStatementsReader.reset(
-    new MapSqlStatementsReader(m_dbType,
-                               m_databaseMetadataGetter->getCatalogueVersion().getSchemaVersion<std::string>()));
-  return *this;
-}
-
-SchemaChecker::Builder&
-SchemaChecker::Builder::useCppSchemaStatementsReader(const cta::catalogue::CatalogueSchema& schema) {
-  m_schemaSqlStatementsReader.reset(new CppSchemaStatementsReader(schema));
-  return *this;
-}
-
-std::unique_ptr<SchemaChecker> SchemaChecker::Builder::build() {
-  auto schemaChecker = std::make_unique<SchemaChecker>(m_databaseToCheckName, m_dbType, m_catalogueConn);
-  if (m_schemaComparer != nullptr) {
-    schemaChecker->m_schemaComparer = std::move(m_schemaComparer);
-    schemaChecker->m_schemaComparer->setSchemaSqlStatementsReader(std::move(m_schemaSqlStatementsReader));
-  }
-  return schemaChecker;
 }
 
 }  // namespace cta::catalogue

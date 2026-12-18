@@ -3,10 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "SQLiteSchemaComparer.hpp"
+#include "catalogue/SQLiteSchemaComparer.hpp"
 
-#include "SQLiteSchemaInserter.hpp"
-#include "common/log/DummyLogger.hpp"
+#include "catalogue/SQLiteSchemaInserter.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -14,28 +13,18 @@
 namespace cta::catalogue {
 
 SQLiteSchemaComparer::SQLiteSchemaComparer(const std::string& databaseToCheckName,
-                                           DatabaseMetadataGetter& catalogueMetadataGetter)
-    : SchemaComparer(databaseToCheckName, catalogueMetadataGetter) {
-  log::DummyLogger dl("dummy", "dummy");
-  auto login = rdbms::Login::parseString("in_memory");
-  //Create SQLite connection
-  m_sqliteConnPool.reset(new rdbms::ConnPool(login, 1));
-  m_sqliteConn = m_sqliteConnPool->getConn();
-  //Create the Metadata getter
-  auto sqliteCatalogueMetadataGetter = std::make_unique<SQLiteDatabaseMetadataGetter>(m_sqliteConn);
-  //Create the Schema Metadata Getter that will filter the SQLite schema metadata according to the catalogue database type we would like to compare
-  m_schemaMetadataGetter.reset(
-    new SchemaMetadataGetter(std::move(sqliteCatalogueMetadataGetter), catalogueMetadataGetter.getDbType()));
-}
-
-SQLiteSchemaComparer::~SQLiteSchemaComparer() {
-  //Release the connection before the connPool is deleted
-  m_sqliteConn.reset();
-  m_sqliteConnPool.reset();
+                                           DatabaseMetadataGetter& catalogueMetadataGetter,
+                                           std::string_view sql)
+    : SchemaComparer(databaseToCheckName, catalogueMetadataGetter),
+      m_sqliteConnPool(std::make_unique<rdbms::ConnPool>(rdbms::Login::parseString("in_memory"), 1)),
+      m_sqliteConn(m_sqliteConnPool->getConn()),
+      m_schemaMetadataGetter(
+        std::make_unique<SchemaMetadataGetter>(std::make_unique<SQLiteDatabaseMetadataGetter>(m_sqliteConn),
+                                               catalogueMetadataGetter.getDbType())) {
+  SQLiteSchemaInserter(m_sqliteConn).insert(sql);
 }
 
 SchemaCheckerResult SQLiteSchemaComparer::compareAll() {
-  insertSchemaInSQLite();
   SchemaCheckerResult res;
   res += compareTables();
   res += compareIndexes();
@@ -43,7 +32,6 @@ SchemaCheckerResult SQLiteSchemaComparer::compareAll() {
 }
 
 SchemaCheckerResult SQLiteSchemaComparer::compareTables() {
-  insertSchemaInSQLite();
   auto catalogueTables = m_databaseMetadataGetter.getTableNames();
   auto schemaTables = m_schemaMetadataGetter->getTableNames();
   SchemaCheckerResult res = compareTables(catalogueTables, schemaTables);
@@ -51,7 +39,6 @@ SchemaCheckerResult SQLiteSchemaComparer::compareTables() {
 }
 
 SchemaCheckerResult SQLiteSchemaComparer::compareTablesLocatedInSchema() {
-  insertSchemaInSQLite();
   auto databaseTables = m_databaseMetadataGetter.getTableNames();
   auto schemaTables = m_schemaMetadataGetter->getTableNames();
   std::erase_if(databaseTables, [&schemaTables](const auto& catalogueTable) {
@@ -61,21 +48,7 @@ SchemaCheckerResult SQLiteSchemaComparer::compareTablesLocatedInSchema() {
   return res;
 }
 
-void SQLiteSchemaComparer::insertSchemaInSQLite() {
-  if (!m_isSchemaInserted) {
-    if (m_schemaSqlStatementsReader != nullptr) {
-      cta::catalogue::SQLiteSchemaInserter schemaInserter(m_sqliteConn);
-      schemaInserter.insert(m_schemaSqlStatementsReader->getStatements());
-    } else {
-      throw cta::exception::Exception("In SQLiteSchemaComparer::insertSchemaInSQLite(): unable to insert schema in "
-                                      "sqlite because no SchemaSqlStatementReader has been set.");
-    }
-  }
-  m_isSchemaInserted = true;
-}
-
 SchemaCheckerResult SQLiteSchemaComparer::compareIndexes() {
-  insertSchemaInSQLite();
   const Items catalogueIndexes = m_databaseMetadataGetter.getIndexNames();
   const Items schemaIndexes = m_schemaMetadataGetter->getIndexNames();
   return compareItems("INDEX",
