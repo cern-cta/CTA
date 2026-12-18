@@ -756,7 +756,8 @@ public:
   /**
   * @brief Remove all pending retrieve jobs for the given VID from RETRIEVE_PENDING_QUEUE.
   * Jobs that have an alternate copy (ALTERNATE_VIDS) are re-queued to RETRIEVE_PENDING_QUEUE
-  * with the next available copy's VID/FSEQ/BLOCK_ID/COPY_NB.
+  * with the next available copy's VID/FSEQ/BLOCK_ID/COPY_NB, the same selectNextString()
+  * rotation that RetrieveRdbJob::prepareFailTransfer() applies in memory.
   * Jobs with no valid alternate and a non-empty RETRIEVE_ERROR_REPORT_URL are moved to
   * RETRIEVE_ACTIVE_QUEUE with status RJS_ToReportToUserForFailure.
   * Jobs with no valid alternate and no RETRIEVE_ERROR_REPORT_URL are silently deleted
