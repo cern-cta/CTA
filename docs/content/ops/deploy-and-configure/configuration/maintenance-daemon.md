@@ -30,20 +30,26 @@ TODO: Document the other required routines for each scheduler backend and how to
 
 TODO: Document configuration and operational checks for reporting and repack throughput.
 
+### Routine budgets and cycle length
+
+A routine with a `soft_timeout_secs` keeps working until it runs out of work or until that budget elapses, so a cycle lasts as long as its routines take. This applies to every backend, and has two consequences for the timing settings:
+
+- `max_cycle_duration_secs` has to be above the enabled routines' budgets added together, or the health endpoint reports the daemon unhealthy during normal work. If the budgets do fit and it still reports unhealthy, look for a batch blocked on a lock held by another maintenance process rather than raising the ceiling: running the same routines in two replicas makes them contend on the same per-table lock.
+- A routine already executing does not observe `SIGTERM`, which is checked between routines, so keep each budget, and their sum, inside the service file's stop timeout.
+
+`cycle_sleep_interval_secs` only sets how often an idle system is checked; it has no effect on how much one execution does.
+
 ### PostgreSQL scheduler cleanup
 
 These settings apply to `cta-maintd` built with the PostgreSQL scheduler.
 Set them in `/etc/cta/cta-maintd.toml` and restart the service; names, settings and defaults are in the [annotated example](#example-configuration).
 
-Each cleanup routine clears its own backlog: it keeps running batches of `batch_size` while the database reports more work, until `soft_timeout_secs` elapses, and whatever is left waits for the next cycle.
-So `batch_size` controls transaction size and `soft_timeout_secs` controls how much one execution may attempt, while `cycle_sleep_interval_secs` only sets how often an idle system is checked.
+A cleanup routine runs batches of `batch_size` rows while the database reports more work, until `soft_timeout_secs` elapses, and whatever is left waits for the next cycle.
 A cleanup group covering several tables runs one routine per table, each with its own budget, so one sick table cannot stall the rest; the table appears in the routine name, the logs and `cta.routine.name`.
 
 Tuning by scenario:
 
-- **Backlog recovery after an incident is too slow.** Raise `soft_timeout_secs` first, so one execution works longer before yielding. Raise `batch_size` only if the per-batch overhead dominates, since it makes transactions larger and held locks longer.
-- **The liveness endpoint reports the daemon unhealthy.** A cycle lasts as long as its routines take, so the enabled routines' budgets must sum to comfortably under `max_cycle_duration_secs`. If they do, look for a batch blocked on a lock held by another maintenance process rather than raising the ceiling: running the same routine group in two replicas makes them contend on the same per-table lock.
-- **Shutdown is slow.** A routine mid drain does not observe `SIGTERM`; it is checked between routines. Keep each budget, and their sum, inside the service file's stop timeout.
+- **Backlog recovery after an incident is too slow.** Raise `soft_timeout_secs` first, so one execution works longer before yielding. Raise `batch_size` only if the per-batch overhead dominates, since it makes transactions larger and holds locks for longer.
 - **Sizing `age_for_collection_secs` for the active-queue groups.** Size it above the longest observed gap between heartbeat updates under load. Fetches and transfer reports refresh the heartbeat; between them a mount is legitimately silent for as long as it streams, so a 500 GB fetch runs about 21 minutes at 400 MB/s. Pending-queue groups can use a shorter threshold, because clearing an undispatched job's mount assignment cannot duplicate work.
 - **Stuck user disk reports.** They share `user_active_queue_cleanup.age_for_collection_secs`, measured from the report claim rather than the mount heartbeat. Lowering it retries abandoned reports sooner but shortens the grace period for live mounts.
 - **Failed-job retention.** `scheduler_maintenance_cleanup.age_for_deletion_secs` is how long failed jobs stay inspectable in the scheduler. Keep it longer if operations needs more time to investigate.

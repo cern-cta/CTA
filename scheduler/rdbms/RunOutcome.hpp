@@ -30,15 +30,12 @@ struct RunOutcome {
   /// A failed read, an outage or a rollback left work behind for a later cycle.
   bool deferred = false;
 
-  /// This run committed durable work.
-  bool madeProgress() const { return committed > 0; }
-
-  /// Committed progress with more of the same work waiting, and nothing deferred: the runner may
-  /// start the next cycle without its inter-cycle sleep.
+  /// Committed progress with more of the same work waiting, and nothing deferred: the caller should
+  /// run another batch.
   bool hasBacklog() const { return !deferred && committed > 0 && moreToDo; }
 
-  /// A clean check that genuinely found nothing: the only state in which a mount heartbeat
-  /// discovery record may be retired.
+  /// The run completed and its bounded SELECT found nothing: the only state in which a mount's
+  /// heartbeat discovery record may be retired.
   bool isCleanAndEmpty() const { return !deferred && selected == 0; }
 };
 

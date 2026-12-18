@@ -2572,8 +2572,9 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   RunOutcome outcome;
   // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
   const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
-  // Follows the queue's archive-ness, not equality with one use case: both archive queues share
-  // ARCHIVE_JOB_STATUS. Getting it wrong would bind retrieve statuses against an archive table.
+  // The user and repack archive queues both hold ARCHIVE_JOB_STATUS values, the two retrieve queues
+  // hold RETRIEVE_JOB_STATUS, so the question is which of the two kinds of queue this is, not which
+  // single use case: binding retrieve statuses against an archive table matches nothing.
   const bool isArchiveQueue =
     useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
   const std::string tbl_prefix = isArchiveQueue ? "ARCHIVE" : "RETRIEVE";
@@ -2645,7 +2646,7 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
       .add("table", tbl)
       .log(log::ERR, "In RelationalDB::resubmitInactiveReporting(): Failed to reactivate reports for reporting.");
     txn.abort();
-    // Only this table's batch is deferred - see deleteOldFailedQueues() for the reasoning.
+    // Only this table's batch is deferred; see deleteOldFailedQueues() for the reasoning.
     outcome.deferred = true;
   }
   return outcome;
@@ -2659,7 +2660,7 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
   txn.takeNamedLock("MOUNT_QUEUE_LAST_FETCH_cleanOldMountLastFetchTimes");
   try {
     // Even an ancient heartbeat must not be deleted while its mount still owns jobs: it is the only
-    // record those jobs would be found by again (docs: garbage-collection.md, retiring a heartbeat).
+    // record those jobs would be found by again (docs: pgsched garbage-collection.md, "Retiring a heartbeat").
     // The guard sits INSIDE the LIMIT'd selection so protected rows cannot starve eligible ones, and
     // is generated per queue so a QUEUE_TYPE and the table it guards cannot name different queues.
     std::string ownershipGuard;
@@ -2728,7 +2729,6 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
                                             schedulerdb::QueueStage stage,
                                             log::LogContext& lc) {
   // Same function the writer uses, so the value matched here cannot drift from the value stored.
-  // The two were built separately once and disagreed on the separator, so this matched nothing.
   const std::string queue_type = schedulerdb::queueType(useCase, stage);
   std::string mount_ids_array = "";
   for (size_t i = 0; i < deadMountIds.size(); ++i) {

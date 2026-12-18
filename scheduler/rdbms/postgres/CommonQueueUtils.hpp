@@ -10,6 +10,13 @@
 namespace cta::schedulerdb::postgres {
 
 /**
+ * The MOUNT_QUEUE_LAST_FETCH.QUEUE_TYPE value this mount's heartbeat is stored under. Thin wrapper
+ * over cta::schedulerdb::queueType(); declared here so the stored value and the value the heartbeat
+ * retirement matches on can be pinned equal by a test.
+ */
+std::string getQueueType(bool isActive, bool isRepack, bool isArchive);
+
+/**
 * @brief Updates or inserts the last fetch timestamp for a mount in the archive job queue.
 *
 * This function ensures that the MOUNT_QUEUE_LAST_FETCH table has the most recent
@@ -18,11 +25,7 @@ namespace cta::schedulerdb::postgres {
 *  but only if the current stored timestamp is at least 5 seconds older than the new timestamp
 *  (write optimisation).
 *
-* The queue type is determined based on the `isRepack` and `isActive` flags:
-* - If `isRepack` is true: "REPACK_ARCHIVE"
-* - If `isRepack` is false: "ARCHIVE"
-* - In addition "_ACTIVE" is appended to queue type string
-* - if `isActive` is true, otherwise "_PENDING" is appended
+* The queue type stored is the one getQueueType() above returns.
 *
 * @param txn      Reference to the active database transaction.
 * @param mountId  ID of the mount whose last fetch timestamp is being updated.
@@ -32,13 +35,6 @@ namespace cta::schedulerdb::postgres {
 *
 * @return The number of rows affected by the insert or update operation.
 */
-/**
- * The MOUNT_QUEUE_LAST_FETCH.QUEUE_TYPE value this mount's heartbeat is stored under. Thin wrapper
- * over cta::schedulerdb::queueType(); declared here so the stored value and the value the heartbeat
- * retirement matches on can be pinned equal by a test.
- */
-std::string getQueueType(bool isActive, bool isRepack, bool isArchive);
-
 uint64_t updateMountQueueLastFetch(Transaction& txn, uint64_t mountId, bool isActive, bool isRepack, bool isArchive);
 
 // The status of repack request is being changed by two progress update methods

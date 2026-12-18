@@ -20,9 +20,9 @@ namespace cta::maintd {
 struct DiskReportRoutineConfig final {
   uint32_t batch_size = 500;
   uint32_t soft_timeout_secs = 30;
-  /// Throttle, off by default: a pause between reporting rounds so a large backlog is handed to EOS
-  /// at a rate it can absorb. It matters for the PostgreSQL scheduler, whose reporting routine can
-  /// pull an avalanche of jobs out of the database faster than the disk system will take them.
+  /// Pause between reporting rounds, off by default. Use it to hand a large backlog to the disk
+  /// system at a rate it can keep up with: with the PostgreSQL scheduler this routine can pull
+  /// reports out of the database faster than EOS accepts them.
   uint32_t iter_sleep_ms = 0;
 
   static constexpr std::size_t memberCount() { return 3; }
@@ -95,9 +95,8 @@ struct ActivePendingQueueCleanupRoutineConfig final {
   uint32_t batch_size = 2000;
   uint32_t age_for_collection_secs = DefaultCollectionAgeSecs;
   /// Budget for one execution: the routine keeps running batches until one comes back short or
-  /// this elapses, overshooting only by the batch in flight. The sum over the enabled routines must
-  /// stay below max_cycle_duration_secs and the service file's stop timeout, a routine mid drain
-  /// not observing SIGTERM.
+  /// this elapses, overshooting only by the batch in flight. See max_cycle_duration_secs for the
+  /// limit all the enabled routines' budgets have to respect together.
   uint32_t soft_timeout_secs = 30;
 
   static constexpr std::size_t memberCount() { return 3; }
@@ -123,9 +122,8 @@ struct SchedulerMaintenanceCleanupRoutineConfig final {
   uint32_t batch_size = 2000;
   uint32_t age_for_deletion_secs = 604800;
   /// Budget for one execution: the routine keeps running batches until one comes back short or
-  /// this elapses, overshooting only by the batch in flight. The sum over the enabled routines must
-  /// stay below max_cycle_duration_secs and the service file's stop timeout, a routine mid drain
-  /// not observing SIGTERM.
+  /// this elapses, overshooting only by the batch in flight. See max_cycle_duration_secs for the
+  /// limit all the enabled routines' budgets have to respect together.
   uint32_t soft_timeout_secs = 30;
 
   static constexpr std::size_t memberCount() { return 3; }
@@ -170,7 +168,12 @@ struct RoutinesConfig final {
   // All declared routines run unless explicitly deselected.
   std::vector<std::string> enabled_routines = cta::runtime::featureNames(routines);
   uint32_t cycle_sleep_interval_secs = 10;
-  uint32_t max_cycle_duration_secs = 900;
+  /// Cycle duration after which the health endpoint reports the process unhealthy. It interrupts
+  /// nothing; a slow cycle keeps running. Because a cycle runs every enabled routine to its own
+  /// soft_timeout_secs, this has to be larger than those budgets added together, which with all
+  /// routines enabled at their defaults is already more than 900 seconds. The same sum also has to
+  /// fit the service file's stop timeout, since a routine in mid execution does not see SIGTERM.
+  uint32_t max_cycle_duration_secs = 1800;
 
   std::optional<DiskReportRoutineConfig> disk_report_archive = DiskReportRoutineConfig {};
   std::optional<DiskReportRoutineConfig> disk_report_retrieve = DiskReportRoutineConfig {};

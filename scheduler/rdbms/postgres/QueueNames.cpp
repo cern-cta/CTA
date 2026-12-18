@@ -57,7 +57,8 @@ std::vector<QueueUseCase> allQueueUseCases() {
 }
 
 std::vector<QueueUseCase> failedQueues() {
-  // Separate name from allQueueUseCases() so covering every queue reads as a choice, not a chance.
+  // Deliberately the same list as allQueueUseCases(): every queue has a failed table and the
+  // retention sweep covers all of them. A queue that must be left out would be dropped here.
   return allQueueUseCases();
 }
 

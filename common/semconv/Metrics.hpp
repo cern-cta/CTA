@@ -149,9 +149,7 @@ static constexpr const char* unitCtaTapedDriveStatus = "1";
 // -------------------- MAINTD --------------------
 
 static constexpr const char* kMetricCtaMaintdRoutineDuration = "cta.maintd.routine.duration";
-static constexpr const char* descrCtaMaintdRoutineDuration =
-  "Duration of one routine execution; an execution that threw is recorded too, carrying error.type, so the histogram "
-  "count is also the complete run count";
+static constexpr const char* descrCtaMaintdRoutineDuration = "Duration to execute a routine of the given type";
 static constexpr const char* unitCtaMaintdRoutineDuration = "ms";
 
 // -------------------- RMCD --------------------

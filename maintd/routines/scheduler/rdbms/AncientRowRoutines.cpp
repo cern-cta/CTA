@@ -46,7 +46,8 @@ CleanMountLastFetchTimeRoutine::CleanMountLastFetchTimeRoutine(log::LogContext& 
 };
 
 void DeleteOldFailedQueuesRoutine::execute() {
-  // Retention has to keep up with the failure rate, so drain here rather than a batch per cycle.
+  // Failed jobs can pile up faster than one batch per cycle deletes them, so keep deleting while
+  // the database reports more, within this routine's time budget.
   // hasBacklog() goes false on a short, empty or deferred batch, so this cannot spin.
   cta::utils::Timer totalTime;
   RunOutcome outcome;

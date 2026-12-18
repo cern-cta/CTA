@@ -34,8 +34,8 @@ struct RunTrace {
   std::atomic<bool> sawExecution {false};
 };
 
-// Routine that only records that it ran. How much work one execution does is the routine's own
-// business (IRoutine::execute()), so there is nothing here for the runner to react to.
+// Routine that only records that it ran. A real routine decides for itself how much work one
+// execution does, and reports none of that to the runner, so recording the call is enough here.
 class StubRoutine : public IRoutine {
 public:
   StubRoutine(std::string name, RunTrace& trace) : m_name(std::move(name)), m_trace(trace) {}
@@ -220,10 +220,15 @@ TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
   EXPECT_TRUE(runner.isLive());
 }
 
-// A routine may hold the cycle for as long as its own budget allows, so the cycle is judged
-// against max_cycle_duration_secs, never against the sleep interval. Otherwise a long execution
-// would read as "not live" and the probe would restart maintd in the middle of it.
-TEST(RoutineRunner, LivenessDuringALongExecutionUsesTheCycleCeiling) {
+// A routine may hold the cycle for as long as its own budget allows, so an in-progress execution is
+// judged against max_cycle_duration_secs, never against the sleep interval. Otherwise a long
+// execution would read as "not live" and the probe would restart maintd in the middle of it.
+//
+// The two ceilings are set an hour apart so the difference shows within a second: judged by
+// max_cycle_duration_secs (1s) a blocked execution turns unhealthy almost immediately, while judged
+// by the sleep interval (3600s) it would stay healthy for an hour. Which of the two applies is the
+// whole question, and this needs no long wait to answer.
+TEST(RoutineRunner, LivenessDuringAnExecutionUsesTheCycleCeilingNotTheSleepInterval) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
 
@@ -235,20 +240,27 @@ TEST(RoutineRunner, LivenessDuringALongExecutionUsesTheCycleCeiling) {
   routines.push_back(std::move(blocker));
 
   RoutinesConfig config;
-  config.cycle_sleep_interval_secs = 1;
-  config.max_cycle_duration_secs = 600;
+  config.cycle_sleep_interval_secs = 3600;
+  config.max_cycle_duration_secs = 1;
   RoutineRunner runner(config, std::move(routines));
 
   std::thread runnerThread([&runner, &lc] { runner.run(lc); });
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (!blockerPtr->blocking && std::chrono::steady_clock::now() < deadline) {
+  const auto startDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (!blockerPtr->blocking && std::chrono::steady_clock::now() < startDeadline) {
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
   const bool reachedExecution = blockerPtr->blocking;
-  // Hold the execution past cycle_sleep_interval_secs + 5, the ceiling isLive() applies to a sleep.
-  // The wait is real time: isLive() reads a whole-second clock and the margin is a constant.
-  std::this_thread::sleep_for(std::chrono::milliseconds(6500));
-  const bool liveMidCycle = runner.isLive();
+  // isLive() compares whole seconds, so this takes a second or two of real time, never the hour the
+  // sleep ceiling would allow.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  bool wentUnhealthy = false;
+  while (std::chrono::steady_clock::now() < deadline) {
+    if (!runner.isLive()) {
+      wentUnhealthy = true;
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
 
   // Release and join before asserting: see StopInterruptsTheInterCycleSleep.
   blockerPtr->release = true;
@@ -256,7 +268,7 @@ TEST(RoutineRunner, LivenessDuringALongExecutionUsesTheCycleCeiling) {
   runnerThread.join();
 
   EXPECT_TRUE(reachedExecution);
-  EXPECT_TRUE(liveMidCycle);
+  EXPECT_TRUE(wentUnhealthy);
 }
 
 }  // namespace cta::maintd

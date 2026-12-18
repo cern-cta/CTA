@@ -15,7 +15,8 @@
 namespace cta::schedulerdb::postgres {
 
 std::string getQueueType(bool isActive, bool isRepack, bool isArchive) {
-  // Must stay a delegation: building the string here too is how it drifted from the reader's.
+  // Build the string only in queueType(): the heartbeat cleanup deletes rows by matching this same
+  // value, and the two must stay identical.
   const QueueUseCase useCase = isRepack ? (isArchive ? QueueUseCase::RepackArchive : QueueUseCase::RepackRetrieve) :
                                           (isArchive ? QueueUseCase::Archive : QueueUseCase::Retrieve);
   return cta::schedulerdb::queueType(useCase, isActive ? QueueStage::Active : QueueStage::Pending);

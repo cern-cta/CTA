@@ -14,14 +14,20 @@
 #include "telemetry/metrics/MaintdMetrics.hpp"
 
 #include <chrono>
+#include <opentelemetry/common/attribute_value.h>
 #include <opentelemetry/context/runtime_context.h>
+#include <opentelemetry/nostd/string_view.h>
 #include <signal.h>
 #include <string>
 #include <sys/prctl.h>
+#include <utility>
+#include <vector>
 
 namespace cta::maintd {
 
 namespace {
+
+using Attribute = std::pair<opentelemetry::nostd::string_view, opentelemetry::common::AttributeValue>;
 
 // Don't say this out loud
 int64_t nowSecs() {
@@ -74,21 +80,16 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
     errorType = cta::semconv::attr::ErrorTypeValues::kException;
     lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
-  // Recorded on every path, so the histogram count is also the run count.
+  const auto routineName = routine.getName();
+  std::vector<Attribute> attributes;
+  attributes.reserve(2);
+  attributes.emplace_back(cta::semconv::attr::kCtaRoutineName, routineName);
   if (errorType != nullptr) {
-    cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(
-      t.msecs(),
-      {
-        {cta::semconv::attr::kCtaRoutineName, routine.getName()},
-        {cta::semconv::attr::kErrorType,      errorType        }
-    },
-      opentelemetry::context::RuntimeContext::GetCurrent());
-    return;
+    attributes.emplace_back(cta::semconv::attr::kErrorType, errorType);
   }
+  // Recorded on every path, so the histogram count is also the run count.
   cta::telemetry::metrics::ctaMaintdRoutineDuration->Record(t.msecs(),
-                                                            {
-                                                              {cta::semconv::attr::kCtaRoutineName, routine.getName()}
-  },
+                                                            attributes,
                                                             opentelemetry::context::RuntimeContext::GetCurrent());
 }
 

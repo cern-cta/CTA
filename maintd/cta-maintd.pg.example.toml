@@ -43,8 +43,10 @@ enabled_experimental_features = ["telemetry"]
 
   # Maximum cycle duration in seconds before the health endpoint reports the process as unhealthy.
   # A slow cycle continues running; this timeout does not interrupt it.
-  # Type: integer; default: 900.
-  max_cycle_duration_secs = 900
+  # A cycle runs every enabled routine to its own soft_timeout_secs, so keep this above those
+  # budgets added together, and keep that sum inside the service file's stop timeout as well.
+  # Type: integer; default: 1800.
+  max_cycle_duration_secs = 1800
 
   # Report archive successes and failures to the disk system.
   [routines.disk_report_archive]
@@ -57,8 +59,8 @@ enabled_experimental_features = ["telemetry"]
     soft_timeout_secs = 30
 
     # Pause in milliseconds between reporting rounds; 0 means no pause.
-    # A throttle, not a pacing knob: raise it only if the disk system cannot absorb reports as fast
-    # as this routine pulls them out of the database.
+    # Raise it to hand a large backlog to the disk system at a rate it can keep up with: this
+    # routine can pull reports out of the database faster than EOS accepts them.
     # Type: integer; default: 0.
     iter_sleep_ms = 0
 
@@ -73,8 +75,8 @@ enabled_experimental_features = ["telemetry"]
     soft_timeout_secs = 30
 
     # Pause in milliseconds between reporting rounds; 0 means no pause.
-    # A throttle, not a pacing knob: raise it only if the disk system cannot absorb reports as fast
-    # as this routine pulls them out of the database.
+    # Raise it to hand a large backlog to the disk system at a rate it can keep up with: this
+    # routine can pull reports out of the database faster than EOS accepts them.
     # Type: integer; default: 0.
     iter_sleep_ms = 0
 
@@ -89,6 +91,7 @@ enabled_experimental_features = ["telemetry"]
     # Soft time limit in seconds for this routine; checked between batches.
     # Type: integer; default: 900.
     soft_timeout_secs = 900
+
   # Reclaim user archive and retrieve jobs owned by dead mounts, and stale claims on user disk reports.
   [routines.user_active_queue_cleanup]
     # Maximum number of entries processed per batch.
@@ -102,10 +105,10 @@ enabled_experimental_features = ["telemetry"]
 
     # Wall-clock budget for one execution. The routine keeps running batches while the database
     # reports more work, so a backlog is cleared in one go instead of one batch per cycle. Whatever
-    # is left waits for the next cycle. Keep the sum over all enabled routines below
-    # max_cycle_duration_secs, and below the service file's stop timeout.
+    # is left waits for the next cycle. See max_cycle_duration_secs above.
     # Type: integer; default: 30.
     soft_timeout_secs = 30
+
   # Reclaim repack archive and retrieve jobs owned by dead mounts.
   [routines.repack_active_queue_cleanup]
     # Maximum number of entries processed per batch.
@@ -118,10 +121,10 @@ enabled_experimental_features = ["telemetry"]
 
     # Wall-clock budget for one execution. The routine keeps running batches while the database
     # reports more work, so a backlog is cleared in one go instead of one batch per cycle. Whatever
-    # is left waits for the next cycle. Keep the sum over all enabled routines below
-    # max_cycle_duration_secs, and below the service file's stop timeout.
+    # is left waits for the next cycle. See max_cycle_duration_secs above.
     # Type: integer; default: 30.
     soft_timeout_secs = 30
+
   # Free pending user jobs still assigned to an inactive mount, so any mount can claim them.
   [routines.user_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
@@ -134,10 +137,10 @@ enabled_experimental_features = ["telemetry"]
 
     # Wall-clock budget for one execution. The routine keeps running batches while the database
     # reports more work, so a backlog is cleared in one go instead of one batch per cycle. Whatever
-    # is left waits for the next cycle. Keep the sum over all enabled routines below
-    # max_cycle_duration_secs, and below the service file's stop timeout.
+    # is left waits for the next cycle. See max_cycle_duration_secs above.
     # Type: integer; default: 30.
     soft_timeout_secs = 30
+
   # Free pending repack jobs still assigned to an inactive mount, so any mount can claim them.
   [routines.repack_pending_queue_cleanup]
     # Maximum number of entries processed per batch.
@@ -150,8 +153,7 @@ enabled_experimental_features = ["telemetry"]
 
     # Wall-clock budget for one execution. The routine keeps running batches while the database
     # reports more work, so a backlog is cleared in one go instead of one batch per cycle. Whatever
-    # is left waits for the next cycle. Keep the sum over all enabled routines below
-    # max_cycle_duration_secs, and below the service file's stop timeout.
+    # is left waits for the next cycle. See max_cycle_duration_secs above.
     # Type: integer; default: 30.
     soft_timeout_secs = 30
 
@@ -169,8 +171,7 @@ enabled_experimental_features = ["telemetry"]
 
     # Wall-clock budget for one execution. The routine keeps running batches while the database
     # reports more work, so a backlog is cleared in one go instead of one batch per cycle. Whatever
-    # is left waits for the next cycle. Keep the sum over all enabled routines below
-    # max_cycle_duration_secs, and below the service file's stop timeout.
+    # is left waits for the next cycle. See max_cycle_duration_secs above.
     # Type: integer; default: 30.
     soft_timeout_secs = 30
 

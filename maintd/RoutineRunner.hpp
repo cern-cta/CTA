@@ -16,10 +16,13 @@
 namespace cta::maintd {
 
 /**
- * Runs the enabled routines in cycles: each routine once, in declaration order, then sleeps
- * cycle_sleep_interval_secs. How much work one execution does is the routine's own business, so
- * max_cycle_duration_secs must exceed the sum of the routines' own time budgets. See
- * IRoutine::execute() and docs maintenance-daemon.md.
+ * Responsible for running routines. It does so as follows:
+ * 1. for all registered routines, execute the routine (synchronously)
+ * 2. sleep
+ * 3. Go to 1.
+ *
+ * A routine with a time budget of its own may work for as long as that budget allows, so
+ * max_cycle_duration_secs has to be larger than the enabled routines' budgets added together.
  */
 class RoutineRunner final {
 public:

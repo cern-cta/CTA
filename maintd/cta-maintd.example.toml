@@ -40,8 +40,10 @@ enabled_experimental_features = ["telemetry"]
 
   # Maximum cycle duration in seconds before the health endpoint reports the process as unhealthy.
   # A slow cycle continues running; this timeout does not interrupt it.
-  # Type: integer; default: 900.
-  max_cycle_duration_secs = 900
+  # A cycle runs every enabled routine to its own soft_timeout_secs, so keep this above those
+  # budgets added together, and keep that sum inside the service file's stop timeout as well.
+  # Type: integer; default: 1800.
+  max_cycle_duration_secs = 1800
 
   # Report archive successes and failures to the disk system.
   [routines.disk_report_archive]

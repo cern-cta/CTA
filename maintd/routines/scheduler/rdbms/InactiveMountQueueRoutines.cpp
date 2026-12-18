@@ -55,7 +55,8 @@ void InactiveMountQueueRoutineBase::handleInactiveMountActiveQueueRoutine(schedu
   if (deadMountIds.empty()) {
     return;
   }
-  // A dead mount abandons its whole queue at once, so drain it here rather than a batch per cycle.
+  // A dead mount abandons its whole queue at once, so keep running batches here instead of leaving
+  // all but the first to later cycles.
   RunOutcome outcome;
   do {
     outcome = m_RelationalDB.handleInactiveMountActiveQueues(deadMountIds, m_batchSize, useCase, m_lc);

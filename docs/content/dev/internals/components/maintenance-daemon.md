@@ -8,29 +8,36 @@ The maintenance daemon primarily interacts with the SchedulerDB to perform sched
 
 ## Routine execution and signal handling
 
-`maintd/RoutineRunner.cpp` runs every enabled routine once per cycle, in declaration order, then sleeps for `routines.cycle_sleep_interval_secs`. The runner is told nothing about what a routine did: how much work one execution does is the routine's own business, so no routine can change the cadence.
+`maintd/RoutineRunner.cpp` runs enabled routines sequentially, then sleeps for `routines.cycle_sleep_interval_secs`. To use different cycle intervals, run separate instances with different subsets of routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
+
+One execution is not limited to a single pass over the work: a routine with a `soft_timeout_secs` keeps working until it runs out of work or out of that budget, and the runner runs it once per cycle either way. `routines.max_cycle_duration_secs` therefore has to be larger than the enabled routines' budgets added together.
+
+A `SIGTERM` is observed between routines and also interrupts the inter-cycle sleep, so shutdown does not have to wait out the sleep interval. A routine already executing is not interrupted.
+
+`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the scheduler backend selected at build time. Implementations live in `maintd/routines/`. Each routine implements `IRoutine::execute()`. The runner logs exceptions from a routine and continues with the remaining routines.
+
 
 ```mermaid
 graph LR
-  CYCLE["one cycle:<br/>RoutineA → RoutineB → RoutineC<br/>(one execution each)"] --> SLEEP["sleep cycle_sleep_interval_secs"]
-  SLEEP --> CYCLE
+
+ra1["RoutineA"]
+rb1["RoutineB"]
+rc1["RoutineC"]
+
+
+ra2["RoutineA"]
+rb2["RoutineB"]
+rc2["RoutineC"]
+
+subgraph main Thread
+direction LR
+START:::hidden --> ra1 --> rb1 --> rc1
+rc1 -- sleep --> ra2
+ra2 --> rb2 --> rc2 --> END:::hidden
+end
+
+classDef hidden display: none;
 ```
-
-A routine that cannot finish in one pass repeats the work **inside its own execution**, under its own time budget, rather than asking for a faster cycle. The disk report and PostgreSQL cleanup routines both do this with `soft_timeout_secs`, repeating until there is nothing left to do or the budget runs out. How a routine decides it has more to do is its own business and the runner never learns of it.
-
-| | |
-| --- | --- |
-| Cadence | Exactly one execution per routine per cycle, then the full sleep interval. Nothing a routine reports can shorten it, because it reports nothing. |
-| Leftover work | Repeated within one execution, bounded by that routine's own budget. Whatever is left waits for the next cycle. |
-| Failures | An execution that throws is contained: the cycle continues with the next routine, and the failing one is retried at the configured cadence. |
-| Logging and metrics | Every execution logs start and finish at INFO with the routine name, and records `cta.maintd.routine.duration`. An execution that threw is recorded too, carrying `error.type`. |
-| `SIGTERM` | Observed between executions, and interrupts the inter-cycle sleep. A routine already running is not interrupted, which is why each budget must fit the service file's stop timeout. |
-
-Because a cycle lasts as long as its routines' budgets allow, the liveness ceiling `routines.max_cycle_duration_secs` must exceed the sum of the budgets of the enabled routines. `IRoutine::execute()` carries this contract.
-
-For different cycle intervals, run separate instances with different routines enabled. See [maintenance-daemon configuration](../../../ops/deploy-and-configure/configuration/maintenance-daemon.md).
-
-`maintd/RoutineRunnerFactory.cpp` creates the enabled routines for the backend selected at build time; implementations live in `maintd/routines/`. The runner logs an exception from a routine and continues with the rest.
 
 In addition to the main thread, the `maintd` process also spawns a dedicated SignalReactor thread whose job it is to capture incoming signals (e.g. `SIGTERM`, `SIGHUP`) and execute the function associated with said signal. This ensures that the logic for dealing with signals is not spread out through all of the code.
 
@@ -75,11 +82,9 @@ These routines are available with both scheduler backends.
 
 ### PostgreSQL routines
 
-Two principles apply to all of them.
+**One routine per table.** A cleanup group spanning several independent tables is registered as one routine per table, each with its own transaction, so a table whose delete fails cannot hold up the others. The table is part of the routine name, which is what logs and the `cta.routine.name` metrics attribute are keyed on.
 
-**One routine per table.** A cleanup group spanning several independent tables is registered as one routine per table, so a table whose transaction fails cannot hold up the others. The table is part of the routine name, which is what logs and the `cta.routine.name` metrics attribute are keyed on.
-
-**Each routine drains its own backlog.** A routine runs bounded batches until one comes back short or its `soft_timeout_secs` elapses, all within a single `execute()`. The runner is not involved: it runs each routine once per cycle regardless. Two outcomes of a batch are deliberately distinguished, because a batch that touched no rows is ambiguous: a clean empty check means the queue is drained, a failed or rolled-back batch means nothing of the sort. Only the first may retire a mount's `MOUNT_QUEUE_LAST_FETCH` heartbeat, which is the only record by which a dead mount is ever rediscovered.
+**A batch that touched no rows is ambiguous.** A clean check that found nothing means the queue is drained; a failed or rolled-back batch means nothing of the sort, although both report zero rows. Only the first may retire a mount's `MOUNT_QUEUE_LAST_FETCH` heartbeat, which is the only record by which a dead mount is rediscovered.
 
 #### Inactive mounts
 
