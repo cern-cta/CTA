@@ -980,46 +980,76 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     }
     sqlpart += piece;
   }
-  /* Settles reported repack archive jobs against their sibling copies.
-   *
-   * The sibling group is (REPACK_REQUEST_ID, ARCHIVE_FILE_ID), not ARCHIVE_FILE_ID alone: the
-   * same file can sit in two repack requests at once (two tapes each holding one of its copies),
-   * and those rows are not siblings. A reported job is parked at AJS_ToReportToRepackForSuccess;
-   * only once every copy of the group has settled does the final UPDATE's WHERE widen beyond
-   * aj2.JOB_ID = tsm.JOB_ID and move the whole group to ReadyForDeletion, which is what later
-   * allows the source disk file to be deleted. A sibling still being written on another drive is
-   * never touched by someone else's settlement.
-   *
-   * INVARIANT: jobIDs holds at most one job per group. The sibling arm joins each settled sibling
-   * against every target row and UNION ALL does not deduplicate, so k targets of one group would
-   * count each settled sibling k times and HAVING COUNT(*) = MAX(REQUEST_JOB_COUNT) could never
-   * match - the group would never reach ReadyForDeletion and the repack never finishes. The
-   * invariant holds because a batch comes from one mount, a mount serves one tape pool, and
-   * distinct copy numbers must map to distinct tape pools (expansion rejects the request
-   * otherwise). If that routing rule is ever relaxed, deduplicate the sibling arm first.
-   *
-   * Known limits: this does not serialize two mounts settling different siblings of one group
-   * concurrently - each incomplete-path UPDATE touches only its own row, so both can read the
-   * other copy as unfinished and park, stranding the group short of ReadyForDeletion. The count
-   * is also success-only, and the failed-archive sweep deletes source buffer files without
-   * consulting siblings. The broader settlement rework (group-wide locking, fail/succeed
-   * together) is on the failure-batching branch (MR !1690).
+  /* Settles a repack success against its (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group:
+   * - the whole group goes to ReadyForDeletion once every copy reached
+   *   AJS_ToReportToRepackForSuccess (the shared source file is then deletable);
+   * - otherwise only this copy moves to that status;
+   * - a failed sibling is invisible here; the failure sweep settles mixed groups;
+   * - single-copy jobs settle immediately below, with no locking.
+   * Why: docs, pgsched failure-handling.md, "Who fails together" and the invariants section.
+   * Local rules:
+   * - lock the whole group, sorted (lockRepackGroupRows()), before reading completeness in a
+   *   fresh statement;
+   * - COUNT(DISTINCT JOB_ID), so one call carrying two siblings of one file cannot over-promote;
+   * - skip targets already at ReadyForDeletion, so a replay neither demotes a complete group nor
+   *   takes a lock the maintd sweep may hold;
+   * - HAVING >=, so a stray duplicate settles rather than stalls.
    */
+  uint64_t nrows = 0;
+
+  // Single-copy jobs: no sibling coordination needed, settle immediately. Already idempotent
+  // against a replay: re-applying the same STATUS to a row already at it, or matching zero rows
+  // once a row has moved on to ReadyForDeletion or beyond, is a no-op either way.
+  {
+    std::string sql = "UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE SET STATUS = :STATUS::ARCHIVE_JOB_STATUS "
+                      "WHERE JOB_ID IN ("
+                      + sqlpart + ") AND REQUEST_JOB_COUNT = 1";
+    auto stmt = txn.getConn().createStmt(sql);
+    stmt.bindString(":STATUS", to_string(ArchiveJobStatus::ReadyForDeletion));
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRepackArchiveSuccess);
+    stmt.executeNonQuery();
+    nrows += stmt.getNbAffectedRows();
+  }
+
+  // Multi-copy jobs: find which (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) groups this call touches.
+  // Excludes a target already at ReadyForDeletion - a replay of an already-completed group has
+  // nothing left to do, and must not even take this group's lock: the group may legitimately be
+  // owned right now by the maintd sweep that is about to delete it.
+  std::set<std::pair<uint64_t, uint64_t>> groupKeys;
+  {
+    std::string sql = "SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                      "WHERE JOB_ID IN ("
+                      + sqlpart + ") AND REQUEST_JOB_COUNT > 1 AND STATUS <> :STATUS_ALREADY_DONE::ARCHIVE_JOB_STATUS";
+    auto stmt = txn.getConn().createStmt(sql);
+    stmt.bindString(":STATUS_ALREADY_DONE", to_string(ArchiveJobStatus::ReadyForDeletion));
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbSelectRepack);
+    auto rset = stmt.executeQuery();
+    while (rset.next()) {
+      groupKeys.emplace(rset.columnUint64NoOpt("REPACK_REQUEST_ID"), rset.columnUint64NoOpt("ARCHIVE_FILE_ID"));
+    }
+  }
+  if (groupKeys.empty()) {
+    txn.setRowCountForTelemetry(nrows);
+    return nrows;
+  }
+
+  // Lock every touched group's rows, in one round trip, before reading any completion state.
+  lockRepackGroupRows(txn, groupKeys);
+
   std::string sql = R"SQL(
-  WITH updated_single_copy_jobs AS (
-      UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE rscj
-    SET STATUS = :STATUS_READY_FOR_DELETION1::ARCHIVE_JOB_STATUS
-  )SQL";
-  sql += " WHERE rscj.JOB_ID IN (" + sqlpart + ") AND rscj.REQUEST_JOB_COUNT = 1";
-  sql += R"SQL(
-  ),
-  target_success_multicopy AS (
+  WITH target_success_multicopy AS (
       SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID, STATUS, REQUEST_JOB_COUNT
-      FROM REPACK_ARCHIVE_ACTIVE_QUEUE rscj2
-      WHERE rscj2.REQUEST_JOB_COUNT > 1 AND rscj2.JOB_ID IN (
+      FROM REPACK_ARCHIVE_ACTIVE_QUEUE
+      WHERE REQUEST_JOB_COUNT > 1 AND STATUS <> :STATUS_ALREADY_DONE::ARCHIVE_JOB_STATUS AND JOB_ID IN (
   )SQL";
   sql += sqlpart;
   sql += R"SQL( )
+  ),
+  locked_siblings AS (
+    SELECT DISTINCT aj.JOB_ID, aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.STATUS, aj.REQUEST_JOB_COUNT
+     FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
+     JOIN target_success_multicopy t USING (REPACK_REQUEST_ID, ARCHIVE_FILE_ID)
+     WHERE aj.JOB_ID <> t.JOB_ID AND aj.STATUS = :STATUS_COND_REPLICAS::ARCHIVE_JOB_STATUS
   ),
   ready_for_deletion AS (
     SELECT combined.REPACK_REQUEST_ID, combined.ARCHIVE_FILE_ID
@@ -1029,35 +1059,35 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
 
       UNION ALL
 
-      SELECT aj.JOB_ID, aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.STATUS, aj.REQUEST_JOB_COUNT
-       FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
-       JOIN target_success_multicopy t USING (REPACK_REQUEST_ID, ARCHIVE_FILE_ID)
-       WHERE aj.JOB_ID <> t.JOB_ID AND aj.STATUS = :STATUS_COND_REPLICAS::ARCHIVE_JOB_STATUS
+      SELECT ls.JOB_ID, ls.REPACK_REQUEST_ID, ls.ARCHIVE_FILE_ID, ls.STATUS, ls.REQUEST_JOB_COUNT
+      FROM locked_siblings ls
      ) AS combined
      GROUP BY combined.REPACK_REQUEST_ID, combined.ARCHIVE_FILE_ID
-     HAVING COUNT(*) = MAX(combined.REQUEST_JOB_COUNT)
+     HAVING COUNT(DISTINCT combined.JOB_ID) >= MAX(combined.REQUEST_JOB_COUNT)
    )
   UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE aj2
   SET STATUS = CASE
-      WHEN rfd.REPACK_REQUEST_ID IS NOT NULL
-        THEN :STATUS_READY_FOR_DELETION2::ARCHIVE_JOB_STATUS
+      WHEN rfd.ARCHIVE_FILE_ID IS NOT NULL
+        THEN :STATUS_READY_FOR_DELETION::ARCHIVE_JOB_STATUS
       ELSE :STATUS_SUCCESS::ARCHIVE_JOB_STATUS
   END
   FROM target_success_multicopy tsm
         LEFT JOIN ready_for_deletion rfd
-            ON rfd.REPACK_REQUEST_ID = tsm.REPACK_REQUEST_ID AND rfd.ARCHIVE_FILE_ID = tsm.ARCHIVE_FILE_ID
-  WHERE aj2.REPACK_REQUEST_ID = tsm.REPACK_REQUEST_ID
-    AND aj2.ARCHIVE_FILE_ID = tsm.ARCHIVE_FILE_ID
-    AND (aj2.JOB_ID = tsm.JOB_ID OR rfd.REPACK_REQUEST_ID IS NOT NULL);
+            ON rfd.ARCHIVE_FILE_ID = tsm.ARCHIVE_FILE_ID
+           AND rfd.REPACK_REQUEST_ID = tsm.REPACK_REQUEST_ID
+  WHERE aj2.ARCHIVE_FILE_ID = tsm.ARCHIVE_FILE_ID
+    AND aj2.REPACK_REQUEST_ID = tsm.REPACK_REQUEST_ID
+    AND (aj2.JOB_ID = tsm.JOB_ID OR aj2.STATUS = :STATUS_COND_REPLICAS2::ARCHIVE_JOB_STATUS);
   )SQL";
   auto stmt1 = txn.getConn().createStmt(sql);
+  stmt1.bindString(":STATUS_ALREADY_DONE", to_string(ArchiveJobStatus::ReadyForDeletion));
   stmt1.bindString(":STATUS_COND_REPLICAS", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
+  stmt1.bindString(":STATUS_COND_REPLICAS2", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
   stmt1.bindString(":STATUS_SUCCESS", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
-  stmt1.bindString(":STATUS_READY_FOR_DELETION1", to_string(ArchiveJobStatus::ReadyForDeletion));
-  stmt1.bindString(":STATUS_READY_FOR_DELETION2", to_string(ArchiveJobStatus::ReadyForDeletion));
+  stmt1.bindString(":STATUS_READY_FOR_DELETION", to_string(ArchiveJobStatus::ReadyForDeletion));
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRepackArchiveSuccess);
   stmt1.executeNonQuery();
-  auto nrows = stmt1.getNbAffectedRows();
+  nrows += stmt1.getNbAffectedRows();
   txn.setRowCountForTelemetry(nrows);
   return nrows;
 };
@@ -1270,25 +1300,107 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
 }
 
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
+  /* Moves a failed repack copy's whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group, surviving
+   * successes included, but only once every copy has settled: the caller deletes the shared
+   * source file on return (docs: pgsched failure-handling.md, "Why repack copies must fail
+   * alone"). Local rules:
+   * - single-copy groups skip the multi-copy machinery;
+   * - completeness is computed in an unbounded, lock-free pass, so :LIMIT2 (which only bounds
+   *   the groups locked and moved) cannot hide a ready group behind incomplete ones;
+   * - every lock is SKIP LOCKED: two reporters holding one copy each of a file would otherwise
+   *   deadlock, and skipping can only defer a move, never cause an early one.
+   */
   std::string sql = R"SQL(
-    WITH MOVED_ROWS AS (
-        DELETE FROM REPACK_ARCHIVE_ACTIVE_QUEUE
-        WHERE JOB_ID IN (
-            SELECT JOB_ID
-            FROM REPACK_ARCHIVE_ACTIVE_QUEUE
-            WHERE STATUS = 'AJS_ToReportToRepackForFailure'
-            ORDER BY PRIORITY DESC, JOB_ID
-            LIMIT :LIMIT
-            FOR UPDATE SKIP LOCKED
-        )
-        RETURNING *
+    WITH single_copy_candidates AS (
+        SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE
+        WHERE STATUS = :STATUS_FAILURE::ARCHIVE_JOB_STATUS AND REQUEST_JOB_COUNT = 1
+        ORDER BY PRIORITY DESC, JOB_ID
+        LIMIT :LIMIT
+        FOR UPDATE SKIP LOCKED
+    ),
+    multi_copy_failed AS (
+        SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID, PRIORITY
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE
+        WHERE STATUS = :STATUS_FAILURE2::ARCHIVE_JOB_STATUS AND REQUEST_JOB_COUNT > 1
+    ),
+    unlocked_siblings AS (
+        SELECT aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.REQUEST_JOB_COUNT
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
+        WHERE EXISTS (
+            SELECT 1 FROM multi_copy_failed mcf
+            WHERE mcf.ARCHIVE_FILE_ID = aj.ARCHIVE_FILE_ID
+              AND mcf.REPACK_REQUEST_ID = aj.REPACK_REQUEST_ID
+          )
+          AND aj.STATUS IN (:STATUS_SUCCESS::ARCHIVE_JOB_STATUS, :STATUS_FAILURE3::ARCHIVE_JOB_STATUS)
+    ),
+    eligible_multi_groups AS (
+        SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        FROM unlocked_siblings
+        GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
+    ),
+    limited_multi_groups AS (
+        SELECT g.REPACK_REQUEST_ID, g.ARCHIVE_FILE_ID
+        FROM eligible_multi_groups g
+        JOIN multi_copy_failed mcf
+          ON mcf.REPACK_REQUEST_ID = g.REPACK_REQUEST_ID AND mcf.ARCHIVE_FILE_ID = g.ARCHIVE_FILE_ID
+        GROUP BY g.REPACK_REQUEST_ID, g.ARCHIVE_FILE_ID
+        ORDER BY MAX(mcf.PRIORITY) DESC, MIN(mcf.JOB_ID)
+        LIMIT :LIMIT2
+    ),
+    locked_multi_siblings AS (
+        SELECT aj.JOB_ID, aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.REQUEST_JOB_COUNT
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
+        WHERE EXISTS (
+            SELECT 1 FROM limited_multi_groups g
+            WHERE g.ARCHIVE_FILE_ID = aj.ARCHIVE_FILE_ID
+              AND g.REPACK_REQUEST_ID = aj.REPACK_REQUEST_ID
+          )
+          AND aj.STATUS IN (:STATUS_SUCCESS2::ARCHIVE_JOB_STATUS, :STATUS_FAILURE4::ARCHIVE_JOB_STATUS)
+        FOR UPDATE SKIP LOCKED
+    ),
+    complete_multi_groups AS (
+        SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        FROM locked_multi_siblings
+        GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
+    ),
+    -- The delete set as explicit JOB_IDs, so the DELETE is a plain PK join. An OR of two
+    -- EXISTS probes here instead forces a full scan of REPACK_ARCHIVE_ACTIVE_QUEUE per sweep
+    -- call. A complete group's rows are by definition all settled and locked, so
+    -- locked_multi_siblings already holds exactly the rows to move.
+    doomed AS (
+        SELECT JOB_ID FROM single_copy_candidates
+        UNION ALL
+        SELECT ls.JOB_ID
+        FROM locked_multi_siblings ls
+        JOIN complete_multi_groups g
+          ON g.REPACK_REQUEST_ID = ls.REPACK_REQUEST_ID AND g.ARCHIVE_FILE_ID = ls.ARCHIVE_FILE_ID
+    ),
+    MOVED_ROWS AS (
+        DELETE FROM REPACK_ARCHIVE_ACTIVE_QUEUE aq
+        USING doomed d
+        WHERE aq.JOB_ID = d.JOB_ID
+        RETURNING aq.*
     )
     INSERT INTO REPACK_ARCHIVE_FAILED_QUEUE
         SELECT * FROM MOVED_ROWS
-        RETURNING REPACK_REQUEST_ID, SIZE_IN_BYTES, SRC_URL
+        RETURNING REPACK_REQUEST_ID, SIZE_IN_BYTES, SRC_URL, STATUS, VID
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
+  // :LIMIT and :LIMIT2 are the same batch size, bound separately per this file's convention of
+  // one placeholder name per textual occurrence - they bound two independent, unrelated things
+  // (single-copy rows moved directly vs. multi-copy groups locked after an unbounded eligibility
+  // pass), not one shared budget split between them.
   stmt.bindUint64(":LIMIT", limit);
+  stmt.bindUint64(":LIMIT2", limit);
+  stmt.bindString(":STATUS_FAILURE", to_string(ArchiveJobStatus::AJS_ToReportToRepackForFailure));
+  stmt.bindString(":STATUS_FAILURE2", to_string(ArchiveJobStatus::AJS_ToReportToRepackForFailure));
+  stmt.bindString(":STATUS_FAILURE3", to_string(ArchiveJobStatus::AJS_ToReportToRepackForFailure));
+  stmt.bindString(":STATUS_FAILURE4", to_string(ArchiveJobStatus::AJS_ToReportToRepackForFailure));
+  stmt.bindString(":STATUS_SUCCESS", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
+  stmt.bindString(":STATUS_SUCCESS2", to_string(ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveRepackArchiveToFailed);
   auto rset = stmt.executeQuery();
   return rset;
@@ -1297,8 +1409,13 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
 rdbms::Rset ArchiveJobQueueRow::flagReportingJobsByStatus(Transaction& txn,
                                                           std::list<ArchiveJobStatus> statusList,
                                                           uint64_t limit) {
+  /* No completeness check here on purpose: a row only reaches ToReportToUserFor{Success,Failure}
+   * once its whole group has settled, which the write side guarantees (wait statuses, last
+   * settler promotes the group; docs: pgsched failure-handling.md, "Who fails together").
+   * Re-deriving completeness here would create a second, racing definition of it.
+   */
   std::string sql = R"SQL(
-      WITH SET_SELECTION AS (
+      WITH candidates AS (
         SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE
         WHERE STATUS = ANY(ARRAY[
     )SQL";
@@ -1322,8 +1439,8 @@ rdbms::Rset ArchiveJobQueueRow::flagReportingJobsByStatus(Transaction& txn,
       UPDATE ARCHIVE_ACTIVE_QUEUE SET
         IS_REPORTING = TRUE,
         LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
-      FROM SET_SELECTION
-      WHERE ARCHIVE_ACTIVE_QUEUE.JOB_ID = SET_SELECTION.JOB_ID
+      FROM candidates
+      WHERE ARCHIVE_ACTIVE_QUEUE.JOB_ID = candidates.JOB_ID
       RETURNING ARCHIVE_ACTIVE_QUEUE.*
     )SQL";
   auto stmt = txn.getConn().createStmt(sql);

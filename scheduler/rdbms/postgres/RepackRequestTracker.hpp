@@ -502,11 +502,63 @@ struct RepackRequestTrackingRow {
                                                    const uint64_t failedBytesToRetrieve,
                                                    const uint64_t failedToCreateArchiveReq);
 
+  /**
+   * Credit a batch of repack requests with per-request failure counts, and - archive side only -
+   * with archived counts in the same statement.
+   *
+   * archivedFiles/archivedBytes exist because a repack archive group is settled as a whole: when
+   * one copy of a multi-copy file fails permanently, moveFailedRepackJobBatchToFailedQueueTable()
+   * sweeps the entire group, which can include a sibling copy that had already reached tape and the
+   * catalogue. Crediting every swept row as a failure keeps the totals balanced but misreports what
+   * happened, so the caller buckets the rows by STATUS and passes both counts here. Both are applied
+   * in one UPDATE so the completeness and status recomputation sees the final numbers once.
+   *
+   * They are ignored when isRetrieve is true: a retrieve failure cannot archive anything, and the
+   * retrieve caller leaves them empty. Empty vectors mean "no archived rows in this batch".
+   *
+   * preventedArchiveReqs is the retrieve side's mirror image: a failed recall prevents one archive
+   * job per destination copy (per REPACK_REARCHIVE_COPY_NBS entry), and TOTAL_FILES_TO_ARCHIVE was
+   * counted per copy at expansion - so FAILED_TO_CREATE_ARCHIVE_REQ must be credited per copy too,
+   * not with the per-file failedFiles count, or a failed multi-copy recall leaves the request
+   * permanently short of completeness. Required (same size as reqIds) when isRetrieve is true;
+   * must be empty on the archive side, which never touches that counter.
+   *
+   * @param reqIds               One entry per repack request in this batch
+   * @param failedFiles          Per-request failed row count, same size as reqIds
+   * @param failedBytes          Per-request failed byte count, same size as reqIds
+   * @param preventedArchiveReqs Per-request count of archive jobs the failed recalls prevented,
+   *                             same size as reqIds when isRetrieve, empty otherwise
+   * @param archivedFiles        Per-request archived row count, empty or same size as reqIds
+   * @param archivedBytes        Per-request archived byte count, empty or same size as reqIds
+   * @param isRetrieve           Credit the retrieve-side counters instead of the archive-side ones
+   */
   static uint64_t updateRepackRequestFailuresBatch(Transaction& txn,
                                                    const std::vector<uint64_t>& reqIds,
                                                    const std::vector<uint64_t>& failedFiles,
                                                    const std::vector<uint64_t>& failedBytes,
+                                                   const std::vector<uint64_t>& preventedArchiveReqs,
+                                                   const std::vector<uint64_t>& archivedFiles,
+                                                   const std::vector<uint64_t>& archivedBytes,
                                                    bool isRetrieve);
+
+  /**
+   * Credit per-destination-tape archived counts in REPACK_REQUEST_DESTINATION_STATISTICS,
+   * one entry per (reqIds[i], vids[i]) pair. Mirrors updateRepackRequestsProgress()'s
+   * UPSERT_DEST for the successful sibling copies the failure sweep moves: those rows are
+   * credited to the request-wide ARCHIVED_FILES by updateRepackRequestFailuresBatch(), and
+   * without this the per-tape breakdown would disagree with that aggregate.
+   *
+   * Lock order: the caller's transaction must already hold the requests' REPACK_REQUEST_TRACKING
+   * row locks (updateRepackRequestFailuresBatch() takes them) - the rule everywhere is tracking
+   * row before destination rows, or this upsert deadlocks against a concurrent
+   * updateRepackRequestsProgress() holding the tracking row and waiting on the same
+   * destination row.
+   */
+  static uint64_t upsertDestinationStatistics(Transaction& txn,
+                                              const std::vector<uint64_t>& reqIds,
+                                              const std::vector<std::string>& vids,
+                                              const std::vector<uint64_t>& archivedFiles,
+                                              const std::vector<uint64_t>& archivedBytes);
 };
 
 }  // namespace cta::schedulerdb::postgres
