@@ -109,14 +109,14 @@ cd "$(dirname ${dockerfile_path})"
 dockerfile="$(basename ${dockerfile_path})"
 
 colors=(
-  $_log_blue
-  $_log_yellow
-  $_log_magenta
-  $_log_cyan
-  $_log_orange
-  $_log_purple
-  $_log_teal
-  $_log_sky
+  "$_log_blue"
+  "$_log_yellow"
+  "$_log_magenta"
+  "$_log_cyan"
+  "$_log_orange"
+  "$_log_purple"
+  "$_log_teal"
+  "$_log_sky"
 )
 targets=(
   "cta-taped"

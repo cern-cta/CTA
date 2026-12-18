@@ -8,7 +8,6 @@ set -e
 # Parameters: %O (our version) %A (result file) %B (their version)
 OURS="$1"
 RESULT_FILE="$2"
-THEIRS="$3"
 
 echo "[merge-driver] Resolving .secrets.baseline with detect-secrets merge driver..." >&2
 
@@ -20,7 +19,7 @@ fi
 
 # Create a temporary file for the baseline
 TEMP_BASELINE=$(mktemp)
-trap "rm -f $TEMP_BASELINE" EXIT
+trap 'rm -f -- "$TEMP_BASELINE"' EXIT
 
 # Start with our version
 cp "$OURS" "$TEMP_BASELINE"

@@ -147,7 +147,8 @@ upload_to_eos() {
   fi
 
   # Keep this job's credentials separate from any cache provided by the runner and always destroy them
-  export KRB5CCNAME="FILE:$(mktemp)"
+  KRB5CCNAME="FILE:$(mktemp)"
+  export KRB5CCNAME
   trap 'kdestroy 2>/dev/null || true; rm -f -- "${KRB5CCNAME#FILE:}"' EXIT
 
   if ! printf '%s\n' "${EOS_ACCOUNT_PASSWORD}" | kinit "${eos_account_username}@CERN.CH" >/dev/null 2>&1; then

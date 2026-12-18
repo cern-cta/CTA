@@ -1,5 +1,10 @@
+# shellcheck shell=bash
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
+
+_ctadev_complete_words() {
+    mapfile -t COMPREPLY < <(compgen -W "$2" -- "$1")
+}
 
 _ctadev() {
     local cta_dev_path project_root
@@ -72,47 +77,41 @@ _ctadev() {
     #
     case "$prev" in
         --sanitizers)
-            COMPREPLY=( $(compgen -W "none address undefined address,undefined thread" -- "$cur") )
+            _ctadev_complete_words "$cur" "none address undefined address,undefined thread"
             return
             ;;
         --disk-system)
-            COMPREPLY=( $(compgen -W "eos dcache none" -- "$cur") )
+            _ctadev_complete_words "$cur" "eos dcache none"
             return
             ;;
         --scheduler-type)
-            COMPREPLY=( $(compgen -W "objectstore pgsched" -- "$cur") )
+            _ctadev_complete_words "$cur" "objectstore pgsched"
             return
             ;;
         --cmake-build-type)
-            COMPREPLY=( $(compgen -W \
-                "Release Debug RelWithDebInfo MinSizeRel" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "Release Debug RelWithDebInfo MinSizeRel"
             return
             ;;
         --build-generator)
-            COMPREPLY=( $(compgen -W \
-                "Ninja Unix\\ Makefiles" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "Ninja Unix\\ Makefiles"
             return
             ;;
         --platform)
-            COMPREPLY=( $(compgen -W "$(jq -r '.platforms | keys[]' "${project_root}/project.json")" -- "$cur") )
+            _ctadev_complete_words "$cur" "$(jq -r '.platforms | keys[]' "${project_root}/project.json")"
             return
             ;;
         --namespace|--copy-secret|--catalogue-secret|--scheduler-secret)
             return
             ;;
         --cta-image-registry)
-            COMPREPLY=( $(compgen -W \
-                "localhost $(jq -r .dev.ctaImageRegistry "${project_root}/project.json")" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "localhost $(jq -r .dev.ctaImageRegistry "${project_root}/project.json")"
             return
             ;;
         --cta-version|--cta-image-tag|--eos-image-tag|--eos-image-repository|--dcache-image-repository|--dcache-image-tag)
             return
             ;;
         --infra-values|--cta-values|--eos-values|--dcache-values)
-            COMPREPLY=( $(compgen -f -- "$cur") )
+            mapfile -t COMPREPLY < <(compgen -f -- "$cur")
             return
             ;;
     esac
@@ -121,9 +120,7 @@ _ctadev() {
     # Complete command.
     #
     if [[ $COMP_CWORD -eq 1 ]]; then
-        COMPREPLY=( $(compgen -W \
-            "build images deploy test up debug all install help" \
-            -- "$cur") )
+        _ctadev_complete_words "$cur" "build images deploy test up debug all install help"
         return
     fi
 
@@ -142,8 +139,7 @@ _ctadev() {
         done
 
         if [[ "$seen_test" == true && "$cur" == -* ]]; then
-            mapfile -t COMPREPLY < <(compgen -W \
-                "--setup --verification --teardown --teardown-first --lf --ff -k" -- "$cur")
+            _ctadev_complete_words "$cur" "--setup --verification --teardown --teardown-first --lf --ff -k"
             return
         fi
 
@@ -155,7 +151,7 @@ _ctadev() {
                 done)
             fi
 
-            COMPREPLY=( $(compgen -W "$tests" -- "$cur") )
+            _ctadev_complete_words "$cur" "$tests"
             return
         fi
     fi
@@ -165,44 +161,22 @@ _ctadev() {
     #
     case "$command" in
         build)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts $version_opts $build_opts" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "$global_opts $version_opts $build_opts"
             ;;
         images)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts $version_opts $image_opts" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "$global_opts $version_opts $image_opts"
             ;;
         deploy)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts $version_opts $deploy_opts $deploy_only_opts" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "$global_opts $version_opts $deploy_opts $deploy_only_opts"
             ;;
         test)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts --namespace" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "$global_opts --namespace"
             ;;
-        up)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts $version_opts $build_opts $image_opts $deploy_opts" \
-                -- "$cur") )
-            ;;
-        debug)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts $version_opts $build_opts $image_opts $deploy_opts" \
-                -- "$cur") )
-            ;;
-        all)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts $version_opts $build_opts $image_opts $deploy_opts" \
-                -- "$cur") )
+        up|debug|all)
+            _ctadev_complete_words "$cur" "$global_opts $version_opts $build_opts $image_opts $deploy_opts"
             ;;
         install|help)
-            COMPREPLY=( $(compgen -W \
-                "$global_opts" \
-                -- "$cur") )
+            _ctadev_complete_words "$cur" "$global_opts"
             ;;
     esac
 }

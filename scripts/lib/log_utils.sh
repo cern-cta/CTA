@@ -23,24 +23,6 @@ readonly _log_pink=$'\e[1m\e[38;5;213m'
 readonly _log_lime=$'\e[1m\e[38;5;154m'
 readonly _log_sky=$'\e[1m\e[38;5;117m'
 
-
-# By default trap overwrites whatever existing traps there are
-# This means this breaks traps in other scripts
-add_trap() {
-  local new_cmd="$1"
-  local sig="$2"
-
-  # Get existing trap command (if any)
-  local existing
-  existing=$(trap -p "$sig" | awk -F"'" '{print $2}')
-
-  if [[ -z "$existing" ]]; then
-    trap "$new_cmd" "$sig"
-  else
-    trap "$existing; $new_cmd" "$sig"
-  fi
-}
-
 # This function is invoked on fatal failures.
 die() {
   log_error "$@"
@@ -56,23 +38,24 @@ die_usage() {
 
 # Like die_usage() but with "Error: " prefix in the message.
 error_usage() {
-  die_usage "Error: $@"
+  die_usage "Error: $*"
 }
 
 # The following are meant to be used directly
 
 print_header() {
-  local term_width=${COLUMNS:-$(tput cols)}  # Get terminal width (default to tput)
-  local msg="$(basename "$0"): $1"
-  local border_char="="
-  local separator=$(printf "%-${term_width}s" | tr ' ' "${border_char}")
+  local term_width separator
+  term_width=${COLUMNS:-$(tput cols 2>/dev/null || echo 80)}
+  local msg="${0##*/}: $1"
+  printf -v separator '%*s' "$term_width" ''
+  separator=${separator// /=}
   # Calculate padding for centering
   local msg_length=${#msg}
   local padding=$(( (term_width - msg_length) / 2 ))
   [[ $padding -lt 0 ]] && padding=0  # Avoid negative padding for small terminals
   echo
   echo "${_log_bold}${separator}${_log_reset}"
-  echo "${_log_bold}$(printf "%*s%s" "$padding" "" "$msg")${_log_reset}"
+  printf '%s%*s%s%s\n' "$_log_bold" "$padding" '' "$msg" "$_log_reset"
   echo "${_log_bold}${separator}${_log_reset}"
   echo
 }

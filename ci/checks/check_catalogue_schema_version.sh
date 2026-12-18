@@ -43,9 +43,8 @@ readonly schema_dir="${project_root}/lib/schemas/cta-catalogue-schema"
 
 # Extract variable directly set on a cmake file
 extract_cmake_set_val() {
-  file_path=$1
-  variable=$2
-  echo $(grep '^[[:blank:]]*[^[:blank:]#]' "$file_path" | grep set | grep $variable | sed "s/.*${variable}[[:blank:]][[:blank:]]*\(.*\)[[:blank:]]*)/\1/" | tr ";" " ")
+  local file_path=$1 variable=$2
+  sed -nE "s/^[[:blank:]]*set\\([[:blank:]]*${variable}[[:blank:]]+([0-9]+)[[:blank:]]*\\).*/\\1/p" "$file_path"
 }
 
 # Get CTA catalogue version, as defined in the submodule 'cta-catalogue-schema'
