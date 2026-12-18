@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/SQLiteSchemaComparer.hpp"
+#include "catalogue/schema/SQLiteSchemaComparer.hpp"
 
-#include "catalogue/SQLiteSchemaInserter.hpp"
+#include "catalogue/schema/SQLiteSchemaInserter.hpp"
 
 #include <algorithm>
 #include <functional>

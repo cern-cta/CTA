@@ -67,7 +67,7 @@ stateDiagram-v2
 
 ### How the reservation is written and cleared
 
-Both happen in `RdbmsDriveStateCatalogue::updateTapeDriveStatus` (`catalogue/rdbms/RdbmsDriveStateCatalogue.cpp`), which handles every drive-state update in two cases:
+Both happen in `RdbmsDriveStateCatalogue::updateTapeDriveStatus` (`lib/cpp/cta-catalogue/src/rdbms/RdbmsDriveStateCatalogue.cpp`), which handles every drive-state update in two cases:
 
 | Case | When it applies | Effect on `NEXT_*` |
 | --- | --- | --- |

@@ -13,7 +13,7 @@ Neither store has a process of its own in front of it: the "scheduler" is a libr
 
 Each process links two libraries, one per store:
 
-- **Catalogue** (`catalogue/`): the abstract `Catalogue` class, which groups one interface per kind of metadata (`Tape()`, `TapePool()`, `MountPolicy()`, `DriveState()`, `ArchiveFile()`, …, declared in `catalogue/interfaces/`). It is implemented on relational databases by the `Rdbms*Catalogue` classes in `catalogue/rdbms/`, with Oracle- and PostgreSQL-specific code under `catalogue/rdbms/oracle/` and `catalogue/rdbms/postgres/`. See the [catalogue design overview](catalogue/index.md#design-overview-of-the-cta-catalogue-and-the-supporting-rdbms-layer).
+- **Catalogue** (`lib/cpp/cta-catalogue/`): the abstract `Catalogue` class, which groups one interface per kind of metadata (`Tape()`, `TapePool()`, `MountPolicy()`, `DriveState()`, `ArchiveFile()`, …, declared in `include/catalogue/interfaces/`). It is implemented on relational databases by the `Rdbms*Catalogue` classes in `src/rdbms/`, with Oracle- and PostgreSQL-specific code under `src/rdbms/oracle/` and `src/rdbms/postgres/`. See the [catalogue design overview](catalogue/index.md#design-overview-of-the-cta-catalogue-and-the-supporting-rdbms-layer).
 - **Scheduler** (`scheduler/`): the `Scheduler` class and the mount and job classes (`ArchiveMount`, `RetrieveMount`, `ArchiveJob`, `RetrieveJob`, …). It holds all backend-independent decisions, such as mount selection in `Scheduler::getNextMount`, and reaches the queued work through the abstract `SchedulerDatabase` class, implemented by `OStoreDB` (objectstore) or `RelationalDB` (PostgreSQL). See the [Scheduler DB overview](scheduler-db/index.md).
 
 Below both, the **backend API** handles the low-level access: connections and statements for relational databases (`rdbms/`), used by the catalogue and by `RelationalDB`, and object handling for the objectstore (`lib/cpp/cta-objectstore/`).
@@ -26,10 +26,10 @@ flowchart TB
 
   subgraph LIB["Libraries"]
     direction LR
-    subgraph CATLIB["catalogue/"]
+    subgraph CATLIB["lib/cpp/cta-catalogue/"]
       direction TB
       CAT["<b>Catalogue</b><br/>Tape(), MountPolicy(), DriveState(), …"]
-      RCAT["<b>Rdbms*Catalogue</b><br/>catalogue/rdbms/"]
+      RCAT["<b>Rdbms*Catalogue</b><br/>src/rdbms/"]
     end
     subgraph SCHLIB["scheduler/"]
       direction TB

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/DatabaseMetadataGetter.hpp"
+#include "catalogue/schema/DatabaseMetadataGetter.hpp"
 
 #include "common/utils/Regex.hpp"
 

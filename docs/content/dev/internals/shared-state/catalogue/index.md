@@ -199,7 +199,7 @@ The historical `rdbms_classes.pdf` labels these wrapper interfaces `wrapper::Con
 
 ### Catalogue implementations
 
-Moving to the top layer, the classes representing the CTA catalogue are located in `catalogue/`.
+Moving to the top layer, the classes representing the CTA catalogue are located in `lib/cpp/cta-catalogue/`.
 
 The five main classes to note are:
 
@@ -215,7 +215,7 @@ Backend-specific implementations handle operations requiring vendor-specific API
 
 `InMemoryCatalogue` objects differ from catalogues that connect to existing external databases because they create the database schema when instantiated. `InMemoryCatalogue` inherits from `SchemaCreatingSqliteCatalogue`, which inherits from `SqliteCatalogue`; the `SchemaCreatingSqliteCatalogue` constructor creates the schema.
 
-The following historical class diagram shows the catalogue implementation layers, including `SchemaCreatingSqliteCatalogue` and `CatalogueRetryWrapper`. `MysqlCatalogue` is no longer supported, and the class labelled `InMemorySqliteCatalogue` is now named `InMemoryCatalogue`. Catalogue operations are now exposed through component interfaces in `catalogue/interfaces/`, with shared relational implementations in `catalogue/rdbms/`.
+The following historical class diagram shows the catalogue implementation layers, including `SchemaCreatingSqliteCatalogue` and `CatalogueRetryWrapper`. `MysqlCatalogue` is no longer supported, and the class labelled `InMemorySqliteCatalogue` is now named `InMemoryCatalogue`. Catalogue operations are now exposed through component interfaces in `include/catalogue/interfaces/`, with shared relational implementations in `src/rdbms/`.
 
 ![Class diagram for the main CTA catalogue classes](cta_catalogue_class_diagram.png)
 

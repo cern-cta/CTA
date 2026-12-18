@@ -12,7 +12,7 @@
     "CHANGELOG.md",
     "docs/includes",
     "tools",
-    "catalogue",
+    "lib/cpp/cta-catalogue",
     "app/cta-admin-api",
     "taped",
     "app/cta-maintd",

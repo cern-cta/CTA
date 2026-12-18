@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "SchemaCheckerResult.hpp"
+#include "catalogue/schema/SchemaCheckerResult.hpp"
 
 #include <iostream>
 

@@ -8,7 +8,7 @@
 #include "StatisticsService.hpp"
 #include "StatisticsServiceFactory.hpp"
 #include "StatisticsUpdateCmdLineArgs.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "common/utils/Timer.hpp"
 #include "rdbms/ConnPool.hpp"
 

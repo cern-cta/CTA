@@ -12,7 +12,7 @@ Build defaults, the C++ language version and platform configuration live in `pro
 The default Python interpreter is selected by `.python-version`; Python dependencies and compatibility settings live in `pyproject.toml`.
 
 The intended layout places reusable libraries under `lib/<language>/`, command-line tools under `tools/`, and service applications under `app/`.
-This layout is still being adopted: substantial code remains in top-level directories such as `common/`, `catalogue/`, `scheduler/` and `taped/`.
+This layout is still being adopted: substantial code remains in top-level directories such as `common/`, `scheduler/` and `taped/`.
 Consult [Project Structure](docs/content/dev/getting-started/project-structure.md) and inspect the checkout for current locations; do not infer that code has moved to its intended destination.
 
 Scope searches to relevant source directories and read targeted symbols or line ranges rather than entire large files.

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "DummyCatalogue.hpp"
+#include "catalogue/dummy/DummyCatalogue.hpp"
 
 #include <memory>
 

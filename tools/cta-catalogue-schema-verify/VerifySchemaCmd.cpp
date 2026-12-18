@@ -7,7 +7,7 @@
 
 #include "VerifySchemaCmdLineArgs.hpp"
 #include "catalogue-embedded-schema/CatalogueSchemaSql.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "common/exception/Exception.hpp"
 #include "rdbms/ConnPool.hpp"
 

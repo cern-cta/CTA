@@ -15,7 +15,7 @@ add_public_headers(ctadisk)
 
 target_include_directories(ctadisk PRIVATE ${XROOTD_INCLUDE_DIR})
 
-target_link_libraries (ctadisk XrdCl XrdUtils ctacommon)
+target_link_libraries(ctadisk PUBLIC XrdCl XrdUtils ctacommon PRIVATE cta-catalogue-headers)
 
 set_property(TARGET ctadisk PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctadisk PROPERTY   VERSION "${CTA_LIBVERSION}")
@@ -25,7 +25,7 @@ add_library(ctadiskunittests SHARED
 )
 
 target_include_directories(ctadiskunittests PRIVATE ${XROOTD_INCLUDE_DIR})
-target_link_libraries(ctadiskunittests PRIVATE ctadisk)
+target_link_libraries(ctadiskunittests PRIVATE ctadisk ctacatalogueinmemory)
 
 set_property(TARGET ctadiskunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctadiskunittests PROPERTY   VERSION "${CTA_LIBVERSION}")

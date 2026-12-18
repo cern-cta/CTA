@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "DbToSQLiteStatementTransformer.hpp"
+#include "catalogue/schema/DbToSQLiteStatementTransformer.hpp"
 
 #include "common/utils/Regex.hpp"
 #include "common/utils/utils.hpp"

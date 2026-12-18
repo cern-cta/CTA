@@ -120,7 +120,7 @@ flowchart LR
 When the frontend receives a request it looks up, in the catalogue, every parameter the scheduler will need later. It answers two questions:
 
 - **Where does the data go, or come from?** For archive, the storage class and its archive routes give the number of copies and the tape pool of each copy. For retrieve, the archive file ID resolves to the tape copies of the file.
-- **How urgent is it?** A [mount rule](../../../concepts/data-management/storage-model.md#mount-policies-and-requesters) selects the request's mount policy, which sets its priority and minimum request age. Rule resolution is in `catalogue/rdbms/RdbmsMountPolicyCatalogue.cpp`, called through `getArchiveFileQueueCriteria` (archive) and the retrieve equivalent.
+- **How urgent is it?** A [mount rule](../../../concepts/data-management/storage-model.md#mount-policies-and-requesters) selects the request's mount policy, which sets its priority and minimum request age. Rule resolution is in `lib/cpp/cta-catalogue/src/rdbms/RdbmsMountPolicyCatalogue.cpp`, called through `getArchiveFileQueueCriteria` (archive) and the retrieve equivalent.
 
 If any lookup fails (no archive route, no matching mount rule, unknown archive file ID…) the request is refused. Each accepted request is acknowledged synchronously to the disk system.
 

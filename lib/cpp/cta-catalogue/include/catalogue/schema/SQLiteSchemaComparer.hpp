@@ -4,8 +4,8 @@
  */
 #pragma once
 
-#include "catalogue/DatabaseMetadataGetter.hpp"
-#include "catalogue/SchemaCheckerResult.hpp"
+#include "catalogue/schema/DatabaseMetadataGetter.hpp"
+#include "catalogue/schema/SchemaCheckerResult.hpp"
 #include "rdbms/ConnPool.hpp"
 
 #include <map>

@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include "catalogue/SchemaCreatingSqliteCatalogue.hpp"
 #include "catalogue/SchemaVersion.hpp"
 #include "rdbms/Conn.hpp"
 #include "rdbms/Login.hpp"
@@ -15,6 +14,8 @@
 #include <set>
 #include <span>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace cta {
 

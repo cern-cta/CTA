@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/SQLiteSchemaInserter.hpp"
+#include "catalogue/schema/SQLiteSchemaInserter.hpp"
 
-#include "catalogue/DbToSQLiteStatementTransformer.hpp"
+#include "catalogue/schema/DbToSQLiteStatementTransformer.hpp"
 #include "common/utils/utils.hpp"
 
 namespace cta::catalogue {

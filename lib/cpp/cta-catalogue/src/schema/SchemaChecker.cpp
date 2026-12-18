@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 
-#include "catalogue/SQLiteSchemaComparer.hpp"
+#include "catalogue/schema/SQLiteSchemaComparer.hpp"
 
 namespace cta::catalogue {
 
