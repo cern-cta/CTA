@@ -130,7 +130,7 @@
     "lib/schemas/eos-grpc-proto",
     "lib/schemas/cta-proto",
     "lib/schemas/cta-catalogue-schema",
-    "common/jwt-cpp",
+    "lib/cpp/cta-grpc-server/third_party/jwt-cpp",
   ]
 
   # Keep these helpers compatible with the Python installed in their runtime environments.
@@ -268,7 +268,7 @@
     "lib/schemas/eos-grpc-proto",
     "lib/schemas/cta-proto",
     "lib/schemas/cta-catalogue-schema",
-    "common/jwt-cpp",
+    "lib/cpp/cta-grpc-server/third_party/jwt-cpp",
   ]
   reportImplicitOverride = "error"
   reportMissingTypeArgument = "error"

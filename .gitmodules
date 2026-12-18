@@ -1,11 +1,11 @@
 [submodule "eos-grpc-proto"]
 	path = lib/schemas/eos-grpc-proto
 	url = https://gitlab.cern.ch/eos/grpc-proto.git
-[submodule "catalogue/cta-catalogue-schema"]
+[submodule "cta-catalogue-schema"]
 	path = lib/schemas/cta-catalogue-schema
 	url = https://:@gitlab.cern.ch:8443/cta/cta-catalogue-schema.git
-[submodule "common/jwt-cpp"]
-	path = common/jwt-cpp
+[submodule "jwt-cpp"]
+	path = lib/cpp/cta-grpc-server/third_party/jwt-cpp
 	url = https://github.com/Thalhammer/jwt-cpp.git
 
 [submodule "cta-proto"]

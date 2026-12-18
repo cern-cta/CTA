@@ -55,7 +55,7 @@ ignore: |
   .venv/
   build_*/
   ci/orchestration/helm/**/templates
-  common/jwt-cpp/
+  lib/cpp/cta-grpc-server/third_party/jwt-cpp/
   lib/schemas/cta-catalogue-schema/
   lib/schemas/eos-grpc-proto/
   lib/schemas/cta-proto/

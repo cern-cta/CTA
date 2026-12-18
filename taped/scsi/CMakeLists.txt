@@ -13,6 +13,7 @@ add_library(ctascsiunittests SHARED
   CommandResultTest.cpp
   DeviceTest.cpp
   StructuresTest.cpp)
+target_link_libraries(ctascsiunittests PRIVATE ctascsi)
 set_property(TARGET ctascsiunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctascsiunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 

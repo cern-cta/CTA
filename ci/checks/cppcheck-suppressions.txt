@@ -2,6 +2,6 @@ syntaxError:*Test.cpp
 syntaxError:*Tests.cpp
 unknownMacro:taped/file/FileTest.cpp
 unknownMacro:taped/file/osm/OSMFileTest.cpp
-nullPointer:common/utils/utils.cpp
+nullPointer:lib/cpp/cta-common/src/utils/utils.cpp
 uninitStructMember:lib/cpp/cta-objectstore/src/RetrieveRequest.cpp
-preprocessorErrorDirective:common/jwt-cpp/tests/*
+preprocessorErrorDirective:lib/cpp/cta-grpc-server/third_party/jwt-cpp/tests/*

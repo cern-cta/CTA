@@ -22,7 +22,7 @@ This reorganization is not yet complete. The map below describes where code live
 | `scheduler/` | Scheduling logic, jobs, mounts, and backend implementations in `OStoreDB/` and `rdbms/`. |
 | `taped/` | Tape daemon, sessions, drive access, SCSI, tape files, and recommended access order. |
 | `app/cta-maintd/` | Maintenance daemon and background work. |
-| `common/` | Shared types and utilities, including authentication, configuration, logging, and checksums. |
+| `lib/cpp/cta-common/` | Shared types and utilities, including identities, logging, and checksums. |
 | `rdbms/` | Shared relational database access. This is distinct from catalogue and scheduler implementations in their own `rdbms/` directories. |
 | `lib/` | Reusable libraries grouped by language, plus shared schema definitions under `lib/schemas/`. |
 | `tools/` | Administrative and diagnostic command-line tools, including `cta-admin`, `cta-cli`, and `cta-udev`. |
@@ -50,7 +50,7 @@ Use [cta-dev Reference](../guides/tools-and-environment/cta-dev.md), [Testing CT
 CTA pins four Git submodules to specific commits.
 
 - `lib/schemas/cta-catalogue-schema/`
-- `common/jwt-cpp/`
+- `lib/cpp/cta-grpc-server/third_party/jwt-cpp/`
 - `lib/schemas/eos-grpc-proto/`
 - `lib/schemas/cta-proto/`
 

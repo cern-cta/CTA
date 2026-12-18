@@ -6,7 +6,6 @@
 #pragma once
 
 #include "common/exception/Exception.hpp"
-#include "common/remoteFS/RemotePathAndStatus.hpp"
 #include "scheduler/PositioningMethod.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
 
@@ -35,15 +34,7 @@ class RetrieveJob {
   friend class cta::tape::daemon::TapeReadTask;
 
 public:
-  /**
-   * Constructor
-   *
-   * @param mount the mount that generated this job
-   * @param archiveFile informations about the file that we are storing
-   * @param remotePathAndStatus location and properties of the remote file
-   * @param tapeFileLocation the location of the tape file
-   * @param positioningMethod the positioning method
-   */
+  /// Create a retrieve job for the selected tape copy and positioning method.
   RetrieveJob(RetrieveMount* mount,
               const common::dataStructures::RetrieveRequest& retrieveRequest,
               const common::dataStructures::ArchiveFile& archiveFile,

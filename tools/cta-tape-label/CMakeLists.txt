@@ -24,6 +24,7 @@ target_link_libraries (cta-tape-label
 add_library(ctatapelabelunittests SHARED
   TapeLabelCmdLineArgs.cpp
   TapeLabelCmdLineArgsTest.cpp)
+target_link_libraries(ctatapelabelunittests PRIVATE ctacommon)
 
 target_link_libraries(ctatapelabelunittests PRIVATE ctacommon)
 

@@ -6,7 +6,6 @@
 #pragma once
 
 #include "common/exception/Exception.hpp"
-#include "common/remoteFS/RemotePathAndStatus.hpp"
 #include "common/utils/Timer.hpp"
 #include "disk/DiskReporter.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
@@ -42,14 +41,7 @@ class ArchiveJob {
   friend class Scheduler;
 
 protected:
-  /**
-   * Constructor.
-   *
-   * @param mount the mount that generated this job
-   * @param archiveFile informations about the file that we are storing
-   * @param remotePathAndStatus location and properties of the remote file
-   * @param tapeFileLocation the location within the tape
-   */
+  /// Create an archive job for the source URL and target tape file.
   ArchiveJob(ArchiveMount* mount,
              catalogue::Catalogue& catalogue,
              const common::dataStructures::ArchiveFile& archiveFile,

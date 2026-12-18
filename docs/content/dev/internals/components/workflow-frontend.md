@@ -44,7 +44,7 @@ class WorkFlowEvent {
 
 
 JWT authentication uses the `jwt-cpp` header-only library for JWT decoding, validation, and signature verification.
-The only supported algorithm is RS256 (RSA with SHA-256). The library is added as a git submodule at `common/jwt-cpp`.
+The only supported algorithm is RS256 (RSA with SHA-256). The library is added as a git submodule at `lib/cpp/cta-grpc-server/third_party/jwt-cpp`.
 
 For fetching JWKS from remote endpoints the CURL library is used.
 
