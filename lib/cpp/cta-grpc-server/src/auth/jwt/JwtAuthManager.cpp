@@ -62,14 +62,12 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
   try {
     auto decoded = jwt::decode(encodedJwt);
 
-    // get the token header
-    auto header = decoded.get_header_json();
-    if (!header.contains("kid")) {
+    if (!decoded.has_key_id()) {
       auto errorMessage = "Token header does not contain a 'kid' field";
       params.log(cta::log::ERROR, errorMessage);
       return {false, std::nullopt, errorMessage};
     }
-    std::string kid = header["kid"].get<std::string>();
+    const auto kid = decoded.get_key_id();
     std::string pubkeyPem;
 
     params.add("jwt_kid", kid);
