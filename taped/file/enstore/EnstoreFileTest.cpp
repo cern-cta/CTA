@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "CpioFileHeaderStructure.hpp"
-#include "FileReader.hpp"
-#include "FileReaderFactory.hpp"
-#include "ReadSession.hpp"
-#include "ReadSessionFactory.hpp"
-#include "Structures.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/FakeDrive.hpp"
+#include "taped/file/CpioFileHeaderStructure.hpp"
+#include "taped/file/FileReader.hpp"
+#include "taped/file/FileReaderFactory.hpp"
+#include "taped/file/ReadSession.hpp"
+#include "taped/file/ReadSessionFactory.hpp"
+#include "taped/file/Structures.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <algorithm>

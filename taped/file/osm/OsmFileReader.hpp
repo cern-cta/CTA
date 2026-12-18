@@ -5,9 +5,9 @@
 
 #pragma once
 
-#include "CpioFileHeaderStructure.hpp"
-#include "FileReader.hpp"
-#include "OsmFileStructure.hpp"
+#include "taped/file/CpioFileHeaderStructure.hpp"
+#include "taped/file/FileReader.hpp"
+#include "taped/file/osm/OsmFileStructure.hpp"
 
 #include <memory>
 

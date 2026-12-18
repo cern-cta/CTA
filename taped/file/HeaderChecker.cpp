@@ -6,10 +6,10 @@
 #include "HeaderChecker.hpp"
 
 #include "Exceptions.hpp"
-#include "OsmFileStructure.hpp"
 #include "Structures.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/osm/OsmFileStructure.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <memory>

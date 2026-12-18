@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "EnstoreLargeFileReader.hpp"
+#include "taped/file/enstore/EnstoreLargeFileReader.hpp"
 
-#include "CtaReadSession.hpp"
-#include "HeaderChecker.hpp"
-#include "Structures.hpp"
 #include "common/exception/NotImplementedException.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/HeaderChecker.hpp"
+#include "taped/file/Structures.hpp"
+#include "taped/file/cta/CtaReadSession.hpp"
 
 #include <limits>
 #include <memory>

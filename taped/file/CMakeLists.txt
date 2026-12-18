@@ -4,20 +4,20 @@
 include_directories(/usr/include/tirpc) # rpc headers are now provided by libtirpc-devel
 
 set(CTATAPEDFILE_LIBRARY_SRCS
-  CtaFileReader.cpp
-  CtaReadSession.cpp
+  cta/CtaFileReader.cpp
+  cta/CtaReadSession.cpp
   FileReader.cpp
   FileReaderFactory.cpp
   FileWriter.cpp
   HeaderChecker.cpp
   LabelSession.cpp
-  OsmFileReader.cpp
-  OsmReadSession.cpp
-  EnstoreFileReader.cpp
-  EnstoreReadSession.cpp
-  EnstoreLargeFileReader.cpp
-  EnstoreLargeReadSession.cpp
-  OsmFileStructure.cpp
+  osm/OsmFileReader.cpp
+  osm/OsmReadSession.cpp
+  enstore/EnstoreFileReader.cpp
+  enstore/EnstoreReadSession.cpp
+  enstore/EnstoreLargeFileReader.cpp
+  enstore/EnstoreLargeReadSession.cpp
+  osm/OsmFileStructure.cpp
   CpioFileHeaderStructure.cpp
   ReadSession.cpp
   ReadSessionFactory.cpp
@@ -51,8 +51,8 @@ target_link_libraries(ctatapedfile
 add_library(ctatapedfileunittests SHARED
   StructuresTest.cpp
   FileTest.cpp
-  OSMFileTest.cpp
-  EnstoreFileTest.cpp
+  osm/OSMFileTest.cpp
+  enstore/EnstoreFileTest.cpp
 )
 
 target_include_directories(ctatapedfileunittests PRIVATE ${XROOTD_INCLUDE_DIR})
@@ -71,7 +71,7 @@ endif()
 
 # The reader executables pull in mockWrapper and need Google Mock at the final link.
 add_executable(cta-test-osm-reader
-  OsmReaderTest.cpp)
+  osm/OsmReaderTest.cpp)
 
 target_link_libraries(cta-test-osm-reader
   ctacommon
@@ -84,7 +84,7 @@ target_link_libraries(cta-test-osm-reader
 )
 
 add_executable(cta-test-enstore-large-reader
-  EnstoreLargeReaderTest.cpp)
+  enstore/EnstoreLargeReaderTest.cpp)
 
 target_link_libraries(cta-test-enstore-large-reader
   ctacommon

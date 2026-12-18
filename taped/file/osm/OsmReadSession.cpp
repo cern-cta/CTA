@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "OsmReadSession.hpp"
+#include "taped/file/osm/OsmReadSession.hpp"
 
-#include "Exceptions.hpp"
-#include "HeaderChecker.hpp"
-#include "OsmFileStructure.hpp"
-#include "Structures.hpp"
 #include "common/exception/Errnum.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/HeaderChecker.hpp"
+#include "taped/file/Structures.hpp"
+#include "taped/file/osm/OsmFileStructure.hpp"
 
 #include <memory>
 #include <string>

@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "ReadSession.hpp"
+#include "taped/file/ReadSession.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <memory>
@@ -20,7 +20,7 @@ namespace cta::tape::tapeFile {
   * the drive before the EnstoreReadSession is started (i.e. constructed).
   * Likewise, tape unmount is the business of the user.
   */
-class EnstoreLargeReadSession : public ReadSession {
+class EnstoreReadSession : public ReadSession {
 public:
   /**
     * Constructor of the EnstoreReadSession. It will rewind the tape, and check the
@@ -29,9 +29,9 @@ public:
     * @param volInfo: volume name of the tape we would like to read from
     * @param useLbp: option to enable Logical Block Protection in taped
     */
-  EnstoreLargeReadSession(drive::DriveInterface& drive, const daemon::VolumeInfo& volInfo, const bool useLbp);
+  EnstoreReadSession(drive::DriveInterface& drive, const daemon::VolumeInfo& volInfo, const bool useLbp);
 
-  ~EnstoreLargeReadSession() override = default;
+  ~EnstoreReadSession() override = default;
 };
 
 }  // namespace cta::tape::tapeFile
