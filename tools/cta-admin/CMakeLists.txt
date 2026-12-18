@@ -6,10 +6,8 @@
 # Compiled protocol buffers
 include_directories(${CMAKE_BINARY_DIR}/lib/cpp/cta-protobuf ${PROTOBUF3_INCLUDE_DIRS})
 
-add_library(cta-admin-config STATIC config/Config.cpp)
-target_link_libraries(cta-admin-config PRIVATE ctacommon)
-
 add_executable(cta-admin
+  config/Config.cpp
   CtaAdminGrpcCmd.cpp
   CtaAdminParsedCmd.cpp
   CtaAdminTextFormatter.cpp
@@ -19,7 +17,6 @@ add_executable(cta-admin
 target_include_directories(cta-admin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(cta-admin
-  cta-admin-config
   cta-admin-api-cmd-parser
   cta-grpc-server-config
   ctacommon
