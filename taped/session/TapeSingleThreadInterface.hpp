@@ -26,6 +26,7 @@
 
 #include <chrono>
 #include <opentelemetry/context/runtime_context.h>
+#include <string_view>
 
 namespace cta::tape::daemon {
 
@@ -128,12 +129,12 @@ protected:
   virtual void logSCSIMetrics() = 0;
 
   /// Log a metrics heading, or an unavailable message when the metric count is zero.
-  void logSCSIStats(const std::string& logTitle, size_t metricsHashLength) {
+  void logSCSIStats(std::string_view logTitle, std::string_view eventName, size_t metricsHashLength) {
     if (metricsHashLength == 0) {
       m_logContext.log(cta::log::INFO, "SCSI Statistics could not be acquired from drive");
       return;
     }
-    m_logContext.log(cta::log::INFO, logTitle);
+    m_logContext.logEvent(cta::log::INFO, logTitle, eventName);
   }
 
   /// Add drive manufacturer, model, firmware and serial number to the supplied log parameters.
