@@ -16,6 +16,7 @@ public:
 };
 
 std::map<std::string, std::map<std::string, std::string, std::less<>>, std::less<>>
-  AllCatalogueSchema::mapSchema = /* ALL_SCHEMA_MAP */
+  AllCatalogueSchema::mapSchema = {
+@schema_map@};
 
 }  // namespace cta::catalogue

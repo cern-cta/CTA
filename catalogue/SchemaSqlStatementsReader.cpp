@@ -16,7 +16,7 @@
 #ifdef SUPPORT_OCCI
 #include "OracleCatalogueSchema.hpp"
 #endif
-#include "AllCatalogueSchema.hpp"
+#include "catalogue/generated/AllCatalogueSchema.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/utils/utils.hpp"

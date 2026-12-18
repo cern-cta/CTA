@@ -226,19 +226,43 @@ target_link_libraries (ctacataloguepostgres
 
 install(TARGETS ctacataloguepostgres DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
+set(current_schema_version "${CTA_CATALOGUE_SCHEMA_VERSION_MAJOR}.${CTA_CATALOGUE_SCHEMA_VERSION_MINOR}")
+file(GLOB schema_versions CONFIGURE_DEPENDS RELATIVE "${CTA_CATALOGUE_SCHEMA_DIR}"
+  "${CTA_CATALOGUE_SCHEMA_DIR}/[0-9]*.[0-9]*")
+# Always use the build's SQL for the current version, even before its source directory exists.
+list(REMOVE_ITEM schema_versions "${current_schema_version}")
+list(APPEND schema_versions "${current_schema_version}")
 
+set(schema_inputs)
+set(schema_entries "")
+foreach(schema_version IN LISTS schema_versions)
+  set(schema_dir "${CTA_CATALOGUE_SCHEMA_DIR}/${schema_version}")
+  if(schema_version STREQUAL current_schema_version)
+    set(schema_dir "${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema")
+  elseif(NOT schema_version MATCHES "^[0-9]+[.][0-9]+$" OR NOT IS_DIRECTORY "${schema_dir}")
+    continue()
+  endif()
+  foreach(database oracle sqlite postgres)
+    set(schema_sql "${schema_dir}/${database}_catalogue_schema.sql")
+    list(APPEND schema_inputs "${schema_sql}")
+    string(APPEND schema_entries "${schema_version} ${database} ${schema_sql}\n")
+  endforeach()
+endforeach()
+
+# A changed manifest also invalidates the header when a version is removed.
+set(schema_manifest "${CMAKE_CURRENT_BINARY_DIR}/catalogue-schemas.txt")
+file(GENERATE OUTPUT "${schema_manifest}" CONTENT "${schema_entries}")
+set(schema_header "${CMAKE_CURRENT_BINARY_DIR}/generated/AllCatalogueSchema.hpp")
+set(schema_template "${CMAKE_CURRENT_SOURCE_DIR}/AllCatalogueSchema.hpp.in")
+set(schema_generator "${PROJECT_SOURCE_DIR}/ci/build/generate_catalogue_schemas.py")
 add_custom_command(
-  OUTPUT AllCatalogueSchema.hpp
-  COMMAND ${CMAKE_COMMAND} -E env "LC_ALL=C" bash ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh
-    ${CMAKE_CURRENT_SOURCE_DIR} ${CTA_CATALOGUE_SCHEMA_DIR}
-  DEPENDS
-    create_all_schemas_SQL
-    ${CMAKE_CURRENT_SOURCE_DIR}/CreateAllSchemasCppFile.sh
-    ${CMAKE_CURRENT_SOURCE_DIR}/AllCatalogueSchema.hpp.in
+  OUTPUT "${schema_header}"
+  COMMAND "${Python3_EXECUTABLE}" "${schema_generator}" "${schema_manifest}" "${schema_template}" "${schema_header}"
+  DEPENDS create_all_schemas_SQL ${schema_inputs} "${schema_manifest}" "${schema_template}" "${schema_generator}"
+  VERBATIM
 )
 
-add_custom_target(create_all_catalogue_schema_header
-  DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/AllCatalogueSchema.hpp)
+add_custom_target(create_all_catalogue_schema_header DEPENDS "${schema_header}")
 add_dependencies(cta-generated-headers create_all_catalogue_schema_header)
 
 add_custom_command(
@@ -376,7 +400,7 @@ install (FILES cta-catalogue.example.conf
   PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ)
 
 set (SCHEMA_CHECKER_LIB_SRC_FILES
-  AllCatalogueSchema.hpp
+  "${schema_header}"
   SQLiteSchemaInserter.cpp
   SchemaSqlStatementsReader.cpp
   SchemaComparer.cpp

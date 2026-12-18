@@ -5,7 +5,7 @@
 
 #include "catalogue/VersionedCatalogueSchemas.hpp"
 
-#include "catalogue/AllCatalogueSchema.hpp"
+#include "catalogue/generated/AllCatalogueSchema.hpp"
 #include "common/exception/Exception.hpp"
 
 namespace cta::catalogue {
