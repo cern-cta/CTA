@@ -987,9 +987,10 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
    * - lock the whole group, sorted (lockRepackGroupRows()), before reading completeness in a
    *   fresh statement;
    * - COUNT(DISTINCT JOB_ID), so one call carrying two siblings of one file cannot over-promote;
-   * - skip targets already at ReadyForDeletion, so a replay neither demotes a complete group nor
-   *   takes a lock the maintd sweep may hold;
-   * - HAVING >=, so a stray duplicate settles rather than stalls.
+   * - a target already at ReadyForDeletion is left alone: the group is finished, and touching it
+   *   would both undo that and contend with the maintd sweep that may already hold its rows;
+   * - the completeness test is "at least", not "exactly", so an unexpected extra row lets the
+   *   group finish instead of leaving it stuck forever.
    */
   uint64_t nrows = 0;
 
@@ -1298,15 +1299,16 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
 // The rows to move are named by JOB_ID so the DELETE is a plain primary-key join; probing with
 // EXISTS instead would scan the whole active queue on every sweep.
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
-  /* Moves a failed repack copy's whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group, surviving
-   * successes included, but only once every copy has settled: the caller deletes the shared
-   * source file on return (docs: pgsched failure-handling.md, "Why repack copies must fail
-   * alone"). Local rules:
-   * - single-copy groups skip the multi-copy machinery;
-   * - completeness is computed in an unbounded, lock-free pass, so :LIMIT2 (which only bounds
-   *   the groups locked and moved) cannot hide a ready group behind incomplete ones;
-   * - every lock is SKIP LOCKED: two reporters holding one copy each of a file would otherwise
-   *   deadlock, and skipping can only defer a move, never cause an early one.
+  /* Moves the whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group of a failed repack copy, including
+   * the copies that succeeded, and only once every copy has settled. Waiting for all of them is
+   * what makes it safe for the caller to delete the shared source file on return
+   * (docs: pgsched failure-handling.md, "Who fails together"). Local rules:
+   * - single-copy groups skip the group machinery entirely;
+   * - which groups are complete is worked out first, without locks or a row limit, so :LIMIT2
+   *   bounds only how many complete groups are moved and cannot leave a ready group behind an
+   *   incomplete one;
+   * - every lock is SKIP LOCKED, since two reporters each holding one copy of a file would
+   *   otherwise deadlock. Skipping can only postpone a move, never bring one forward.
    */
   std::string sql = R"SQL(
     WITH single_copy_candidates AS (
