@@ -8,8 +8,8 @@
 #include "CtaAdminParsedCmd.hpp"
 #include "commands/CtaAdminCmdParser.hpp"
 #include "common/exception/UserError.hpp"
+#include "cta/version.hpp"
 #include "grpc-server/PbException.hpp"
-#include "version.hpp"
 
 #include <condition_variable>
 #include <google/protobuf/util/json_util.h>

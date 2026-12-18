@@ -31,7 +31,7 @@ endforeach()
 
 set(schema_source "${CMAKE_CURRENT_BINARY_DIR}/generated/CatalogueSchemaSql.cpp")
 set(schema_template "${CMAKE_CURRENT_SOURCE_DIR}/src/CatalogueSchemaSql.cpp.in")
-set(schema_generator "${PROJECT_SOURCE_DIR}/ci/build/generate_catalogue_schemas.py")
+set(schema_generator "${CMAKE_CURRENT_SOURCE_DIR}/scripts/generate_catalogue_schemas.py")
 add_custom_command(
   OUTPUT "${schema_source}"
   COMMAND "${Python3_EXECUTABLE}" "${schema_generator}"

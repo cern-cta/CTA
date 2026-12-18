@@ -12,7 +12,7 @@ Python workspace and tooling environments use uv with the root `.python-version`
 Native build images and `cta-dev.sh` use distribution Python; `cta-dev.sh` also requires uv.
 Native build tools and Python helpers consume the available compatible interpreter without installing Python or depending on uv; ordinary executable Python scripts use `#!/usr/bin/env python3`.
 CMake requires Python 3.9 or newer and uses its discovered `Python3_EXECUTABLE`, which can also be supplied explicitly.
-Native build helpers in `ci/project-json/` and `ci/build/` retain Python 3.9 compatibility.
+Shared build helpers in `scripts/build/` and `scripts/project-json/` and component-specific generators in `scripts/` directories retain Python 3.9 compatibility.
 Ruff per-file targets and Pyright execution environments define matching compatibility boundaries in the root `pyproject.toml`, shared by local and CI checks.
 Package minimum versions and tool targets belong in `pyproject.toml`.
 

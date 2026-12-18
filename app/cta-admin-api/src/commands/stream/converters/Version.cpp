@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "version.hpp"
+#include "cta/version.hpp"
 
 #include "catalogue/SchemaVersion.hpp"
 #include "commands/stream/converters/StreamConverters.hpp"

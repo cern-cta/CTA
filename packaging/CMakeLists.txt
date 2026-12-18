@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+if(CTA_PACKAGE_FORMAT STREQUAL "rpm")
+  add_subdirectory(rpm/cta-release)
+endif()
+
 install(DIRECTORY DESTINATION ${CMAKE_INSTALL_FULL_SYSCONFDIR}/cta)
 install(FILES sysusers/cta.conf
   DESTINATION lib/sysusers.d

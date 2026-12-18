@@ -6,9 +6,9 @@
 #include "runtime/cli/ArgParser.hpp"
 
 #include "common/exception/UserError.hpp"
+#include "cta/version.hpp"
 #include "runtime/cli/CommonCliOptions.hpp"
 #include "tests/support/Argv.hpp"
-#include "version.hpp"
 
 #include <chrono>
 #include <functional>

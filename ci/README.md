@@ -1,19 +1,15 @@
 # Continuous Integration
 
-This directory contains all the files necessary for development and automation workflows, including build scripts, container configurations, orchestration tools, release processes, and utility scripts for the CI pipeline.
+This directory contains development and CI tooling, including deployment orchestration, release automation and pipeline checks.
 
-* `build/`: Files for building the CTA software
 * `checks/`: Collection of scripts that perform validation checks within the CI pipeline
 * `danger/`: Configuration for the Danger bot that runs on Merge Requests
 * `docs/`: Documentation CI environment, publication, authentication, and publication tests
-* `docker/`: Docker files and content to build the docker images
 * `orchestration/`: Files to set up a local development cluster
-* `project-json/`: Files related to the project.json in the root of the repository
 * `release/`: Scripts used by the CI pipeline when doing a new release of the CTA software
 * `sbom/`: Utility scripts used during the generating of a Software Bill of Materials for CTA
 * `system_tests/`: Pytest based system test for CTA
 * `utils/`: Collection of utility scripts
-* `build_deploy.sh`: Deprecated: development workflow script that `cta-dev` replaces.
 * `ci-debug.sh`: Opens an interactive debug container for investigating core dumps from a CI pipeline.
 * `cta-dev.bash-completion`: Script for auto-completion of `cta-dev`. Used during `cta-dev install`.
 * `cta-dev.sh`: The main script used for development: builds the project, the corresponding Docker image and deploys a local CTA test instance. See `./cta-dev.sh --help`.
@@ -22,12 +18,13 @@ This directory contains all the files necessary for development and automation w
 
 ## Useful links
 
+- [Build scripts](../scripts/build/) for native packages, Python packages and container images.
 - [cta-dev reference](../docs/content/dev/guides/tools-and-environment/cta-dev.md): commands and use cases.
 - [CI overview](../docs/content/dev/guides/testing/ci/index.md): how GitLab CI fits into development.
 
 ## Log Utilities
 
-To get more user-friendly output in the various bash scripts, you can source `utils/log_utils.sh` at the top of the script.
+Bash scripts can source [the shared logging helpers](../scripts/lib/log_utils.sh) for consistent output.
 
 
 ## Release CLI

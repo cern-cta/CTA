@@ -6,7 +6,7 @@
 # Lint and render the CI Helm charts locally or in CI, without a Kubernetes cluster.
 
 set -euo pipefail
-source "$(dirname "${BASH_SOURCE[0]}")/../utils/log_utils.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/log_utils.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
 
 usage() {

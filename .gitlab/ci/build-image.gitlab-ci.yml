@@ -31,7 +31,7 @@ spec:
     DEST_REGISTRY_PASSWORD: ""
     DEST_REGISTRY_USERNAME: ""
     GIT_SUBMODULE_STRATEGY: "none"
-    REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/ci/docker/registries.conf"
+    REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/docker/registries.conf"
     # If necessary, add additional whitelisted private registries for images containing Oracle packages, separated by spaces.
     ORACLE_PACKAGE_REGISTRY_WHITELIST: ""
   before_script:
@@ -120,7 +120,7 @@ spec:
       allow_failure: true
     - when: on_success
   variables:
-    DOCKERFILE: ci/docker/cta/$[[ inputs.platform ]]/prod.Dockerfile
+    DOCKERFILE: docker/cta/$[[ inputs.platform ]]/prod.Dockerfile
     EXTRA_BUILD_ARGS: ""
     # Keep package cache mounts inside the project so GitLab can preserve them.
     BUILDAH_TMPDIR: "${CI_PROJECT_DIR}/.buildah-tmp"
@@ -152,6 +152,7 @@ spec:
         --target "${TARGET_NAME}"
         --file "${DOCKERFILE_NAME}"
         --tag "${IMAGE_REF}"
+        --build-context rpm_repos="${CI_PROJECT_DIR}/packaging/rpm/repos"
         --build-context package_context="${PACKAGE_CONTEXT}"
         --build-context python_context="${PYTHON_CONTEXT}"
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]"
@@ -219,11 +220,11 @@ build-pipeline-images:
     - |
       case "$IMAGE_SCOPE" in
         shared)
-          DOCKERFILE="ci/docker/pipeline/${IMAGE_KIND}.Dockerfile"
+          DOCKERFILE="docker/pipeline/${IMAGE_KIND}.Dockerfile"
           IMAGE_TAG="${NEW_PIPELINE_IMAGE_VERSION}"
           ;;
         platform)
-          DOCKERFILE="ci/docker/cta/${PLATFORM}/${IMAGE_KIND}.Dockerfile"
+          DOCKERFILE="docker/cta/${PLATFORM}/${IMAGE_KIND}.Dockerfile"
           IMAGE_TAG="${NEW_PIPELINE_IMAGE_VERSION}.${PLATFORM}"
           ;;
         *)
@@ -249,7 +250,7 @@ build-pipeline-images:
     matrix:
       - IMAGE_SCOPE: "shared"
         IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
-      # Add one platform entry and its ci/docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
+      # Add one platform entry and its docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
       - IMAGE_SCOPE: "platform"
         PLATFORM: ["el9", "el10", "debian13"]
         IMAGE_KIND: ["build", "test"]

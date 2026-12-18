@@ -47,7 +47,7 @@ The script names above are illustrative. Add any other dependencies needed by th
 
 ### Execution images and scripts
 
-- Reference shared execution images through central image variables. Dockerfiles live under `ci/docker/pipeline/` and the platform directories in `ci/docker/cta/`; follow [Add or update an image dependency](../../contributing/maintainers/ci-maintenance.md#add-or-update-an-image-dependency) when changing their dependencies.
+- Reference shared execution images through central image variables. Dockerfiles live under `docker/pipeline/` and the platform directories in `docker/cta/`; follow [Add or update an image dependency](../../contributing/maintainers/ci-maintenance.md#add-or-update-an-image-dependency) when changing their dependencies.
 - Install general-purpose tools and stable, shared dependencies **when building the CI image**. Pinned images let package updates be tested before adoption.
 - Avoid repeated package installation and broad package upgrades at runtime: they slow down jobs and allow repository updates to break otherwise unchanged CI runs.
 - Install dependencies **at job runtime** when their versions belong to the selected source revision or are deliberately varied by a test, such as Python requirements or regression-test dependencies.

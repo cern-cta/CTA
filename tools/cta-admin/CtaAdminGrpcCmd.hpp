@@ -8,7 +8,7 @@
 #include "CtaAdminParsedCmd.hpp"
 #include "common/config/Config.hpp"
 #include "common/log/FileLogger.hpp"
-#include "version.hpp"
+#include "cta/version.hpp"
 
 #include <grpcpp/grpcpp.h>
 

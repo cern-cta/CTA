@@ -34,11 +34,11 @@ install(TARGETS cta-admin DESTINATION ${CMAKE_INSTALL_BINDIR})
 set(CTA_ADMIN_MANPAGE_MARKDOWN "${CMAKE_CURRENT_BINARY_DIR}/cta-admin.1cta.md")
 add_custom_command(
   OUTPUT "${CTA_ADMIN_MANPAGE_MARKDOWN}"
-  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/ci/build/compile_man_md.py"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compile_man_md.py"
     "${CMAKE_CURRENT_SOURCE_DIR}/cta-admin.1cta.md.in"
     "${CTA_ADMIN_MANPAGE_MARKDOWN}"
   DEPENDS
-    "${PROJECT_SOURCE_DIR}/ci/build/compile_man_md.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/scripts/compile_man_md.py"
     cta-admin.1cta.md.in
     "${PROJECT_SOURCE_DIR}/app/cta-admin-api/src/commands/CtaAdminCmdParser.hpp"
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"

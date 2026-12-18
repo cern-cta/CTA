@@ -25,6 +25,8 @@ add_library(ctatapelabelunittests SHARED
   TapeLabelCmdLineArgs.cpp
   TapeLabelCmdLineArgsTest.cpp)
 
+target_link_libraries(ctatapelabelunittests PRIVATE ctacommon)
+
 set_property(TARGET ctatapelabelunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctatapelabelunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 

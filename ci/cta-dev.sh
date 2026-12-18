@@ -49,7 +49,7 @@ enable_internal_repos=true
 internal_repos_forced_public=false
 namespace="dev"
 # Neutral source version; native packaging adds its revision separately.
-cta_version=$(python3 "${project_root}/ci/build/cta_version.py")
+cta_version=$(python3 "${project_root}/scripts/build/cta_version.py")
 cta_image_tag=""
 
 # Build
@@ -92,7 +92,7 @@ stage_durations=()
 namespace_deletion_pid=""
 namespace_deletion_log=""
 
-source "${script_dir}/utils/log_utils.sh"
+source "${project_root}/scripts/lib/log_utils.sh"
 
 # Check whether an explicit container image tag has a valid format.
 cta_image_tag_is_valid() {
@@ -717,7 +717,7 @@ parse_options() {
     cta_image_tag_is_valid "$cta_image_tag" || \
       unsupported_argument "--cta-image-tag is \"$cta_image_tag\" but may contain only letters, numbers, dots, underscores, and hyphens, must not start with a dot or hyphen, and may be at most 128 characters long."
   else
-    cta_image_tag=$(python3 "${project_root}/ci/build/cta_version.py" image "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
+    cta_image_tag=$(python3 "${project_root}/scripts/build/cta_version.py" image "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
   fi
 
   # An explicit image tag refers to an image built elsewhere, most commonly by the CI. Without
@@ -916,7 +916,7 @@ build_cta() {
   local -r mount_basedir="/shared/CTA"
   local -r num_jobs=$(nproc --ignore=2)
   local -r build_command=(podman build)
-  local -r build_dockerfile="ci/docker/cta/${platform}/build.Dockerfile"
+  local -r build_dockerfile="docker/cta/${platform}/build.Dockerfile"
   local dockerfile_fingerprint
   # Record the Dockerfile contents, including uncommitted edits.
   dockerfile_fingerprint=$(sha256sum "$build_dockerfile" | cut -d ' ' -f 1) \
@@ -1154,13 +1154,13 @@ build_cta() {
 
   # Resolve native package metadata before invoking the container build.
   local package_version
-  package_version=$(python3 "${project_root}/ci/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
+  package_version=$(python3 "${project_root}/scripts/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
 
-  bash "${project_root}/ci/build/build_python.sh" --cta-version "$cta_version"
+  bash "${project_root}/scripts/build/build_python.sh" --cta-version "$cta_version"
 
   # Forward terminal input, including Ctrl-C, while preserving Ninja's progress display.
   podman exec --interactive --tty "${build_container_name}" \
-    .${mount_basedir}/ci/build/build_packages.sh "${package_command}" \
+    .${mount_basedir}/scripts/build/build_packages.sh "${package_command}" \
     --build-dir "${mount_basedir}/build" \
     --build-generator "${build_generator}" \
     --create-build-dir \
@@ -1215,7 +1215,7 @@ load_cta_images_into_kubernetes() {
 images_cta() {
   # Constants
   local -r binary_package_directory=$(package_directory binary)
-  local -r image_dockerfile="ci/docker/cta/${platform}/prod.Dockerfile"
+  local -r image_dockerfile="docker/cta/${platform}/prod.Dockerfile"
   local -r package_source="build/${platform}/${binary_package_directory}" # relative to project root
   local -r python_source="build/python"
 
@@ -1229,7 +1229,7 @@ images_cta() {
   [[ $oracle_support == true ]] && extra_image_build_options+=(--enable-oracle-support)
   [[ $enable_debug_image == true ]] && extra_image_build_options+=(--enable-debug-image)
   cd "${project_root}"
-  ./ci/build/build_images.sh \
+  ./scripts/build/build_images.sh \
     --tag "${cta_image_tag}" \
     --package-src "${package_source}" \
     --python-src "${python_source}" \
@@ -1514,7 +1514,7 @@ install_cta_dev() {
 
   log_task "Setting up git merge driver for .secrets.baseline"
   git -C "$project_root" config merge.detect-secrets.name "Merge driver for detect-secrets baseline"
-  git -C "$project_root" config merge.detect-secrets.driver "$project_root/scripts/git-merge-detect-secrets %O %A %B"
+  git -C "$project_root" config merge.detect-secrets.driver "$project_root/scripts/git/git-merge-detect-secrets %O %A %B"
 
   log_success "Installed ${program_name}."
   if [[ ! -r /usr/share/bash-completion/bash_completion \

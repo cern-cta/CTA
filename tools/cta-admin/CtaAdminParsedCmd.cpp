@@ -8,8 +8,8 @@
 #include "CtaAdminTextFormatter.hpp"
 #include "common/exception/UserError.hpp"
 #include "common/utils/utils.hpp"
+#include "cta/version.hpp"
 #include "taped/TapedUtils.hpp"
-#include "version.hpp"
 
 #include <filesystem>
 #include <fstream>

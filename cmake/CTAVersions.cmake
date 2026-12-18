@@ -50,20 +50,6 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   set(CTA_ELF_PACKAGE_METADATA
     "{ \"type\": \"${CTA_PACKAGE_FORMAT}\", \"name\": \"cta\", \"version\": \"${CTA_VERSION}\" }")
   add_link_options("SHELL:-Xlinker '--package-metadata=${CTA_ELF_PACKAGE_METADATA}'")
-
-  configure_file(
-    ${PROJECT_SOURCE_DIR}/version.cpp.in
-    ${CMAKE_CURRENT_BINARY_DIR}/version.cpp
-    @ONLY
-  )
-
-  # Share generated version information between compiled targets.
-  add_library(ctaversioninfo STATIC
-    ${PROJECT_SOURCE_DIR}/version.hpp
-    ${CMAKE_CURRENT_BINARY_DIR}/version.cpp
-  )
-
-  target_include_directories(ctaversioninfo PUBLIC ${PROJECT_SOURCE_DIR})
 endif()
 
 # Shared library versioning

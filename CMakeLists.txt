@@ -160,7 +160,7 @@ include(cmake/CTAVersions.cmake)
 # -----------------------------------------------------------------------------
 if(CTA_BUILD_MODE STREQUAL "compile")
   set(CMAKE_DISABLE_SOURCE_CHANGES ON)
-  list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
+  list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake/modules")
   if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "/usr" CACHE PATH "Installation prefix" FORCE)
   endif()
@@ -214,6 +214,7 @@ if(CTA_BUILD_MODE STREQUAL "compile")
   add_subdirectory(packaging)
   add_subdirectory(lib/cpp/plugin-manager)
   add_subdirectory(lib/cpp/cta-protobuf)
+  add_subdirectory(lib/cpp/cta-version)
   add_subdirectory(common)
   add_subdirectory(lib/cpp/cta-telemetry)
   add_subdirectory(lib/cpp/cta-runtime)
@@ -294,20 +295,14 @@ if(NOT CTA_BUILD_MODE STREQUAL "compile")
     # This is important for e.g. the caching directories in the gitlab CI
     "/[.]"
     "${CMAKE_BINARY_DIR}/"
-    # CI workflows are not needed to build packages. Keep ci/project-json and
-    # ci/docker/cta and Python build helpers: package builds consume these files.
-    # This is something to be refined in the future so that we can just ignore ci/ entirely.
-    "${CMAKE_SOURCE_DIR}/ci/build/[^/]*[.]sh$"
-    "${CMAKE_SOURCE_DIR}/ci/build/development/"
-    "${CMAKE_SOURCE_DIR}/ci/checks/"
-    "${CMAKE_SOURCE_DIR}/ci/danger/"
-    "${CMAKE_SOURCE_DIR}/ci/docker/pipeline/"
-    "${CMAKE_SOURCE_DIR}/ci/docs/"
-    "${CMAKE_SOURCE_DIR}/ci/orchestration/"
-    "${CMAKE_SOURCE_DIR}/ci/release/"
-    "${CMAKE_SOURCE_DIR}/ci/sbom/"
-    "${CMAKE_SOURCE_DIR}/ci/system_tests/"
+    "${CMAKE_SOURCE_DIR}/ci/"
     "${CMAKE_SOURCE_DIR}/build/"
+    "${CMAKE_SOURCE_DIR}/docker/"
+    # Keep the Python version helper while excluding checkout-only scripts.
+    "${CMAKE_SOURCE_DIR}/scripts/build/[^/]*[.]sh$"
+    "${CMAKE_SOURCE_DIR}/scripts/git/"
+    "${CMAKE_SOURCE_DIR}/scripts/git-merge-detect-secrets$"
+    "${CMAKE_SOURCE_DIR}/scripts/lib/"
     "/pod_logs/"
     "/test_logs/"
     "${CMAKE_SOURCE_DIR}/tmp/"
