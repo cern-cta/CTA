@@ -11,6 +11,7 @@
 #include <format>
 #include <fstream>
 #include <nlohmann/json.hpp>
+#include <set>
 
 namespace cta::tape::daemon {
 
@@ -33,15 +34,25 @@ std::string EncryptionKeyStore::getKey(const std::string& name) const {
     throw exception::UserError(context + "cannot read a complete JSON document");
   }
 
-  // Check the entire document, including names and values that a duplicate key could overwrite.
+  // Reject escaped NULs throughout the file, including in unselected entries.
   for (auto pos = input.find('\\'); pos != std::string::npos; pos = input.find('\\', pos + 2)) {
     if (input.compare(pos, 6, "\\u0000") == 0) {
       throw exception::UserError(context + "key names and values cannot contain NUL");
     }
   }
 
-  // Parse without exceptions because diagnostics can include key material.
-  const auto keys = nlohmann::json::parse(input, nullptr, false);
+  // Check decoded top-level names before the parser overwrites earlier entries.
+  std::set<std::string> seenNames;
+  const auto checkName = [&](int depth, nlohmann::json::parse_event_t event, const nlohmann::json& parsed) {
+    if (depth == 1 && event == nlohmann::json::parse_event_t::key
+        && !seenNames.insert(parsed.get_ref<const std::string&>()).second) {
+      throw exception::UserError(context + "duplicate encryption key name");
+    }
+    return true;
+  };
+
+  // Suppress parser diagnostics because they can include key material.
+  const auto keys = nlohmann::json::parse(input, checkName, false);
   if (!keys.is_object()) {
     throw exception::UserError(context + "expected a JSON object mapping key names to strings");
   }
