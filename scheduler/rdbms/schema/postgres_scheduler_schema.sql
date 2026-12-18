@@ -3,11 +3,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+/*
+ * Creates a schema from scratch: adding an enum value here does not add it to a deployed schema's
+ * type, which must be recreated rather than patched before binaries write the new value.
+ */
 CREATE TYPE ARCHIVE_JOB_STATUS AS ENUM (
   'AJS_ToTransferForUser',
   'AJS_WaitReplicasBeforeReportingSuccessToDisk',
   'AJS_ToReportToUserForSuccess',
   'AJS_Complete',
+  'AJS_WaitReplicasBeforeReportingFailureToDisk',
   'AJS_ToReportToUserForFailure',
   'AJS_Failed',
   'AJS_Abandoned',
@@ -99,6 +104,16 @@ CREATE INDEX IDX_ARCHIVE_ACTIVE_QUEUE_MOUNT_ID_CLEAN_UP ON ARCHIVE_ACTIVE_QUEUE 
 CREATE TABLE REPACK_ARCHIVE_ACTIVE_QUEUE (LIKE ARCHIVE_ACTIVE_QUEUE INCLUDING ALL);
 ALTER TABLE REPACK_ARCHIVE_ACTIVE_QUEUE ADD COLUMN REPACK_REQUEST_ID BIGINT;
 CREATE INDEX IDX_REPACK_ARCHIVE_ACTIVE_QUEUE_FILTER_SORT ON REPACK_ARCHIVE_ACTIVE_QUEUE (TAPE_POOL, STATUS, PRIORITY DESC, ARCHIVE_FILE_ID, JOB_ID);
+/*
+ * The group key. REPACK_REQUEST_ID is added by the ALTER TABLE above, after LIKE ... INCLUDING ALL
+ * copied the indexes, so nothing covered it and repack completion checks scanned the table whole.
+ */
+CREATE INDEX IDX_REPACK_ARCHIVE_ACTIVE_QUEUE_REQUEST_GROUP ON REPACK_ARCHIVE_ACTIVE_QUEUE (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID);
+/*
+ * STATUS-leading, for the scans that sweep this table by status. Mirrors
+ * IDX_REPACK_RETRIEVE_ACTIVE_QUEUE_POP below, which the retrieve side already had.
+ */
+CREATE INDEX IDX_REPACK_ARCHIVE_ACTIVE_QUEUE_POP ON REPACK_ARCHIVE_ACTIVE_QUEUE (STATUS, PRIORITY DESC, ARCHIVE_FILE_ID, JOB_ID);
 
 /* unnecessary index CREATE INDEX IDX_REPACK_ARCHIVE_ACTIVE_QUEUE_SINGLE_COPY ON REPACK_ARCHIVE_ACTIVE_QUEUE (JOB_ID) WHERE REQUEST_JOB_COUNT = 1 */
 /* unnecessary index CREATE INDEX IDX_REPACK_ARCHIVE_ACTIVE_QUEUE_MULTI_COPY ON REPACK_ARCHIVE_ACTIVE_QUEUE (JOB_ID) WHERE REQUEST_JOB_COUNT > 1 */

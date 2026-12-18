@@ -8,6 +8,7 @@
 #include "catalogue/TapeFileSearchCriteria.hpp"
 
 #include <list>
+#include <set>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -144,6 +145,17 @@ public:
    * @return The archive file.
    */
   virtual common::dataStructures::ArchiveFile getArchiveFileById(const uint64_t id) const = 0;
+
+  /**
+   * getArchiveFileById() for many ids in one query, for callers that would otherwise issue one per
+   * file. An id missing from the catalogue is absent from the result rather than throwing, as is
+   * one whose archive file has no tape files.
+   *
+   * @param archiveFileIds The archive file ids to look up.
+   * @return The archive files that exist, in no particular order.
+   */
+  virtual std::list<common::dataStructures::ArchiveFile>
+  getArchiveFileByIds(const std::set<uint64_t>& archiveFileIds) const = 0;
 
   /**
   * Changes the name of hte storage class

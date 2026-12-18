@@ -157,6 +157,7 @@ set (COMMON_UNIT_TESTS_LIB_SRC_FILES
   utils/RegexTest.cpp
   utils/UrlsTest.cpp
   utils/InterruptibleSleepTest.cpp
+  utils/RetryWithBackoffTest.cpp
   utils/ScopeExitTest.cpp
   utils/UtilsTest.cpp
   json/test/JSONCTestObject.cpp

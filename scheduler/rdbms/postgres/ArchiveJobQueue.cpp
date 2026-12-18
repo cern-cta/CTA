@@ -10,7 +10,44 @@
 #include "rdbms/wrapper/PostgresStmt.hpp"
 #include "scheduler/rdbms/ArchiveMount.hpp"
 
+#include <set>
+
 namespace cta::schedulerdb::postgres {
+
+namespace {
+
+// Locks each ARCHIVE_REQUEST_ID group whole, in one round trip and always in the same order, so
+// concurrent settlements of overlapping groups serialise instead of deadlocking.
+void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& requestIds) {
+  if (requestIds.empty()) {
+    return;
+  }
+  std::string ids;
+  for (size_t i = 0; i < requestIds.size(); ++i) {
+    if (i > 0) {
+      ids += ",";
+    }
+    ids += ":R" + std::to_string(i);
+  }
+  std::string sql = "SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE ARCHIVE_REQUEST_ID IN ("
+                    + ids
+                    + ") "
+                      "ORDER BY ARCHIVE_REQUEST_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  size_t i = 0;
+  for (const auto& requestId : requestIds) {
+    stmt.bindUint64(":R" + std::to_string(i), requestId);
+    ++i;
+  }
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // Draining the result is the point; the rows are not used.
+  }
+}
+
+}  // namespace
 
 rdbms::Rset ArchiveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
                                                         ArchiveJobStatus newStatus,
@@ -174,6 +211,32 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
     }
     jobids_sqlpart += piece;
   }
+
+  // Before reading completion state: otherwise two mounts finishing the last two copies each read
+  // the other as unsettled and both park, stranding the group.
+  std::set<uint64_t> requestIds;
+  {
+    std::string sql =
+      "SELECT DISTINCT ARCHIVE_REQUEST_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID IN (" + jobids_sqlpart + ")";
+    auto stmt = txn.getConn().createStmt(sql);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbSelectArchiveMulticopy);
+    auto rset = stmt.executeQuery();
+    while (rset.next()) {
+      requestIds.insert(rset.columnUint64NoOpt("ARCHIVE_REQUEST_ID"));
+    }
+  }
+  if (requestIds.empty()) {
+    return 0;
+  }
+  lockArchiveRequestGroupRows(txn, requestIds);
+
+  /* One statement, so the group settles exactly once and the reporter needs no completeness check:
+   * siblings at a wait status or terminally failed count toward REQUEST_JOB_COUNT; an incomplete
+   * group parks only the target rows, a complete one widens the UPDATE to the whole request.
+   *
+   * The sibling tally counts DISTINCT: one call's batch can hold two copies of the same request,
+   * and each would otherwise join the third sibling again and inflate the count.
+   */
   std::string sql = R"SQL(
       WITH target_success_multicopy AS (
         SELECT JOB_ID, ARCHIVE_REQUEST_ID, STATUS, REQUEST_JOB_COUNT
@@ -183,8 +246,12 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
   sql += jobids_sqlpart;
   sql += R"SQL( )
       ),
-      ready_for_reporting_to_disk AS (
-        SELECT combined.ARCHIVE_REQUEST_ID
+      sibling_settlement AS (
+        SELECT combined.ARCHIVE_REQUEST_ID,
+               COUNT(DISTINCT combined.JOB_ID) AS settled_count,
+               MAX(combined.REQUEST_JOB_COUNT) AS expected_count,
+               BOOL_OR(combined.STATUS = ANY(ARRAY[:STATUS_COND_REPLICAS_FAILURE, :STATUS_FAILED]
+                                             ::ARCHIVE_JOB_STATUS[])) AS any_failed
         FROM (
           SELECT t.JOB_ID, t.ARCHIVE_REQUEST_ID, t.STATUS, t.REQUEST_JOB_COUNT
           FROM target_success_multicopy t
@@ -194,28 +261,51 @@ uint64_t ArchiveJobQueueRow::updateMultiCopyJobSuccess(Transaction& txn, const s
           SELECT aj.JOB_ID, aj.ARCHIVE_REQUEST_ID, aj.STATUS, aj.REQUEST_JOB_COUNT
           FROM ARCHIVE_ACTIVE_QUEUE aj
           JOIN target_success_multicopy t USING (ARCHIVE_REQUEST_ID)
-          WHERE aj.JOB_ID <> t.JOB_ID AND aj.STATUS = :STATUS_COND_REPLICAS::ARCHIVE_JOB_STATUS
+          WHERE aj.JOB_ID <> t.JOB_ID
+            AND aj.STATUS = ANY(ARRAY[:STATUS_COND_REPLICAS, :STATUS_COND_REPLICAS_FAILURE2, :STATUS_FAILED2]
+                                ::ARCHIVE_JOB_STATUS[])
         ) AS combined
         GROUP BY combined.ARCHIVE_REQUEST_ID
-        HAVING COUNT(*) = MAX(combined.REQUEST_JOB_COUNT)
+      ),
+      ready_groups AS (
+        SELECT ARCHIVE_REQUEST_ID, any_failed
+        FROM sibling_settlement
+        WHERE settled_count >= expected_count
       )
       UPDATE ARCHIVE_ACTIVE_QUEUE aj2
       SET STATUS = CASE
-          WHEN rfr.ARCHIVE_REQUEST_ID IS NOT NULL
+          WHEN rg.ARCHIVE_REQUEST_ID IS NOT NULL AND rg.any_failed
+            THEN :STATUS_FAILED3::ARCHIVE_JOB_STATUS
+          WHEN rg.ARCHIVE_REQUEST_ID IS NOT NULL
             THEN :STATUS_READY_FOR_REPORTING::ARCHIVE_JOB_STATUS
           ELSE :STATUS_WAIT_FOR_ALL_BEFORE_REPORT::ARCHIVE_JOB_STATUS
       END,
       LAST_UPDATE_TIME = EXTRACT(EPOCH FROM CURRENT_TIMESTAMP)::BIGINT
       FROM target_success_multicopy tsm
-          LEFT JOIN ready_for_reporting_to_disk rfr
-              ON rfr.ARCHIVE_REQUEST_ID = tsm.ARCHIVE_REQUEST_ID
-      WHERE aj2.ARCHIVE_REQUEST_ID = tsm.ARCHIVE_REQUEST_ID;
+          LEFT JOIN ready_groups rg
+              ON rg.ARCHIVE_REQUEST_ID = tsm.ARCHIVE_REQUEST_ID
+      WHERE aj2.ARCHIVE_REQUEST_ID = tsm.ARCHIVE_REQUEST_ID
+        AND (aj2.JOB_ID = tsm.JOB_ID OR rg.ARCHIVE_REQUEST_ID IS NOT NULL)
+        AND aj2.STATUS <> :STATUS_FAILED4::ARCHIVE_JOB_STATUS
+        AND aj2.STATUS <> :STATUS_ALREADY_SUCCESS::ARCHIVE_JOB_STATUS;
   )SQL";
+  // Keeps the transition monotonic: a replay of a committed-but-unacked write must not demote an
+  // already-settled row back to the wait status. The names repeat because the parser rejects a
+  // reused :name, not because the values differ.
   auto stmt = txn.getConn().createStmt(sql);
   stmt.bindString(":STATUS_READY_FOR_REPORTING", to_string(newStatus));
+  stmt.bindString(":STATUS_ALREADY_SUCCESS", to_string(newStatus));
   stmt.bindString(":STATUS_COND_REPLICAS", to_string(ArchiveJobStatus::AJS_WaitReplicasBeforeReportingSuccessToDisk));
+  stmt.bindString(":STATUS_COND_REPLICAS_FAILURE",
+                  to_string(ArchiveJobStatus::AJS_WaitReplicasBeforeReportingFailureToDisk));
+  stmt.bindString(":STATUS_COND_REPLICAS_FAILURE2",
+                  to_string(ArchiveJobStatus::AJS_WaitReplicasBeforeReportingFailureToDisk));
   stmt.bindString(":STATUS_WAIT_FOR_ALL_BEFORE_REPORT",
                   to_string(ArchiveJobStatus::AJS_WaitReplicasBeforeReportingSuccessToDisk));
+  stmt.bindString(":STATUS_FAILED", to_string(ArchiveJobStatus::AJS_ToReportToUserForFailure));
+  stmt.bindString(":STATUS_FAILED2", to_string(ArchiveJobStatus::AJS_ToReportToUserForFailure));
+  stmt.bindString(":STATUS_FAILED3", to_string(ArchiveJobStatus::AJS_ToReportToUserForFailure));
+  stmt.bindString(":STATUS_FAILED4", to_string(ArchiveJobStatus::AJS_ToReportToUserForFailure));
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateArchiveMulticopy);
   stmt.executeNonQuery();
   auto nrows = stmt.getNbAffectedRows();
@@ -674,6 +764,9 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   } else {
     return 0;
   }
+  // Guarded on the row still being at the active-transfer status: a sibling or a concurrent mount
+  // may have settled the whole request already, and requeueing would silently undo that.
+  sql += " AND STATUS = :ACTIVE_STATUS::ARCHIVE_JOB_STATUS";
   sql += R"SQL(
         RETURNING *
     )
@@ -772,6 +865,8 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
   stmt.bindString(":STATUS", to_string(newStatus));
+  // Same value as :STATUS; a separate name because the parser rejects a reused one.
+  stmt.bindString(":ACTIVE_STATUS", to_string(newStatus));
   stmt.bindString(":FAILURE_LOG", "UNPROCESSED_TASK_QUEUE_JOB_REQUEUED");
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbMoveArchiveBackToPending);
   stmt.executeNonQuery();
