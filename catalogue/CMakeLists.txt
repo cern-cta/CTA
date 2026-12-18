@@ -305,7 +305,6 @@ install (FILES cta-catalogue.example.conf
 
 set (SCHEMA_CHECKER_LIB_SRC_FILES
   SQLiteSchemaInserter.cpp
-  SchemaComparer.cpp
   SQLiteSchemaComparer.cpp
   DbToSQLiteStatementTransformer.cpp
   SchemaCheckerResult.cpp
