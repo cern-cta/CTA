@@ -86,6 +86,61 @@ void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& req
 
 }  // namespace
 
+void ArchiveJobQueueRow::lockOrphanArchiveGroupsForRescue(Transaction& txn, const std::vector<std::string>& jobIDs) {
+  if (jobIDs.empty()) {
+    return;
+  }
+  std::string ids;
+  for (const auto& piece : jobIDs) {
+    if (!ids.empty()) {
+      ids += ",";
+    }
+    ids += piece;  // decimal JOB_ID strings, generated from uint64, so safe to inline
+  }
+  // Lock every row of every ARCHIVE_REQUEST_ID group these JOB_IDs touch, in the same
+  // (ARCHIVE_REQUEST_ID, JOB_ID) order lockArchiveRequestGroupRows() uses.
+  std::string sql = "SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE ARCHIVE_REQUEST_ID IN ("
+                    "SELECT ARCHIVE_REQUEST_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID IN ("
+                    + ids
+                    + ")) "
+                      "ORDER BY ARCHIVE_REQUEST_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // The locks are taken by the query itself; this loop only consumes the result set.
+  }
+}
+
+void ArchiveJobQueueRow::lockOrphanRepackGroupsForRescue(Transaction& txn, const std::vector<std::string>& jobIDs) {
+  if (jobIDs.empty()) {
+    return;
+  }
+  std::string ids;
+  for (const auto& piece : jobIDs) {
+    if (!ids.empty()) {
+      ids += ",";
+    }
+    ids += piece;  // decimal JOB_ID strings, generated from uint64, so safe to inline
+  }
+  // Lock every row of every (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group these JOB_IDs touch, in the
+  // same order lockRepackGroupRows() uses.
+  std::string sql = "SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) IN ("
+                    "SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE JOB_ID IN ("
+                    + ids
+                    + ")) "
+                      "ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // The locks are taken by the query itself; this loop only consumes the result set.
+  }
+}
+
 rdbms::Rset ArchiveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
                                                         ArchiveJobStatus newStatus,
                                                         const SchedulerDatabase::ArchiveMount::MountInfo& mountInfo,
