@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "CtaFileReader.hpp"
+#include "taped/file/cta/CtaFileReader.hpp"
 
-#include "CtaReadSession.hpp"
-#include "HeaderChecker.hpp"
-#include "Structures.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/HeaderChecker.hpp"
+#include "taped/file/Structures.hpp"
+#include "taped/file/cta/CtaReadSession.hpp"
 
 #include <limits>
 #include <memory>

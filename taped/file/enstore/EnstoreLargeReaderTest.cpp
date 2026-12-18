@@ -3,16 +3,16 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "Exceptions.hpp"
-#include "FileReader.hpp"
-#include "FileReaderFactory.hpp"
-#include "HeaderChecker.hpp"
-#include "ReadSession.hpp"
-#include "ReadSessionFactory.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveFactory.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/FileReader.hpp"
+#include "taped/file/FileReaderFactory.hpp"
+#include "taped/file/HeaderChecker.hpp"
+#include "taped/file/ReadSession.hpp"
+#include "taped/file/ReadSessionFactory.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/session/VolumeInfo.hpp"
 #include "taped/system/Wrapper.hpp"
@@ -22,6 +22,7 @@
 #include <chrono>
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -78,7 +79,7 @@ protected:
     m_drive->rewind();
   }
 
-  std::string readTapeVid(const cta::common::dataStructures::Label::Format labelFormat) {
+  std::optional<std::string> readTapeVid(const cta::common::dataStructures::Label::Format labelFormat) {
     m_drive->rewind();
     m_drive->waitUntilTapeLoaded(std::chrono::seconds(5), /*retryWhenAbsent=*/true);
     return cta::tape::tapeFile::HeaderChecker::checkVolumeLabel(*m_drive, labelFormat);
@@ -96,7 +97,9 @@ TEST_F(EnstoreLargeReaderTest, ReadEnstoreLargeTape) {
 
   using LabelFormat = cta::common::dataStructures::Label::Format;
   const auto labelFormat = LabelFormat::EnstoreLarge;
-  const auto vid = readTapeVid(labelFormat);
+  const auto volumeLabel = readTapeVid(labelFormat);
+  ASSERT_TRUE(volumeLabel.has_value());
+  const auto& vid = *volumeLabel;
 
   cta::tape::daemon::VolumeInfo m_volInfo;
   m_volInfo.vid = vid;

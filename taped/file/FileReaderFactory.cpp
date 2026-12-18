@@ -5,12 +5,12 @@
 
 #include "FileReaderFactory.hpp"
 
-#include "CtaFileReader.hpp"
-#include "EnstoreFileReader.hpp"
-#include "EnstoreLargeFileReader.hpp"
-#include "OsmFileReader.hpp"
 #include "ReadSession.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
+#include "taped/file/cta/CtaFileReader.hpp"
+#include "taped/file/enstore/EnstoreFileReader.hpp"
+#include "taped/file/enstore/EnstoreLargeFileReader.hpp"
+#include "taped/file/osm/OsmFileReader.hpp"
 
 #include <memory>
 #include <sstream>

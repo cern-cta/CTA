@@ -33,6 +33,8 @@
 #include "taped/session/retrieve/TapeReadSingleThread.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <exception>
 #include <memory>
@@ -477,8 +479,10 @@ std::unique_ptr<drive::DriveInterface> TapeSession::findDrive(log::LogContext& l
 
 void TapeSession::configureRAO(log::LogContext& logContext, RecallTaskInjector& taskInjector) {
   using LabelFormat = common::dataStructures::Label::Format;
-  if (m_volInfo.labelFormat == LabelFormat::Enstore || m_volInfo.labelFormat == LabelFormat::EnstoreLarge) {
-    // No RAO for Enstore
+  // No RAO for Enstore
+  constexpr std::array formatsWithoutRAO {LabelFormat::Enstore, LabelFormat::EnstoreLarge};
+
+  if (std::ranges::find(formatsWithoutRAO, m_volInfo.labelFormat) != formatsWithoutRAO.end()) {
     LabelFormat format = static_cast<LabelFormat>(m_volInfo.labelFormat);
     std::ostringstream format_str;
     format_str << std::showbase << std::internal << std::setfill('0') << std::hex << std::setw(4)

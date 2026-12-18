@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "OsmFileStructure.hpp"
+#include "taped/file/osm/OsmFileStructure.hpp"
 
-#include "Exceptions.hpp"
-#include "OsmXdrStructure.hpp"
 #include "common/exception/Exception.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/osm/OsmXdrStructure.hpp"
 
 #include <cstdlib>
 #include <cstring>  // memeset

@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "EnstoreLargeReadSession.hpp"
+#include "taped/file/enstore/EnstoreLargeReadSession.hpp"
 
-#include "Exceptions.hpp"
-#include "HeaderChecker.hpp"
-#include "Structures.hpp"
 #include "common/exception/Exception.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/HeaderChecker.hpp"
+#include "taped/file/Structures.hpp"
 
 #include <memory>
 #include <string>

@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "OsmFileReader.hpp"
+#include "taped/file/osm/OsmFileReader.hpp"
 
-#include "OsmReadSession.hpp"
-#include "Structures.hpp"
 #include "common/checksum/CRC.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/Structures.hpp"
+#include "taped/file/osm/OsmReadSession.hpp"
 
 #include <limits>
 #include <memory>

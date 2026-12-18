@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "CtaReadSession.hpp"
+#include "taped/file/cta/CtaReadSession.hpp"
 
-#include "Exceptions.hpp"
-#include "HeaderChecker.hpp"
-#include "Structures.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/HeaderChecker.hpp"
+#include "taped/file/Structures.hpp"
 
 #include <memory>
 #include <string>

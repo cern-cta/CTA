@@ -5,8 +5,8 @@
 
 #pragma once
 
-#include "CtaReadSession.hpp"
-#include "FileReader.hpp"
+#include "taped/file/FileReader.hpp"
+#include "taped/file/cta/CtaReadSession.hpp"
 
 #include <memory>
 

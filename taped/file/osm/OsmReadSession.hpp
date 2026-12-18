@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "ReadSession.hpp"
+#include "taped/file/ReadSession.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <memory>
@@ -20,18 +20,18 @@ namespace cta::tape::tapeFile {
   * the drive before the AULReadSession is started (i.e. constructed).
   * Likewise, tape unmount is the business of the user.
   */
-class CtaReadSession : public ReadSession {
+class OsmReadSession : public ReadSession {
 public:
   /**
-    * Constructor of the CtaReadSession. It will rewind the tape, and check the
+    * Constructor of the OsmReadSession. It will rewind the tape, and check the
     * volId value. Throws an exception in case of mismatch.
     * @param drive: drive object to which we bind the session
     * @param vid: volume name of the tape we would like to read from
-    * @param useLbp: option to enable logical block protection in taped
+    * @param useLbp: option to enable Logical Block Protection in taped
     */
-  CtaReadSession(drive::DriveInterface& drive, const daemon::VolumeInfo& volInfo, const bool useLbp);
+  OsmReadSession(drive::DriveInterface& drive, const daemon::VolumeInfo& volInfo, const bool useLbp);
 
-  ~CtaReadSession() override = default;
+  ~OsmReadSession() override = default;
 };
 
 }  // namespace cta::tape::tapeFile
