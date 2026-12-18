@@ -48,7 +48,7 @@
         - ".pre-commit-config.yaml"
         - ".python-version"
         - "LICENSES/GPL-3.0-or-later.txt"
-        - "ci/docker/pipeline/**/*"
+        - "docker/pipeline/**/*"
         - "ci/docs/**/*"
         - "ci/project-json/schema.json"
         - "lib/schemas/cta-proto"

@@ -48,7 +48,7 @@
   ],
   "dockerfile": {
     "managerFilePatterns": [
-      "ci/docker/**/*.Dockerfile"
+      "docker/**/*.Dockerfile"
     ]
   },
   "github-actions": {
@@ -61,7 +61,7 @@
       "customType": "regex",
       "description": "Keep direct Danger image gems pinned and updated together.",
       "managerFilePatterns": [
-        "ci/docker/pipeline/danger.Dockerfile"
+        "docker/pipeline/danger.Dockerfile"
       ],
       "matchStrings": [
         "(?<depName>danger|danger-gitlab|faraday-retry):(?<currentValue>[0-9]+[.][0-9]+[.][0-9]+)"
@@ -87,7 +87,7 @@
       "customType": "regex",
       "description": "Update the release URL and verified binary checksum together in all production Dockerfiles.",
       "managerFilePatterns": [
-        "ci/docker/cta/{el9,el10,debian13}/prod.Dockerfile"
+        "docker/cta/{el9,el10,debian13}/prod.Dockerfile"
       ],
       "matchStrings": [
         "https://github[.]com/grpc-ecosystem/grpc-health-probe/releases/download/(?<currentValue>v[0-9.]+)/grpc_health_probe-linux-amd64\\s+\\\\\\s+-o /grpc-health-probe && \\\\\\s+echo \"(?<currentDigest>[a-f0-9]{64})  /grpc-health-probe\""

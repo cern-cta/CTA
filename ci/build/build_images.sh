@@ -17,7 +17,7 @@ usage() {
   echo
   echo "options:"
   echo "  -h, --help:                         Shows help output."
-  echo "      --dockerfile <path>:            Path to the Dockerfile (default: 'ci/docker/cta/{defaultplatform}/prod.Dockerfile')."
+  echo "      --dockerfile <path>:            Path to the Dockerfile (default: 'docker/cta/{defaultplatform}/prod.Dockerfile')."
   echo "      --enable-internal-repos:        Use internal package repositories instead of public ones."
   echo "      --enable-oracle-support:        Build the images for use with the Oracle catalogue."
   echo
@@ -31,7 +31,7 @@ package_src=""
 python_src=""
 image_tag=""
 default_platform=$(jq -r .dev.defaultPlatform "${project_root}/project.json")
-dockerfile_path="ci/docker/cta/${default_platform}/prod.Dockerfile"
+dockerfile_path="docker/cta/${default_platform}/prod.Dockerfile"
 enable_debug_image=false
 enable_internal_repos="0"
 enable_oracle_support="0"
@@ -102,7 +102,7 @@ while IFS= read -r container_id; do
 done <<< "$initial_build_containers"
 
 # Use the registry proxy and allow independent stages within each build to run concurrently.
-build_command=(setsid env REGISTRIES_CONFIG_PATH="${project_root}/ci/docker/registries.conf"
+build_command=(setsid env REGISTRIES_CONFIG_PATH="${project_root}/docker/registries.conf"
   podman build --jobs=4 --build-context rpm_repos="${project_root}/packaging/rpm/repos")
 
 cd "$(dirname ${dockerfile_path})"

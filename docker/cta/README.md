@@ -6,11 +6,11 @@ Each platform directory contains:
 - `prod.Dockerfile`: shared stages and targets for CTA service, tools, and debug images built from RPMs or Debian packages.
 - `build-service.sh`: package installation and cleanup shared by the image targets.
 
-RPM builds use the repository definitions in [packaging/rpm/repos](../../../packaging/rpm/repos/).
+RPM builds use the repository definitions in [packaging/rpm/repos](../../packaging/rpm/repos/).
 
-For build requirements and commands, see [Building Images & Packages](../../../docs/content/dev/guides/tools-and-environment/building-images-and-packages.md).
+For build requirements and commands, see [Building Images & Packages](../../docs/content/dev/guides/tools-and-environment/building-images-and-packages.md).
 
-For changes to these files, follow [Container Image Conventions](../../../docs/content/dev/guides/conventions/container-images.md). For CI execution-image updates, follow [CI Maintenance](../../../docs/content/dev/contributing/maintainers/ci-maintenance.md#add-or-update-an-image-dependency).
+For changes to these files, follow [Container Image Conventions](../../docs/content/dev/guides/conventions/container-images.md). For CI execution-image updates, follow [CI Maintenance](../../docs/content/dev/contributing/maintainers/ci-maintenance.md#add-or-update-an-image-dependency).
 
 ## Building CTA container images
 
@@ -76,11 +76,11 @@ The script is only a wrapper around the container build command. A manual build 
 Example:
 
 ```bash
-cd ci/docker/cta/el9
+cd docker/cta/el9
 
 podman build \
   -f prod.Dockerfile \
-  --build-context rpm_repos=../../../../packaging/rpm/repos \
+  --build-context rpm_repos=../../../packaging/rpm/repos \
   --build-context package_context=/path/to/RPMS/x86_64 \
   --target cta-taped \
   -t cta/ctageneric/cta-taped:dev \
@@ -104,7 +104,7 @@ Example:
 ```bash
 podman build \
   -f prod.Dockerfile \
-  --build-context rpm_repos=../../../../packaging/rpm/repos \
+  --build-context rpm_repos=../../../packaging/rpm/repos \
   --build-context package_context=/path/to/RPMS/x86_64 \
   --build-context python_context=/path/to/CTA/build/python \
   --target cta-tools \

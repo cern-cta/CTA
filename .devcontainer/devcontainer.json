@@ -2,7 +2,7 @@
 {
   "name": "CTA (el10)",
   "build": {
-    "dockerfile": "../ci/docker/cta/el10/build.Dockerfile",
+    "dockerfile": "../docker/cta/el10/build.Dockerfile",
     "context": ".."
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/shared/CTA,type=bind,z",

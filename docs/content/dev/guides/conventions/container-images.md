@@ -4,8 +4,8 @@ Follow these conventions when changing CTA service, tooling, or CI execution ima
 
 ## Image layout and purpose
 
-- Keep platform-specific Dockerfiles under `ci/docker/cta/<platform>/`. `prod.Dockerfile` provides service and tools/debug targets; `build.Dockerfile` and `test.Dockerfile` provide CI execution environments.
-- Keep shared CI execution images under `ci/docker/pipeline/` platform-independent.
+- Keep platform-specific Dockerfiles under `docker/cta/<platform>/`. `prod.Dockerfile` provides service and tools/debug targets; `build.Dockerfile` and `test.Dockerfile` provide CI execution environments.
+- Keep shared CI execution images under `docker/pipeline/` platform-independent.
 - Dockerfiles MUST be named `[<purpose>.]Dockerfile`. Use `Dockerfile` when no purpose prefix is needed.
 - Prefer shared stages and small helper scripts for related image variants. Use separate Dockerfiles when the images have distinct responsibilities; conditional build options are acceptable when they avoid duplication.
 - Use multi-stage builds where they keep build-only tools and inputs out of final images. Keep service images focused on runtime requirements; tools and debug images may include additional utilities for their intended tasks.

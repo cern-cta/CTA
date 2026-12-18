@@ -217,7 +217,7 @@ detect_package_backend() {
       ;;
   esac
 
-  [[ -d "$project_root/ci/docker/cta/$platform" ]] \
+  [[ -d "$project_root/docker/cta/$platform" ]] \
     || die "Detected platform $platform is not supported by this checkout."
 }
 

@@ -1,12 +1,11 @@
 # Continuous Integration
 
-This directory contains all the files necessary for development and automation workflows, including build scripts, container configurations, orchestration tools, release processes, and utility scripts for the CI pipeline.
+This directory contains all the files necessary for development and automation workflows, including build scripts, orchestration tools, release processes, and utility scripts for the CI pipeline.
 
 * `build/`: Files for building the CTA software
 * `checks/`: Collection of scripts that perform validation checks within the CI pipeline
 * `danger/`: Configuration for the Danger bot that runs on Merge Requests
 * `docs/`: Documentation CI environment, publication, authentication, and publication tests
-* `docker/`: Docker files and content to build the docker images
 * `orchestration/`: Files to set up a local development cluster
 * `project-json/`: Files related to the project.json in the root of the repository
 * `release/`: Scripts used by the CI pipeline when doing a new release of the CTA software

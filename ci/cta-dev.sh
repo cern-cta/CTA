@@ -916,7 +916,7 @@ build_cta() {
   local -r mount_basedir="/shared/CTA"
   local -r num_jobs=$(nproc --ignore=2)
   local -r build_command=(podman build)
-  local -r build_dockerfile="ci/docker/cta/${platform}/build.Dockerfile"
+  local -r build_dockerfile="docker/cta/${platform}/build.Dockerfile"
   local dockerfile_fingerprint
   # Record the Dockerfile contents, including uncommitted edits.
   dockerfile_fingerprint=$(sha256sum "$build_dockerfile" | cut -d ' ' -f 1) \
@@ -1215,7 +1215,7 @@ load_cta_images_into_kubernetes() {
 images_cta() {
   # Constants
   local -r binary_package_directory=$(package_directory binary)
-  local -r image_dockerfile="ci/docker/cta/${platform}/prod.Dockerfile"
+  local -r image_dockerfile="docker/cta/${platform}/prod.Dockerfile"
   local -r package_source="build/${platform}/${binary_package_directory}" # relative to project root
   local -r python_source="build/python"
 
