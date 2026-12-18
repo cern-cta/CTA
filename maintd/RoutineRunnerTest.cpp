@@ -197,9 +197,9 @@ TEST(RoutineRunner, StopInterruptsTheInterCycleSleep) {
   EXPECT_LT(stopTook, std::chrono::seconds(3));
 }
 
-// A stop() arriving before run() must be honoured, not overwritten by run()'s own
-// m_running = true. Before this was latched, a SIGTERM in that window was lost and a whole cycle
-// ran after shutdown had been asked for, which on the maintenance cadence is a long time.
+// A stop() arriving before run() must be honoured, not overwritten by run()'s own m_running = true,
+// which is why the request is latched. An unlatched flag loses a SIGTERM that lands in that window
+// and runs a whole cycle after shutdown was asked for, which on the maintenance cadence is long.
 TEST(RoutineRunner, StopBeforeRunExecutesNothing) {
   cta::log::DummyLogger dl("dummy", "RoutineRunnerTest");
   cta::log::LogContext lc(dl);
