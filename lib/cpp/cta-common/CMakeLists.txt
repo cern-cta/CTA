@@ -5,7 +5,6 @@
 find_package(binutils REQUIRED)
 find_package(libcap REQUIRED)
 find_package(libuuid REQUIRED)
-find_package(json-c REQUIRED)
 find_package(ZLIB REQUIRED)
 
 set_source_files_properties(src/checksum/CRC.cpp PROPERTIES COMPILE_OPTIONS -O2)
@@ -70,7 +69,6 @@ add_library(ctacommon SHARED
   src/exception/Errnum.cpp
   src/exception/Exception.cpp
   src/exception/NoPortInRange.cpp
-  src/json/object/JSONCObject.cpp
   src/log/ExceptionLogging.cpp
   src/log/FileLogger.cpp
   src/log/LogContext.cpp
@@ -117,7 +115,6 @@ target_link_libraries(ctacommon
   ctaversionheaders
   uuid
   cap
-  json-c
   cryptopp
   ZLIB::ZLIB
 )
@@ -150,11 +147,9 @@ add_library(ctacommonunittests SHARED
   test/utils/RetryWithBackoffTest.cpp
   test/utils/ScopeExitTest.cpp
   test/utils/UtilsTest.cpp
-  test/json/JSONCTestObject.cpp
-  test/json/JSONCObjectTest.cpp
 )
 
-target_link_libraries(ctacommonunittests PRIVATE ctacommon)
+target_link_libraries(ctacommonunittests PRIVATE ctacommon nlohmann_json::nlohmann_json)
 
 add_library(ctaexceptionunittests SHARED
   test/exception/ExceptionTest.cpp)

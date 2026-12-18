@@ -9,7 +9,7 @@
 #include "common/log/LogContext.hpp"
 #include "common/utils/utils.hpp"
 #include "grpc-server/auth/jwt/RevokeList.hpp"
-#include "jwt-cpp/jwt.h"
+#include "jwt-cpp/traits/nlohmann-json/defaults.h"
 #include "runtime/config/ConfigLoader.hpp"
 
 #include <chrono>
@@ -173,6 +173,10 @@ TokenValidationResult JwtAuthManager::validateJwt(const std::string& encodedJwt,
 
     // everything fine, we've successfully validated the token
     return {true, subjectClaim, std::nullopt};
+  } catch (const nlohmann::json::exception&) {
+    // Parser diagnostics may contain token data.
+    lc.log(cta::log::ERR, "Invalid JSON during token validation");
+    return {false, std::nullopt, "Token validation failed due to an unexpected error"};
   } catch (const std::exception& e) {
     params.add(semconv::log::exceptionMessage, e.what());
     lc.log(cta::log::ERR, "Token validation failed due to an exception");

@@ -23,10 +23,11 @@ set_property(TARGET ctastatistics PROPERTY   VERSION "${CTA_LIBVERSION}")
 install (TARGETS ctastatistics DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
 target_link_libraries (ctastatistics
-  ctacatalogue
+  PUBLIC ctacatalogue
   ctacommon
   ctaschemachecker
-  ctardbms)
+  ctardbms
+  PRIVATE nlohmann_json::nlohmann_json)
 
 add_executable(cta-statistics-save
   StatisticsSaveCmd.cpp

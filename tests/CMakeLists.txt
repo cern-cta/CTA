@@ -93,7 +93,7 @@ add_library(cta-unit-test-helper
 target_link_libraries(cta-unit-test-helper PRIVATE ctacommon)
 target_link_libraries(cta-runtime-unit-tests PRIVATE cta-unit-test-helper)
 target_link_libraries(ctacommonunittests PRIVATE cta-unit-test-helper)
-target_link_libraries(cta-grpc-server-unit-tests cta-unit-test-helper)
+target_link_libraries(cta-grpc-server-unit-tests PRIVATE cta-unit-test-helper)
 
 # Tests register through shared-library initializers, without direct symbol references.
 # Keep these libraries when the distribution enables --as-needed by default.

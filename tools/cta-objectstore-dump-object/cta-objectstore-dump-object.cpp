@@ -9,7 +9,6 @@
  * the path the backend store and exit
  */
 
-#include "common/json/object/JSONCObject.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/utils/utils.hpp"
@@ -20,6 +19,7 @@
 #include <common/exception/NoSuchObject.hpp>
 #include <getopt.h>
 #include <iostream>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 
 void print_help(const std::string& cmd) {
@@ -91,31 +91,26 @@ int main(int argc, char** argv) {
     ge.fetchNoLock();
     auto params = be->getParams();
     std::string objectStorePath = params->toURL();
+    auto [headerDump, bodyDump] = ge.dump();
+    using Json = nlohmann::ordered_json;
     if (dump_object_body_only) {
-      cta::utils::json::object::JSONCObject jObject;
-      jObject.buildFromJSON(ge.dump().second);
-      std::cout << jObject.getJSONPretty() << std::endl;
+      std::cout << Json::parse(bodyDump).dump(2) << std::endl;
+    } else if (full_json) {
+      const Json result = {
+        {"objectStorePath", objectStorePath        },
+        {"objectName",      objectName             },
+        {"headerDump",      Json::parse(headerDump)},
+        {"bodyDump",        Json::parse(bodyDump)  }
+      };
+      std::cout << result.dump(2) << std::endl;
     } else {
-      auto [headerDump, bodyDump] = ge.dump();
-      if (full_json) {
-        std::ostringstream oss;
-        oss << R"({)";
-        oss << R"("objectStorePath":")" << objectStorePath << R"(",)";
-        oss << R"("objectName":")" << objectName << R"(",)";
-        oss << R"("headerDump":)" << headerDump << R"(,)";
-        oss << R"("bodyDump":)" << bodyDump << R"(})";
-        cta::utils::json::object::JSONCObject jObject;
-        jObject.buildFromJSON(oss.str());
-        std::cout << jObject.getJSONPretty() << std::endl;
-      } else {
-        std::cout << "Object store path: " << params->toURL() << std::endl;
-        std::cout << "Object name: " << objectName << std::endl;
-        std::cout << "Header dump:" << std::endl;
-        std::cout << headerDump;
-        std::cout << "Body dump:" << std::endl;
-        std::cout << bodyDump;
-        std::cout << std::endl;
-      }
+      std::cout << "Object store path: " << objectStorePath << std::endl;
+      std::cout << "Object name: " << objectName << std::endl;
+      std::cout << "Header dump:" << std::endl;
+      std::cout << headerDump;
+      std::cout << "Body dump:" << std::endl;
+      std::cout << bodyDump;
+      std::cout << std::endl;
     }
   } catch (cta::exception::NoSuchObject&) {
     std::cerr << "Object not found in the object store" << std::endl;

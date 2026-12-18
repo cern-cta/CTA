@@ -185,6 +185,15 @@ TEST_F(EncryptionControlTest, InvalidKeyFileFailsWithoutExposingContents) {
   }
 }
 
+TEST(EncryptionKeyStoreTest, RejectsRawNulAndEscapedNulInOtherEntries) {
+  unitTests::TempFile file(R"({"key":"valid"})", ".json");
+  EncryptionKeyStore store(file.path());
+  file.stringAppend(std::string(1, '\0') + "trailing");
+  EXPECT_THROW(store.getKey("key"), exception::UserError);
+  file.stringFill(R"({"key":"valid","other":"bad\u0000","other":"ok"})");
+  EXPECT_THROW(store.getKey("key"), exception::UserError);
+}
+
 TEST(EncryptionKeyStoreTest, DecodesEscapesAndPreservesLiteralBackslashes) {
   unitTests::TempFile file(R"({"key":"abc\u0021\\u0000"})", ".json");
   EXPECT_EQ(EncryptionKeyStore(file.path()).getKey("key"), R"(abc!\u0000)");

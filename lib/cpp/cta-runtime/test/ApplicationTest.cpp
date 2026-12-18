@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <httplib.h>
 #include <iterator>
+#include <nlohmann/json.hpp>
 #include <stdexcept>
 #include <thread>
 #include <unistd.h>
@@ -161,6 +162,13 @@ protected:
   TempDirectory directory;
   TempFile config {original, ".toml"};
 };
+
+TEST(Application, ServiceVersionJsonEscapesServiceName) {
+  const std::string name = "cta-\"test\\service";
+  const auto metadata = nlohmann::json::parse(cta::runtime::serviceVersionJson(name));
+  EXPECT_EQ(metadata.at("service"), name);
+  EXPECT_EQ(metadata.at("version"), std::string(CTA_VERSION));
+}
 
 TEST_F(ApplicationRuntimeDirectory, ConfigCheckRejectsRuntimeDirectoryBeforeReadingConfig) {
   ASSERT_TRUE(std::filesystem::remove(config.path()));

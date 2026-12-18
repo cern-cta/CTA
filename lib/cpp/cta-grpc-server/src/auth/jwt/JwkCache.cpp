@@ -5,7 +5,7 @@
 
 #include "grpc-server/auth/jwt/JwkCache.hpp"
 
-#include "jwt-cpp/jwt.h"
+#include "jwt-cpp/traits/nlohmann-json/defaults.h"
 
 #include <curl/curl.h>
 

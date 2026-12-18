@@ -45,11 +45,13 @@ set (CATALOGUE_CMD_LINE_UNIT_TESTS_LIB_SRC_FILES
   cta-catalogue-schema-verify/VerifySchemaCmdLineArgs.cpp
   cta-catalogue-schema-verify/VerifySchemaCmdLineArgsTest.cpp
   cta-database-poll/PollDatabaseCmdLineArgs.cpp
-  cta-database-poll/PollDatabaseCmdLineArgsTest.cpp)
+  cta-database-poll/PollDatabaseCmdLineArgsTest.cpp
+  cta-statistics/StatisticsTest.cpp)
 
 add_library (ctacataloguecmdlineunittests SHARED
   ${CATALOGUE_CMD_LINE_UNIT_TESTS_LIB_SRC_FILES})
-target_link_libraries(ctacataloguecmdlineunittests PRIVATE ctacommon)
+target_link_libraries(ctacataloguecmdlineunittests PRIVATE
+  ctacommon ctastatistics nlohmann_json::nlohmann_json)
 set_property(TARGET ctacataloguecmdlineunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctacataloguecmdlineunittests PROPERTY VERSION "${CTA_LIBVERSION}")
 
