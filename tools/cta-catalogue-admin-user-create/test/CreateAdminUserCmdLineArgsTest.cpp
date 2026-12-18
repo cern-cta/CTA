@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "CreateAdminUserCmdLineArgs.hpp"
+#include "tools/cta-catalogue-admin-user-create/src/CreateAdminUserCmdLineArgs.hpp"
 
 #include <gtest/gtest.h>
 #include <list>

@@ -9,12 +9,10 @@ endif()
 
 # Link Google Test and Mock in the runners only.
 # Static copies in multiple shared test libraries destroy the same global state more than once.
-add_executable(cta-unit-tests
-  ${CTA_UNIT_TEST_SOURCES}
-  ${PROJECT_SOURCE_DIR}/tools/cta-admin/config/Config.cpp
-  ${PROJECT_SOURCE_DIR}/tools/cta-admin/config/ConfigGetOptionValueUIntTests.cpp)
+add_executable(cta-unit-tests ${CTA_UNIT_TEST_SOURCES})
 
-set (CTA_UNIT_TEST_LIBS
+set(CTA_UNIT_TEST_LIBS
+  cta-admin-unit-tests
   ctacataloguecmdlineunittests
   ctacommon
   ctacommonunittests

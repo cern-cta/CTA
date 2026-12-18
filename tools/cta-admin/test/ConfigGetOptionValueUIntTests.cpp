@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "Config.hpp"
 #include "tests/support/TempFile.hpp"
+#include "tools/cta-admin/src/config/Config.hpp"
 
 #include <gtest/gtest.h>
 #include <sstream>

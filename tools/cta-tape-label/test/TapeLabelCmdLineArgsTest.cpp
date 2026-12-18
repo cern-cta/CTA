@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "TapeLabelCmdLineArgs.hpp"
+#include "tools/cta-tape-label/src/TapeLabelCmdLineArgs.hpp"
 
 #include "common/exception/CommandLineNotParsed.hpp"
 #include "common/exception/Exception.hpp"

@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_executable(cta-readtp
-  ReadtpCmd.cpp
-  ReadtpCmdMain.cpp
-  ReadtpCmdLineArgs.cpp
-  TapeFseqRange.cpp
-  TapeFseqRangeSequence.cpp
-  TapeFseqRangeListSequence.cpp
-  TapeFseqSequenceParser.cpp)
+  src/ReadtpCmd.cpp
+  src/ReadtpCmdMain.cpp
+  src/ReadtpCmdLineArgs.cpp
+  src/TapeFseqRange.cpp
+  src/TapeFseqRangeSequence.cpp
+  src/TapeFseqRangeListSequence.cpp
+  src/TapeFseqSequenceParser.cpp)
 
 target_link_libraries(cta-readtp
   ctacommon
@@ -20,8 +20,7 @@ target_link_libraries(cta-readtp
   ctadisk
   cta-mediachanger-client
   ctacatalogue
-  ctascsi
-)
+  ctascsi)
 
 add_manpage(cta-readtp)
 

@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_executable(cta-scheduler-schema-create
-  CreateSchemaCmd.cpp
-  CreateSchemaCmdLineArgs.cpp
-  CreateSchemaCmdMain.cpp)
+  src/CreateSchemaCmd.cpp
+  src/CreateSchemaCmdLineArgs.cpp
+  src/CreateSchemaCmdMain.cpp)
 
 target_link_libraries(cta-scheduler-schema-create ctaschedulerschema ctacatalogue)
 
