@@ -1827,8 +1827,7 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     uint64_t nrows = 0;
     /* A swept group is not uniformly a failure: bucket each row on its own STATUS so
      * `cta-admin repack ls` reports what actually reached tape; both buckets still move to
-     * REPACK_ARCHIVE_FAILED_QUEUE (docs: pgsched failure-handling.md, "How a mixed group is
-     * accounted for").
+     * REPACK_ARCHIVE_FAILED_QUEUE.
      */
     const std::string statusArchived = to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess);
     // Per-(request, destination VID) archived counts for the swept successful siblings: the

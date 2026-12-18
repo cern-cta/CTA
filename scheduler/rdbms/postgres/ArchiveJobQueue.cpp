@@ -589,6 +589,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
   return nrows;
 }
 
+// The sibling count is DISTINCT, for the same reason as failTransferBatchExceedRetries().
 uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
                                                           const std::vector<ArchiveJobQueueRow*>& jobs,
                                                           bool isRepack) {
@@ -1278,6 +1279,8 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   return nrows;
 }
 
+// The rows to move are named by JOB_ID so the DELETE is a plain primary-key join; probing with
+// EXISTS instead would scan the whole active queue on every sweep.
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
   /* Moves a failed repack copy's whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group, surviving
    * successes included, but only once every copy has settled: the caller deletes the shared
@@ -1345,10 +1348,6 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
         GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
         HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
     ),
-    -- The delete set as explicit JOB_IDs, so the DELETE is a plain PK join. An OR of two
-    -- EXISTS probes here instead forces a full scan of REPACK_ARCHIVE_ACTIVE_QUEUE per sweep
-    -- call. A complete group's rows are by definition all settled and locked, so
-    -- locked_multi_siblings already holds exactly the rows to move.
     doomed AS (
         SELECT JOB_ID FROM single_copy_candidates
         UNION ALL

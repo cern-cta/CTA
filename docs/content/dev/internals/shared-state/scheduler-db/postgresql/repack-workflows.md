@@ -55,3 +55,16 @@ Retrieved files and bytes are counted from the completed retrieve rows; a user-p
 The retrieve-to-archive transform and its progress update commit in one transaction, and the progress statement locks the tracking row `FOR NO KEY UPDATE`: the same transaction's child-queue inserts hold `FOR KEY SHARE` locks on that row through their foreign keys, which `FOR UPDATE` conflicts with — two workers on the same repack request would deadlock.
 
 A per-file subrequest creation failure only increments the request's failure counters. Check `FAILED_TO_CREATE_ARCHIVE_REQ` when testing expansion, since the expansion call returns normally after recording it.
+
+## Cancellation
+
+`cancelRepack` deletes the request's tracking row in any state, a running request included, and
+cascading foreign keys remove its rows from every repack queue table. A session still running then
+finds nothing to update, which is tolerated. Buffer files are left in place.
+
+**A cancel can deadlock against a concurrent report sweep, and that is accepted.** The two reach the
+same rows in opposite orders, so PostgreSQL aborts one of them. Both recover: `cta-admin repack rm`
+is synchronous, so the operator sees the failure and re-runs it, and a losing sweep rolls back whole
+and is picked up again on the next cycle. Preventing it would mean locking every row of the request
+on every cancel, and even that is leaky, because jobs move between queue tables while such a lock
+walks them.
