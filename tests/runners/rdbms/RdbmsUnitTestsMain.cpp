@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "catalogue/CatalogueFactory.hpp"
 #include "catalogue/CatalogueFactoryFactory.hpp"
 #include "tools/cta-catalogue-schema-drop/DropSchemaCmd.hpp"
 #ifdef STDOUT_LOGGING
