@@ -11,7 +11,7 @@ use url::Url;
 
 use super::{
     error::describe,
-    log::{debug, debug_enabled, warn},
+    log::{connection_warning, debug, debug_enabled, warning},
     runtime::PerProcess,
 };
 
@@ -75,7 +75,8 @@ impl Endpoint {
                 self.token().await?,
                 self.ca_cert_file.clone(),
                 self.server_name_override.clone(),
-            );
+            )
+            .with_warnings_to(connection_warning);
             connect(config).await.map_err(|e| {
                 (self.error)(&format!("cannot connect to {}: {}", self.url, describe(&e)))
             })
@@ -119,7 +120,7 @@ impl Endpoint {
             .map_err(|e| (self.error)(&format!("cannot read the JWT token file {path}: {e}")))?;
         let token = token.trim_ascii();
         if token.is_empty() {
-            warn(&format!(
+            warning(&format!(
                 "The JWT token file {path} is empty: connecting without authentication"
             ))?;
             return Ok(None);

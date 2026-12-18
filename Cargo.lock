@@ -374,6 +374,7 @@ dependencies = [
  "bytes",
  "http-body",
  "http-body-util",
+ "hyper-util",
  "log",
  "prost",
  "thiserror",
@@ -382,6 +383,7 @@ dependencies = [
  "tonic",
  "tonic-health",
  "tonic-prost",
+ "tower-service",
  "url",
 ]
 

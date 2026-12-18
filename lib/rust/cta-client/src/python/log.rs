@@ -22,7 +22,7 @@ fn logger(py: Python<'_>) -> PyResult<Bound<'_, PyAny>> {
 }
 
 /// Logs a warning.
-pub(crate) fn warn(message: &str) -> PyResult<()> {
+pub(crate) fn warning(message: &str) -> PyResult<()> {
     Python::attach(|py| {
         logger(py)?.call_method1("warning", ("%s", message))?;
         Ok(())
@@ -45,9 +45,19 @@ pub(crate) fn debug_enabled() -> bool {
 
 /// Logs a debug message. It can be called while a call is dropped, so it does not fail: a problem is only reported.
 pub(crate) fn debug(message: &str) {
+    log("debug", message);
+}
+
+/// Logs a warning of the connection. Like [`debug`], it does not fail.
+pub(crate) fn connection_warning(message: &str) {
+    log("warning", message);
+}
+
+/// Logs `message` with the `method` of the logger, which names the level.
+fn log(method: &str, message: &str) {
     Python::try_attach(|py| {
         if let Err(error) =
-            logger(py).and_then(|logger| logger.call_method1("debug", ("%s", message)))
+            logger(py).and_then(|logger| logger.call_method1(method, ("%s", message)))
         {
             report(py, error);
         }

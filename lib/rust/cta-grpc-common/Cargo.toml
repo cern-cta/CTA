@@ -18,18 +18,21 @@
   bytes          = { workspace = true }
   http-body      = { workspace = true }
   http-body-util = { workspace = true }
+  hyper-util     = { workspace = true, features = ["tokio"] }
   log            = { workspace = true }
   prost          = { workspace = true }
   thiserror      = { workspace = true }
-  tokio          = { workspace = true, features = ["fs", "time"] }
+  tokio          = { workspace = true, features = ["fs", "net", "time"] }
   tokio-stream   = { workspace = true }
   tonic          = { workspace = true, features = ["tls-native-roots", "tls-ring"] }
   tonic-health   = { workspace = true }
   tonic-prost    = { workspace = true }
+  tower-service  = { workspace = true }
   url            = { workspace = true }
 
 [dev-dependencies]
-  tokio = { workspace = true, features = ["macros", "rt"] }
+  tokio        = { workspace = true, features = ["macros", "rt"] }
+  tokio-stream = { workspace = true, features = ["net"] }
 
 [lints]
   workspace = true

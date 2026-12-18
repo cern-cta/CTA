@@ -6,6 +6,7 @@
 //! Transport-level gRPC plumbing shared by the CTA and EOS clients:
 //! endpoint configuration, JWT authentication, TLS and health checks.
 
+mod connect;
 mod errors;
 mod health;
 mod rpc;
@@ -18,4 +19,4 @@ pub mod utils;
 
 pub use errors::{Error, validate_scheme};
 pub use health::check_health;
-pub use rpc::{AuthorizationInterceptor, EndpointConfig, JwtAuth};
+pub use rpc::{AuthorizationInterceptor, DEFAULT_CONNECT_TIMEOUT, EndpointConfig, JwtAuth};
