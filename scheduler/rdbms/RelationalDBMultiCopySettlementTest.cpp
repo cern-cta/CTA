@@ -96,7 +96,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyTransferFailureParksAtWaitFailureWhenSi
     ASSERT_EQ(0u, rset.columnUint64("CNT"));
   }
   {
-    // The undispatched sibling is untouched - still sitting in ARCHIVE_PENDING_QUEUE.
+    // The undispatched sibling is untouched, still sitting in ARCHIVE_PENDING_QUEUE.
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM ARCHIVE_PENDING_QUEUE"
                                 " WHERE STATUS = 'AJS_ToTransferForUser'");
     auto rset = stmt.executeQuery();
@@ -105,7 +105,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyTransferFailureParksAtWaitFailureWhenSi
   }
 
   // flagReportingJobsByStatus() is a plain status filter now (no completeness check of its own,
-  // see getNextArchiveJobsToReportBatch()) - a parked row must not be picked up.
+  // see getNextArchiveJobsToReportBatch()): a parked row must not be picked up.
   auto reportBatch = db.getNextArchiveJobsToReportBatch(10, lc);
   ASSERT_EQ(0u, reportBatch.size());
 }
@@ -136,7 +136,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureOncePendingSiblin
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // First copy fails while the second is still pending - parks, as in the test above.
+  // First copy fails while the second is still pending: it parks, as in the test above.
   auto jobsA = mount->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobsA.size());
   jobsA.front()->prepareFailTransfer("first copy fails, sibling still pending");
@@ -152,7 +152,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureOncePendingSiblin
 
   auto conn = db.getRelationalDB().getConn();
   {
-    // Every copy is now present, so the whole group - including the one already parked - settles
+    // Every copy is now present, so the whole group, including the one already parked, settles
     // to the terminal failure status together, in the second call.
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM ARCHIVE_ACTIVE_QUEUE"
                                 " WHERE STATUS = 'AJS_ToReportToUserForFailure'");
@@ -174,7 +174,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureOncePendingSiblin
 }
 
 // The copy that was still pending when its sibling failed goes on to transfer successfully. The
-// group must still end up failed - a late success cannot resurrect a request that already lost a
+// group must still end up failed: a late success cannot resurrect a request that already lost a
 // copy.
 TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureWhenPendingSiblingLaterSucceeds) {
   using namespace cta;
@@ -202,14 +202,14 @@ TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureWhenPendingSiblin
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // Copy A fails while copy B is still undispatched - parks at the wait-failure status.
+  // Copy A fails while copy B is still undispatched: it parks at the wait-failure status.
   auto jobsA = mount->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobsA.size());
   jobsA.front()->prepareFailTransfer("copy A fails, copy B not dispatched yet");
   std::vector<SchedulerDatabase::ArchiveJob*> batchA = {jobsA.front().get()};
   mount->failTransferBatch(batchA, lc);
 
-  // Copy B is dispatched afterwards and its transfer succeeds - driven directly via the DB-level
+  // Copy B is dispatched afterwards and its transfer succeeds, driven directly via the DB-level
   // mount's setJobBatchTransferred(), the same entry point ArchiveMount::reportJobsBatchTransferred()
   // calls after a real tape write and catalogue update both succeed (see
   // archiveMountHeartbeatRefreshedOnReportNotJustFetch for the same pattern).
@@ -219,7 +219,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureWhenPendingSiblin
 
   auto conn = db.getRelationalDB().getConn();
   {
-    // Both copies - the one that failed and the one that went on to succeed - end up failed
+    // Both copies, the one that failed and the one that went on to succeed, end up failed
     // together. Neither AJS_WaitReplicasBeforeReportingSuccessToDisk nor
     // AJS_WaitReplicasBeforeReportingFailureToDisk should have any row left for this request.
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM ARCHIVE_ACTIVE_QUEUE"
@@ -240,7 +240,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyGroupResolvesToFailureWhenPendingSiblin
 }
 
 // Symmetric check on the success side, and a regression check that a still-transferring sibling
-// is still force-settled immediately when the other copy fails - the new wait status only changes
+// is still force-settled immediately when the other copy fails: the new wait status only changes
 // what an undispatched sibling does, not this pre-existing behaviour the new wait status only changes
 // what an undispatched sibling does.
 TEST_P(RelationalDBTest, archiveMultiCopySuccessParksThenFailingSiblingSweepsBothToFailure) {
@@ -269,7 +269,7 @@ TEST_P(RelationalDBTest, archiveMultiCopySuccessParksThenFailingSiblingSweepsBot
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // Both copies dispatched together this time - neither is left behind in ARCHIVE_PENDING_QUEUE.
+  // Both copies dispatched together this time: neither is left behind in ARCHIVE_PENDING_QUEUE.
   auto jobs = mount->getNextJobBatch(10, 1'000'000, lc);
   ASSERT_EQ(2u, jobs.size());
 
@@ -299,8 +299,8 @@ TEST_P(RelationalDBTest, archiveMultiCopySuccessParksThenFailingSiblingSweepsBot
 
   // Copy B now exceeds its retries. failTransferBatchExceedRetries() matches by
   // ARCHIVE_REQUEST_ID with no STATUS filter, so it reaches copy A's parked row too, even though
-  // copy A's own transfer already succeeded - interrupting a still-"writing" sibling is
-  // immediate and unconditional.
+  // copy A's own transfer already succeeded. Interrupting a still-"writing" sibling is immediate
+  // and unconditional.
   jobs.front()->prepareFailTransfer("copy B fails after copy A already succeeded and parked");
   std::vector<SchedulerDatabase::ArchiveJob*> batchB = {jobs.front().get()};
   mount->failTransferBatch(batchB, lc);
@@ -322,9 +322,9 @@ TEST_P(RelationalDBTest, archiveMultiCopySuccessParksThenFailingSiblingSweepsBot
   }
 }
 
-// ArchiveJobQueueRow::requeueJobBatch() - used by TapeWriteSingleThread::
+// ArchiveJobQueueRow::requeueJobBatch(), used by TapeWriteSingleThread::
 // requeueUnprocessedTasks() after a session-level abort, and by MigrationReportPacker::
-// ReportLastBatchError::execute() - must not resurrect a row a sibling has already collaterally
+// ReportLastBatchError::execute(): must not resurrect a row a sibling has already collaterally
 // settled via failTransferBatchExceedRetries()'s ARCHIVE_REQUEST_ID-wide UPDATE Its STATUS guard rejects a requeue for a row
 // that is no longer at the active-transfer status the caller's stale in-memory job list assumed.
 TEST_P(RelationalDBTest, archiveMultiCopyCrashRequeueCannotResurrectACollaterallyFailedSibling) {
@@ -353,13 +353,13 @@ TEST_P(RelationalDBTest, archiveMultiCopyCrashRequeueCannotResurrectACollaterall
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // Both copies dispatched together - both visible in ARCHIVE_ACTIVE_QUEUE.
+  // Both copies dispatched together: both visible in ARCHIVE_ACTIVE_QUEUE.
   auto jobs = mount->getNextJobBatch(10, 1'000'000, lc);
   ASSERT_EQ(2u, jobs.size());
   const uint64_t jobIdA = jobs.front()->jobID;
 
   // Copy B exceeds its retries. Both copies are present, so the group settles immediately to the
-  // terminal failure status together (no pending sibling here - this is the "both already
+  // terminal failure status together (no pending sibling here: this is the "both already
   // dispatched" case, same as archiveFailTransferBatchExceedRetries_multiCopy).
   jobs.back()->prepareFailTransfer("copy B fails, both copies already dispatched");
   std::vector<SchedulerDatabase::ArchiveJob*> batch = {jobs.back().get()};
@@ -375,7 +375,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyCrashRequeueCannotResurrectACollaterall
   }
 
   // Simulate a session-level abort on copy A's drive discovering, too late, that copy A was never
-  // actually attempted - exactly what TapeWriteSingleThread::requeueUnprocessedTasks() does. Its
+  // actually attempted, exactly what TapeWriteSingleThread::requeueUnprocessedTasks() does. Its
   // job-ID list was built before copy B's failure swept copy A's row too, so it still names
   // copy A's JOB_ID.
   std::list<std::string> staleJobIds = {std::to_string(jobIdA)};
@@ -401,7 +401,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyCrashRequeueCannotResurrectACollaterall
 
 // Happy path, not exercised by any existing test: both copies of a user multi-copy request
 // transfer successfully. Both must resolve straight to the terminal success status together and
-// be reportable in one pass - no copy should be left parked at
+// be reportable in one pass, no copy should be left parked at
 // AJS_WaitReplicasBeforeReportingSuccessToDisk once its sibling has also settled.
 TEST_P(RelationalDBTest, archiveMultiCopyBothCopiesSucceedTogether) {
   using namespace cta;
@@ -452,7 +452,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyBothCopiesSucceedTogether) {
 // A 3-copy request where one copy (A) has already failed and parked (its third sibling, C, is
 // still undispatched so the group cannot be complete yet), and a second copy (B) now succeeds.
 // The group is still incomplete (only A and B are settled; C is not), so updateMultiCopyJobSuccess()
-// must only park B - it must not touch A's row. Touching every row sharing the ARCHIVE_REQUEST_ID
+// must only park B, it must not touch A's row. Touching every row sharing the ARCHIVE_REQUEST_ID
 // in that case would overwrite A's recorded failure with the success-wait status, erasing it.
 TEST_P(RelationalDBTest, archiveMultiCopyIncompleteGroupSuccessDoesNotEraseAParkedSiblingFailure) {
   using namespace cta;
@@ -480,7 +480,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyIncompleteGroupSuccessDoesNotEraseAPark
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // Dispatch copy A ALONE first - copies B and C stay in ARCHIVE_PENDING_QUEUE. A must fail while
+  // Dispatch copy A ALONE first: copies B and C stay in ARCHIVE_PENDING_QUEUE. A must fail while
   // it is the only copy of its request in the active queue: failTransferBatchExceedRetries()
   // settles by ARCHIVE_REQUEST_ID, so a copy already dispatched alongside A would be force-settled
   // with it. Dispatching B only after A has parked is what keeps B free to succeed independently.
@@ -503,13 +503,13 @@ TEST_P(RelationalDBTest, archiveMultiCopyIncompleteGroupSuccessDoesNotEraseAPark
   }
 
   // Now dispatch copy B and succeed it. The group is still incomplete (C never dispatched, and A
-  // already failed), so B must park at the success-wait status - and crucially must not erase A's
+  // already failed), so B must park at the success-wait status, and must not erase A's
   // recorded failure.
   auto jobsB = collectArchiveJobBatch(*mount, 1, lc);
   ASSERT_EQ(1u, jobsB.size());
   mount->setJobBatchTransferred(jobsB, lc);
 
-  // A's parked failure must survive untouched - this is the regression check.
+  // A's parked failure must survive untouched: this is the regression check.
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM ARCHIVE_ACTIVE_QUEUE"
                                 " WHERE STATUS = 'AJS_WaitReplicasBeforeReportingFailureToDisk'");
@@ -569,7 +569,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportFailureParksAtWaitFailureWhenSibl
   ASSERT_NE(nullptr, mount);
 
   // Fetch only one of the two copies: the other is left behind in ARCHIVE_PENDING_QUEUE,
-  // undispatched - exactly as in the transfer-failure parking test above, but this time the
+  // undispatched, exactly as in the transfer-failure parking test above, but this time the
   // bookkeeping WRITE itself (setJobBatchTransferred()) is what failed, routing through
   // failReportBatch()'s "exceed" branch instead of failTransferBatch().
   auto jobsA = mount->getNextJobBatch(1, 1'000'000, lc);
@@ -601,7 +601,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportFailureParksAtWaitFailureWhenSibl
     ASSERT_EQ(1u, rset.columnUint64("CNT"));
   }
 
-  // The second copy is now dispatched and its bookkeeping write also exceeds its retries - the
+  // The second copy is now dispatched and its bookkeeping write also exceeds its retries: the
   // group is now fully present, so this call sweeps both rows (the one just failing and the one
   // already parked) into ARCHIVE_FAILED_QUEUE together.
   auto jobsB = mount->getNextJobBatch(1, 1'000'000, lc);
@@ -654,7 +654,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
   tape.capacityInBytes = 10ULL * 1024 * 1024 * 1024;
   auto mount = mountInfo->createArchiveMount(mountInfo->potentialMounts.front(), tape, "drive", "loglib", "host");
 
-  // Both copies succeed together - the group settles atomically to AJS_ToReportToUserForSuccess.
+  // Both copies succeed together: the group settles atomically to AJS_ToReportToUserForSuccess.
   auto jobs = collectArchiveJobBatch(*mount, 2, lc);
   ASSERT_EQ(2u, jobs.size());
   mount->setJobBatchTransferred(jobs, lc);
@@ -663,7 +663,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
   auto reportBatch = db.getNextArchiveJobsToReportBatch(10, lc);
   ASSERT_EQ(2u, reportBatch.size());
 
-  // Copy A's EOS report succeeds - its row is deleted.
+  // Copy A's EOS report succeeds, its row is deleted.
   std::list<SchedulerDatabase::ArchiveJob*> listA {reportBatch.front().get()};
   log::TimingList timingsA;
   cta::utils::Timer timerA;
@@ -677,7 +677,7 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
     ASSERT_EQ(1u, rset.columnUint64("CNT"));
   }
 
-  // Copy B's EOS report keeps failing until its report-retry budget (0) is immediately exceeded -
+  // Copy B's EOS report keeps failing until its report-retry budget (0) is immediately exceeded:
   // the sibling (copy A) is already gone by now. prepareFailReport() is called first, exactly as
   // Scheduler::reportArchiveJobsBatch() does before failArchiveJobBatchReport() in production: it
   // records the report failure in REPORT_FAILURE_LOG, so the row carries a real log by the time
@@ -739,7 +739,7 @@ TEST_P(RelationalDBTest, archiveReportExceedRetriesLocksTheGroupInCanonicalOrder
   ASSERT_NE(nullptr, mount);
 
   // Both copies dispatched, so the whole group sits in ARCHIVE_ACTIVE_QUEUE and the exceed branch
-  // will sweep it (group fully present) - after locking it.
+  // will sweep it (group fully present), after locking it.
   auto jobs = collectArchiveJobBatch(*mount, 2, lc);
   ASSERT_EQ(2u, jobs.size());
   for (auto& job : jobs) {
@@ -829,7 +829,7 @@ TEST_P(RelationalDBTest, archiveReportExceedRetriesLocksTheGroupInCanonicalOrder
   EXPECT_TRUE(probeThrew) << "worker waited on the higher JOB_ID without holding the lower sibling - "
                              "failReportBatchExceedRetries() is not taking the canonical group pre-lock";
 
-  // The group was fully present, so once unblocked the sweep moves both rows to the failed queue -
+  // The group was fully present, so once unblocked the sweep moves both rows to the failed queue;
   // this would also catch a deadlock-aborted batch.
   {
     auto conn = db.getRelationalDB().getConn();

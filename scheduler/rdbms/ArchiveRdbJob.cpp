@@ -112,7 +112,7 @@ void ArchiveRdbJob::failTransfer([[maybe_unused]] const std::string& failureReas
                                  [[maybe_unused]] log::LogContext& lc) {
   // Never reached under pgsched: MigrationReportPacker calls prepareFailTransfer() (above) to
   // accumulate, then ArchiveMount::failTransferBatch() to flush via
-  // ArchiveJobQueueRow::failTransferBatchRequeue()/failTransferBatchExceedRetries() - see
+  // ArchiveJobQueueRow::failTransferBatchRequeue()/failTransferBatchExceedRetries(); see
   // docs/content/dev/internals/shared-state/scheduler-db/postgresql/failure-handling.md for the
   // batched design. Only the objectstore backend's ArchiveJob::failTransfer() calls this
   // interface method for real.

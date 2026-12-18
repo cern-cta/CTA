@@ -303,7 +303,7 @@ void RetrieveJobQueueRow::updateRetryCounts(uint64_t mountId) {
 // The SQL below selects d.failure_log with a plain reference, no SQL-side concatenation:
 // d.failure_log (bound from row->failureLogs.value_or("")) already contains m.FAILURE_LOG's old
 // text plus the new entry, since updateJobRowFailureLog() appends onto a field that was itself
-// loaded from this same column - concatenating again here would duplicate the old text.
+// loaded from this same column, so concatenating again here would duplicate what is stored.
 uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                                                        const std::vector<RetrieveJobQueueRow*>& jobs,
                                                        bool isRepack) {
@@ -325,8 +325,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   }
 
   // Repack only: pre-lock the batch's rows in the canonical order, keeping every blocking
-  // multi-row writer of this table on the same acquisition order (a racing repack cancellation is
-  // unordered by design and tolerated; see cancelRepack()). The user flavour needs none: user
+  // multi-row writer of this table on the same acquisition order (a repack cancellation takes no
+  // such order; the deadlock that can cause is accepted, see cancelRepack()). The user flavour
+  // needs none: user
   // retrieve rows are owned by exactly one mount, concurrent writers' row sets are disjoint, and
   // the remaining lockers use SKIP LOCKED.
   if (isRepack && jobs.size() > 1) {
@@ -343,7 +344,7 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // Draining is the point - see ArchiveJobQueueRow::lockRepackGroupRows()'s comment.
+      // The locks are taken by the query itself; this loop only consumes the result set.
     }
   }
 
@@ -447,8 +448,8 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
 
 // The SQL below sets FAILURE_LOG = d.failure_log with a plain assignment, no SQL-side
 // concatenation: d.failure_log (bound from row->failureLogs.value_or("")) already has
-// a.FAILURE_LOG's old text plus the new entry appended in memory (updateJobRowFailureLog()) -
-// concatenating again here would duplicate the old text.
+// what a.FAILURE_LOG held plus the new entry appended in memory (updateJobRowFailureLog()), so
+// concatenating again here would duplicate the stored part.
 uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                                                              const std::vector<RetrieveJobQueueRow*>& jobs,
                                                              bool isRepack) {
@@ -463,8 +464,8 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     // Pre-lock the batch rows in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order
     // before the UPDATE below, which would otherwise lock its targets in VALUES order: every
     // blocking multi-row writer of this table follows this order, so none of them can hold a
-    // later-sorting row while waiting for an earlier one (40P01). A racing repack cancellation is
-    // unordered by design and tolerated; see cancelRepack().
+    // later-sorting row while waiting for an earlier one (40P01). A repack cancellation takes no
+    // such order; the deadlock that can cause is accepted, see cancelRepack().
     std::string ids;
     for (const auto* row : jobs) {
       if (!ids.empty()) {
@@ -478,7 +479,7 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // Draining is the point - see ArchiveJobQueueRow::lockRepackGroupRows()'s comment.
+      // The locks are taken by the query itself; this loop only consumes the result set.
     }
   }
 
@@ -593,7 +594,7 @@ uint64_t RetrieveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
   }
 
   // Step 1: write the terminal status and the counters, reset IS_REPORTING in the ACTIVE queue.
-  // STATUS = ReadyForDeletion lands in RETRIEVE_FAILED_QUEUE with that status - the column
+  // STATUS = ReadyForDeletion lands in RETRIEVE_FAILED_QUEUE with that status: the column
   // `cta-admin failedrequest ls` shows. Safe to set in step 1 here, unlike the archive user path
   // in ArchiveJobQueue.cpp's failReportBatchExceedRetries(): the move below is a separate
   // statement, so the row is modified once per statement and PostgreSQL does not discard the

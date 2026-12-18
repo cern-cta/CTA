@@ -41,7 +41,7 @@ MigrationReportPacker::~MigrationReportPacker() {
 #ifdef CTA_PGSCHED
     // Anything still accumulated here was lost: the caller must waitThread() before destruction,
     // and WorkerThread::run()'s exit path flushes m_failedArchiveJobs before returning. Logged
-    // only - flushing from here would need the join this destructor must not do.
+    // only: flushing from here would need the join this destructor must not do.
     if (!m_failedArchiveJobs.empty()) {
       cta::log::ScopedParamContainer(m_lc)
         .add("failedJobsLostInQueue", m_failedArchiveJobs.size())
@@ -325,7 +325,7 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
     // A throw propagates: the worker loop ends and run()'s exit-path flush covers the accumulator.
     reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
   } else {
-    // Individual file failures are soft under pgsched - the session continues, so a flush after a
+    // Individual file failures are soft under pgsched: the session continues, so a flush after a
     // failure is normal. Commit pending successes first; flushFailedJobs() below must always run.
     try {
       reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
@@ -504,7 +504,7 @@ void MigrationReportPacker::ReportError::execute(MigrationReportPacker& reportPa
 // flushFailedJobs
 //------------------------------------------------------------------------------
 void MigrationReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
-  // Worker-thread only, like all this class's accumulators - no locking needed.
+  // Worker-thread only, like all this class's accumulators, so no locking is needed.
   if (m_failedArchiveJobs.empty()) {
     return;
   }
@@ -617,7 +617,7 @@ void MigrationReportPacker::WorkerThread::run() {
   }
 #ifdef CTA_PGSCHED
   // Exit-path flush: a no-op after the normal end-of-session (which already flushed), but an
-  // exception from rep->execute() breaks out of the loop without it - still on the worker thread
+  // exception from rep->execute() breaks out of the loop without it, still on the worker thread
   // with m_archiveMount valid, so the accumulator is not silently dropped.
   try {
     m_parent.flushFailedJobs(lc);

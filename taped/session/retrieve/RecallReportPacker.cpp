@@ -69,7 +69,7 @@ RecallReportPacker::~RecallReportPacker() {
 #ifdef CTA_PGSCHED
   // Anything still accumulated here was lost: the caller must waitThread() before destruction,
   // and WorkerThread::run()'s exit path flushes m_failedRetrieveJobs before returning. Logged
-  // only - flushing from here would need the join this destructor must not do.
+  // only: flushing from here would need the join this destructor must not do.
   try {
     if (!m_failedRetrieveJobs.empty()) {
       cta::log::ScopedParamContainer(m_lc)
@@ -373,7 +373,7 @@ void RecallReportPacker::WorkerThread::run() {
 
 #ifdef CTA_PGSCHED
   // Exit-path flush: a no-op after a normal end-of-session (both end-of-session reports already
-  // flush), but covers any exit that skips them - still on the worker thread with m_retrieveMount
+  // flush), but covers any exit that skips them, still on the worker thread with m_retrieveMount
   // valid, so the accumulator is not silently dropped.
   try {
     m_parent.flushFailedJobs(m_parent.m_lc);
@@ -416,7 +416,7 @@ void RecallReportPacker::WorkerThread::run() {
 //------------------------------------------------------------------------------
 #ifdef CTA_PGSCHED
 void RecallReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
-  // Worker-thread only, like all this class's accumulators - no locking needed.
+  // Worker-thread only, like all this class's accumulators, so no locking is needed.
   if (m_failedRetrieveJobs.empty()) {
     return;
   }

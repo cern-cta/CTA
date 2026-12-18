@@ -226,7 +226,7 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
                "Could be due to previous job cancellation.");
       }
       // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
-      // throttle) so a reporting-only mount stays discoverable - see ArchiveMount's equivalent.
+      // throttle) so a reporting-only mount stays discoverable; see ArchiveMount's equivalent.
       postgres::updateMountQueueLastFetch(txn,
                                           mountInfo.mountId,
                                           true /* isActive */,

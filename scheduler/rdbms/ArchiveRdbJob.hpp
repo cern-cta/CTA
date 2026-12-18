@@ -34,7 +34,7 @@ public:
   explicit ArchiveRdbJob(rdbms::ConnPool& connPool);
 
   /**
-   * Not supported under pgsched: MigrationReportPacker/RecallReportPacker never call this -
+   * Not supported under pgsched: MigrationReportPacker/RecallReportPacker never call this;
    * they accumulate failures via prepareFailTransfer() and flush them through
    * ArchiveMount::failTransferBatch() instead. Kept only because SchedulerDatabase::ArchiveJob
    * declares it unconditionally (the objectstore backend's implementation is the real one).
@@ -45,7 +45,7 @@ public:
   /**
    * Updates in-memory retry counters and failure log for a subsequent failTransferBatch()
    * call. Called from ArchiveMount::failTransferBatch() on each job before the batch SQL
-   * runs - either for accumulated transfer failures or for jobs that failed catalogue
+   * runs, either for accumulated transfer failures or for jobs that failed catalogue
    * update (FailedReportCatalogueUpdate).
    */
   void prepareFailTransfer(const std::string& failureReason) override;
@@ -58,7 +58,7 @@ public:
   void prepareFailReport(const std::string& failureReason) override;
 
   /**
-   * Not supported under pgsched: MigrationReportPacker/RecallReportPacker never call this -
+   * Not supported under pgsched: MigrationReportPacker/RecallReportPacker never call this;
    * they accumulate report failures via prepareFailReport() and flush them through
    * ArchiveMount::failReportBatch() instead. Kept only because SchedulerDatabase::ArchiveJob
    * declares it unconditionally (the objectstore backend's implementation is the real one).
