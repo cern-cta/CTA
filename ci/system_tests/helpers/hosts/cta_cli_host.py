@@ -3,6 +3,7 @@
 
 import json
 import time
+from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
@@ -93,40 +94,42 @@ class CtaCliHost(RemoteHost):
         tape_ls_json = json.loads(self.exec_with_output("cta-admin --json tape ls --all"))
         return [tape for tape in tape_ls_json if not tape.get("full", False)]
 
-    def get_first_vid_containing_files(self) -> str:
-        # TAPE.NB_MASTER_FILES and TAPE.DATA_IN_BYTES are cumulative write counters that are
-        # never decremented when files are moved off a tape (e.g. via repack). The only
-        # authoritative source for current file count is the TAPE_FILE table.
+    def _written_tapes(self) -> list[dict[str, Any]]:
+        # Skip unwritten and reclaimed tapes with zero last fSeq. Positive counters can outlive moved files,
+        # so still check the current tape-file rows before selecting a VID.
         tapes = json.loads(self.exec_with_output("cta-admin --json tape ls --all"))
-        for tape in tapes:
-            if self.get_number_of_files_on_tape(tape["vid"]) > 0:
-                return tape["vid"]
+        return [tape for tape in tapes if int(tape["lastFseq"]) > 0]
+
+    def get_first_vid_containing_files(self) -> str:
+        for tape in self._written_tapes():
+            vid = str(tape["vid"])
+            if self.get_number_of_files_on_tape(vid) > 0:
+                return vid
         raise RuntimeError("Failed to find a VID to repack")
 
-    def get_first_vid_with_single_copy_files(self, min_files: int = 1) -> str:
-        """Return the first VID holding at least `min_files` tape files, all with exactly one copy.
-
-        One `tf ls` per tape, not one per file: every copy of every archive file lives on some
-        catalogue tape, so counting each archive ID's appearances across all tapes' listings gives
-        its copy count. The per-file variant (`tf ls --id` per file) took minutes on a
-        2000-file tape.
-        """
-        tapes = json.loads(self.exec_with_output("cta-admin --json tape ls --all"))
+    def find_single_copy_vid(self, min_files: int) -> str | None:
+        """Find a tape with enough live files, none replicated on another tape."""
+        # Count copies with one listing per tape. A separate lookup per archive ID takes minutes.
         files_per_vid: dict[str, list[str]] = {}
-        copy_count: dict[str, int] = {}
-        for tape in tapes:
-            vid = tape["vid"]
+        copy_count: Counter[str] = Counter()
+        for tape in self._written_tapes():
+            vid = str(tape["vid"])
             tapefiles = json.loads(self.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
-            files_per_vid[vid] = [str(tf["af"]["archiveId"]) for tf in tapefiles]
-            for archive_id in files_per_vid[vid]:
-                copy_count[archive_id] = copy_count.get(archive_id, 0) + 1
-        for tape in tapes:
-            vid = tape["vid"]
-            if len(files_per_vid[vid]) >= min_files and all(
-                copy_count[archive_id] == 1 for archive_id in files_per_vid[vid]
-            ):
+            archive_ids = [str(tf["af"]["archiveId"]) for tf in tapefiles]
+            # Copies on unavailable tapes still count, but those tapes cannot be repack sources.
+            copy_count.update(archive_ids)
+            if tape["state"] == "ACTIVE" and len(archive_ids) >= min_files:
+                files_per_vid[vid] = archive_ids
+        for vid, archive_ids in files_per_vid.items():
+            if all(copy_count[archive_id] == 1 for archive_id in archive_ids):
                 return vid
-        raise RuntimeError(f"Failed to find a VID with at least {min_files} single-copy file(s)")
+        return None
+
+    def get_first_vid_with_single_copy_files(self, min_files: int = 1) -> str:
+        vid = self.find_single_copy_vid(min_files)
+        if vid is None:
+            raise RuntimeError(f"Failed to find a VID with at least {min_files} single-copy file(s)")
+        return vid
 
     def get_number_of_files_on_tape(self, vid: str) -> int:
         tapefile_json = self.exec_with_output(f"cta-admin --json tf ls --vid {vid}")
@@ -253,21 +256,21 @@ class CtaCliHost(RemoteHost):
         last_fseq = tape_json[0]["lastFseq"]
         with Timeout(wait_timeout_secs) as t:
             last_expanded_fseq = 0
-            while last_expanded_fseq != last_fseq and not t.expired:
+            while not t.expired:
                 try:
                     repack_json = json.loads(self.exec_with_output(f"cta-admin --json re ls --vid {vid}"))
-                    if not repack_json:
-                        continue
-                    last_expanded_fseq = repack_json[0]["lastExpandedFseq"]
                 except json.JSONDecodeError:
-                    ...  # In this case re ls just didn't found anything
+                    repack_json = []
+                if repack_json:
+                    last_expanded_fseq = repack_json[0]["lastExpandedFseq"]
+                    if last_expanded_fseq == last_fseq:
+                        print("Repack request expanded")
+                        return
                 time.sleep(1)
-            if t.expired:
-                raise TimeoutError(
-                    f"Repack request for VID {vid} failed to expand within timeout of {wait_timeout_secs} "
-                    f"seconds. Last fSeq on tape: {last_fseq}, last expanded fSeq: {last_expanded_fseq}"
-                )
-        print("Repack request expanded")
+        raise TimeoutError(
+            f"Repack request for VID {vid} failed to expand within timeout of {wait_timeout_secs} "
+            f"seconds. Last fSeq on tape: {last_fseq}, last expanded fSeq: {last_expanded_fseq}"
+        )
 
     def wait_for_queue_to_empty(self, vid: str | None = None, wait_timeout_secs: int = 30) -> None:
         queue_description = f" of {vid}" if vid is not None else ""

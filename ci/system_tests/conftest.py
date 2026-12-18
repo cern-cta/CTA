@@ -8,6 +8,7 @@ import pytest
 # Ensure pytest knows about the fixtures
 pytest_plugins = [
     "system_tests.fixtures.fixtures",
+    "system_tests.fixtures.repack",
 ]
 
 _canonical_items_key = pytest.StashKey[list[pytest.Item]]()

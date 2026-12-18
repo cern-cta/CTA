@@ -14,7 +14,7 @@ import pytest
 from packaging.version import Version
 
 from system_tests.helpers.hosts import CtaCliHost, DiskClientHost, DiskInstanceHost, EosClientHost, EosMgmHost
-from system_tests.helpers.utils import find_line
+from system_tests.helpers.utils import wait_for_condition
 
 # =========================================================================
 #  Helpers
@@ -448,13 +448,12 @@ def test_archive_metadata_ends_up_in_eos_report(
     )
     _assert_empty_response(upload_response, "Archive metadata upload")
 
-    # EOS records the opaque base64 value verbatim, allowing CTA scheduling metadata to be audited
+    # EOS flushes the report asynchronously. Search in the pod instead of copying the whole daily report.
     report_file = eos_mgm.get_report_file_path()
-    print(f"Checking EOS report file {report_file} for the archive metadata")
-    report = eos_mgm.exec_with_output(f"cat {report_file}")
-    report_line = find_line(report, f"archivemetadata={archive_metadata_b64}")
-    assert report_line, f'Missing EOS report entry for Archive Metadata string: "{archive_metadata_b64}"'
-    print(f"Found archive metadata in EOS report: {report_line}")
+    field = f"archivemetadata={archive_metadata_b64}"
+    print(f"Waiting for {field} in {report_file}")
+    command = f"grep -Fq -- {shlex.quote(field)} {shlex.quote(str(report_file))}"
+    wait_for_condition(lambda: eos_mgm.exec(command, throw_on_failure=False).success)
 
 
 def test_stage_poll_and_release(

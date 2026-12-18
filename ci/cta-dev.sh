@@ -403,7 +403,7 @@ Examples:
   $(basename "$0") test client --lf # Run only the failed tests again
   $(basename "$0") test client -k test_simple_archive_retrieve
 
-Setup, verification and teardown are included when running a test suite.
+Workload suites include setup, verification and teardown. The runtime check reads existing logs.
 Any additional arguments are passed directly to pytest.
 For additional pytest help, navigate to ci/system_tests and run pytest --help
 
@@ -1375,6 +1375,10 @@ test_cta() {
   local test_path
   local lifecycle_options=()
   case "${selected_test}" in
+    runtime)
+      # Inspect logs from the existing workload without changing the deployment.
+      test_path="tests/runtime_test.py"
+      ;;
     setup|verification|teardown)
       test_path="tests/${selected_test}/"
       ;;
