@@ -25,7 +25,7 @@ In order to make any changes to the CTA Catalogue schema, first a new schema ver
 !!! danger
     Do not modify any `.sql` files without changing the version of the schema first (step 1 below)! If you do not update
     the version, the current schema will be overwritten by any modifications you make. (Roll back by removing your changes
-    and rebuilding CTA). If in doubt, do a `git diff` to check that the current schema directory (in the catalogue folder)
+    and rebuilding CTA). If in doubt, do a `git diff` to check that the current schema directory under `lib/schemas/cta-catalogue-schema/`
     does not contain any changes.
 
 To modify the Catalogue schema, follow these steps:

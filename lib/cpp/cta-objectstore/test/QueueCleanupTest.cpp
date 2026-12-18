@@ -16,8 +16,8 @@
 #endif
 
 #include "QueueCleanupTestUtils.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
-#include "catalogue/dummy/DummyTapeCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyTapeCatalogue.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "objectstore/BackendVFS.hpp"
 #include "objectstore/QueueCleanup.hpp"

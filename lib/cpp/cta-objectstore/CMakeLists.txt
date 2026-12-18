@@ -78,6 +78,7 @@ set_property(TARGET ctaobjectstore PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctaobjectstore PROPERTY   VERSION "${CTA_LIBVERSION}")
 
 target_link_libraries(ctaobjectstore
+  cta-catalogue-headers
   rados
   cryptopp
   ctacommon
@@ -105,7 +106,8 @@ add_library(ctaobjectstoreunittests SHARED ${ObjectStoreUnitTests})
 set_property(TARGET ctaobjectstoreunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctaobjectstoreunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries(ctaobjectstoreunittests
+target_link_libraries(ctaobjectstoreunittests PRIVATE
+  cta-catalogue-test-support
   rados ctacommon ctaobjectstore)
 if(CTA_BUILD_TEST_PACKAGES)
   install(TARGETS ctaobjectstoreunittests DESTINATION ${CMAKE_INSTALL_LIBDIR})

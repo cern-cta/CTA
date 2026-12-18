@@ -6,7 +6,7 @@
 #pragma once
 
 #include "catalogue/TapeForWriting.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/checksum/ChecksumBlob.hpp"
 #include "common/dataStructures/VirtualOrganization.hpp"
 #include "common/exception/Exception.hpp"

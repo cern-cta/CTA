@@ -40,6 +40,7 @@ set (CTA_UNIT_TEST_LIBS
   gtest
   gmock
   pthread
+  sqlite3
   ctatapedraounittests)
 
 if(NOT CTA_USE_PGSCHED)
@@ -55,6 +56,7 @@ add_executable(cta-unit-tests-rdbms
   runners/rdbms/RdbmsUnitTestsMain.cpp)
 
 target_link_libraries(cta-unit-tests-rdbms
+  ctacatalogue
   ctadropschemacmd
   ctadbconfigcatalogueunittests
   ctadbconfigconnunittests

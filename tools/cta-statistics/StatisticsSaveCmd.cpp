@@ -7,7 +7,7 @@
 
 #include "StatisticsService.hpp"
 #include "StatisticsServiceFactory.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "rdbms/ConnPool.hpp"
 
 #include <memory>

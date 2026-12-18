@@ -68,7 +68,7 @@ Status of the checking : SUCCESS
 It is recommended to run the liquibase command in the same directory as the [liquibase `.properties` file](https://docs.liquibase.com/concepts/connections/creating-config-properties.html):
 
 ```bash
-# JAVA_OPTS="-Doracle.net.tns_admin=/etc" liquibase --defaultsFile=./liquibase.properties --changeLogFile=/home/smurray/CTA/catalogue/migrations/liquibase/oracle/14.0to15.0.sql update
+# JAVA_OPTS="-Doracle.net.tns_admin=/etc" liquibase --defaultsFile=./liquibase.properties --changeLogFile=/home/smurray/CTA/lib/schemas/cta-catalogue-schema/migrations/liquibase/oracle/14.0to15.0.sql update
 ```
 
 #### 4. Verify the database schema has been successfully upgraded

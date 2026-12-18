@@ -19,14 +19,12 @@ This reorganization is not yet complete. The map below describes where code live
 | Path | Contents |
 | --- | --- |
 | `app/` | Service applications, such as the administrative and workflow APIs and the media changer daemon. |
-| `catalogue/` | Catalogue interfaces, implementations, schema tooling, and tests. |
 | `scheduler/` | Scheduling logic, jobs, mounts, and backend implementations in `OStoreDB/` and `rdbms/`. |
 | `taped/` | Tape daemon, sessions, drive access, SCSI, tape files, and recommended access order. |
 | `app/cta-maintd/` | Maintenance daemon and background work. |
 | `common/` | Shared types and utilities, including authentication, configuration, logging, and checksums. |
 | `rdbms/` | Shared relational database access. This is distinct from catalogue and scheduler implementations in their own `rdbms/` directories. |
-| `lib/` | Shared libraries, grouped by language. |
-| `lib/schemas/` | Shared schemas, including the logging contract for CTA services. |
+| `lib/` | Reusable libraries grouped by language, plus shared schema definitions under `lib/schemas/`. |
 | `tools/` | Administrative and diagnostic command-line tools, including `cta-admin`, `cta-cli`, and `cta-udev`. |
 
 ## Build, tests, and documentation

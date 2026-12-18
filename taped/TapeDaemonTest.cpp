@@ -6,9 +6,9 @@
 #include "TapeDaemon.hpp"
 
 #include "catalogue/TapeDrivesCatalogueState.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
-#include "catalogue/dummy/DummyDriveConfigCatalogue.hpp"
-#include "catalogue/dummy/DummyLogicalLibraryCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyDriveConfigCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyLogicalLibraryCatalogue.hpp"
 #include "common/dataStructures/LogicalLibrary.hpp"
 #include "common/log/StringLogger.hpp"
 #include "common/utils/utils.hpp"

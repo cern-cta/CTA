@@ -65,7 +65,12 @@ add_library(ctatapedsessionunittests SHARED
 )
 set_property(TARGET ctatapedsessionunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctatapedsessionunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
-target_link_libraries(ctatapedsessionunittests PRIVATE ctatapedsession cta-unit-test-helper ctacatalogueinmemory)
+target_link_libraries(ctatapedsessionunittests PRIVATE
+  cta-catalogue-test-support
+  ctatapedsession
+  cta-unit-test-helper
+  ctacatalogueinmemory
+)
 if (NOT CTA_USE_PGSCHED)
   target_link_libraries(ctatapedsessionunittests PRIVATE ctaobjectstore)
 endif()

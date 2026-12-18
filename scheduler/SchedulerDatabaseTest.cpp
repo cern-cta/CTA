@@ -5,8 +5,7 @@
 
 #include "scheduler/SchedulerDatabase.hpp"
 
-#include "catalogue/InMemoryCatalogue.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "scheduler/RetrieveMount.hpp"
@@ -104,9 +103,7 @@ public:
 
   virtual void SetUp() {
     using namespace cta;
-    cta::log::DummyLogger logger("", "");
     const SchedulerDatabaseFactory& factory = GetParam().dbFactory;
-    // m_catalogue = std::make_unique<cta::catalogue::InMemoryCatalogue>(logger, 1, 1);
     m_catalogue = std::make_unique<cta::catalogue::DummyCatalogue>();
 
     m_db.reset(factory.create(m_catalogue).release());

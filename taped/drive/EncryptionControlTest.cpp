@@ -7,7 +7,7 @@
 
 #include "FakeDrive.hpp"
 #include "catalogue/TapePool.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/exception/UserError.hpp"
 #include "tests/support/TempFile.hpp"

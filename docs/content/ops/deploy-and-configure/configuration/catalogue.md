@@ -24,6 +24,6 @@ Use the [schema verification command](../../tools/cta-catalogue-schema-verify.md
 
     ```text
     --8<--
-    catalogue/cta-catalogue.example.conf
+    lib/cpp/cta-catalogue/cta-catalogue.example.conf
     --8<--
     ```

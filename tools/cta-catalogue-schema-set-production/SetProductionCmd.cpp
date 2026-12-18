@@ -6,7 +6,7 @@
 #include "SetProductionCmd.hpp"
 
 #include "SetProductionCmdLineArgs.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "rdbms/ConnPool.hpp"
 #include "rdbms/Login.hpp"
 

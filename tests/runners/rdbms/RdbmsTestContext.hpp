@@ -5,9 +5,11 @@
 
 #pragma once
 
-#include "catalogue/CatalogueFactory.hpp"
-
 #include <string>
+
+namespace cta::catalogue {
+class CatalogueFactory;
+}  // namespace cta::catalogue
 
 /** Command-line arguments of cta-unit-tests-rdbms. */
 struct RdbmsUnitTestsCmdLineArgs {

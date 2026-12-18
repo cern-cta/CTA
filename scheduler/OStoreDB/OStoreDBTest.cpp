@@ -6,7 +6,7 @@
 #include "scheduler/OStoreDB/OStoreDB.hpp"
 
 #include "catalogue/InMemoryCatalogue.hpp"
-#include "catalogue/dummy/DummyCatalogue.hpp"
+#include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/log/Logger.hpp"
 #include "common/log/StringLogger.hpp"

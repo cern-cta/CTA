@@ -107,7 +107,7 @@ else()
     rdbms/TemporaryPostgresInstanceTest.cpp)
 endif()
 
-target_link_libraries (ctaschedulerunittests ctascheduler)
+target_link_libraries(ctaschedulerunittests PRIVATE ctascheduler ctacatalogueinmemory cta-catalogue-test-support)
 
 set_property(TARGET ctaschedulerunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctaschedulerunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
