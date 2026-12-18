@@ -33,49 +33,43 @@ Development and validation come before release coordination. The migration guide
 ## Embedded catalogue schemas
 
 The `cta-catalogue-embedded-schema` shared library contains the SQL used to create Oracle, PostgreSQL and SQLite catalogues.
-The SQL is compiled into the library during the CTA build.
-At runtime, tools and tests get the SQL for the requested schema version and database type from that library, without opening separate `.sql` files.
+The SQL is compiled into the library during the CTA build, so tools and tests can retrieve it by schema version and database type without opening separate `.sql` files.
+Keeping it in one library lets catalogue creation, verification and in-memory tests share one compiled copy.
 
-The **current version** is the version declared by the schema submodule in `lib/schemas/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake`.
+The **current version** is the version declared in `lib/schemas/cta-catalogue-schema/CTACatalogueSchemaVersion.cmake`.
 A deployed catalogue may use a different version.
 
 ### Who uses it?
 
 | Consumer | Schema selection | Purpose |
 | --- | --- | --- |
-| `cta-catalogue-schema-create` | The build's current version by default, or an explicitly requested version | Create an Oracle or PostgreSQL catalogue. `--version latest` selects the default. |
+| `cta-catalogue-schema-create` | The current version by default or with `--version latest`; a specific version with `--version <version>` | Create an Oracle or PostgreSQL catalogue. |
 | `cta-catalogue-schema-verify` | The version recorded in the connected catalogue | Compare the live catalogue with the expected tables, columns, constraints and indexes. |
-| In-memory catalogue | The build's current SQLite schema | Create the database used by C++ tests. |
+| In-memory catalogue | The current SQLite schema | Create the database used by C++ tests. |
 
 `cta-catalogue-schema-verify` creates a temporary SQLite database from the expected schema, then compares its structure with the live catalogue.
 It translates Oracle or PostgreSQL statements into SQL that SQLite accepts before executing them.
 
-Keeping the embedded SQL in its own library lets catalogue creation, verification and in-memory tests share one compiled copy.
-
 ### How it is built
 
-CMake runs two scripts to generate the C++ source:
+CMake runs two scripts:
 
-1. **Assemble the current schema.** The schema submodule's `CreateAllSchemasSQL.sh` script combines the common table definitions, the SQL statement that records the schema version, and each database's header and trailer.
-   It replaces the shared type names with the types each database uses.
-   Source SQL may contain `--` comments; the assembly script removes everything from `--` to the end of each line.
+1. **Assemble SQL for the current version.** The schema submodule's `CreateAllSchemasSQL.sh` combines `common_catalogue_schema.sql`, the SQL statement that records the schema version, and each database's header and trailer SQL files.
+   It replaces shared type names such as `UINT64TYPE` with the types each database uses and removes `--` comments.
 
-   From these inputs, it generates `oracle_catalogue_schema.sql`, `postgres_catalogue_schema.sql` and `sqlite_catalogue_schema.sql` in the build directory.
-   Each file contains the SQL statements needed to create a catalogue in the corresponding database, including its tables, indexes and schema-version record.
+   The outputs are `oracle_catalogue_schema.sql`, `postgres_catalogue_schema.sql` and `sqlite_catalogue_schema.sql` in the build directory.
+   Each contains the statements needed to create a catalogue in that database, including its tables, indexes and schema-version record.
 
-2. **Embed all available versions.** `ci/build/generate_catalogue_schemas.py` combines those generated scripts with complete SQL files from the submodule's other version directories, such as `14.0/`.
+2. **Embed SQL for each version.** `ci/build/generate_catalogue_schemas.py` reads the three files generated in step 1 for the current version.
+   For each other version, it reads the complete creation scripts already present in the schema submodule, for example `lib/schemas/cta-catalogue-schema/14.0/postgres_catalogue_schema.sql`.
+   These versioned scripts are embedded as they are, without rebuilding them from the current table definitions.
 
-   The generator rejects `--` in any assembled SQL file, including stored versions, with the file path and line number.
-   This restriction also applies inside string literals, since the assembly script does not distinguish them from comments.
+   The generator writes the SQL into `CatalogueSchemaSql.cpp` as strings that can be retrieved by version and database type, preserving line breaks.
+   CMake compiles this file into `cta-catalogue-embedded-schema`.
 
-   It preserves SQL line breaks and generates a single `CatalogueSchemaSql.cpp`, indexed by schema version and database type.
-   CMake compiles that source into `cta-catalogue-embedded-schema`.
+The generator rejects any input containing `--` and reports the file path and line number.
+This includes `--` inside string literals: the assembly script removes everything from `--` to the end of the line, regardless of SQL quoting.
 
-For the current version, the generator uses the scripts assembled during the build.
-For other versions, it uses the stored SQL files.
-Requesting a version that is not included in the library produces an error.
-
-These scripts create a complete schema.
 Upgrading an existing catalogue uses [Liquibase migration scripts](migration-scripts.md).
 
 ## Catalogue Description
