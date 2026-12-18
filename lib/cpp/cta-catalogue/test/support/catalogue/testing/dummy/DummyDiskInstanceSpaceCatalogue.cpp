@@ -11,13 +11,9 @@
 
 #include <chrono>
 #include <list>
-#include <map>
 #include <string>
 
 namespace cta::catalogue {
-
-std::map<std::string, common::dataStructures::DiskInstanceSpace, std::less<>>
-  DummyDiskInstanceSpaceCatalogue::m_diskInstanceSpaces;
 
 void DummyDiskInstanceSpaceCatalogue::deleteDiskInstanceSpace(const std::string& name,
                                                               const std::string& diskInstance) {

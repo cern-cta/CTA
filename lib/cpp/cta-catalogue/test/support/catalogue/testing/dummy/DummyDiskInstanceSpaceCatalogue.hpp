@@ -6,6 +6,7 @@
 #pragma once
 
 #include "catalogue/interfaces/DiskInstanceSpaceCatalogue.hpp"
+#include "common/dataStructures/DiskInstanceSpace.hpp"
 
 #include <list>
 #include <map>
@@ -56,7 +57,8 @@ public:
 
 private:
   friend class DummyDiskSystemCatalogue;
-  static std::map<std::string, common::dataStructures::DiskInstanceSpace, std::less<>> m_diskInstanceSpaces;
+  // The static test library is linked into multiple shared libraries. Initialize and destroy the map once.
+  inline static std::map<std::string, common::dataStructures::DiskInstanceSpace, std::less<>> m_diskInstanceSpaces;
 };
 
 }  // namespace catalogue
