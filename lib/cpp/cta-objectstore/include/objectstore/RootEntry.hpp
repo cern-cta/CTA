@@ -6,7 +6,6 @@
 #pragma once
 
 #include "common/dataStructures/JobQueueType.hpp"
-#include "common/dataStructures/MountControl.hpp"
 #include "common/dataStructures/RepackQueueType.hpp"
 #include "objectstore/Backend.hpp"
 #include "objectstore/EntryLogSerDeser.hpp"

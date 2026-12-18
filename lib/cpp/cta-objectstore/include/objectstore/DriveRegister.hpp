@@ -5,7 +5,6 @@
 
 #pragma once
 
-#include "common/dataStructures/DriveNextState.hpp"
 #include "common/dataStructures/DriveState.hpp"
 #include "objectstore/ObjectOps.hpp"
 

@@ -1,15 +1,13 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-set (CTA_UNIT_TEST_SOURCES runners/UnitTestsMain.cpp)
-if(CTA_USE_PGSCHED)
-  set (CTA_UNIT_TEST_SOURCES ${CTA_UNIT_TEST_SOURCES}
-    ${PROJECT_SOURCE_DIR}/scheduler/rdbms/TemporaryPostgresInstance.cpp)
-endif()
-
 # Link Google Test and Mock in the runners only.
 # Static copies in multiple shared test libraries destroy the same global state more than once.
-add_executable(cta-unit-tests ${CTA_UNIT_TEST_SOURCES})
+add_executable(cta-unit-tests runners/UnitTestsMain.cpp)
+
+if(CTA_USE_PGSCHED)
+  target_sources(cta-unit-tests PRIVATE ${PROJECT_SOURCE_DIR}/scheduler/rdbms/TemporaryPostgresInstance.cpp)
+endif()
 
 set(CTA_UNIT_TEST_LIBS
   cta-admin-unit-tests
@@ -69,23 +67,6 @@ target_link_libraries(cta-unit-tests-rdbms
   gmock
   pthread)
 
-add_executable(cta-unit-tests-multiprocess
-  ${CTA_UNIT_TEST_SOURCES}
-  ${PROJECT_SOURCE_DIR}/lib/cpp/cta-common/test/process/threading/SubProcessTests.cpp)
-
-target_link_libraries(cta-unit-tests-multiprocess
-  ctacommon
-  ${PROTOBUF3_LIBRARIES}
-  gtest
-  gmock
-  pthread
-  sqlite3)
-
-if(CTA_USE_PGSCHED)
-  # The temporary PostgreSQL test environment uses the RDBMS and scheduler schema libraries.
-  target_link_libraries(cta-unit-tests-multiprocess ctardbms ctaschedulerschema)
-endif()
-
 add_library(cta-unit-test-helper
   support/TempFile.cpp support/TempDirectory.cpp)
 target_link_libraries(cta-unit-test-helper PRIVATE ctacommon)
@@ -95,7 +76,7 @@ target_link_libraries(cta-grpc-server-unit-tests cta-unit-test-helper)
 
 # Tests register through shared-library initializers, without direct symbol references.
 # Keep these libraries when the distribution enables --as-needed by default.
-foreach(test_runner cta-unit-tests cta-unit-tests-rdbms cta-unit-tests-multiprocess)
+foreach(test_runner cta-unit-tests cta-unit-tests-rdbms)
   target_link_options(${test_runner} PRIVATE "LINKER:--no-as-needed")
 endforeach()
 
@@ -104,7 +85,6 @@ if(CTA_BUILD_TEST_PACKAGES)
     TARGETS
       cta-unit-tests-rdbms
       cta-unit-tests
-      cta-unit-tests-multiprocess
     DESTINATION
       ${CMAKE_INSTALL_BINDIR})
 endif()
@@ -138,26 +118,21 @@ configure_file(analysis/valgrind.suppr valgrind.suppr COPYONLY)
 
 add_custom_target(cta-unit-tests-full
   $<TARGET_FILE:cta-unit-tests>
-  COMMAND $<TARGET_FILE:cta-unit-tests-multiprocess>
   COMMAND ${VALGRIND} ${VALGRIND_OPTS_W_SUPPR} $<TARGET_FILE:cta-unit-tests>
-  COMMAND ${VALGRIND} ${VALGRIND_OPTS_W_SUPPR} --child-silent-after-fork=yes $<TARGET_FILE:cta-unit-tests-multiprocess>
 
-  DEPENDS cta-unit-tests cta-unit-tests-multiprocess ${CMAKE_CURRENT_BINARY_DIR}/valgrind.suppr
+  DEPENDS cta-unit-tests ${CMAKE_CURRENT_BINARY_DIR}/valgrind.suppr
   COMMENT "Running unit tests with memory leak detection" VERBATIM)
 
 add_custom_target(cta-unit-tests-valgrind
   echo ${VALGRIND} ${VALGRIND_OPTS_W_SUPPR} $<TARGET_FILE:cta-unit-tests>
   COMMAND ${VALGRIND} ${VALGRIND_OPTS_W_SUPPR} $<TARGET_FILE:cta-unit-tests>
-  COMMAND echo ${VALGRIND} ${VALGRIND_OPTS_W_SUPPR} --child-silent-after-fork=yes $<TARGET_FILE:cta-unit-tests-multiprocess>
-  COMMAND ${VALGRIND} ${VALGRIND_OPTS_W_SUPPR} --child-silent-after-fork=yes $<TARGET_FILE:cta-unit-tests-multiprocess>
 
-  DEPENDS cta-unit-tests cta-unit-tests-multiprocess ${CMAKE_CURRENT_BINARY_DIR}/valgrind.suppr
+  DEPENDS cta-unit-tests ${CMAKE_CURRENT_BINARY_DIR}/valgrind.suppr
   COMMENT "Running unit tests with memory leak detection" VERBATIM)
 
 add_custom_target(cta-unit-tests-short
   $<TARGET_FILE:cta-unit-tests>
-  COMMAND $<TARGET_FILE:cta-unit-tests-multiprocess>
   COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target cta-rust-tests
 
-  DEPENDS cta-unit-tests cta-unit-tests-multiprocess cta-rust-tests
+  DEPENDS cta-unit-tests cta-rust-tests
   COMMENT "Running C++ and Rust unit tests" VERBATIM)

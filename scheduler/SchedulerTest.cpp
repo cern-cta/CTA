@@ -27,7 +27,6 @@
 #include "objectstore/RepackIndex.hpp"
 #include "objectstore/RootEntry.hpp"
 #include "scheduler/ArchiveMount.hpp"
-#include "scheduler/LogicalLibrary.hpp"
 #include "scheduler/OStoreDB/OStoreDBFactory.hpp"
 #include "scheduler/RetrieveMount.hpp"
 #include "scheduler/SchedulerDatabase.hpp"

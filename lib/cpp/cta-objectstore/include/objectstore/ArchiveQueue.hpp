@@ -6,8 +6,6 @@
 #pragma once
 
 #include "common/dataStructures/ArchiveJob.hpp"
-#include "common/dataStructures/CreationLog.hpp"
-#include "common/dataStructures/MountControl.hpp"
 #include "objectstore/Agent.hpp"
 #include "objectstore/ArchiveRequest.hpp"
 #include "objectstore/Backend.hpp"

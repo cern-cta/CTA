@@ -14,7 +14,6 @@ add_library(ctacommon SHARED
   src/CmdLineTool.cpp
   src/checksum/ChecksumBlob.cpp
   src/checksum/CRC.cpp
-  src/dataStructures/CreationLog.cpp
   src/dataStructures/AdminUser.cpp
   src/dataStructures/ArchiveFile.cpp
   src/dataStructures/ArchiveFileQueueCriteriaAndFileId.cpp
@@ -29,23 +28,17 @@ add_library(ctacommon SHARED
   src/dataStructures/DriveDownReason.cpp
   src/dataStructures/DesiredDriveState.cpp
   src/dataStructures/DiskFileInfo.cpp
-  src/dataStructures/DiskInstance.cpp
-  src/dataStructures/DiskInstanceSpace.cpp
   src/dataStructures/DriveInfo.cpp
   src/dataStructures/DriveState.cpp
   src/dataStructures/TapeSessionState.cpp
   src/dataStructures/DriveStatus.cpp
   src/dataStructures/EntryLog.cpp
-  src/dataStructures/FrontendReturnCode.cpp
   src/dataStructures/JobQueueType.cpp
   src/dataStructures/LifecycleTimings.cpp
-  src/dataStructures/ListStorageClassRequest.cpp
   src/dataStructures/LogicalLibrary.cpp
   src/dataStructures/MountPolicy.cpp
   src/dataStructures/MountType.cpp
-  src/dataStructures/OwnerIdentity.cpp
   src/dataStructures/QueueAndMountSummary.cpp
-  src/dataStructures/ReadTestResult.cpp
   src/dataStructures/RepackInfo.cpp
   src/dataStructures/RepackQueueType.cpp
   src/dataStructures/RequesterGroupMountRule.cpp
@@ -61,11 +54,7 @@ add_library(ctacommon SHARED
   src/dataStructures/TapeDrive.cpp
   src/dataStructures/TapeFile.cpp
   src/dataStructures/TapeLog.cpp
-  src/dataStructures/TestSourceType.cpp
-  src/dataStructures/UpdateFileStorageClassRequest.cpp
   src/dataStructures/utils.cpp
-  src/dataStructures/VirtualOrganization.cpp
-  src/dataStructures/WriteTestResult.cpp
   src/exception/Backtrace.cpp
   src/exception/Errnum.cpp
   src/exception/Exception.cpp
@@ -76,7 +65,6 @@ add_library(ctacommon SHARED
   src/log/LogContext.cpp
   src/log/Logger.cpp
   src/log/LogLevel.cpp
-  src/log/Message.cpp
   src/log/Param.cpp
   src/log/PriorityMaps.cpp
   src/log/StdoutLogger.cpp
@@ -89,12 +77,10 @@ add_library(ctacommon SHARED
   src/process/threading/RWLockRdLocker.cpp
   src/process/threading/RWLockWrLocker.cpp
   src/process/threading/Semaphores.cpp
-  src/process/threading/SubProcess.cpp
   src/process/threading/Thread.cpp
   src/utils/Timer.cpp
   src/utils/Base64.cpp
   src/utils/FileUtils.cpp
-  src/utils/GetOptThreadSafe.cpp
   src/utils/Regex.cpp
   src/utils/strerror_r_wrapper.cpp
   src/utils/Urls.cpp
@@ -143,7 +129,6 @@ add_library(ctacommonunittests SHARED
   test/process/threading/ThreadingBlockingQTests.cpp
   test/process/threading/ThreadingMTTests.cpp
   test/process/threading/ThreadingTests.cpp
-  test/utils/GetOptThreadSafeTest.cpp
   test/utils/RegexTest.cpp
   test/utils/UrlsTest.cpp
   test/utils/InterruptibleSleepTest.cpp

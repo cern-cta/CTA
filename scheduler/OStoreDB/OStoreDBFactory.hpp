@@ -13,7 +13,6 @@
 #include "objectstore/BackendRados.hpp"
 #include "objectstore/BackendVFS.hpp"
 #include "objectstore/RootEntry.hpp"
-#include "scheduler/LogicalLibrary.hpp"
 #include "scheduler/OStoreDB/OStoreDB.hpp"
 #include "scheduler/RetrieveRequestDump.hpp"
 #include "scheduler/SchedulerDatabaseFactory.hpp"

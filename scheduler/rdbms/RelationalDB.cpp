@@ -12,7 +12,6 @@
 #include "common/process/threading/MutexLocker.hpp"
 #include "common/utils/utils.hpp"
 #include "rdbms/NullDbValue.hpp"
-#include "scheduler/LogicalLibrary.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/rdbms/ArchiveRdbJob.hpp"
 #include "scheduler/rdbms/ArchiveRequest.hpp"

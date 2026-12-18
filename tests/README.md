@@ -5,7 +5,7 @@ Component test cases live alongside their implementation or in component-local t
 
 | Directory | Contents |
 | --- | --- |
-| `runners/` | Entry point for the main and multiprocess suites. |
+| `runners/` | Entry point for the main suite. |
 | `runners/rdbms/` | Dedicated database runner, command-line parsing and catalogue factory. |
 | `support/` | Shared C++ test utilities, including temporary files, temporary directories and argument vectors. |
 | `analysis/` | Dynamic-analysis scripts, Makefile templates and Valgrind and ThreadSanitizer suppressions. |
@@ -13,7 +13,8 @@ Component test cases live alongside their implementation or in component-local t
 `CMakeLists.txt` defines the runners and analysis targets and links the component test libraries.
 The executables and generated analysis files are written directly into the build tree's `tests/` directory.
 
-The `cta-unit-tests` and `cta-unit-tests-multiprocess` runners run without a deployed CTA instance; PostgreSQL scheduler builds start a temporary PostgreSQL instance.
+`cta-unit-tests` runs without a deployed CTA instance.
+PostgreSQL scheduler builds start a temporary PostgreSQL instance.
 The separate `cta-unit-tests-rdbms` runner requires a supplied connection file and a dedicated test database.
 See [Unit Tests](../docs/content/dev/guides/testing/unit-tests.md) for commands and target coverage.
 

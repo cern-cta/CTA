@@ -10,7 +10,7 @@ From your checkout, run:
 cta-dev build --enable-unit-tests
 ```
 
-`cta-dev` builds in its persistent build container and enables `CTA_RUN_UNIT_TESTS`. The RPM build's `%check` phase invokes the CMake target `cta-unit-tests-short`, which runs `cta-unit-tests` followed by `cta-unit-tests-multiprocess`. Without `--enable-unit-tests`, `cta-dev` skips this execution step.
+`cta-dev` builds in its persistent build container and enables `CTA_RUN_UNIT_TESTS`. The RPM build's `%check` phase invokes the CMake target `cta-unit-tests-short`, which runs `cta-unit-tests` and the Rust tests. Without `--enable-unit-tests`, `cta-dev` skips this execution step.
 
 A deployed CTA instance, Kubernetes, and virtual tape hardware are not required. The compiled tests depend on the selected build variant; for example, the PostgreSQL scheduler build starts a temporary PostgreSQL instance for its tests.[^postgres-tests] See [cta-dev build options](../tools-and-environment/cta-dev.md#build-options) for backend selection.
 
@@ -21,13 +21,12 @@ A deployed CTA instance, Kubernetes, and virtual tape hardware are not required.
 | Executable | Scope |
 | --- | --- |
 | `cta-unit-tests` | Main C++ suite, including common utilities, catalogue, scheduler, and tape-service tests. The included backend tests depend on the build configuration. |
-| `cta-unit-tests-multiprocess` | Tests involving subprocesses and multiprocess daemon behaviour. |
 | `cta-unit-tests-rdbms` | Database-backed catalogue and connection tests, using a supplied database connection file. These require a dedicated test database and are outside the short target. |
 
 | Run target | What it executes |
 | --- | --- |
-| `cta-unit-tests-short` | Main and multiprocess suites without dynamic analysis; used by the package build. |
-| `cta-unit-tests-valgrind` | Main and multiprocess suites under Valgrind memory checking. |
+| `cta-unit-tests-short` | Main C++ suite and Rust tests without dynamic analysis during the package build. |
+| `cta-unit-tests-valgrind` | Main C++ suite under Valgrind memory checking. |
 | `cta-unit-tests-full` | Normal execution plus Valgrind memory checking. It does not include the separate database or Python suites. |
 
 For an existing configured build, invoke a run target inside the build environment with:
