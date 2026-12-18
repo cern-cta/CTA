@@ -86,22 +86,23 @@ flowchart TB
 So a user archive job can arrive by either route, a repack archive job only by the first, and a
 user retrieve job only by the second.
 
-## Two different batch sizes, on purpose
+## Failed and successful jobs use different batch sizes
 
-`c_failedJobsBatchMax` (600) is easy to confuse with `flushMaxFiles`, which is how many
-*successful* jobs accumulate before the disk report. They bound different things:
+Two numbers are easy to mistake for each other:
 
-| | Failed jobs (`c_failedJobsBatchMax`) | Successful jobs (`flushMaxFiles`) |
-|---|---|---|
-| What the batch triggers | one scheduler-database `UPDATE` | one disk-system call plus a database write |
-| Configurable | No, a compile-time constant, the same everywhere | Yes, per mount type |
-| If the call throws | the batch is dropped and recovered by garbage collection | the batch falls back to a slow per-file retry path |
+- `flushMaxFiles` counts **successful** jobs waiting to be reported to the disk system. It is set
+  per mount type, and has been raised for scale testing.
+- `c_failedJobsBatchMax` counts **failed** jobs waiting to be written to the scheduler database. It
+  is a compile-time constant of 600, the same in every deployment.
 
-Worth knowing rather than an active bug: `flushMaxFiles` has been raised for scale testing while
-`c_failedJobsBatchMax` has not moved and is not configurable. It rarely matters, because failed jobs
-also flush on every periodic `ReportFlush`. But if a deployment raises `flushMaxFiles` much further,
-revisit this one too. A failure storm is exactly when the system should not fall back to smaller and
-more numerous database round trips than the success path was tuned for.
+They are not two settings for the same thing, and were never meant to match: one bounds a call out
+to the disk system, the other a single `UPDATE`.
+
+What matters is that only one of them has ever been revisited. If a deployment raises
+`flushMaxFiles` much further, raise this one too, because a failure storm is exactly when the
+scheduler should not be making more and smaller database round trips than the success path was
+tuned for. It has caused no trouble so far only because failed jobs also flush on every periodic
+`ReportFlush`.
 
 ## Why `failTransfer()`/`failReport()` still exist (as stubs)
 
