@@ -7,7 +7,7 @@
 # - note sharing=locked and id for concurrency (dnf caching is not thread safe)
 # - Base-image digests are updated by Renovate; repository packages receive fixes on rebuild
 # - dnf clean is unnecessary because the package caches are BuildKit cache mounts and are not committed to the image
-# - package_context is an external BuildKit build context supplied by the build command
+# - package_context and rpm_repos are external build contexts supplied by the build command
 # - Containers log to stdout by default. The CI deployment overrides this command to exercise file logging and mirrors that file to stdout
 
 # =========================================================================
@@ -58,7 +58,8 @@ ARG SUPPRESS_BUILD_SERVICE_STDOUT=false
 
 COPY build-service.sh /usr/local/bin/build-service.sh
 
-COPY etc/yum.repos.d-internal/ /tmp/internal-repos/
+# hadolint ignore=DL3022
+COPY --from=rpm_repos /el10/internal/ /tmp/internal-repos/
 
 # The upstream AlmaLinux image does not include the CERN root CAs so we copy them here explicitly
 COPY --from=cern-ca /etc/ssl/certs/CERN-bundle.pem /etc/pki/ca-trust/source/anchors/CERN-bundle.pem

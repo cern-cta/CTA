@@ -103,7 +103,7 @@ done <<< "$initial_build_containers"
 
 # Use the registry proxy and allow independent stages within each build to run concurrently.
 build_command=(setsid env REGISTRIES_CONFIG_PATH="${project_root}/ci/docker/registries.conf"
-  podman build --jobs=4)
+  podman build --jobs=4 --build-context rpm_repos="${project_root}/packaging/rpm/repos")
 
 cd "$(dirname ${dockerfile_path})"
 dockerfile="$(basename ${dockerfile_path})"

@@ -5,6 +5,7 @@ This page defines the packaging conventions for CTA RPM SPEC files, systemd unit
 The packaging sources are:
 
 - `packaging/rpm/cta.spec.in`: RPM spec template and subpackage definitions.
+- `packaging/rpm/repos/<platform>/`: public repository definitions installed by `cta-release` and internal definitions for optional use during builds and tests.
 - `packaging/systemd/`: vendor service units.
 - `packaging/logrotate/`: host log-rotation policies.
 - `packaging/sysusers/`: system-account definitions.

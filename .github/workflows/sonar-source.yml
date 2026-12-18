@@ -80,7 +80,7 @@ jobs:
           echo "MAKEFLAGS=-j$(nproc)" >> $GITHUB_ENV
           PLATFORM=$(jq -r .dev.defaultPlatform project.json)
           echo "PLATFORM=${PLATFORM}" >> "$GITHUB_ENV"
-          cp -f ci/docker/cta/${PLATFORM}/etc/yum.repos.d-public/*.repo /etc/yum.repos.d/
+          cp -f packaging/rpm/repos/${PLATFORM}/public/*.repo /etc/yum.repos.d/
           ./ci/project-json/generate_versionlock.py --platform "${PLATFORM}" > /etc/yum/pluginconf.d/versionlock.list
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           # Map GitHub metadata to the shared source-version helper's CI inputs.

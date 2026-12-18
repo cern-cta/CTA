@@ -5,7 +5,8 @@ Each platform directory contains:
 - `build.Dockerfile` and `test.Dockerfile`: platform-specific CI execution images.
 - `prod.Dockerfile`: shared stages and targets for CTA service, tools, and debug images built from RPMs or Debian packages.
 - `build-service.sh`: package installation and cleanup shared by the image targets.
-- `etc/yum.repos.d-{public,internal}/`: package repository definitions used by the builds.
+
+RPM builds use the repository definitions in [packaging/rpm/repos](../../../packaging/rpm/repos/).
 
 For build requirements and commands, see [Building Images & Packages](../../../docs/content/dev/guides/tools-and-environment/building-images-and-packages.md).
 
@@ -70,7 +71,7 @@ The script is only a wrapper around the container build command. A manual build 
 
 1. A directory containing the RPMs.
 2. Running the build from the directory containing the Dockerfile.
-3. Specifying the RPM directory as a build context.
+3. Supplying the RPM directory as `package_context` and `packaging/rpm/repos/` as `rpm_repos`, even when internal repositories are disabled.
 
 Example:
 
@@ -79,6 +80,7 @@ cd ci/docker/cta/el9
 
 podman build \
   -f prod.Dockerfile \
+  --build-context rpm_repos=../../../../packaging/rpm/repos \
   --build-context package_context=/path/to/RPMS/x86_64 \
   --target cta-taped \
   -t cta/ctageneric/cta-taped:dev \
@@ -102,6 +104,7 @@ Example:
 ```bash
 podman build \
   -f prod.Dockerfile \
+  --build-context rpm_repos=../../../../packaging/rpm/repos \
   --build-context package_context=/path/to/RPMS/x86_64 \
   --build-context python_context=/path/to/CTA/build/python \
   --target cta-tools \

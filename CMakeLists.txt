@@ -294,13 +294,12 @@ if(NOT CTA_BUILD_MODE STREQUAL "compile")
     # This is important for e.g. the caching directories in the gitlab CI
     "/[.]"
     "${CMAKE_BINARY_DIR}/"
-    # CI workflows are not needed to build packages. Keep ci/project-json and
-    # ci/docker/cta and Python build helpers: package builds consume these files.
+    # Package builds still need ci/project-json and the Python build helpers in ci/build.
     # This is something to be refined in the future so that we can just ignore ci/ entirely.
     "${CMAKE_SOURCE_DIR}/ci/build/[^/]*[.]sh$"
     "${CMAKE_SOURCE_DIR}/ci/checks/"
     "${CMAKE_SOURCE_DIR}/ci/danger/"
-    "${CMAKE_SOURCE_DIR}/ci/docker/pipeline/"
+    "${CMAKE_SOURCE_DIR}/ci/docker/"
     "${CMAKE_SOURCE_DIR}/ci/docs/"
     "${CMAKE_SOURCE_DIR}/ci/orchestration/"
     "${CMAKE_SOURCE_DIR}/ci/release/"

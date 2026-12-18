@@ -152,6 +152,7 @@ spec:
         --target "${TARGET_NAME}"
         --file "${DOCKERFILE_NAME}"
         --tag "${IMAGE_REF}"
+        --build-context rpm_repos="${CI_PROJECT_DIR}/packaging/rpm/repos"
         --build-context package_context="${PACKAGE_CONTEXT}"
         --build-context python_context="${PYTHON_CONTEXT}"
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]"

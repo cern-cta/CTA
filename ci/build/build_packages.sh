@@ -359,9 +359,10 @@ install_rpm_build_dependencies() {
     || die "No source RPMs found in $srpm_dir."
 
   "$project_root/ci/project-json/generate_versionlock.py" --platform "$platform" >/etc/yum/pluginconf.d/versionlock.list
-  cp -f "ci/docker/cta/${platform}/etc/yum.repos.d-public/"*.repo /etc/yum.repos.d/
+  local repo_dir="${project_root}/packaging/rpm/repos/${platform}"
+  cp -f "$repo_dir/public/"*.repo /etc/yum.repos.d/
   if [[ "$use_internal_repos" == true ]]; then
-    cp -f "ci/docker/cta/${platform}/etc/yum.repos.d-internal/"*.repo /etc/yum.repos.d/
+    cp -f "$repo_dir/internal/"*.repo /etc/yum.repos.d/
   fi
 
   local dnf_cache_dir="${DNF_CACHE_DIR:-/var/cache/dnf}"

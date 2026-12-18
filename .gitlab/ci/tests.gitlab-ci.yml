@@ -43,7 +43,7 @@ spec:
       dnf -y --nogpgcheck install cta-release || exit 75
       cta-versionlock apply
       if $[[ inputs.enable-internal-repos ]]; then
-        cp -f ci/docker/cta/$[[ inputs.platform ]]/etc/yum.repos.d-internal/*.repo /etc/yum.repos.d/
+        cp -f packaging/rpm/repos/$[[ inputs.platform ]]/internal/*.repo /etc/yum.repos.d/
       fi
       dnf -y --nogpgcheck install cta-tests cta-tests-debuginfo cta-catalogue-utils || exit 75
     fi

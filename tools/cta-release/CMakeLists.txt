@@ -71,11 +71,7 @@ execute_process(
   OUTPUT_STRIP_TRAILING_WHITESPACE
 )
 
-# Repos files
-# Arguably not very clean that this is grabbing files from the ci/docker/cta directory, but it is the only place where we have a copy of the repo files for all supported platforms (for now)
-file (GLOB REPO_FILES
-  "${CMAKE_SOURCE_DIR}/ci/docker/cta/${PLATFORM}/etc/yum.repos.d-public/*.repo"
-)
+file(GLOB REPO_FILES "${CMAKE_SOURCE_DIR}/packaging/rpm/repos/${PLATFORM}/public/*.repo")
 
 string(APPEND CTAVERSIONLOCK "${VERSIONLOCK}")
 file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/versionlock.cta CONTENT "${CTAVERSIONLOCK}")

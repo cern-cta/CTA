@@ -97,8 +97,8 @@ def test_init_catalogue_updater(
 
     # If the configmap generation would need to be done through Helm the file in question needs to be within the chart
     default_platform = project_json["dev"]["defaultPlatform"]
-    yum_repos_file = project_root / "ci" / "docker" / default_platform / "etc" / "yum.repos.d-internal"
-    env.exec_local(f"kubectl -n {namespace} create configmap cta-tools-liquibase-repos --from-file={yum_repos_file}")
+    yum_repos_dir = project_root / "packaging" / "rpm" / "repos" / default_platform / "internal"
+    env.exec_local(f"kubectl -n {namespace} create configmap cta-tools-liquibase-repos --from-file={yum_repos_dir}")
 
     print(f"Catalogue source version: {catalogue_from_version}")
     print(f"Catalogue destination version: {catalogue_to_version}")
