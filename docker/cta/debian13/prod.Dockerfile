@@ -21,7 +21,7 @@ RUN dpkg-scanpackages --multiversion . /dev/null > Packages && \
 FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS grpc-health-probe
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && \
-    curl -fL --proto '=https' --proto-redir '=https' \
+    curl -fL --retry 3 --proto '=https' --proto-redir '=https' \
       https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.63/grpc_health_probe-linux-amd64 \
       -o /grpc-health-probe && \
     echo "d5edc8957224e986350751dee39ea408d9333a31337bce2e4f1678f41d950fe6  /grpc-health-probe" > /tmp/grpc-health-probe.sha256 && \

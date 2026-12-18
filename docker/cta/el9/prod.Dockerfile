@@ -21,7 +21,7 @@ FROM gitlab-registry.cern.ch/linuxsupport/alma9-base:latest@sha256:4c92661780d70
 FROM docker.io/almalinux/9-minimal:latest@sha256:497a580e80d199884cb9fce025384206385790585c5e83477bfc0b9670b6aa88 AS grpc-health-probe
 
 # Download once for frontend readiness checks and tools-image diagnostics.
-RUN curl -fL --proto "=https" --proto-redir "=https" \
+RUN curl -fL --retry 3 --proto "=https" --proto-redir "=https" \
     https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.63/grpc_health_probe-linux-amd64 \
     -o /grpc-health-probe && \
     echo "d5edc8957224e986350751dee39ea408d9333a31337bce2e4f1678f41d950fe6  /grpc-health-probe" > /tmp/grpc-health-probe.sha256 && \

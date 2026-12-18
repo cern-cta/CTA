@@ -154,9 +154,10 @@ spec:
 ---
 stages:
   - .pre
-  - trigger
   - lint
   - build
+  # Triggers have explicit needs. Keep mirrored tag pipelines out of the lint gate.
+  - trigger
   - build:image
   - test
   - system-test
