@@ -188,12 +188,12 @@ void RetrieveRdbJob::requeueJobToMount(cta::schedulerdb::Transaction& txn,
     uint64_t nrows = m_jobRow.requeueFailedJob(txn, RetrieveJobStatus::RJS_ToTransfer, keepMountId, isRepack);
     txn.commit();
     if (nrows != 1) {
-      lc.log(log::ERR, log_msg + std::string(" failed. Job not found in DB."));
+      lc.log(log::ERROR, log_msg + std::string(" failed. Job not found in DB."));
     }
     // since requeueing, we do not report and we do not
     // set reportType to a particular value here
   } catch (const exception::Exception& ex) {
-    lc.log(log::ERR, log_msg + std::string(" failed. Aborting txn: " + ex.getMessageValue()));
+    lc.log(log::ERROR, log_msg + std::string(" failed. Aborting txn: " + ex.getMessageValue()));
     txn.abort();
   }
 }

@@ -102,7 +102,7 @@ void DiskWriteThreadPool::addThreadStats(const DiskStats& other) {
 //------------------------------------------------------------------------------
 //logWithStat
 //------------------------------------------------------------------------------
-void DiskWriteThreadPool::logWithStat(int level, const std::string& message) {
+void DiskWriteThreadPool::logWithStat(cta::log::Level level, const std::string& message) {
   m_pooldStat.totalTime = m_totalTime.secs();
   cta::log::ScopedParamContainer params(m_lc);
   params.add("poolReadWriteTime", m_pooldStat.readWriteTime)
@@ -151,7 +151,7 @@ void DiskWriteThreadPool::DiskWriteWorkerThread::run() {
         ++m_parentThreadPool.m_failedWriteCount;
         cta::log::ScopedParamContainer params(m_lc);
         params.add("errorCount", m_parentThreadPool.m_failedWriteCount);
-        m_lc.log(cta::log::ERR, "Task failed: counting another error for this session");
+        m_lc.log(cta::log::ERROR, "Task failed: counting another error for this session");
       }
       m_threadStat += task->getTaskStats();
     }  //end of task!=nullptr
@@ -181,7 +181,7 @@ void DiskWriteThreadPool::DiskWriteWorkerThread::run() {
 //------------------------------------------------------------------------------
 // DiskWriteWorkerThread::logWithStat
 //------------------------------------------------------------------------------
-void DiskWriteThreadPool::DiskWriteWorkerThread::logWithStat(int level, const std::string& msg) {
+void DiskWriteThreadPool::DiskWriteWorkerThread::logWithStat(cta::log::Level level, const std::string& msg) {
   cta::log::ScopedParamContainer params(m_lc);
   params.add("threadReadWriteTime", m_threadStat.readWriteTime)
     .add("threadChecksumingTime", m_threadStat.checksumingTime)

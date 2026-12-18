@@ -102,7 +102,7 @@ BackendRados::~BackendRados() {
       log::LogContext lc(m_logger);
       log::ScopedParamContainer params(lc);
       params.add(semconv::log::exceptionMessage, ex.what());
-      lc.log(log::ERR, "In BackendRados::~BackendRados(): caught unexpected exception.");
+      lc.log(log::ERROR, "In BackendRados::~BackendRados(): caught unexpected exception.");
     }
   }
   for (auto& t : m_threads) {
@@ -390,7 +390,7 @@ BackendRados::LockWatcher::~LockWatcher() {
     // If we get an exception in a destructor, we are going to exit anyway, so better halt the process early.
     log::LogContext lc(m_logger);
     lc.log(
-      log::CRIT,
+      log::CRITICAL,
       "In LockWatcher::~LockWatcher(): error deleting LockWatcher (cta::exception::Exception). Backtrace follows.");
     lc.logBacktrace(log::INFO, ex.backtrace());
     ::exit(EXIT_FAILURE);

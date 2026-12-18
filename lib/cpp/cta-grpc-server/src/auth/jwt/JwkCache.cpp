@@ -34,7 +34,7 @@ void JwkCache::update(time_t now) {
   try {
     raw_jwks = m_jwksFetcher->fetchJWKS(m_jwksUri);
   } catch (CurlException& ex) {
-    lc.log(log::ERR, ex.getMessageValue());
+    lc.log(log::ERROR, ex.getMessageValue());
     return;
   }
   // purge any keys that have expired

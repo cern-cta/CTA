@@ -74,7 +74,7 @@ public:
       cta::log::ScopedParamContainer params(logContext);
       params.add(semconv::log::exceptionMessage, e.getMessageValue());
       const std::string msg_error = "In ArchiveMount::reportJobsBatchWritten(): got an exception";
-      logContext.log(cta::log::ERR, msg_error);
+      logContext.log(cta::log::ERROR, msg_error);
       if (catalogue_updated) {
         throw cta::ArchiveMount::FailedReportMoveToQueue(msg_error);
       } else {

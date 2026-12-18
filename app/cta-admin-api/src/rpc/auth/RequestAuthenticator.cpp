@@ -108,7 +108,7 @@ RequestAuthenticator::authenticate(const grpc_server::auth::GrpcMetadata& client
     return validateNegotiateHeader(authHeader, m_krbTokenStore->get(), m_ourInstance, clientHost, lc);
   }
 
-  lc.log(cta::log::ERR, "Unexpected authorization scheme (expected Bearer or Negotiate)");
+  lc.log(cta::log::ERROR, "Unexpected authorization scheme (expected Bearer or Negotiate)");
   return {Status(StatusCode::UNAUTHENTICATED, "Unexpected authorization scheme"), std::nullopt};
 }
 

@@ -88,7 +88,8 @@ void cta::objectstore::Agent::removeAndUnregisterSelf(log::LogContext& lc) {
             .add("startIndex", startIndex)
             .add("endIndex", endIndex - 1)
             .add("totalObjects", ownershipList.size());
-          lc.log(log::ERR, "In Agent::deleteAndUnregisterSelf: agent still owns objects. Here is a part of the list.");
+          lc.log(log::ERROR,
+                 "In Agent::deleteAndUnregisterSelf: agent still owns objects. Here is a part of the list.");
           startIndex = endIndex;
           currentCount = 0;
           currentObjs = "";

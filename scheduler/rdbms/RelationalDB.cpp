@@ -149,9 +149,9 @@ RelationalDB::queueArchive(std::vector<cta::common::dataStructures::ArchiveInser
     // Do NOT throw: the INSERT above committed immediately (implicit autocommit — PostgresConn only
     // supports AUTOCOMMIT_ON). Throwing here propagates to resolveArchiveBatch/failWholeBatch and
     // tells every client the request failed, while the rows are already durable in the queue —
-    // a client retry then double-archives. Log ERR only; a real fix requires wrapping the INSERT
+    // a client retry then double-archives. Log ERROR only; a real fix requires wrapping the INSERT
     // in an explicit Transaction so the count check can actually rollback on mismatch.
-    lc.log(log::ERR, "In RelationalDB::queueArchive(): enqueued unexpected number of jobs !");
+    lc.log(log::ERROR, "In RelationalDB::queueArchive(): enqueued unexpected number of jobs !");
   }
 
   lc.log(log::INFO, "In RelationalDB::queueArchive(): enqueued archive.");
@@ -375,7 +375,7 @@ RelationalDB::getNextArchiveJobsToReportBatch(uint64_t filesRequested, log::LogC
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR, "In RelationalDB::getNextArchiveJobsToReportBatch(): failed to flagReportingJobsByStatus.");
+    lc.log(cta::log::ERROR, "In RelationalDB::getNextArchiveJobsToReportBatch(): failed to flagReportingJobsByStatus.");
     txn.abort();
     return ret;
   }
@@ -399,7 +399,7 @@ SchedulerDatabase::JobsFailedSummary RelationalDB::getArchiveJobsFailedSummary(l
     txn.commit();
   } catch (cta::exception::Exception& e) {
     std::string bt = e.backtrace();
-    lc.log(log::ERR, "In RelationalDB::getArchiveJobsFailedSummary(): Exception thrown: " + bt);
+    lc.log(log::ERROR, "In RelationalDB::getArchiveJobsFailedSummary(): Exception thrown: " + bt);
     txn.abort();
   }
   return ret;
@@ -488,7 +488,7 @@ void RelationalDB::setArchiveJobBatchReported(std::list<SchedulerDatabase::Archi
         log::ScopedParamContainer(lc)
           .add("successfulJobsDeleted", nrows)
           .add("jobListSize", jobIDsList_success.size())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In RelationalDB::setArchiveJobBatchReported(): Failed to ArchiveJobQueueRow::updateJobStatus() "
                "for successful single copy job list provided.");
       }
@@ -503,7 +503,7 @@ void RelationalDB::setArchiveJobBatchReported(std::list<SchedulerDatabase::Archi
         log::ScopedParamContainer(lc)
           .add("failedJobsDeleted", nrows)
           .add("jobListSize", jobIDsList_failure.size())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In RelationalDB::setArchiveJobBatchReported: Failed to ArchiveJobQueueRow::updateJobStatus() "
                "for failed single copy job list provided.");
       }
@@ -521,7 +521,7 @@ void RelationalDB::setArchiveJobBatchReported(std::list<SchedulerDatabase::Archi
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In schedulerdb::RelationalDB::setArchiveJobBatchReported(): failed to update job status. "
            "Aborting the transaction.");
     txn.abort();
@@ -611,7 +611,7 @@ RelationalDB::queueRetrieve(cta::common::dataStructures::RetrieveRequest& rqst,
       .add("ret.selectedVid", ret.selectedVid)
       .add("totalTime", timeTotal.secs())
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In schedulerdb::RelationalDB::queueRetrieve(): failed to queue retrieve.");
+      .log(cta::log::ERROR, "In schedulerdb::RelationalDB::queueRetrieve(): failed to queue retrieve.");
     return ret;
   }
 }
@@ -680,7 +680,7 @@ RelationalDB::queueRetrieve(std::vector<cta::common::dataStructures::RetrieveIns
     log::ScopedParamContainer(lc)
       .add("nrows", nrows)
       .add("inputRowCount", rowsToInsert.size())
-      .log(log::ERR, "In RelationalDB::queueRetrieve(): enqueued unexpected number of retrieve jobs !");
+      .log(log::ERROR, "In RelationalDB::queueRetrieve(): enqueued unexpected number of retrieve jobs !");
   }
 
   log::ScopedParamContainer(lc)
@@ -719,7 +719,7 @@ void RelationalDB::cancelRetrieve(const std::string& instanceName,
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In RelationalDB::cancelRetrieve(): failed to cancel retrieve job. Aborting the transaction.");
     txn.abort();
     throw;
@@ -762,7 +762,8 @@ void RelationalDB::cancelArchive(const common::dataStructures::DeleteArchiveRequ
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR, "In RelationalDB::cancelArchive(): failed to cancel archive job. Aborting the transaction.");
+    lc.log(cta::log::ERROR,
+           "In RelationalDB::cancelArchive(): failed to cancel archive job. Aborting the transaction.");
     txn.abort();
     throw;
   }
@@ -821,7 +822,7 @@ void RelationalDB::deleteFailed(const std::string& objectId, log::LogContext& lc
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR, "In RelationalDB::deleteFailed(): failed to deletefailed job. Aborting the transaction.");
+    lc.log(cta::log::ERROR, "In RelationalDB::deleteFailed(): failed to deletefailed job. Aborting the transaction.");
     txn.abort();
     throw;
   }
@@ -1019,7 +1020,7 @@ std::list<common::dataStructures::RepackInfo> RelationalDB::fetchRepackInfo(cons
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In RelationalDB::getRepackInfo(): failed to get repack info.");
+      .log(cta::log::ERROR, "In RelationalDB::getRepackInfo(): failed to get repack info.");
     throw;
   }
   sqlconn.commit();
@@ -1068,16 +1069,16 @@ void RelationalDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RelationalDB::cancelRepack(): failed to cancel repack request. Aborting the transaction.");
     txn.abort();
     throw;
   } catch (std::exception& ex) {
-    lc.log(cta::log::ERR, std::string("In RelationalDB::cancelRepack(): unexpected std::exception: ") + ex.what());
+    lc.log(cta::log::ERROR, std::string("In RelationalDB::cancelRepack(): unexpected std::exception: ") + ex.what());
     txn.abort();
     throw;
   } catch (...) {
-    lc.log(cta::log::ERR, "In RelationalDB::cancelRepack(): unknown exception occurred. Aborting the transaction.");
+    lc.log(cta::log::ERROR, "In RelationalDB::cancelRepack(): unknown exception occurred. Aborting the transaction.");
     txn.abort();
     throw;
   }
@@ -1124,7 +1125,7 @@ auto RelationalDB::RepackRequestPromotionStatistics::promotePendingRequestsForEx
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In RelationalDB::RepackRequestPromotionStatistics::promotePendingRequestsForExpansion(): failed to update "
            "rows.");
     txn.abort();
@@ -1218,7 +1219,7 @@ std::unique_ptr<SchedulerDatabase::RepackRequest> RelationalDB::getNextRepackJob
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR, "In RelationalDB::getNextRepackJobToExpand(): failed to mark IS_EXPAND_STARTED.");
+    lc.log(cta::log::ERROR, "In RelationalDB::getNextRepackJobToExpand(): failed to mark IS_EXPAND_STARTED.");
     txn.abort();
     return nullptr;
   }
@@ -1260,7 +1261,8 @@ RelationalDB::getNextRetrieveJobsToReportBatch(uint64_t filesRequested, log::Log
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In RelationalDB::getNextRetrieveJobsToReportBatch(): failed to flagReportingJobsByStatus: ");
+      .log(cta::log::ERROR,
+           "In RelationalDB::getNextRetrieveJobsToReportBatch(): failed to flagReportingJobsByStatus: ");
     txn.abort();
     return ret;
   }
@@ -1289,7 +1291,7 @@ RelationalDB::getRetrieveJobs(uint64_t filesRequested, bool fetchFailed, log::Lo
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR, "In RelationalDB::getRetrieveJobs(): fetched retrieve jobs for unit test.");
+    lc.log(cta::log::ERROR, "In RelationalDB::getRetrieveJobs(): fetched retrieve jobs for unit test.");
     txn.abort();
     return ret;
   }
@@ -1392,7 +1394,7 @@ RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(): failed to transform retrieve jobs to "
            "archive jobs and/or update repack request progress - rolling back both: ");
     txn.abort();
@@ -1442,7 +1444,7 @@ bool RelationalDB::deleteDiskFiles(const std::unordered_set<std::string>& jobSrc
                    "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Disk file was already absent when "
                    "deletion was started.");
       } else {
-        params.log(log::ERR,
+        params.log(log::ERROR,
                    "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Failed to start asynchronous "
                    "disk-file deletion.");
         success = false;
@@ -1473,7 +1475,7 @@ bool RelationalDB::deleteDiskFiles(const std::unordered_set<std::string>& jobSrc
                    "waiting for deletion.");
       } else {
         params.log(
-          log::ERR,
+          log::ERROR,
           "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Asynchronous disk-file deletion failed.");
         success = false;
       }
@@ -1509,7 +1511,7 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Failed to get jobs.");
+      .log(cta::log::ERROR, "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Failed to get jobs.");
     txn.abort();
     return ret;
   }
@@ -1541,7 +1543,7 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Failed to delete jobs: ");
+      .log(cta::log::ERROR, "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Failed to delete jobs: ");
     txn.abort();
     return ret;
   }
@@ -1594,7 +1596,7 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
     lc.log(
-      cta::log::ERR,
+      cta::log::ERROR,
       "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): failed to update  Repack progress statistics.");
     txn.abort();
     return ret;
@@ -1647,7 +1649,7 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In RelationalDB::getNextFailedRetrieveRepackReportBatch(): Failed to move failed jobs: ");
+      .log(cta::log::ERROR, "In RelationalDB::getNextFailedRetrieveRepackReportBatch(): Failed to move failed jobs: ");
     txn.abort();
     return ret;
   }
@@ -1665,7 +1667,7 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RelationalDB::getNextFailedRetrieveRepackReportBatch(): Failed to updateRepackRequestFailuresBatch() "
            "aborting the entire transaction.");
     txn.abort();
@@ -1708,7 +1710,7 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR, "In RelationalDB::getNextFailedArchiveRepackReportBatch(): Failed to move failed jobs: ");
+      .log(cta::log::ERROR, "In RelationalDB::getNextFailedArchiveRepackReportBatch(): Failed to move failed jobs: ");
     txn.abort();
     return ret;
   }
@@ -1733,7 +1735,7 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RelationalDB::getNextFailedArchiveRepackReportBatch(): Failed to updateRepackRequestFailuresBatch() "
            "aborting the entire transaction.");
     txn.abort();
@@ -1807,7 +1809,7 @@ void RelationalDB::setRetrieveJobBatchReportedToUser(std::list<SchedulerDatabase
         log::ScopedParamContainer(lc)
           .add("successfulDeletedRows", nrows)
           .add("jobListSize", jobIDsList_success.size())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In RelationalDB::setRetrieveJobBatchReportedToUser(): Failed to RetrieveJobQueueRow::updateJobStatus() "
                "for entire job list provided.");
       }
@@ -1823,7 +1825,7 @@ void RelationalDB::setRetrieveJobBatchReportedToUser(std::list<SchedulerDatabase
         log::ScopedParamContainer(lc)
           .add("failedDeletedRows", nrows)
           .add("jobListSize", jobIDsList_failure.size())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In RelationalDB::setRetrieveJobBatchReportedToUser(): Failed to RetrieveJobQueueRow::updateJobStatus() "
                "for entire job list provided.");
       }
@@ -1839,7 +1841,7 @@ void RelationalDB::setRetrieveJobBatchReportedToUser(std::list<SchedulerDatabase
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In schedulerdb::RelationalDB::setRetrieveJobBatchReportedToUser(): failed to update job status. "
            "Aborting the transaction.");
     txn.abort();
@@ -1867,7 +1869,7 @@ SchedulerDatabase::JobsFailedSummary RelationalDB::getRetrieveJobsFailedSummary(
     txn.commit();
   } catch (cta::exception::Exception& e) {
     std::string bt = e.backtrace();
-    lc.log(log::ERR, "In RelationalDB::getRetrieveJobsFailedSummary(): Exception thrown: " + bt);
+    lc.log(log::ERROR, "In RelationalDB::getRetrieveJobsFailedSummary(): Exception thrown: " + bt);
     txn.abort();
   }
   return ret;
@@ -2102,7 +2104,7 @@ void RelationalDB::cleanRetrieveQueueForVid(const std::string& vid,
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RelationalDB::cleanRetrieveQueueForVid(): failed to remove retrieve jobs from the pending queue of the "
            "specified tape VID. Aborting the transaction.");
     txn.abort();
@@ -2225,7 +2227,7 @@ uint64_t RelationalDB::deleteExpiredDiskSystemSleepEntries(log::LogContext& lc) 
   } catch (const std::exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.what())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In RelationalDB::deleteExpiredDiskSystemSleepEntries(): Failed to remove expired disk system sleep "
            "entries from the DB.");
     txn.abort();
@@ -2276,7 +2278,8 @@ cta::common::dataStructures::DeadMountCandidateIDs RelationalDB::fetchDeadMountC
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In RelationalDB::fetchDeadMountCandidates(): failed to get distinct MOUNT_IDs from the queues.");
+      .log(log::ERROR,
+           "In RelationalDB::fetchDeadMountCandidates(): failed to get distinct MOUNT_IDs from the queues.");
     txn.abort();
   }
   return scheduledMountIDs;
@@ -2405,7 +2408,7 @@ RunOutcome RelationalDB::handleInactiveMountPendingQueues(const std::vector<uint
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In RelationalDB::handleInactiveMountQueues(): Failed cleaned up PENDING table.");
+      .log(log::ERROR, "In RelationalDB::handleInactiveMountQueues(): Failed cleaned up PENDING table.");
     txn.abort();
     // selected is still 0 here, which on its own would read as "nothing left".
     outcome.deferred = true;
@@ -2494,7 +2497,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       .log(cta::log::INFO,
            "In RelationalDB::handleInactiveMountActiveQueues(): Requeued rows from ACTIVE to PENDING queue.");
     if (nrows != njobs) {
-      lc.log(cta::log::ERR,
+      lc.log(cta::log::ERROR,
              "In RelationalDB::handleInactiveMountActiveQueues(): Number of jobs selected for requeueing does not "
              "correspond to number of jobs requeued !");
     }
@@ -2506,7 +2509,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR,
+      .log(log::ERROR,
            "In RelationalDB::handleInactiveMountActiveQueues(): failed to requeue rows from ACTIVE to PENDING queue.");
     txn.abort();
     // selected is still 0 here, which on its own would read as "nothing left".
@@ -2554,7 +2557,7 @@ RunOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .add("table", tbl)
-      .log(log::ERR,
+      .log(log::ERROR,
            "In RelationalDB::deleteOldFailedQueues(): Failed to delete old rows from the failed queue table.");
     txn.abort();
     // Only this table's batch is deferred to the next cycle. The other failed tables are driven by
@@ -2640,7 +2643,7 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .add("table", tbl)
-      .log(log::ERR, "In RelationalDB::resubmitInactiveReporting(): Failed to reactivate reports for reporting.");
+      .log(log::ERROR, "In RelationalDB::resubmitInactiveReporting(): Failed to reactivate reports for reporting.");
     txn.abort();
     // Only this table's batch is deferred; see deleteOldFailedQueues() for the reasoning.
     outcome.deferred = true;
@@ -2712,7 +2715,7 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
       .log(
-        log::ERR,
+        log::ERROR,
         "In RelationalDB::cleanOldMountLastFetchTimes(): Failed to delete old rows from mount last fetch time table.");
     txn.abort();
     outcome.deferred = true;
@@ -2763,7 +2766,7 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR,
+      .log(log::ERROR,
            "In RelationalDB::cleanMountLastFetchTimes(): Failed to delete old rows from mount last fetch time table.");
     txn.abort();
   }

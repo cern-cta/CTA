@@ -82,7 +82,7 @@ void cta::admin_api::rpc::kerberos::NegotiationRequestHandler::logGSSErrors(cons
 
   } while (gssMsgCtx);
 
-  lc.log(cta::log::ERR, strContext);
+  lc.log(cta::log::ERROR, strContext);
 }
 
 void cta::admin_api::rpc::kerberos::NegotiationRequestHandler::registerKeytab(const std::string& strKeytab) {

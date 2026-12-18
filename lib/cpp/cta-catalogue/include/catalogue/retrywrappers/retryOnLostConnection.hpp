@@ -40,7 +40,7 @@ retryOnLostConnection(log::Logger& log, const T& callable, const uint32_t maxTri
         {"msg",               le.getMessage().str()}
       };
       if (tryNb == maxTriesToConnect) {
-        log(cta::log::ERR, "Unable to connect to database after multiple retries", params);
+        log(cta::log::ERROR, "Unable to connect to database after multiple retries", params);
         le.getMessage() << " Unable to connect to database after " << maxTriesToConnect << " retries.";
         throw;
       } else {

@@ -79,11 +79,11 @@ public:
    *
    * All the parameters present in the context will be added to the log message.
    *
-   * @param priority the priority of the message as defined by the syslog API.
+   * @param priority the CTA log level of the message.
    * @param location source location of where the log statement was executed
    * @param msg the message.
    */
-  void log(int priority,
+  void log(Level priority,
            std::string_view msg,
            const std::source_location location = std::source_location::current()) noexcept;
 
@@ -96,12 +96,12 @@ public:
    *
    * All the parameters present in the context will be added to the log message.
    *
-   * @param priority the priority of the message as defined by the syslog API.
+   * @param priority the CTA log level of the message.
    * @param msg the message.
    * @param eventName the event name.
    * @param location source location of where the log statement was executed
    */
-  void logEvent(int priority,
+  void logEvent(Level priority,
                 std::string_view msg,
                 std::string_view eventName,
                 const std::source_location location = std::source_location::current()) noexcept;
@@ -112,7 +112,7 @@ public:
    * @param priority the logging priority
    * @param backtrace the multi-line (\n separated) stack trace
    */
-  void logBacktrace(int priority, std::string_view backtrace) noexcept;
+  void logBacktrace(Level priority, std::string_view backtrace) noexcept;
 
   /**
    * Small introspection function to help in tests
@@ -163,7 +163,7 @@ public:
     return *this;
   }
 
-  void log(int iPriority,
+  void log(Level iPriority,
            std::string_view strvMsg,
            const std::source_location location = std::source_location::current()) noexcept {
     m_context.log(iPriority, strvMsg, location);

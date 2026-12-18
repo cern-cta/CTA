@@ -68,15 +68,15 @@ void RoutineRunner::safeRunRoutine(IRoutine& routine, cta::log::LogContext& lc) 
   } catch (cta::exception::Exception& ex) {
     errorType = cta::semconv::attr::ErrorTypeValues::kException;
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
+    lc.log(log::ERROR, "In RoutineRunner::safeRunRoutine(): received an exception. Backtrace follows.");
     lc.logBacktrace(log::INFO, ex.backtrace());
   } catch (std::exception& ex) {
     errorType = cta::semconv::attr::ErrorTypeValues::kException;
     params.add(semconv::log::exceptionMessage, ex.what());
-    lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received a std::exception.");
+    lc.log(log::ERROR, "In RoutineRunner::safeRunRoutine(): received a std::exception.");
   } catch (...) {
     errorType = cta::semconv::attr::ErrorTypeValues::kException;
-    lc.log(log::ERR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
+    lc.log(log::ERROR, "In RoutineRunner::safeRunRoutine(): received an unknown exception.");
   }
   using Attribute = std::pair<opentelemetry::nostd::string_view, opentelemetry::common::AttributeValue>;
   const auto routineName = routine.getName();

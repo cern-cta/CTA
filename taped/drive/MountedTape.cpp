@@ -101,7 +101,7 @@ const DriveCleaner::CleanupResult& MountedTape::cleanup() noexcept {
   try {
     log::ScopedParamContainer params(m_lc);
     params.add("errorMessage", m_cleanupResult->errorMessage);
-    m_lc.log(log::ERR, "Mounted tape cleanup failed");
+    m_lc.log(log::ERROR, "Mounted tape cleanup failed");
   } catch (...) {}
   return *m_cleanupResult;
 }

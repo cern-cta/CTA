@@ -14,7 +14,7 @@
 namespace cta::log {
 void logCurrentExceptionNoThrow(LogContext& lc,
                                 std::string_view message,
-                                int priority,
+                                Level priority,
                                 std::source_location location) noexcept {
   try {
     ScopedParamContainer params(lc);

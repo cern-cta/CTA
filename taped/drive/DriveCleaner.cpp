@@ -148,7 +148,7 @@ void DriveCleaner::disableTapeAfterFailedEject(const std::string& errorMsg) noex
     m_lc.log(log::WARNING, "Cleaner disabled tape after failed eject");
   } catch (...) {
     params.add(semconv::log::exceptionMessage, exception::currentExceptionMessage());
-    m_lc.log(log::ERR, "Cleaner failed to disable tape after failed eject");
+    m_lc.log(log::ERROR, "Cleaner failed to disable tape after failed eject");
   }
 }
 
@@ -261,7 +261,7 @@ void DriveCleaner::dismountCartridge(const std::optional<std::string>& volumeLab
     if (!m_vid.empty() && *volumeLabel != m_vid) {
       log::ScopedParamContainer params(m_lc);
       params.add("volumeLabelVSN", *volumeLabel);
-      m_lc.log(log::ERR, "Cleaner detected volume label does not match provided VID");
+      m_lc.log(log::ERROR, "Cleaner detected volume label does not match provided VID");
     }
     dismountVid = *volumeLabel;
   }

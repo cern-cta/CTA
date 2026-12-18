@@ -102,7 +102,7 @@ private:
     void wait() { cta::threading::Thread::wait(); }
 
   private:
-    void logWithStat(int level, const std::string& message);
+    void logWithStat(cta::log::Level level, const std::string& message);
 
     /*
      * For measuring how long are the different steps
@@ -146,7 +146,7 @@ private:
    * @param level
    * @param message
    */
-  void logWithStat(int level, const std::string& message);
+  void logWithStat(cta::log::Level level, const std::string& message);
 
   /** The actual container for the thread objects */
   std::vector<DiskWriteWorkerThread*> m_threads;

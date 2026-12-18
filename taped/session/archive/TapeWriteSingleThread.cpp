@@ -67,7 +67,7 @@ TapeWriteSingleThread::TapeThreadFinalizer::~TapeThreadFinalizer() {
     m_this.m_tracker.recordFailure(TapeSessionFailure::WorkerSignalling);
     // Still clean the drive; failed signalling does not guarantee injector shutdown.
     try {
-      m_this.m_logContext.log(log::ERR, "Failed to signal task injector shutdown during tape cleanup");
+      m_this.m_logContext.log(log::ERROR, "Failed to signal task injector shutdown during tape cleanup");
     } catch (...) {}
   }
   m_this.m_tracker.addDiskTransferStats({.waitReportingTime = m_timer.secs(utils::Timer::resetCounter)});
@@ -117,7 +117,7 @@ std::unique_ptr<tapeFile::WriteSession> TapeWriteSingleThread::openWriteSession(
     // TODO: add an unroll mode to the tape read task. (Similar to exec, but pushing blocks marked in error)
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, e.getMessageValue());
-    m_logContext.log(log::ERR, "Failed to start tape write session");
+    m_logContext.log(log::ERROR, "Failed to start tape write session");
     throw;
   }
 }
@@ -247,7 +247,7 @@ void TapeWriteSingleThread::run() {
         log::ScopedParamContainer exceptionParams(m_logContext);
         exceptionParams.add(semconv::log::exceptionMessage, ex.getMessage().str());
         m_logContext.log(
-          log::ERR,
+          log::ERROR,
           "TapeWriteSingleThread::run(): job ID could not be retrieved for the last task of the crashed session.");
       }
       m_logContext.log(log::DEBUG, "TapeWriteSingleThread::run(): CheckNr3: After jobIDsList assembly.");
@@ -271,7 +271,7 @@ void TapeWriteSingleThread::run() {
       requeueUnprocessedTasks(jobIDsList, m_logContext);
 #endif
       // Prepare the standard error codes for the session
-      int logLevel = log::ERR;
+      auto logLevel = log::ERROR;
       // Override if we got en ENOSPC error (end of tape)
       if (isTapeFull) {
         errorMessage = "End of migration due to tape full";
@@ -360,7 +360,7 @@ void TapeWriteSingleThread::run() {
       } catch (exception::Exception& ex) {
         log::ScopedParamContainer exceptionParams(m_logContext);
         exceptionParams.add(semconv::log::exceptionMessage, ex.getMessage().str());
-        m_logContext.log(log::ERR, "Drive encryption could not be enabled for this mount.");
+        m_logContext.log(log::ERROR, "Drive encryption could not be enabled for this mount.");
         throw;
       }
       // Then we have to initialize the tape write session
@@ -392,7 +392,7 @@ void TapeWriteSingleThread::run() {
                              ", tape VID checked and drive positioned for writing");
             break;
           default:
-            m_logContext.log(log::ERR,
+            m_logContext.log(log::ERROR,
                              "Write session initialised with "
                              "unsupported LBP method, tape VID checked and drive positioned"
                              " for writing");
@@ -463,7 +463,9 @@ void TapeWriteSingleThread::run() {
 //------------------------------------------------------------------------------
 //logWithStats
 //------------------------------------------------------------------------------
-void TapeWriteSingleThread::logWithStats(int level, const std::string& msg, log::ScopedParamContainer& params) {
+void TapeWriteSingleThread::logWithStats(cta::log::Level level,
+                                         const std::string& msg,
+                                         log::ScopedParamContainer& params) {
   const auto sessionStats = m_tracker.stats();
   params.add("type", "write")
     .add("tapeVid", m_volInfo.vid)
@@ -506,7 +508,7 @@ void TapeWriteSingleThread::requeueUnprocessedTasks(const std::list<std::string>
     for (const auto& piece : jobIDsList) {
       jobIDsString += piece;
     }
-    lc.log(log::ERR,
+    lc.log(log::ERROR,
            std::string("In TapeWriteSingleThread::requeueUnprocessedTasks(): Did not requeue all task jobs of "
                        "the remaining queue, job IDs attempting to update were: ")
              + jobIDsString);
@@ -533,7 +535,7 @@ void TapeWriteSingleThread::logSCSIMetrics() {
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Exception in logging mount general statistics");
+    m_logContext.log(log::ERROR, "Exception in logging mount general statistics");
   }
 
   // drive statistics
@@ -549,7 +551,7 @@ void TapeWriteSingleThread::logSCSIMetrics() {
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Exception in logging drive statistics");
+    m_logContext.log(log::ERROR, "Exception in logging drive statistics");
   }
 
   // volume statistics
@@ -562,7 +564,7 @@ void TapeWriteSingleThread::logSCSIMetrics() {
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_logContext.log(log::ERR, "Exception in logging volume statistics");
+    m_logContext.log(log::ERROR, "Exception in logging volume statistics");
   }
 }
 

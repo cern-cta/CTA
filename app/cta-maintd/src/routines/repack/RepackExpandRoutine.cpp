@@ -43,12 +43,12 @@ void RepackExpandRoutine::execute() {
     } catch (const ExpandRepackRequestException& ex) {
       log::ScopedParamContainer spc(m_lc);
       spc.add("vid", repackRequest->getRepackInfo().vid);
-      m_lc.log(log::ERR, ex.getMessageValue());
+      m_lc.log(log::ERROR, ex.getMessageValue());
       repackRequest->fail();
     } catch (const cta::exception::Exception& e) {
       log::ScopedParamContainer spc(m_lc);
       spc.add("vid", repackRequest->getRepackInfo().vid);
-      m_lc.log(log::ERR, e.getMessageValue());
+      m_lc.log(log::ERROR, e.getMessageValue());
       repackRequest->fail();
       throw;
     }

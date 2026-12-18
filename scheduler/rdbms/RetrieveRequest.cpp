@@ -139,7 +139,7 @@ void RetrieveRequest::insert() {
     m_conn.commit();
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(m_lc).add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_lc.log(log::ERR, "In RetrieveRequest::insert(): failed to queue job.");
+    m_lc.log(log::ERROR, "In RetrieveRequest::insert(): failed to queue job.");
     m_conn.rollback();  // Rollback on error
     throw;
   }

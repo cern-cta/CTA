@@ -108,7 +108,7 @@ void Sorter::insertArchiveRequest(std::shared_ptr<ArchiveRequest> archiveRequest
       params.add("fileId", archiveRequest->getArchiveFile().archiveFileID)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
         .add("status", ArchiveRequest::statusToString(job.status));
-      lc.log(log::ERR, "In Sorter::insertArchiveJob() Failed to determine destination queue for Archive Job.");
+      lc.log(log::ERROR, "In Sorter::insertArchiveJob() Failed to determine destination queue for Archive Job.");
     }
   }
 }
@@ -329,7 +329,7 @@ void Sorter::insertRetrieveRequest(RetrieveRequestInfosAccessorInterface& access
       log::ScopedParamContainer params(lc);
       params.add("fileId", accessor.getArchiveFile().archiveFileID)
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In Sorter::insertRetrieveRequest() Failed to determine destination queue for retrieve request.");
       throw;
     }
@@ -355,7 +355,7 @@ void Sorter::insertRetrieveRequest(RetrieveRequestInfosAccessorInterface& access
       log::ScopedParamContainer params(lc);
       params.add("fileId", accessor.getArchiveFile().archiveFileID)
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In Sorter::insertRetrieveRequest() Failed to determine destination queue for retrieve request.");
       throw;
     }

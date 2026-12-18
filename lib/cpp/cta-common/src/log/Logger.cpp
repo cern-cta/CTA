@@ -7,7 +7,6 @@
 
 #include "common/exception/Exception.hpp"
 #include "common/log/LogLevel.hpp"
-#include "common/log/PriorityMaps.hpp"
 #include "common/utils/utils.hpp"
 #include "cta/version.hpp"
 
@@ -23,7 +22,7 @@ namespace cta::log {
 //------------------------------------------------------------------------------
 // constructor
 //------------------------------------------------------------------------------
-Logger::Logger(std::string_view hostName, std::string_view programName, int logMask)
+Logger::Logger(std::string_view hostName, std::string_view programName, Level logMask)
     : m_hostName(hostName),
       m_programName(programName),
       m_logMask(logMask) {}
@@ -36,7 +35,7 @@ Logger::~Logger() = default;
 //-----------------------------------------------------------------------------
 // operator()
 //-----------------------------------------------------------------------------
-void Logger::operator()(int priority,
+void Logger::operator()(Level priority,
                         std::string_view msg,
                         const std::vector<Param>& params,
                         const std::source_location location) noexcept {
@@ -47,7 +46,7 @@ void Logger::operator()(int priority,
   logInternal(priority, msg, paramsMap, location);
 }
 
-void Logger::operator()(int priority,
+void Logger::operator()(Level priority,
                         std::string_view msg,
                         std::vector<Param>&& params,
                         const std::source_location location) noexcept {
@@ -61,7 +60,7 @@ void Logger::operator()(int priority,
 //-----------------------------------------------------------------------------
 // logInternal()
 //-----------------------------------------------------------------------------
-void Logger::logInternal(int priority,
+void Logger::logInternal(Level priority,
                          std::string_view msg,
                          const std::map<std::string, std::vector<Param>>& paramsMap,
                          const std::source_location location) noexcept {
@@ -70,20 +69,15 @@ void Logger::logInternal(int priority,
     return;
   }
 
-  // Get current time with high precision
-  auto timeStamp = std::chrono::system_clock::now();
-  const int pid = getpid();
-
-  // Try to find the textual representation of the syslog priority
-  std::map<int, std::string>::const_iterator priorityTextPair = m_priorityToText.find(priority);
-
-  // Ignore messages where log priority is not valid
-  if (m_priorityToText.end() == priorityTextPair) {
+  const auto level = logLevelName(priority);
+  if (level.empty()) {
     return;
   }
 
+  const auto timeStamp = std::chrono::system_clock::now();
+  const int pid = getpid();
   const std::string header = createMsgHeader(timeStamp, location);
-  const std::string body = createMsgBody(priorityTextPair->second, msg, paramsMap, pid);
+  const std::string body = createMsgBody(level, msg, paramsMap, pid);
 
   writeMsgToUnderlyingLoggingSystem(header, body);
 }
@@ -113,20 +107,6 @@ std::string Logger::cleanString(std::string_view s, bool replaceUnderscores) {
   }
 
   return result;
-}
-
-//------------------------------------------------------------------------------
-// generatePriorityToTextMap
-//------------------------------------------------------------------------------
-std::map<int, std::string> Logger::generatePriorityToTextMap() {
-  return PriorityMaps::c_priorityToTextMap;
-}
-
-//------------------------------------------------------------------------------
-// generateConfigTextToPriorityMap
-//------------------------------------------------------------------------------
-std::map<std::string, int> Logger::generateConfigTextToPriorityMap() {
-  return PriorityMaps::c_configTextToPriorityMap;
 }
 
 //------------------------------------------------------------------------------

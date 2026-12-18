@@ -99,7 +99,7 @@ protected:
       spc.add(cta::semconv::log::exceptionMessage, e.getMessageValue())
         .add("configuredTapeLoadTimeout", m_tapeLoadTimeout)
         .add("tapeLoadTime", tapeLoadTime.secs());
-      m_logContext.log(cta::log::ERR, "Got timeout or error while waiting for drive to be ready.");
+      m_logContext.log(cta::log::ERROR, "Got timeout or error while waiting for drive to be ready.");
       throw;
     }
   }

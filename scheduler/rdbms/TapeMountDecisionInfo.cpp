@@ -130,7 +130,7 @@ TapeMountDecisionInfo::createArchiveMount(const cta::SchedulerDatabase::Potentia
     return ret;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(m_lc).add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_lc.log(cta::log::ERR,
+    m_lc.log(cta::log::ERROR,
              "In TapeMountDecisionInfo::createArchiveMount: failed to commit the new archive mount to the "
              "DB and release the named DB lock on the logical library.");
     m_txn->abort();
@@ -174,7 +174,7 @@ TapeMountDecisionInfo::createRetrieveMount(const cta::SchedulerDatabase::Potenti
     }
     commit();
   } catch (exception::Exception& ex) {
-    m_lc.log(cta::log::ERR,
+    m_lc.log(cta::log::ERROR,
              "In TapeMountDecisionInfo::createRetrieveMount: failed to commit the new retrieve mount to "
              "the DB and release the named DB lock on the logical library."
                + ex.getMessageValue());

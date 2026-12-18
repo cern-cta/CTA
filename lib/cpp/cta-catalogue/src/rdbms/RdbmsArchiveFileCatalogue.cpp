@@ -914,7 +914,7 @@ void RdbmsArchiveFileCatalogue::checkDeleteRequestConsistency(
         << archiveFile.archiveFileID << " requestDiskInstance=" << deleteRequest.diskInstance
         << " archiveFileDiskInstance=" << archiveFile.diskInstance;
     log::LogContext lc(m_log);
-    lc.log(log::ALERT,
+    lc.log(log::CRITICAL,
            "Failed to move archive file to the recycle-bin because the disk instance of the request "
            "does not match that of the archived file.");
     throw cta::exception::Exception(msg.str());
@@ -927,7 +927,7 @@ void RdbmsArchiveFileCatalogue::checkDeleteRequestConsistency(
         << archiveFile.archiveFileID << " requestDiskFileSize=" << deleteRequest.diskFileSize.value()
         << " archiveFileDiskFileSize=" << archiveFile.fileSize;
     log::LogContext lc(m_log);
-    lc.log(log::ALERT,
+    lc.log(log::CRITICAL,
            "Failed to move archive file to the recycle-bin because the disk file size of the "
            "request does not match that of the archived file.");
     throw cta::exception::Exception(msg.str());
@@ -943,7 +943,7 @@ void RdbmsArchiveFileCatalogue::checkDeleteRequestConsistency(
           << archiveFile.archiveFileID << " requestChecksum=" << requestChecksum.serialize()
           << " archiveFileChecksum=" << archiveFile.checksumBlob.serialize();
       log::LogContext lc(m_log);
-      lc.log(log::ALERT,
+      lc.log(log::CRITICAL,
              "Failed to move archive file to the recycle-bin because the checksum of the request "
              "does not match that of the archived file.");
       throw cta::exception::Exception(msg.str());

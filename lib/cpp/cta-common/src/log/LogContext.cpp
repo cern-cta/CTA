@@ -43,11 +43,11 @@ void LogContext::clear() {
   m_paramsMap.clear();
 }
 
-void LogContext::log(int priority, std::string_view msg, const std::source_location location) noexcept {
+void LogContext::log(Level priority, std::string_view msg, const std::source_location location) noexcept {
   m_log.logInternal(priority, msg, m_paramsMap, location);
 }
 
-void LogContext::logEvent(int priority,
+void LogContext::logEvent(Level priority,
                           std::string_view msg,
                           std::string_view eventName,
                           const std::source_location location) noexcept {
@@ -57,7 +57,7 @@ void LogContext::logEvent(int priority,
   pop(eventParam.getName());
 }
 
-void LogContext::logBacktrace(const int priority, std::string_view backtrace) noexcept {
+void LogContext::logBacktrace(const Level priority, std::string_view backtrace) noexcept {
   // Sanity check to prevent substr from throwing exceptions
   if (!backtrace.size()) {
     return;

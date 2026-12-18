@@ -85,7 +85,7 @@ int TapeLabelCmd::exceptionThrowingMain(const int argc, char* const* const argv)
 
   int returnCode = 0;
   if (drive.isWriteProtected()) {
-    m_log(cta::log::ERR, "Cannot label the tape because it is write-protected", params);
+    m_log(cta::log::ERROR, "Cannot label the tape because it is write-protected", params);
     returnCode = 1;
   } else {
     try {
@@ -115,7 +115,7 @@ int TapeLabelCmd::exceptionThrowingMain(const int argc, char* const* const argv)
       }
     } catch (cta::exception::Exception& ne) {
       params.emplace_back("tapeLabelError", ne.getMessage().str());
-      m_log(cta::log::ERR, "Label session failed to label the tape", params);
+      m_log(cta::log::ERROR, "Label session failed to label the tape", params);
       returnCode = 1;
     }
   }

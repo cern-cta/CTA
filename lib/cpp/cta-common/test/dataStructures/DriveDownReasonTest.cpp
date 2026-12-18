@@ -13,18 +13,18 @@
 namespace cta::common::dataStructures {
 TEST(DriveDownReasonTest, FormatsMessageAndDetailsWithSeparateLoggingSeverity) {
   for (const auto& [reason, severity, message] : {
-         std::tuple {DriveDownReason::Startup,                  log::INFO, "Daemon started"             },
+         std::tuple {DriveDownReason::Startup,                  log::INFO,  "Daemon started"             },
          std::tuple {DriveDownReason::StartupRecoveryDisabled,
                      log::INFO,
-                     "Daemon started: desired Up detected, but startup recovery is disabled"            },
-         std::tuple {DriveDownReason::Shutdown,                 log::INFO, "Daemon shutting down"       },
-         std::tuple {DriveDownReason::TapeDetected,             log::ERR,  "Tape detected in drive"     },
-         std::tuple {DriveDownReason::DriveProbeFailed,         log::ERR,  "Drive probe failed"         },
-         std::tuple {DriveDownReason::SessionDriveAccessFailed, log::ERR,  "Drive access failed"        },
-         std::tuple {DriveDownReason::DriveCleanupFailed,       log::ERR,  "Drive cleanup failed"       },
-         std::tuple {DriveDownReason::SessionLeftDriveUnusable, log::ERR,  "Drive reuse unsafe"         },
-         std::tuple {DriveDownReason::UnexpectedFailure,        log::ERR,  "Unexpected failure"         },
-         std::tuple {DriveDownReason::SessionDidNotStopSafely,  log::ERR,  "Session did not stop safely"}
+                     "Daemon started: desired Up detected, but startup recovery is disabled"             },
+         std::tuple {DriveDownReason::Shutdown,                 log::INFO,  "Daemon shutting down"       },
+         std::tuple {DriveDownReason::TapeDetected,             log::ERROR, "Tape detected in drive"     },
+         std::tuple {DriveDownReason::DriveProbeFailed,         log::ERROR, "Drive probe failed"         },
+         std::tuple {DriveDownReason::SessionDriveAccessFailed, log::ERROR, "Drive access failed"        },
+         std::tuple {DriveDownReason::DriveCleanupFailed,       log::ERROR, "Drive cleanup failed"       },
+         std::tuple {DriveDownReason::SessionLeftDriveUnusable, log::ERROR, "Drive reuse unsafe"         },
+         std::tuple {DriveDownReason::UnexpectedFailure,        log::ERROR, "Unexpected failure"         },
+         std::tuple {DriveDownReason::SessionDidNotStopSafely,  log::ERROR, "Session did not stop safely"}
   }) {
     const std::string expected = std::string("[cta-taped] ") + message;
     EXPECT_EQ(severity, driveDownReasonSeverity(reason));

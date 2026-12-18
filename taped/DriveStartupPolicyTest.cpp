@@ -96,7 +96,7 @@ TEST(DriveStartupPolicyTest, ExistingDownPreservesSpecificReasonsAndComments) {
     {"",                                                                                  "",                                         {false, false}},
     {"[cta-taped] INFO Shutdown",                                                         "[cta-taped] INFO Shutdown",                {false, false}},
     {"Maintenance",                                                                       "Maintenance",                              {false, false}},
-    {"[cta-taped] ERR Drive cleanup failed",                                              "[cta-taped] ERR Drive cleanup failed",     {false, false}},
+    {"[cta-taped] ERROR Drive cleanup failed",                                            "[cta-taped] ERROR Drive cleanup failed",   {false, false}},
     {"[cta-taped] INFO Startup",                                                          "[cta-taped] INFO Startup",                 {false, false}},
     {"[cta-taped] Daemon started: desired Up detected, but startup recovery is disabled",
      "[cta-taped] Daemon started: desired Up detected, but startup recovery is disabled",                                             {false, false}},

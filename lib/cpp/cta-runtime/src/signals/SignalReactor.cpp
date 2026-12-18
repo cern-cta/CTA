@@ -81,7 +81,7 @@ void SignalReactor::stop() noexcept {
     // We just send an arbitrary blocked signal. The thread itself will check if it should stop before invoking the callback
     const int wakeupRc = ::pthread_kill(m_thread.native_handle(), m_wakeupSignal);
     if (wakeupRc != 0 && wakeupRc != ESRCH) {
-      m_log(log::ERR,
+      m_log(log::ERROR,
             "Failed to wake signal reactor thread",
             {
               {"errno",                    std::to_string(wakeupRc)},
@@ -91,7 +91,7 @@ void SignalReactor::stop() noexcept {
     try {
       m_thread.join();
     } catch (std::system_error& e) {
-      m_log(log::ERR,
+      m_log(log::ERROR,
             "Failed to join signal reactor thread",
             {
               {semconv::log::exceptionMessage, e.what()}
@@ -143,19 +143,19 @@ void SignalReactor::run(std::stop_token st,
         log::ScopedParamContainer exParams(lc);
         exParams.add("signal", utils::signalToString(signal));
         exParams.add(semconv::log::exceptionMessage, ex.what());
-        lc.log(log::ERR, "Signal callback threw an exception");
+        lc.log(log::ERROR, "Signal callback threw an exception");
       } catch (...) {
         log::ScopedParamContainer exParams(lc);
         exParams.add("signal", utils::signalToString(signal));
-        lc.log(log::ERR, "Signal callback threw an unknown exception");
+        lc.log(log::ERROR, "Signal callback threw an unknown exception");
       }
     }
   } catch (std::exception& ex) {
     log::ScopedParamContainer exParams(lc);
     exParams.add(semconv::log::exceptionMessage, ex.what());
-    lc.log(log::ERR, "Signal reactor encountered an exception");
+    lc.log(log::ERROR, "Signal reactor encountered an exception");
   } catch (...) {
-    lc.log(log::ERR, "Signal reactor encountered an unknown exception");
+    lc.log(log::ERROR, "Signal reactor encountered an unknown exception");
   }
   lc.log(log::INFO, "Signal reactor stopped");
 }

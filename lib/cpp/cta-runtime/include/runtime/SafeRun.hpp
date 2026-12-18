@@ -64,25 +64,25 @@ int safeRunWithLog(log::Logger& log, F&& func) noexcept {
     try {
       return func();
     } catch (const exception::UserError& ex) {
-      log(log::CRIT,
+      log(log::CRITICAL,
           "Fatal user error",
           {
             {semconv::log::exceptionMessage, ex.getMessage().str()}
       });
     } catch (const exception::Exception& ex) {
-      log(log::CRIT,
+      log(log::CRITICAL,
           "Fatal unexpected CTA exception",
           {
             {semconv::log::exceptionMessage, ex.getMessage().str()}
       });
     } catch (const std::exception& ex) {
-      log(log::CRIT,
+      log(log::CRITICAL,
           "Fatal unexpected exception",
           {
             {semconv::log::exceptionMessage, ex.what()}
       });
     } catch (...) {
-      log(log::CRIT, "Fatal unknown exception", {});
+      log(log::CRITICAL, "Fatal unknown exception", {});
     }
   } catch (...) {
     // In extremely rare cases, reporting could fail. Do another best effort attempt of writing to stderr

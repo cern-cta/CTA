@@ -43,9 +43,6 @@ protected:
    */
   threading::Mutex m_mutex;
 
-  /**
-   * The file descriptor of the socket used to send messages to syslog
-   */
   std::stringstream m_log;
 
   /**

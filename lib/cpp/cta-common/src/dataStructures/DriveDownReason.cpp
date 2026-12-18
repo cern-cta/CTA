@@ -4,14 +4,12 @@
  */
 #include "common/dataStructures/DriveDownReason.hpp"
 
-#include "common/log/Logger.hpp"
-
 #include <stdexcept>
 
 namespace cta::common::dataStructures {
 namespace {
 struct ReasonDescription {
-  int severity;
+  log::Level severity;
   std::string_view message;
 };
 
@@ -24,25 +22,25 @@ ReasonDescription describe(DriveDownReason reason) {
     case DriveDownReason::Shutdown:
       return {log::INFO, "Daemon shutting down"};
     case DriveDownReason::TapeDetected:
-      return {log::ERR, "Tape detected in drive"};
+      return {log::ERROR, "Tape detected in drive"};
     case DriveDownReason::DriveProbeFailed:
-      return {log::ERR, "Drive probe failed"};
+      return {log::ERROR, "Drive probe failed"};
     case DriveDownReason::SessionDriveAccessFailed:
-      return {log::ERR, "Drive access failed"};
+      return {log::ERROR, "Drive access failed"};
     case DriveDownReason::DriveCleanupFailed:
-      return {log::ERR, "Drive cleanup failed"};
+      return {log::ERROR, "Drive cleanup failed"};
     case DriveDownReason::SessionLeftDriveUnusable:
-      return {log::ERR, "Drive reuse unsafe"};
+      return {log::ERROR, "Drive reuse unsafe"};
     case DriveDownReason::UnexpectedFailure:
-      return {log::ERR, "Unexpected failure"};
+      return {log::ERROR, "Unexpected failure"};
     case DriveDownReason::SessionDidNotStopSafely:
-      return {log::ERR, "Session did not stop safely"};
+      return {log::ERROR, "Session did not stop safely"};
   }
   throw std::invalid_argument("Unknown drive-down reason");
 }
 }  // namespace
 
-int driveDownReasonSeverity(DriveDownReason reason) {
+log::Level driveDownReasonSeverity(DriveDownReason reason) {
   return describe(reason).severity;
 }
 

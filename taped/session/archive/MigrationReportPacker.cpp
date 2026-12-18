@@ -202,7 +202,7 @@ void MigrationReportPacker::ReportFileNotArchived::execute(MigrationReportPacker
     cta::log::ScopedParamContainer params(reportPacker.m_lc);
     params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
       .add("fileId", m_failedArchiveJob->archiveFile.archiveFileID);
-    reportPacker.m_lc.log(cta::log::ERR,
+    reportPacker.m_lc.log(cta::log::ERROR,
                           "In MigrationReportPacker::ReportFileNotArchived::execute(): call to "
                           "m_failedArchiveJob->failed() threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
@@ -244,7 +244,7 @@ void MigrationReportPacker::ReportLastBatchError::execute(MigrationReportPacker&
       params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
         .add("archiveFileId", job->archiveFile.archiveFileID)
         .add("jobIDsListSize", jobIDsList.size());
-      reportPacker.m_lc.log(cta::log::ERR,
+      reportPacker.m_lc.log(cta::log::ERROR,
                             "In MigrationReportPacker::ReportLastBatchError::execute(): looping through reportPacker "
                             "jobIDs threw an exception.");
       reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
@@ -258,7 +258,7 @@ void MigrationReportPacker::ReportLastBatchError::execute(MigrationReportPacker&
     if (njobstorequeue != nrows) {
       reportPacker.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
       reportPacker.m_lc.log(
-        cta::log::ERR,
+        cta::log::ERROR,
         "In MigrationReportPacker::ReportLastBatchError::execute(): requeueJobBatch() call failed, the "
         "reportPacker job count to requeue did not match the final requeued job count.");
     } else {
@@ -272,7 +272,7 @@ void MigrationReportPacker::ReportLastBatchError::execute(MigrationReportPacker&
     params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
       .add("reportPackerJobsToRequeue", njobstorequeue);
     reportPacker.m_lc.log(
-      cta::log::ERR,
+      cta::log::ERROR,
       "In MigrationReportPacker::ReportLastBatchError::execute(): call to requeueJobBatch threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
@@ -361,7 +361,7 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
     }
   } else {
     // This is an abnormal situation: we should never flush after an error!
-    reportPacker.m_lc.log(cta::log::ALERT, "Received a flush after an error: sending file errors to client");
+    reportPacker.m_lc.log(cta::log::ERROR, "Received a flush after an error: sending file errors to client");
   }
 }
 
@@ -395,7 +395,7 @@ void MigrationReportPacker::ReportEndofSession::execute(MigrationReportPacker& r
   const bool failed = m_reason == SessionEndReason::Failure || reportPacker.m_tapeSessionTracker.hasFailures();
   cta::log::ScopedParamContainer sp(reportPacker.m_lc);
   sp.add("terminationReason", reason).add("status", failed ? "error" : "success");
-  reportPacker.m_lc.log(failed ? cta::log::ERR : cta::log::INFO, "Reported end of archive session to client");
+  reportPacker.m_lc.log(failed ? cta::log::ERROR : cta::log::INFO, "Reported end of archive session to client");
 }
 
 //------------------------------------------------------------------------------
@@ -406,7 +406,7 @@ void MigrationReportPacker::ReportError::execute(MigrationReportPacker& reportPa
   {
     cta::log::ScopedParamContainer params(reportPacker.m_lc);
     params.add("failureLog", m_failureLog).add("fileId", m_failedArchiveJob->archiveFile.archiveFileID);
-    reportPacker.m_lc.log(cta::log::ERR,
+    reportPacker.m_lc.log(cta::log::ERROR,
                           "In MigrationReportPacker::ReportError::execute(): failing archive job after exception.");
   }
   try {
@@ -424,7 +424,7 @@ void MigrationReportPacker::ReportError::execute(MigrationReportPacker& reportPa
     params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
       .add("fileId", m_failedArchiveJob->archiveFile.archiveFileID);
     reportPacker.m_lc.log(
-      cta::log::ERR,
+      cta::log::ERROR,
       "In MigrationReportPacker::ReportError::execute(): call to m_failedArchiveJob->failed() threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
@@ -465,7 +465,7 @@ void MigrationReportPacker::WorkerThread::run() {
     cta::log::ScopedParamContainer params(lc);
     params.add(cta::semconv::log::exceptionMessage, e.getMessageValue());
     lc.log(
-      cta::log::ERR,
+      cta::log::ERROR,
       "In MigrationReportPacker::WorkerThread::run(): Received a CTA exception while reporting archive mount results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   } catch (const std::exception& e) {
@@ -480,14 +480,14 @@ void MigrationReportPacker::WorkerThread::run() {
     } else {
       params.add(cta::semconv::log::exceptionType, typeid(e).name());
     }
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In MigrationReportPacker::WorkerThread::run(): Received a standard exception while reporting archive mount "
            "results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   } catch (...) {
     //we get there because to tried to close the connection and it failed
     //either from the catch a few lines above or directly from rep->execute
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In MigrationReportPacker::WorkerThread::run(): Received an unknown exception while reporting archive mount "
            "results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
@@ -499,7 +499,7 @@ void MigrationReportPacker::WorkerThread::run() {
     cta::log::ScopedParamContainer params(lc);
     params.add("leftOverReportCount", leftOverReportCount);
     params.add("MigrationReportPacker.m_continue", m_parent.m_continue);
-    lc.log(cta::log::ERR, "In MigrationReportPacker::WorkerThread::run(): leftover reports will not get executed !");
+    lc.log(cta::log::ERROR, "In MigrationReportPacker::WorkerThread::run(): leftover reports will not get executed !");
   }
   while (m_parent.m_fifo.size()) {
     std::unique_ptr<Report> rep(m_parent.m_fifo.pop());

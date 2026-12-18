@@ -95,7 +95,7 @@ ArchiveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested, 
       }
     } catch (exception::Exception& ex) {
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(cta::log::ERR, "In postgres::ArchiveJobQueueRow::moveJobsToDbActiveQueue: failed to queue jobs.");
+      lc.log(cta::log::ERROR, "In postgres::ArchiveJobQueueRow::moveJobsToDbActiveQueue: failed to queue jobs.");
       txn.abort();
       throw;
     }
@@ -154,13 +154,13 @@ uint64_t ArchiveMount::requeueJobBatch(const std::list<std::string>& jobIDsList,
       cta::log::ScopedParamContainer params(lc);
       params.add("jobsToRequeue", jobIDsList.size());
       params.add("jobsRequeued", nrows);
-      lc.log(cta::log::ERR, "In schedulerdb::ArchiveMount::requeueJobBatch(): failed to requeue all jobs !");
+      lc.log(cta::log::ERROR, "In schedulerdb::ArchiveMount::requeueJobBatch(): failed to requeue all jobs !");
     }
     txn.commit();
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In schedulerdb::ArchiveMount::requeueJobBatch(): failed to update job status for failed task queue.");
     txn.abort();
     return 0;
@@ -219,7 +219,7 @@ void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDat
         log::ScopedParamContainer(lc)
           .add("updatedRows", nrows)
           .add("jobListSize", jobIDsList_single_copy.size())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In ArchiveMount::setJobBatchTransferred(): Failed to ArchiveJobQueueRow::updateJobStatus() for "
                "entire job list provided.");
       }
@@ -348,7 +348,7 @@ void ArchiveMount::recycleTransferredJobs(std::list<std::unique_ptr<SchedulerDat
   } catch (const exception::Exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(cta::log::ERR,
+      .log(cta::log::ERROR,
            "In ArchiveMount::recycleTransferredJobs(): Failed to recycle all job objects for the job pool: ");
   }
   jobsBatch.clear();

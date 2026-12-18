@@ -101,7 +101,7 @@ private:
   /**
    * Log m_stats parameters into m_logContext with msg at the given level
    */
-  void logWithStats(int level, const std::string& msg, cta::log::ScopedParamContainer& params);
+  void logWithStats(cta::log::Level level, const std::string& msg, cta::log::ScopedParamContainer& params);
 
   /**
    * Function to open the WriteSession

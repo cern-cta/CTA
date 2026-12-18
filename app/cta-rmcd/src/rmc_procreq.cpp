@@ -50,7 +50,7 @@ int rmc_srv_export(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* 
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Eject cartridge failed");
+      lc.log(cta::log::ERROR, "Eject cartridge failed");
       return ERMCUNREC;
     }
   }
@@ -58,7 +58,7 @@ int rmc_srv_export(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* 
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "vid");
     params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for VID");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Eject cartridge failed");
+    lc.log(cta::log::ERROR, "Eject cartridge failed");
     return ERMCUNREC;
   }
   params.add("vid", std::string(vid));
@@ -73,7 +73,7 @@ int rmc_srv_export(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* 
   if (c) {
     c += ERMCRBTERR;
     params.add("rc", c);
-    lc.log(cta::log::ERR, "Eject cartridge failed");
+    lc.log(cta::log::ERROR, "Eject cartridge failed");
     return c;
   }
   lc.log(cta::log::INFO, "Eject cartridge succeeded");
@@ -114,7 +114,7 @@ int rmc_srv_findcart(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Find cartridge failed");
+      lc.log(cta::log::ERROR, "Find cartridge failed");
       return ERMCUNREC;
     }
   }
@@ -122,7 +122,7 @@ int rmc_srv_findcart(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "fmt_template");
     params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for fmt_template");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Find cartridge failed");
+    lc.log(cta::log::ERROR, "Find cartridge failed");
     return ERMCUNREC;
   }
   unmarshall_LONG(rbp, type);
@@ -138,7 +138,7 @@ int rmc_srv_findcart(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "nbelem");
     params.add(cta::semconv::log::errorMessage, "Element count must be positive");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Find cartridge failed");
+    lc.log(cta::log::ERROR, "Find cartridge failed");
     return ERMCUNREC;
   }
   if ((element_info = reinterpret_cast<smc_element_info*>(malloc(nbelem * sizeof(struct smc_element_info))))
@@ -146,7 +146,7 @@ int rmc_srv_findcart(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC05);
     params.add(cta::semconv::log::errorMessage, "Failed to allocate element information buffer");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Find cartridge failed");
+    lc.log(cta::log::ERROR, "Find cartridge failed");
     return ERMCUNREC;
   }
   c = smc_find_cartridge(g_extended_robot_info.smc_fd,
@@ -164,7 +164,7 @@ int rmc_srv_findcart(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     c += ERMCRBTERR;
     params.add(cta::semconv::log::errorMessage, std::string(msgaddr));
     params.add("rc", c);
-    lc.log(cta::log::ERR, "Find cartridge failed");
+    lc.log(cta::log::ERROR, "Find cartridge failed");
     return c;
   }
   if ((repbuf = reinterpret_cast<char*>(malloc(c * 18 + 4))) == nullptr) {
@@ -172,7 +172,7 @@ int rmc_srv_findcart(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     free(element_info);
     params.add(cta::semconv::log::errorMessage, "Failed to allocate reply buffer");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Find cartridge failed");
+    lc.log(cta::log::ERROR, "Find cartridge failed");
     return ERMCUNREC;
   }
   sbp = repbuf;
@@ -210,7 +210,7 @@ int rmc_srv_getgeom(cta::log::LogContext& lc, const struct rmc_srv_rqst_context*
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Get library robot geometry failed");
+      lc.log(cta::log::ERROR, "Get library robot geometry failed");
       return ERMCUNREC;
     }
   }
@@ -264,7 +264,7 @@ int rmc_srv_import(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* 
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Inject cartridge failed");
+      lc.log(cta::log::ERROR, "Inject cartridge failed");
       return ERMCUNREC;
     }
   }
@@ -272,7 +272,7 @@ int rmc_srv_import(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* 
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "vid");
     params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for VID");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Inject cartridge failed");
+    lc.log(cta::log::ERROR, "Inject cartridge failed");
     return ERMCUNREC;
   }
   params.add("vid", std::string(vid));
@@ -287,7 +287,7 @@ int rmc_srv_import(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* 
   if (c) {
     c += ERMCRBTERR;
     params.add("rc", c);
-    lc.log(cta::log::ERR, "Inject cartridge failed");
+    lc.log(cta::log::ERROR, "Inject cartridge failed");
     return c;
   }
   lc.log(cta::log::INFO, "Inject cartridge succeeded");
@@ -319,7 +319,7 @@ int rmc_srv_mount(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* c
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Mount cartridge failed");
+      lc.log(cta::log::ERROR, "Mount cartridge failed");
       return ERMCUNREC;
     }
   }
@@ -327,7 +327,7 @@ int rmc_srv_mount(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* c
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "vid");
     params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for VID");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Mount cartridge failed");
+    lc.log(cta::log::ERROR, "Mount cartridge failed");
     return ERMCUNREC;
   }
   unmarshall_SHORT(rbp, invert);
@@ -349,7 +349,7 @@ int rmc_srv_mount(cta::log::LogContext& lc, const struct rmc_srv_rqst_context* c
   if (c) {
     c += ERMCRBTERR;
     params.add("rc", c);
-    lc.log(cta::log::ERR, "Mount cartridge failed");
+    lc.log(cta::log::ERROR, "Mount cartridge failed");
     return c;
   }
   lc.log(cta::log::INFO, "Mount cartridge succeeded");
@@ -388,7 +388,7 @@ int rmc_srv_readelem(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Read element failed");
+      lc.log(cta::log::ERROR, "Read element failed");
       return ERMCUNREC;
     }
   }
@@ -404,14 +404,14 @@ int rmc_srv_readelem(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "type");
     params.add(cta::semconv::log::errorMessage, "Invalid type");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Read element failed");
+    lc.log(cta::log::ERROR, "Read element failed");
     return ERMCUNREC;
   }
   if (nbelem < 1) {
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "nbelem");
     params.add(cta::semconv::log::errorMessage, "Element count must be positive");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Read element failed");
+    lc.log(cta::log::ERROR, "Read element failed");
     return ERMCUNREC;
   }
   if ((element_info = reinterpret_cast<smc_element_info*>(malloc(nbelem * sizeof(struct smc_element_info))))
@@ -419,7 +419,7 @@ int rmc_srv_readelem(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC05);
     params.add(cta::semconv::log::errorMessage, "Failed to allocate element information buffer");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Read element failed");
+    lc.log(cta::log::ERROR, "Read element failed");
     return ERMCUNREC;
   }
   if ((c = smc_read_elem_status(g_extended_robot_info.smc_fd,
@@ -435,7 +435,7 @@ int rmc_srv_readelem(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     c += ERMCRBTERR;
     params.add(cta::semconv::log::errorMessage, std::string(msgaddr));
     params.add("rc", c);
-    lc.log(cta::log::ERR, "Read element failed");
+    lc.log(cta::log::ERROR, "Read element failed");
     return c;
   }
   if ((repbuf = reinterpret_cast<char*>(malloc(c * 18 + 4))) == nullptr) {
@@ -443,7 +443,7 @@ int rmc_srv_readelem(cta::log::LogContext& lc, const struct rmc_srv_rqst_context
     free(element_info);
     params.add(cta::semconv::log::errorMessage, "Failed to allocate reply buffer");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Read element failed");
+    lc.log(cta::log::ERROR, "Read element failed");
     return ERMCUNREC;
   }
   sbp = repbuf;
@@ -483,7 +483,7 @@ int rmc_srv_unmount(cta::log::LogContext& lc, const struct rmc_srv_rqst_context*
       rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "loader");
       params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for smc loader");
       params.add("rc", ERMCUNREC);
-      lc.log(cta::log::ERR, "Unmount cartridge failed");
+      lc.log(cta::log::ERROR, "Unmount cartridge failed");
       return ERMCUNREC;
     }
   }
@@ -491,7 +491,7 @@ int rmc_srv_unmount(cta::log::LogContext& lc, const struct rmc_srv_rqst_context*
     rmc_sendrep(lc, rqst_context->rpfd, MSG_ERR, RMC06, "vid");
     params.add(cta::semconv::log::errorMessage, "Failed to unmarshall string for VID");
     params.add("rc", ERMCUNREC);
-    lc.log(cta::log::ERR, "Unmount cartridge failed");
+    lc.log(cta::log::ERROR, "Unmount cartridge failed");
     return ERMCUNREC;
   }
   unmarshall_SHORT(rbp, drvord);
@@ -512,7 +512,7 @@ int rmc_srv_unmount(cta::log::LogContext& lc, const struct rmc_srv_rqst_context*
   if (c) {
     c += ERMCRBTERR;
     params.add("rc", c);
-    lc.log(cta::log::ERR, "Unmount cartridge failed");
+    lc.log(cta::log::ERROR, "Unmount cartridge failed");
     return c;
   }
   lc.log(cta::log::INFO, "Unmount cartridge succeeded");

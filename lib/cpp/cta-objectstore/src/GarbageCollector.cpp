@@ -240,7 +240,7 @@ void GarbageCollector::OwnedObjectSorter::fetchOwnedObjects(Agent& agent,
       // Log the error.
       log::ScopedParamContainer params(lc);
       params.add("objectAddress", obj).add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In GarbageCollector::OwnedObjectSorter::fetchOwnedObjects(): "
              "failed to asyncLockfreeFetch(): skipping object. Garbage collection will be incomplete.");
     }
@@ -266,7 +266,7 @@ void GarbageCollector::OwnedObjectSorter::fetchOwnedObjects(Agent& agent,
       // Again, we have a problem. We will skip the object and have an incomplete GC.
       skippedObjects.push_back(obj->getAddressIfSet());
       params2.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In GarbageCollector::OwnedObjectSorter::fetchOwnedObjects(): "
              "failed to AsyncLockfreeFetch::wait(): skipping object. Garbage collection will be incomplete.");
       ownedObjectsFetchers.erase(obj.get());
@@ -405,7 +405,7 @@ doGCObject:
             log::ScopedParamContainer params3(lc);
             params3.add("fileId", rr->getArchiveFile().archiveFileID)
               .add(semconv::log::exceptionMessage, ex.getMessageValue());
-            lc.log(log::ERR,
+            lc.log(log::ERROR,
                    "In GargageCollector::OwnedObjectSorter::sortFetchedObjects(): Failed to determine destination "
                    "queue for retrieve request. Marking request for normal GC (and probably deletion).");
             otherObjects.emplace_back(new GenericObject(rr->getAddressIfSet(), objectStore));
@@ -520,7 +520,7 @@ void GarbageCollector::OwnedObjectSorter::executeArchiveAlgorithm(
             .add("fileId", arup.archiveRequest->getArchiveFile().archiveFileID)
             .add(semconv::log::exceptionType, debugType)
             .add(semconv::log::exceptionMessage, e.getMessageValue());
-          lc.log(log::ERR,
+          lc.log(log::ERROR,
                  "In GarbageCollector::OwnedObjectSorter::executeArchiveAlgorithm(): "
                  "failed to requeue archive job with unexpected error. "
                  "Removing from queue and will re-run individual garbage collection.");
@@ -819,7 +819,7 @@ void GarbageCollector::OwnedObjectSorter::lockFetchAndUpdateRetrieveJobs(Agent& 
                 .add("copyNb", rrup.copyNb)
                 .add("fileId", rrup.retrieveRequest->getArchiveFile().archiveFileID)
                 .add(semconv::log::exceptionType, debugType);
-              lc.log(log::ERR,
+              lc.log(log::ERROR,
                      "In GarbageCollector::OwnedObjectSorter::lockFetchAndUpdateRetrieveJobs(): "
                      "failed to requeue gone/not owned retrieve job. Removing from queue.");
             } else {
@@ -831,7 +831,7 @@ void GarbageCollector::OwnedObjectSorter::lockFetchAndUpdateRetrieveJobs(Agent& 
                 .add("fileId", rrup.retrieveRequest->getArchiveFile().archiveFileID)
                 .add(semconv::log::exceptionType, debugType)
                 .add(semconv::log::exceptionMessage, e.getMessageValue());
-              lc.log(log::ERR,
+              lc.log(log::ERROR,
                      "In GarbageCollector::OwnedObjectSorter::lockFetchAndUpdateRetrieveJobs(): "
                      "failed to requeue retrieve job with unexpected error. Removing from queue and will re-run "
                      "individual garbage collection.");

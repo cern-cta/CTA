@@ -24,7 +24,7 @@
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}[+-]\\d{4}$"
     },
     "log_schema_version": {
-      "const": "0.6.0",
+      "const": "0.7.0",
       "description": "Version identifier of the log schema."
     },
     "cta_version": {
@@ -51,14 +51,11 @@
       "enum": [
         "DEBUG",
         "INFO",
-        "NOTICE",
-        "WARN",
+        "WARNING",
         "ERROR",
-        "CRIT",
-        "ALERT",
-        "EMERG"
+        "CRITICAL"
       ],
-      "description": "Severity level of the log entry following syslog-style severity levels."
+      "description": "CTA log level of the entry."
     },
     "pid": {
       "type": "integer",

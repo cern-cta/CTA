@@ -158,7 +158,7 @@ void RecallReportPacker::ReportEndofSession::execute(RecallReportPacker& reportP
   } else {
     const std::string& msg =
       "RecallReportPacker::EndofSession has been reported  but an error happened somewhere in the process";
-    reportPacker.m_lc.log(cta::log::ERR, msg);
+    reportPacker.m_lc.log(cta::log::ERROR, msg);
   }
 }
 
@@ -174,11 +174,11 @@ bool RecallReportPacker::ReportEndofSession::goingToEnd() {
 //------------------------------------------------------------------------------
 void RecallReportPacker::ReportEndofSessionWithErrors::execute(RecallReportPacker& parent) {
   if (parent.m_failedJobReported) {
-    parent.m_lc.log(cta::log::ERR, m_message);
+    parent.m_lc.log(cta::log::ERROR, m_message);
   } else {
     const std::string& msg =
       "RecallReportPacker::EndofSessionWithErrors has been reported but NO error was detected during the process";
-    parent.m_lc.log(cta::log::ERR, msg);
+    parent.m_lc.log(cta::log::ERROR, msg);
   }
 }
 
@@ -197,7 +197,7 @@ void RecallReportPacker::ReportError::execute(RecallReportPacker& reportPacker) 
   {
     cta::log::ScopedParamContainer params(reportPacker.m_lc);
     params.add("failureLog", m_failureLog).add("fileId", m_failedRetrieveJob->archiveFile.archiveFileID);
-    reportPacker.m_lc.log(cta::log::ERR,
+    reportPacker.m_lc.log(cta::log::ERROR,
                           "In RecallReportPacker::ReportError::execute(): failing retrieve job after exception.");
   }
   try {
@@ -214,7 +214,7 @@ void RecallReportPacker::ReportError::execute(RecallReportPacker& reportPacker) 
     params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue())
       .add("fileId", m_failedRetrieveJob->archiveFile.archiveFileID);
     reportPacker.m_lc.log(
-      cta::log::ERR,
+      cta::log::ERROR,
       "In RecallReportPacker::ReportError::execute(): call to m_failedRetrieveJob->failed() threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
@@ -279,7 +279,7 @@ void RecallReportPacker::WorkerThread::run() {
       params.add(cta::semconv::log::exceptionMessage, e.getMessageValue())
         .add(cta::semconv::log::exceptionType, typeid(e).name());
       m_parent.m_lc.log(
-        cta::log::ERR,
+        cta::log::ERROR,
         "In RecallReportPacker::WorkerThread::run(): Received a CTA exception while reporting retrieve mount results.");
       m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
     } catch (const std::exception& e) {
@@ -287,14 +287,14 @@ void RecallReportPacker::WorkerThread::run() {
       //either from the catch a few lines above or directly from rep->execute
       cta::log::ScopedParamContainer params(m_parent.m_lc);
       params.add(cta::semconv::log::exceptionMessage, e.what()).add(cta::semconv::log::exceptionType, typeid(e).name());
-      m_parent.m_lc.log(cta::log::ERR,
+      m_parent.m_lc.log(cta::log::ERROR,
                         "In RecallReportPacker::WorkerThread::run(): Received a standard exception while reporting "
                         "retrieve mount results.");
       m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
     } catch (...) {
       //we get there because to tried to close the connection and it failed
       //either from the catch a few lines above or directly from rep->execute
-      m_parent.m_lc.log(cta::log::ERR,
+      m_parent.m_lc.log(cta::log::ERROR,
                         "In RecallReportPacker::WorkerThread::run(): Received an unknown exception while reporting "
                         "retrieve mount results.");
       m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
@@ -320,18 +320,18 @@ void RecallReportPacker::WorkerThread::run() {
     params.add(cta::semconv::log::exceptionMessage, e.getMessageValue())
       .add(cta::semconv::log::exceptionType, typeid(e).name());
     m_parent.m_lc.log(
-      cta::log::ERR,
+      cta::log::ERROR,
       "In RecallReportPacker::WorkerThread::run(): Received a CTA exception while reporting retrieve mount results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   } catch (const std::exception& e) {
     cta::log::ScopedParamContainer params(m_parent.m_lc);
     params.add(cta::semconv::log::exceptionMessage, e.what()).add(cta::semconv::log::exceptionType, typeid(e).name());
-    m_parent.m_lc.log(cta::log::ERR,
+    m_parent.m_lc.log(cta::log::ERROR,
                       "In RecallReportPacker::WorkerThread::run(): Received a standard exception while reporting "
                       "retrieve mount results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   } catch (...) {
-    m_parent.m_lc.log(cta::log::ERR,
+    m_parent.m_lc.log(cta::log::ERROR,
                       "In RecallReportPacker::WorkerThread::run(): Received an unknown exception while reporting "
                       "retrieve mount results.");
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
@@ -355,7 +355,7 @@ void RecallReportPacker::WorkerThread::run() {
     if (missedReport->goingToEnd()) {
       spc.add("goingToEnd", "true");
     }
-    m_parent.m_lc.log(cta::log::ERR, "Popping missed report (memory leak)");
+    m_parent.m_lc.log(cta::log::ERROR, "Popping missed report (memory leak)");
   }
   m_parent.m_lc.log(cta::log::DEBUG, "Finishing RecallReportPacker thread");
 }

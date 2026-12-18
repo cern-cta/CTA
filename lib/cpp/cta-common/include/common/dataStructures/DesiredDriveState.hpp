@@ -5,6 +5,8 @@
 
 #pragma once
 
+#include "common/log/LogLevel.hpp"
+
 #include <optional>
 #include <ostream>
 
@@ -18,10 +20,10 @@ class DesiredDriveState {
 public:
   bool operator==(const DesiredDriveState& rhs) const { return up == rhs.up && forceDown == rhs.forceDown; }
 
-  void setReasonFromLogMsg(int logLevel, std::string_view msg);
+  void setReasonFromLogMsg(log::Level logLevel, std::string_view msg);
 
   static constexpr const char* const c_tpsrvPrefixComment = "[cta-taped]";
-  static std::string generateReasonFromLogMsg(int logLevel, std::string_view msg);
+  static std::string generateReasonFromLogMsg(log::Level logLevel, std::string_view msg);
 
   bool up = false;                                    //!< Should the drive be up?
   bool forceDown = false;                             //!< Should going down preempt an existig mount?

@@ -69,7 +69,7 @@ SharedQueueLock<Queue, Request>::~SharedQueueLock() {
     }
   } catch (objectstore::ObjectOpsBase::NotLocked&) {
     m_logContext.log(
-      log::ERR,
+      log::ERROR,
       "In SharedQueueLock::~SharedQueueLock(): the lock was not present or not locked. Skipping unlock.");
     skipQueuesTrim = true;
   }
@@ -88,7 +88,7 @@ SharedQueueLock<Queue, Request>::~SharedQueueLock() {
   if (m_promiseForSuccessor.get()) {
     m_promiseForSuccessor->set_value();
   } else {
-    m_logContext.log(log::ERR,
+    m_logContext.log(log::ERROR,
                      "In SharedQueueLock::~SharedQueueLock(): the promise was not present. Skipping value setting.");
     skipQueuesTrim = true;
   }
@@ -410,17 +410,17 @@ MemQueue<Request, Queue>::sharedAddToNewQueue(typename Request::JobDump& job,
     } catch (cta::exception::Exception& ex) {
       log::ScopedParamContainer params(logContext);
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      logContext.log(log::ERR,
+      logContext.log(log::ERROR,
                      "In MemQueue::sharedAddToNewQueue(): got an exception writing. Will propagate to other threads.");
     } catch (std::exception& ex) {
       log::ScopedParamContainer params(logContext);
       params.add(semconv::log::exceptionMessage, ex.what());
       logContext.log(
-        log::ERR,
+        log::ERROR,
         "In MemQueue::sharedAddToNewQueue(): got a standard exception writing. Will propagate to other threads.");
     } catch (...) {
       logContext.log(
-        log::ERR,
+        log::ERROR,
         "In MemQueue::sharedAddToNewQueue(): got an unknown exception writing. Will propagate to other threads.");
     }
     size_t exceptionsNotPassed = 0;
@@ -443,7 +443,7 @@ MemQueue<Request, Queue>::sharedAddToNewQueue(typename Request::JobDump& job,
             << " other threads out of  " << maq->m_requests.size() << " : " << ex.what();
         log::ScopedParamContainer params(logContext);
         params.add("what", ex.what()).add("exceptionsNotPassed", exceptionsNotPassed);
-        logContext.log(log::ERR,
+        logContext.log(log::ERROR,
                        "In MemQueue::sharedAddToNewQueue(): Failed to propagate exceptions to other threads.");
 
         throw cta::exception::Exception(err.str());

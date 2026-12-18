@@ -214,7 +214,7 @@ bool DiskWriteTask::execute(RecallReportPacker& reporter,
     tracker.addDiskTransferStats({.waitReportingTime = m_stats.waitReportingTime});
     cta::log::ScopedParamContainer params(lc);
     params.add(cta::semconv::log::exceptionMessage, e.getMessageValue());
-    logWithStat(cta::log::ERR, isVerifyOnly ? "File verification failed" : "File writing to disk failed", lc);
+    logWithStat(cta::log::ERROR, isVerifyOnly ? "File verification failed" : "File writing to disk failed", lc);
     lc.logBacktrace(cta::log::INFO, e.backtrace());
     reporter.reportFailedJob(std::move(m_retrieveJob), e, lc, *failure);
 
@@ -279,7 +279,7 @@ void DiskWriteTask::checkErrors(MemBlock* mb, uint64_t blockId, cta::log::LogCon
     } else {
       errorMsg = "Mismatch between expected and received fileid or blockid";
     }
-    lc.log(cta::log::ERR, errorMsg);
+    lc.log(cta::log::ERROR, errorMsg);
     throw cta::exception::Exception(errorMsg);
   }
 }
@@ -294,7 +294,7 @@ const DiskStats& DiskWriteTask::getTaskStats() const {
 //------------------------------------------------------------------------------
 // logWithStat
 //------------------------------------------------------------------------------
-void DiskWriteTask::logWithStat(int level, std::string_view msg, cta::log::LogContext& lc) const {
+void DiskWriteTask::logWithStat(cta::log::Level level, std::string_view msg, cta::log::LogContext& lc) const {
   cta::log::ScopedParamContainer params(lc);
   params.add("readWriteTime", m_stats.readWriteTime)
     .add("checksumingTime", m_stats.checksumingTime)

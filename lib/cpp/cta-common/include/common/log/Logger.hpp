@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "common/log/Constants.hpp"
+#include "common/log/LogLevel.hpp"
 #include "common/log/Param.hpp"
 // Ensure all places using the logger have access to the semantic conventions
 #include "common/semconv/Logging.hpp"
@@ -79,7 +79,7 @@ public:
    * @param programName The name of the program to be prepended to every log message
    * @param logMask     The log mask
    */
-  Logger(std::string_view hostName, std::string_view programName, int logMask);
+  Logger(std::string_view hostName, std::string_view programName, Level logMask);
 
   /**
    * Destructor
@@ -98,16 +98,16 @@ public:
    *
    * This version of operator() implicitly uses the current time as the time stamp of the message.
    *
-   * @param priority the priority of the message as defined by the syslog API
+   * @param priority the CTA log level of the message
    * @param msg      the message
    * @param params   optional parameters of the message
    * @param location source location of where the log statement was executed
    */
-  void operator()(int priority,
+  void operator()(Level priority,
                   std::string_view msg,
                   const std::vector<Param>& params,
                   const std::source_location location = std::source_location::current()) noexcept;
-  void operator()(int priority,
+  void operator()(Level priority,
                   std::string_view msg,
                   std::vector<Param>&& params = std::vector<Param>(),
                   const std::source_location location = std::source_location::current()) noexcept;
@@ -132,7 +132,7 @@ public:
   void setStaticParams(const std::map<std::string, std::string>& staticHeaders);
 
   /**
-   * Creates a clean version of the specified string ready for use with syslog
+   * Sanitizes a string for key-value log output.
    *
    * @param s                  The string to be cleaned
    * @param replaceUnderscores Set to true if spaces should be replaced by underscores
@@ -204,7 +204,7 @@ protected:
   /**
    * Log mask
    */
-  std::atomic<int> m_logMask;
+  std::atomic<Level> m_logMask;
 
   /**
    * Log output format
@@ -216,16 +216,6 @@ protected:
    * There parameters can be set with setStaticParams.
    */
   std::string m_staticParamsStr;
-
-  /**
-   * Map from syslog integer priority to textual representation
-   */
-  const std::map<int, std::string> m_priorityToText = generatePriorityToTextMap();
-
-  /**
-   * Map from the possible string values of the LogMask parameters and their equivalent syslog priorities
-   */
-  const std::map<std::string, int> m_configTextToPriority;
 
   /**
    * Writes the specified msg to the underlying logging system
@@ -245,25 +235,15 @@ protected:
    *
    * It implicitly uses the current time as the time stamp of the message.
    *
-   * @param priority the priority of the message as defined by the syslog API
+   * @param priority the CTA log level of the message
    * @param msg      the message
    * @param params   parameters of the message, will select last value for each entry
    * @param location source location of where the log statement was executed
    */
-  void logInternal(int priority,
+  void logInternal(Level priority,
                    std::string_view msg,
                    const std::map<std::string, std::vector<Param>>& paramsMap,
                    const std::source_location location) noexcept;
-
-  /**
-   * Generates and returns the mapping between syslog priorities and their textual representations
-   */
-  static std::map<int, std::string> generatePriorityToTextMap();
-
-  /**
-   * Generates the mapping between possible string values of the LogMask parameters and their equivalent syslog priorities
-   */
-  static std::map<std::string, int> generateConfigTextToPriorityMap();
 
 private:
   friend class LogContext;

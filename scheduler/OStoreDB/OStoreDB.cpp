@@ -76,7 +76,7 @@ OStoreDB::~OStoreDB() {
       log::LogContext lc(m_logger);
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.what())
-        .log(log::ERR, "In OStoreDB::~OStoreDB(): caught unexpected exception.");
+        .log(log::ERROR, "In OStoreDB::~OStoreDB(): caught unexpected exception.");
     }
   }
   for (auto& t : m_enqueueingWorkerThreads) {
@@ -644,7 +644,7 @@ void OStoreDB::trimEmptyQueues(log::LogContext& lc) {
     } catch (cta::exception::Exception& ex) {
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::trimEmptyQueues(): got an exception. Stack trace follows.");
+        .log(log::ERROR, "In OStoreDB::trimEmptyQueues(): got an exception. Stack trace follows.");
       lc.logBacktrace(log::INFO, ex.backtrace());
     }
   }
@@ -828,7 +828,7 @@ std::string OStoreDB::queueArchive(const std::string& instanceName,
         .add("archiveRequestObject", aReq->getAddressIfSet())
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
         .add("jobObject", aReq->getAddressIfSet())
-        .log(log::ERR, "In OStoreDB::queueArchive(): failed to enqueue job");
+        .log(log::ERROR, "In OStoreDB::queueArchive(): failed to enqueue job");
       return;
     }
     // The request is now fully set.
@@ -1031,7 +1031,7 @@ void OStoreDB::setArchiveJobBatchReported(std::list<cta::SchedulerDatabase::Arch
         log::ScopedParamContainer(lc)
           .add("fileId", j->archiveFile.archiveFileID)
           .add("objectAddress", castFromSchedDBJob(j)->m_archiveRequest.getAddressIfSet())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::setArchiveJobBatchReported(): unexpected job status. "
                "Leaving the job as-is.");
       }
@@ -1084,7 +1084,7 @@ void OStoreDB::setArchiveJobBatchReported(std::list<cta::SchedulerDatabase::Arch
           .add("fileId", j->archiveFile.archiveFileID)
           .add("objectAddress", j->m_archiveRequest.getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::setArchiveJobBatchReported(): failed to delete ArchiveRequest "
                "after completion and reporting.");
         // We have to remove the job from ownership.
@@ -1125,7 +1125,7 @@ void OStoreDB::setArchiveJobBatchReported(std::list<cta::SchedulerDatabase::Arch
     } catch (exception::Exception& ex) {
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::setArchiveJobBatchReported(), failed to queue in the ArchiveQueueFailed.");
+        .log(log::ERROR, "In OStoreDB::setArchiveJobBatchReported(), failed to queue in the ArchiveQueueFailed.");
     }
     log::TimingList tl;
     tl.insertAndReset("queueAndSwitchStateTime", t);
@@ -1193,7 +1193,7 @@ void OStoreDB::setRetrieveJobBatchReportedToUser(std::list<cta::SchedulerDatabas
           .add("fileId", j->archiveFile.archiveFileID)
           .add("objectAddress", j->m_retrieveRequest.getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR, "In OStoreDB::setRetrieveJobBatchReportedToUser(): failed to delete RetrieveRequest.");
+          .log(log::ERROR, "In OStoreDB::setRetrieveJobBatchReportedToUser(): failed to delete RetrieveRequest.");
         jobsToUnown.push_back(j->m_retrieveRequest.getAddressIfSet());
       }
     }
@@ -1405,14 +1405,14 @@ void OStoreDB::cancelRetrieve(const std::string& instanceName,
     log::ScopedParamContainer(lc)
       .add("archiveFileId", rqst.archiveFileID)
       .add("retrieveRequestId", rqst.retrieveRequestId)
-      .log(log::ERR, "In OStoreDB::cancelRetrieve(): no such retrieve request.");
+      .log(log::ERROR, "In OStoreDB::cancelRetrieve(): no such retrieve request.");
     return;
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add("archiveFileId", rqst.archiveFileID)
       .add("retrieveRequestId", rqst.retrieveRequestId)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In OStoreDB::cancelRetrieve(): failed to lock of fetch the retreive request.");
+      .log(log::ERROR, "In OStoreDB::cancelRetrieve(): failed to lock of fetch the retreive request.");
     throw;
   }
   // We have the objectstore request. Let's validate it is matching the cancellation request's.
@@ -1421,14 +1421,14 @@ void OStoreDB::cancelRetrieve(const std::string& instanceName,
       .add("ArchiveFileID", rqst.archiveFileID)
       .add("RetrieveRequest", rqst.retrieveRequestId)
       .add("ArchiveFileIdFromRequest", rr.getArchiveFile().archiveFileID)
-      .log(log::ERR, "In OStoreDB::cancelRetrieve(): archive file Id mismatch.");
+      .log(log::ERROR, "In OStoreDB::cancelRetrieve(): archive file Id mismatch.");
     throw exception::Exception("In OStoreDB::cancelRetrieve(): archiveFileID mismatch.");
   }
   if (rr.isFailed()) {
     log::ScopedParamContainer(lc)
       .add("ArchiveFileID", rqst.archiveFileID)
       .add("RetrieveRequest", rqst.retrieveRequestId)
-      .log(log::ERR, "In OStoreDB::cancelRetrieve(): request is in failed requests, skipping.");
+      .log(log::ERROR, "In OStoreDB::cancelRetrieve(): request is in failed requests, skipping.");
     return;
   }
   // Looks fine, we delete the request
@@ -1475,7 +1475,7 @@ void OStoreDB::cancelArchive(const common::dataStructures::DeleteArchiveRequest&
   if (!request.address) {
     log::ScopedParamContainer(lc)
       .add("ArchiveFileID", request.archiveFileID)
-      .log(log::ERR, "In OStoreDB::cancelArchive(): no archive request address provided");
+      .log(log::ERROR, "In OStoreDB::cancelArchive(): no archive request address provided");
     throw exception::Exception("In OStoreDB::cancelArchive(): no archive request address provided");
   }
   objectstore::ArchiveRequest ar(request.address.value(), m_objectStore);
@@ -1494,7 +1494,7 @@ void OStoreDB::cancelArchive(const common::dataStructures::DeleteArchiveRequest&
       .add("archiveFileId", request.archiveFileID)
       .add("archiveRequestId", request.address.value())
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In OStoreDB::cancelArchive(): failed to lock of fetch the archive request.");
+      .log(log::ERROR, "In OStoreDB::cancelArchive(): failed to lock of fetch the archive request.");
     throw;
   }
   // We have the objectstore request. Let's validate it is matching the cancellation request's.
@@ -1503,14 +1503,14 @@ void OStoreDB::cancelArchive(const common::dataStructures::DeleteArchiveRequest&
       .add("ArchiveFileID", request.archiveFileID)
       .add("archiveRequest", request.address.value())
       .add("ArchiveFileIdFromRequest", ar.getArchiveFile().archiveFileID)
-      .log(log::ERR, "In OStoreDB::cancelArchive(): archive file Id mismatch.");
+      .log(log::ERROR, "In OStoreDB::cancelArchive(): archive file Id mismatch.");
     throw exception::Exception("In OStoreDB::cancelArchive(): archiveFileID mismatch.");
   }
   if (ar.isFailed()) {
     log::ScopedParamContainer(lc)
       .add("ArchiveFileID", request.archiveFileID)
       .add("archiveRequest", request.address.value())
-      .log(log::ERR, "In OStoreDB::cancelArchive(): request is in failed requests, skipping.");
+      .log(log::ERROR, "In OStoreDB::cancelArchive(): request is in failed requests, skipping.");
     return;
   }
   // Looks fine, we delete the request
@@ -2598,7 +2598,7 @@ void OStoreDB::RepackRetrieveSuccessesReportBatch::report(log::LogContext& lc) {
           .add("fileId", rr.archiveFile.archiveFileID)
           .add("subrequestAddress", rr.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::RepackRetrieveSuccessesReportBatch::report(): failed to "
                "asyncTransformToArchiveRequest().");
       }
@@ -2663,7 +2663,7 @@ void OStoreDB::RepackRetrieveSuccessesReportBatch::report(log::LogContext& lc) {
           .add("fileId", atar.subrequestInfo.archiveFile.archiveFileID)
           .add("subrequestAddress", atar.subrequestInfo.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::RepackRetrieveSuccessesReportBatch::report(): async transformation failed "
                "on wait().");
       }
@@ -2714,7 +2714,7 @@ void OStoreDB::RepackRetrieveSuccessesReportBatch::report(log::LogContext& lc) {
             .add("fileId", fs->archiveFile.archiveFileID)
             .add("subrequestAddress", fs->subrequest->getAddressIfSet())
             .add(semconv::log::exceptionMessage, ex.getMessageValue())
-            .log(log::ERR,
+            .log(log::ERROR,
                  "In OStoreDB::RepackRetrieveSuccessesReportBatch::report(): failed to asyncDelete() "
                  "retrieve request.");
         }
@@ -2745,7 +2745,7 @@ void OStoreDB::RepackRetrieveSuccessesReportBatch::report(log::LogContext& lc) {
             .add("fileId", adar.subrequestInfo.archiveFile.archiveFileID)
             .add("subrequestAddress", adar.subrequestInfo.subrequest->getAddressIfSet())
             .add(semconv::log::exceptionMessage, ex.getMessageValue())
-            .log(log::ERR,
+            .log(log::ERROR,
                  "In OStoreDB::RepackRetrieveSuccessesReportBatch::report(): async deletion of retrieve request "
                  "failed on wait().");
         }
@@ -2853,7 +2853,7 @@ void OStoreDB::RepackRetrieveFailureReportBatch::report(log::LogContext& lc) {
           .add("fileId", fs.archiveFile.archiveFileID)
           .add("subrequestAddress", fs.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::RepackRetrieveFailureReportBatch::report(): failed to asyncDelete() retrieve request.");
       }
     }
@@ -2891,7 +2891,7 @@ void OStoreDB::RepackRetrieveFailureReportBatch::report(log::LogContext& lc) {
           .add("fileId", adar.subrequestInfo.archiveFile.archiveFileID)
           .add("subrequestAddress", adar.subrequestInfo.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::RepackRetrieveFailureReportBatch::report(): async deletion of retrieve request "
                "failed on wait().");
       }
@@ -3034,7 +3034,7 @@ uint64_t OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(
             .add("diskInstance", rsr.archiveFile.diskInstance)
             .add("storageClass", rsr.archiveFile.storageClass)
             .add("storageClassList", storageClassList.str())
-            .log(log::ERR, "In OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(): not such archive route.");
+            .log(log::ERROR, "In OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(): not such archive route.");
           goto nextSubrequest;
         }
         rRRepackInfo.copyNbsToRearchive = rsr.copyNbsToRearchive;
@@ -3090,7 +3090,7 @@ uint64_t OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(
             .add("fileId", rsr.archiveFile.archiveFileID)
             .add("repackVid", repackInfo.vid)
             .add("chosenVid", bestVid)
-            .log(log::ERR,
+            .log(log::ERROR,
                  "In OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(): could not find the copyNb "
                  "for the chosen VID. Subrequest failed.");
           goto nextSubrequest;
@@ -3121,7 +3121,7 @@ copyNbFound:;
             .add("repackVid", repackInfo.vid)
             .add("bestVid", bestVid)
             .add("fileId", rsr.archiveFile.archiveFileID)
-            .log(log::ERR,
+            .log(log::ERROR,
                  "In OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(): could not asyncInsert the subrequest "
                  "because it already exists, continuing expansion");
           goto nextSubrequest;
@@ -3136,7 +3136,7 @@ copyNbFound:;
             .add("repackVid", repackInfo.vid)
             .add("bestVid", bestVid)
             .add(semconv::log::exceptionMessage, ex.getMessageValue())
-            .log(log::ERR,
+            .log(log::ERROR,
                  "In OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(): could not asyncInsert the subrequest.");
         }
       }
@@ -3183,7 +3183,7 @@ nextSubrequest:
           .add("bestVid", aii.bestVid)
           .add("bestCopyNb", aii.activeCopyNb)
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::RepackRequest::addSubrequestsAndUpdateStats(): could not asyncInsert the subrequest.");
       }
     }
@@ -3193,7 +3193,7 @@ nextSubrequest:
       log::ScopedParamContainer(lc)
         .add("files", failedCreationStats.files)
         .add("bytes", failedCreationStats.bytes)
-        .log(log::ERR,
+        .log(log::ERROR,
              "In OStoreDB::RepackRequest::addSubRequestsAndUpdateStats(), reported the failed creation of retrieve "
              "requests "
              "to the repack request");
@@ -3341,7 +3341,7 @@ void OStoreDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
         rr.remove();
         return;
       } catch (cta::exception::Exception& ex) {
-        lc.log(cta::log::ERR, ex.getMessageValue());
+        lc.log(cta::log::ERROR, ex.getMessageValue());
         return;
       }
     }
@@ -3899,7 +3899,7 @@ void OStoreDB::RetrieveMount::AsyncJobCaller::operator()(
       .add("fileId", m_pOsdbJob->archiveFile.archiveFileID)
       .add("requestObject", m_pOsdbJob->m_retrieveRequest.getAddressIfSet())
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR,
+      .log(log::ERROR,
            "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): async status update failed. "
            "Will leave job to garbage collection.");
   }
@@ -3943,7 +3943,7 @@ void OStoreDB::RetrieveMount::AsyncJobCaller::operator()(
       .add("fileId", m_pOsdbJob->archiveFile.archiveFileID)
       .add("requestObject", m_pOsdbJob->m_retrieveRequest.getAddressIfSet())
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR,
+      .log(log::ERROR,
            "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): async deletion failed. "
            "Will leave job to garbage collection.");
   }
@@ -3979,7 +3979,7 @@ void OStoreDB::RetrieveMount::AsyncJobCaller::operator()(
       .add("fileId", m_pOsdbJob->archiveFile.archiveFileID)
       .add("requestObject", m_pOsdbJob->m_retrieveRequest.getAddressIfSet())
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR,
+      .log(log::ERROR,
            "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): async status update failed. "
            "Will leave job to garbage collection.");
   }
@@ -4046,7 +4046,7 @@ void OStoreDB::RetrieveMount::flushAsyncSuccessReports(std::list<cta::SchedulerD
         std::string logMessage =
           "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue request to report for repack."
           " Leaving request to be garbage collected.";
-        int priority = log::ERR;
+        auto priority = log::ERROR;
         try {
           std::rethrow_exception(fe.failure);
         } catch (cta::exception::NoSuchObject& ex) {
@@ -4071,7 +4071,8 @@ void OStoreDB::RetrieveMount::flushAsyncSuccessReports(std::list<cta::SchedulerD
       // Something else happened. We just log the error and let the garbage collector go through all the requests.
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue a batch of requests.");
+        .log(log::ERROR,
+             "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue a batch of requests.");
     }
   }
 
@@ -4110,7 +4111,7 @@ void OStoreDB::RetrieveMount::flushAsyncSuccessReports(std::list<cta::SchedulerD
         std::string logMessage =
           "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue request to report for user."
           " Leaving request to be garbage collected.";
-        int priority = log::ERR;
+        auto priority = log::ERROR;
         try {
           std::rethrow_exception(fe.failure);
         } catch (cta::exception::NoSuchObject&) {
@@ -4135,7 +4136,8 @@ void OStoreDB::RetrieveMount::flushAsyncSuccessReports(std::list<cta::SchedulerD
       // Something else happened. We just log the error and let the garbage collector go through all the requests.
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue a batch of requests.");
+        .log(log::ERROR,
+             "In OStoreDB::RetrieveMount::flushAsyncSuccessReports(): failed to queue a batch of requests.");
     }
   }
 
@@ -4279,7 +4281,7 @@ void OStoreDB::ArchiveMount::setJobBatchTransferred(
         log::ScopedParamContainer(lc)
           .add("tapeVid", vid)
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::ArchiveMount::setJobBatchTransferred(): failed to queue a batch of requests "
                "for reporting to user.");
         lc.logBacktrace(log::INFO, ex.backtrace());
@@ -4365,7 +4367,7 @@ retry:
         log::ScopedParamContainer(lc)
           .add("tapeVid", vid)
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::ArchiveMount::setJobBatchTransferred(): failed to queue a batch of requests for "
                "reporting to repack.");
         lc.logBacktrace(log::INFO, ex.backtrace());
@@ -4631,9 +4633,9 @@ void OStoreDB::ArchiveJob::failReport(const std::string& failureReason, log::Log
       caAqtr.referenceAndSwitchOwnership(tapepool, insertedElements, lc);
 
       std::string strMsg {"In ArchiveJob::failReport(): stored job in failed container for operator handling."};
-      int iLogLevel = log::INFO;
+      auto iLogLevel = log::INFO;
       if (enQueueingNextStep.nextStep != NextStep::StoreInFailedJobsContainer) {
-        iLogLevel = log::ERR;
+        iLogLevel = log::ERROR;
         strMsg = "In ArchiveJob::failReport(): stored job in failed container after unexpected next step.";
       }
       log::ScopedParamContainer(lc)
@@ -4886,7 +4888,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
           .add("fileId", sri.archiveFile.archiveFileID)
           .add("subrequestAddress", sri.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR, "In OStoreDB::RepackArchiveReportBatch::report(): failed to asyncUpdateJobOwner()");
+          .log(log::ERROR, "In OStoreDB::RepackArchiveReportBatch::report(): failed to asyncUpdateJobOwner()");
       }
     } else {
       try {
@@ -4907,7 +4909,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
           .add("fileId", sri.archiveFile.archiveFileID)
           .add("subrequestAddress", sri.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR, "In OStoreDB::RepackArchiveReportBatch::report(): failed to asyncDelete()");
+          .log(log::ERROR, "In OStoreDB::RepackArchiveReportBatch::report(): failed to asyncDelete()");
       }
     }
   }
@@ -4939,7 +4941,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
           .add("fileId", d.subrequestInfo.archiveFile.archiveFileID)
           .add("subrequestAddress", d.subrequestInfo.subrequest->getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR, "In OStoreDB::RepackArchiveReportBatch::report(): async deletion of disk file failed.");
+          .log(log::ERROR, "In OStoreDB::RepackArchiveReportBatch::report(): async deletion of disk file failed.");
       }
     } catch (const cta::exception::NoSuchObject& ex) {
       // Log the error
@@ -4956,7 +4958,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
         .add("fileId", d.subrequestInfo.archiveFile.archiveFileID)
         .add("subrequestAddress", d.subrequestInfo.subrequest->getAddressIfSet())
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::RepackArchiveReportBatch::report(): async deletion failed.");
+        .log(log::ERROR, "In OStoreDB::RepackArchiveReportBatch::report(): async deletion failed.");
     }
   }
   for (auto& dfr : diskFileRemoverList) {
@@ -4974,7 +4976,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
         .add("subrequestAddress", dfr.subrequestInfo.subrequest->getAddressIfSet())
         .add("fileBufferURL", dfr.subrequestInfo.repackInfo.fileBufferURL)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::RepackArchiveReportBatch::report(): async file not deleted.");
+        .log(log::ERROR, "In OStoreDB::RepackArchiveReportBatch::report(): async file not deleted.");
     }
   }
   if (repackRequestStatus == objectstore::serializers::RepackRequestStatus::RRS_Complete
@@ -5002,7 +5004,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
         log::ScopedParamContainer(lc)
           .add("repackRequestAddress", m_repackRequest.getAddressIfSet())
           .add(semconv::log::exceptionMessage, ex.getMessageValue())
-          .log(log::ERR,
+          .log(log::ERROR,
                "In OStoreDB::RepackArchiveReportBatch::report(): failed to remove the " + directoryPath + " directory");
       }
     }
@@ -5032,7 +5034,7 @@ void OStoreDB::RepackArchiveReportBatch::report(log::LogContext& lc) {
         .add("subrequestAddress", jou.subrequestInfo.subrequest->getAddressIfSet())
         .add("copyNb", jou.subrequestInfo.archivedCopyNb)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR, "In OStoreDB::RepackArchiveReportBatch::report(): async job update failed.");
+        .log(log::ERROR, "In OStoreDB::RepackArchiveReportBatch::report(): async job update failed.");
     }
   }
   timingList.insertAndReset("asyncUpdateOrDeleteCompletionTime", t);
@@ -5389,7 +5391,7 @@ void OStoreDB::RetrieveJob::failReport(const std::string& failureReason, log::Lo
           lc.log(log::INFO,
                  "In OStoreDB::RetrieveJob::failReport(): stored job in failed container for operator handling.");
         } else {
-          lc.log(log::ERR,
+          lc.log(log::ERROR,
                  "In OStoreDB::RetrieveJob::failReport(): stored job in failed container after unexpected next step.");
         }
         break;

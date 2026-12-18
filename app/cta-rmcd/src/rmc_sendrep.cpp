@@ -52,7 +52,7 @@ int rmc_sendrep(cta::log::LogContext& lc, const int rpfd, const int rep_type, ..
       {
         cta::log::ScopedParamContainer params(lc);
         params.add("rmcResponseMessage", std::string(prtbuf));
-        // This is deliberately not on the ERR message as rmcd frequently retries where intermediate tries result in errors
+        // Intermediate errors are expected while rmcd retries.
         lc.log(cta::log::INFO, "Sending error response to the rmcd client");
       }
       break;
@@ -75,7 +75,7 @@ int rmc_sendrep(cta::log::LogContext& lc, const int rpfd, const int rep_type, ..
     cta::log::ScopedParamContainer params(lc);
     params.add("repType", std::string(rep_type_to_str(rep_type)));
     params.add(cta::semconv::log::errorMessage, std::string(neterror_str));
-    lc.log(cta::log::ERR, "Failed to write response");
+    lc.log(cta::log::ERROR, "Failed to write response");
     if (rep_type == RMC_RC) {
       close(rpfd);
     }

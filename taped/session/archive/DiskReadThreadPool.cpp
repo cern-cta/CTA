@@ -114,7 +114,7 @@ void DiskReadThreadPool::addThreadStats(const DiskStats& other) {
 //------------------------------------------------------------------------------
 //logWithStat
 //------------------------------------------------------------------------------
-void DiskReadThreadPool::logWithStat(int level, const std::string& message) {
+void DiskReadThreadPool::logWithStat(cta::log::Level level, const std::string& message) {
   m_pooldStat.totalTime = m_totalTime.secs();
   cta::log::ScopedParamContainer params(m_lc);
   params.add("poolReadWriteTime", m_pooldStat.readWriteTime)
@@ -178,7 +178,7 @@ void DiskReadThreadPool::DiskReadWorkerThread::run() {
 //------------------------------------------------------------------------------
 // DiskReadWorkerThread::logWithStat
 //------------------------------------------------------------------------------
-void DiskReadThreadPool::DiskReadWorkerThread::logWithStat(int level, const std::string& message) {
+void DiskReadThreadPool::DiskReadWorkerThread::logWithStat(cta::log::Level level, const std::string& message) {
   cta::log::ScopedParamContainer params(m_lc);
   params.add("threadReadWriteTime", m_threadStat.readWriteTime)
     .add("threadWaitFreeMemoryTime", m_threadStat.waitFreeMemoryTime)

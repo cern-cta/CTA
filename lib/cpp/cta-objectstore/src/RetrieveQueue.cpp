@@ -686,7 +686,7 @@ auto RetrieveQueue::getCandidateList(uint64_t maxBytes,
         log::ScopedParamContainer params(lc);
         params.add("retrieveQueueObject", getAddressIfSet());
         params.add("retrieveQueueShardObject", rqsp.address());
-        lc.log(log::ERR, "In RetrieveQueue::getCandidateList(): Shard object is missing. Ignoring shard.");
+        lc.log(log::ERROR, "In RetrieveQueue::getCandidateList(): Shard object is missing. Ignoring shard.");
         continue;
       }
       auto shardCandidates = rqs.getCandidateJobList(maxBytes - ret.candidateBytes,
@@ -757,7 +757,7 @@ void RetrieveQueue::removeJobsAndCommit(const std::list<std::string>& jobsToRemo
       log::ScopedParamContainer params(lc);
       params.add("retrieveQueueObject", getAddressIfSet());
       params.add("retrieveQueueShardObject", shardPointer->address());
-      lc.log(log::ERR, "In RetrieveQueue::removeJobsAndCommit(): Shard object is missing. Rebuilding queue.");
+      lc.log(log::ERROR, "In RetrieveQueue::removeJobsAndCommit(): Shard object is missing. Rebuilding queue.");
       rebuild();
       commit();
       continue;

@@ -379,7 +379,7 @@ bool DriveSession::probeDrive() {
   if (!ready) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, error);
-    m_lc.log(log::ERR, "Drive preparation or cleanup failed; ending drive session.");
+    m_lc.log(log::ERROR, "Drive preparation or cleanup failed; ending drive session.");
     requestDown(reason, error);
     return false;
   }
@@ -469,7 +469,7 @@ bool DriveSession::cleanDrive(const std::string& vid, TapeSessionTracker& tracke
   if (!reusable) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, error);
-    m_lc.log(log::ERR, "Drive preparation or cleanup failed; ending drive session.");
+    m_lc.log(log::ERROR, "Drive preparation or cleanup failed; ending drive session.");
     tracker.recordFailureIfNone(TapeSessionFailure::UnexpectedSession);
     requestDown(common::dataStructures::DriveDownReason::DriveCleanupFailed, error);
     return false;

@@ -85,7 +85,7 @@ private:
    * @param level
    * @param message
    */
-  void logWithStat(int level, const std::string& message);
+  void logWithStat(cta::log::Level level, const std::string& message);
   /**
    * Get the next task to execute and if there is not enough tasks in queue,
    * it will ask the TaskInjector to get more jobs.
@@ -134,7 +134,7 @@ private:
     void wait() { cta::threading::Thread::wait(); }
 
   private:
-    void logWithStat(int level, const std::string& message);
+    void logWithStat(cta::log::Level level, const std::string& message);
     /*
      * For measuring how long  are the the different steps
      */

@@ -3,47 +3,50 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "common/log/LogLevel.hpp"
+
 #include "common/exception/Exception.hpp"
-#include "common/log/Constants.hpp"
+
+#include <algorithm>
+#include <string>
 
 namespace cta::log {
+namespace {
 
-//------------------------------------------------------------------------------
-// toLogLevel
-//------------------------------------------------------------------------------
-int toLogLevel(std::string_view s) {
-  if (s == "EMERG") {
-    return EMERG;
-  }
-  if (s == "ALERT") {
-    return ALERT;
-  }
-  if (s == "CRIT") {
-    return CRIT;
-  }
-  if (s == "ERR") {
-    return ERR;
-  }
-  if (s == "WARNING") {
-    return WARNING;
-  }
-  if (s == "NOTICE") {
-    return NOTICE;
-  }
-  if (s == "INFO") {
-    return INFO;
-  }
-  if (s == "DEBUG") {
-    return DEBUG;
-  }
+struct LogLevel {
+  Level priority;
+  std::string_view name;
+};
 
-  // It is a convention of CTA to use syslog level of LOG_NOTICE to label
-  // user errors.
-  if (s == "USERERR") {
-    return NOTICE;
-  }
+constexpr LogLevel levels[] = {
+  {CRITICAL, "CRITICAL"},
+  {ERROR,    "ERROR"   },
+  {WARNING,  "WARNING" },
+  {INFO,     "INFO"    },
+  {DEBUG,    "DEBUG"   },
+};
 
-  throw exception::Exception(std::string(s) + " is not a valid log level");
+auto findByName(std::string_view name) noexcept {
+  return std::ranges::find(levels, name, &LogLevel::name);
+}
+
+}  // namespace
+
+bool isValidLogLevel(std::string_view name) noexcept {
+  return findByName(name) != std::end(levels);
+}
+
+Level toLogLevel(std::string_view name) {
+  const auto it = findByName(name);
+  if (it == std::end(levels)) {
+    throw exception::Exception(std::string(name) + " is not a valid log level");
+  }
+  return it->priority;
+}
+
+std::string_view logLevelName(Level priority) noexcept {
+  const auto it = std::ranges::find(levels, priority, &LogLevel::priority);
+  return it == std::end(levels) ? std::string_view {} : it->name;
 }
 
 }  // namespace cta::log

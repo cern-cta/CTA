@@ -88,7 +88,7 @@ TEST_F(ScopedTapeSessionReporterDeathTest, ExplicitReporterJoinFailureExitsImmed
       std::_Exit(82);
     },
     testing::ExitedWithCode(EXIT_FAILURE),
-    "CRIT.*Reporter termination could not be established.*protect borrowed session state.*reporter join failed");
+    "CRITICAL.*Reporter termination could not be established.*protect borrowed session state.*reporter join failed");
 }
 
 TEST_F(ScopedTapeSessionReporterDeathTest, ReporterJoinFailureDuringUnwindingExitsImmediately) {
@@ -106,7 +106,7 @@ TEST_F(ScopedTapeSessionReporterDeathTest, ReporterJoinFailureDuringUnwindingExi
       }
     },
     testing::ExitedWithCode(EXIT_FAILURE),
-    "CRIT.*Reporter termination could not be established.*protect borrowed session state.*reporter join failed");
+    "CRITICAL.*Reporter termination could not be established.*protect borrowed session state.*reporter join failed");
 }
 
 TEST_F(ScopedTapeSessionReporterDeathTest, ReporterIsJoinedOnlyOnce) {
@@ -131,7 +131,7 @@ TEST_F(ScopedTapeSessionReporterDeathTest, StartupFailureExitsWithoutCleanup) {
       guard.start();
     },
     testing::ExitedWithCode(EXIT_FAILURE),
-    "CRIT.*Reporter termination could not be established.*reporter startup failed");
+    "CRITICAL.*Reporter termination could not be established.*reporter startup failed");
 }
 
 TEST_F(ScopedTapeSessionReporterDeathTest, StopFailureExitsWithoutCleanup) {
@@ -145,7 +145,7 @@ TEST_F(ScopedTapeSessionReporterDeathTest, StopFailureExitsWithoutCleanup) {
       guard.finish();
     },
     testing::ExitedWithCode(EXIT_FAILURE),
-    "CRIT.*Reporter termination could not be established.*reporter stop failed");
+    "CRITICAL.*Reporter termination could not be established.*reporter stop failed");
 }
 
 TEST_F(ScopedTapeSessionReporterDeathTest, LoggingFailureStillExitsWithoutCleanup) {

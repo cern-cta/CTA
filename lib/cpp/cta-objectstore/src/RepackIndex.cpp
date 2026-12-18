@@ -69,7 +69,7 @@ void RepackIndex::garbageCollect(const std::string& presumedOwner,
     .add("currentOwner", getOwner())
     .add("backupOwner", getBackupOwner())
     .add("presumedOwner", presumedOwner);
-  lc.log(log::ERR, "In RepackIndex::garbageCollect(): Repack Tape Register should not require garbage collection.");
+  lc.log(log::ERROR, "In RepackIndex::garbageCollect(): Repack Tape Register should not require garbage collection.");
   throw exception::Exception(
     "In RepackIndex::garbageCollect(): Repack Tape Register should not require garbage collection");
 }

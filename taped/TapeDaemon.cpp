@@ -153,7 +153,7 @@ int TapeDaemon::shutdown(ExitCause cause, bool putDriveDown, std::string_view ex
     if (!exceptionMsg.empty()) {
       params.add(semconv::log::exceptionMessage, std::string(exceptionMsg));
     }
-    m_lc.log(cause == ExitCause::Normal ? log::INFO : log::ERR, message);
+    m_lc.log(cause == ExitCause::Normal ? log::INFO : log::ERROR, message);
   }
 
   if (putDriveDown == false) {
@@ -243,7 +243,7 @@ bool TapeDaemon::registerDrive() {
   } catch (const TapeDrivesCatalogueState::DriveAlreadyExistsException& ex) {
     log::ScopedParamContainer params(m_lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    m_lc.log(log::CRIT, "Drive name belongs to a different host or logical library.");
+    m_lc.log(log::CRITICAL, "Drive name belongs to a different host or logical library.");
     return false;
   }
 

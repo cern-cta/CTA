@@ -43,14 +43,15 @@ void AgentHeartbeatThread::run() {
         log::ScopedParamContainer params(lc);
         params.add("HeartbeatDeadline", std::chrono::duration_cast<std::chrono::seconds>(m_heartbeatDeadline).count())
           .add("HeartbeatUpdateTime", updateTime);
-        lc.log(log::CRIT, "In AgentHeartbeatThread::run(): Could not update heartbeat in time. Exiting.");
+        lc.log(log::CRITICAL, "In AgentHeartbeatThread::run(): Could not update heartbeat in time. Exiting.");
         ::exit(EXIT_FAILURE);
       }
     }
   } catch (cta::exception::Exception& ex) {
     log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(log::CRIT, "In AgentHeartbeatThread::run(): exception while bumping heartbeat. Backtrace follows. Exiting.");
+    lc.log(log::CRITICAL,
+           "In AgentHeartbeatThread::run(): exception while bumping heartbeat. Backtrace follows. Exiting.");
     lc.logBacktrace(log::INFO, ex.backtrace());
     ::exit(EXIT_FAILURE);
   }
