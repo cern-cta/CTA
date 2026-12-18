@@ -940,7 +940,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
 //
 // All the pgsched tests above exercise MigrationReportPacker's accumulation logic through mocks
 // (MockArchiveMountWithBatch) that override cta::ArchiveMount::failTransferBatch()/
-// failReportBatch() directly - which means the real unwrap-and-delegate bodies of those methods
+// failReportBatch() directly, which means the real unwrap-and-delegate bodies of those methods
 // (scheduler/ArchiveMount.cpp) never actually run under test. The tests below construct a real
 // cta::ArchiveMount wrapping a minimal fake SchedulerDatabase::ArchiveMount to close that gap.
 
@@ -978,7 +978,7 @@ public:
 };
 
 // Minimal SchedulerDatabase::ArchiveMount fake: records exactly what failTransferBatch()/
-// failReportBatch() receive - call count, the raw pointers in order, and a per-job snapshot of
+// failReportBatch() receive: call count, the raw pointers in order, and a per-job snapshot of
 // the prepare counters/reason taken AT CALL TIME. The snapshot is what tests must assert against:
 // cta::ArchiveMount's queue overloads own their jobs and destroy them on return, so a test's own
 // raw pointers into those jobs dangle by assertion time (the pointer VALUES may still be compared
@@ -1048,7 +1048,7 @@ MockArchiveMountWithBatch::MockArchiveMountWithBatch(cta::catalogue::Catalogue& 
 }
 
 // Exposes cta::ArchiveMount's protected (catalogue, dbMount) constructor so the test can wrap a
-// FakeSchedDbArchiveMount without overriding any of the methods under test - unlike
+// FakeSchedDbArchiveMount without overriding any of the methods under test: unlike
 // MockArchiveMount/MockArchiveMountWithBatch, which both override failTransferBatch() directly.
 class ArchiveMountWithRealDbDelegate : public cta::ArchiveMount {
 public:
@@ -1075,7 +1075,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailTransferBatchV
   mount.failTransferBatch(failedJobs, lc);
 
   // Real body: unwraps each cta::ArchiveJob to its underlying m_dbJob raw pointer and forwards
-  // the resulting vector, unchanged, to the DB mount - verified here end to end.
+  // the resulting vector, unchanged, to the DB mount: verified here end to end.
   ASSERT_EQ(1, dbMount->failTransferBatchCalls);
   ASSERT_EQ(expectedDbJobPtrs, dbMount->lastFailTransferBatch);
 }
@@ -1099,7 +1099,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailTransferBatchQ
   mount.failTransferBatch(dbJobs, reason, lc);
 
   // Real body: calls prepareFailTransfer(reason) on every queued job, then forwards all of them
-  // as raw pointers to the DB mount in one call, and destroys them on return - so assert against
+  // as raw pointers to the DB mount in one call, and destroys them on return, so assert against
   // the snapshots the fake mount took at call time, never through rawFakes (dangling now; its
   // pointer values are only compared for identity).
   ASSERT_EQ(1, dbMount->failTransferBatchCalls);
@@ -1135,7 +1135,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailReportBatchQue
   mount.failReportBatch(dbJobs, reason, lc);
 
   // Real body: calls prepareFailReport(reason) on every queued job, then forwards all of them
-  // as raw pointers to the DB mount in one call, and destroys them on return - so assert against
+  // as raw pointers to the DB mount in one call, and destroys them on return, so assert against
   // the snapshots the fake mount took at call time, never through rawFakes (dangling now; its
   // pointer values are only compared for identity).
   ASSERT_EQ(1, dbMount->failReportBatchCalls);

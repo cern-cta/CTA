@@ -86,6 +86,50 @@ flowchart TB
 So a user archive job can arrive by either route, a repack archive job only by the first, and a
 user retrieve job only by the second.
 
+### Retrying the write before falling back
+
+The bookkeeping write is retried in place, twice with a short backoff, before the batch is treated
+as a report failure at all, because the usual cause is a transient database problem that clears on
+its own. The delays are short because the session is still publishing `Unmounting` while this runs,
+and the report worker only waits for it up to `mounts.unmount_timeout_secs`. Once the retries are
+spent, the batch takes the report-failure route above. Nothing is lost beyond bookkeeping at that
+point, since the files are already on tape and in the catalogue.
+
+This retry is archive only, matching the first route above. It also runs only in the PostgreSQL
+scheduler: the objectstore implementation of the same call has not been reviewed for safe retry.
+
+## Who fails together
+
+Two retry budgets can run out, and they are counted separately:
+
+- **Transfer retries**: the tape read or write kept failing.
+- **Report retries**: the outcome of a transfer could not be recorded or delivered.
+
+A job is **settled** once it reaches a state it will not leave on its own, whether that state is
+success or failure. The question this section answers is how far a failure spreads: when one job
+runs out of a budget, which other jobs are settled with it.
+
+**A user archive request fails as a whole.** Its copies exist so the file survives the loss of a
+tape, so once one copy is permanently lost the request can no longer deliver what it promised, and
+finishing the others would spend tape on a request that has already failed. One statement settles
+every copy sharing the `ARCHIVE_REQUEST_ID`. Both budgets behave this way.
+
+**A repack copy is settled on its own.** Copies of one repacked file all write from the same buffer
+file, and that file is released only once *every* copy has succeeded. A copy that runs out of
+transfer retries is therefore settled by itself and its siblings keep going, and the request's own
+counters record the failure.
+
+**A retrieve failure stays with one file.** There is one row per file, so there are no sibling rows
+to settle. The file's other tape copies are listed in that row's `ALTERNATE_VIDS` column and serve
+only to switch tapes between retries.
+
+**Repack never reaches a failed state through the report budget.** For a repack archive, a "report"
+is only the scheduler database write that records an already successful transfer: the file is on
+tape and in the catalogue before this point. Running out of report retries therefore replays that
+write rather than failing anything, and if even the replay cannot commit, the rows stay owned by
+the mount and are recovered by the dead-mount cleanup. A repack retrieve reports nothing at all, so
+it has no report retries to exhaust.
+
 ## Failed and successful jobs use different batch sizes
 
 Two numbers are easy to mistake for each other:

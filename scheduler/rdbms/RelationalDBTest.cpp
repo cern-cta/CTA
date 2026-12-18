@@ -510,7 +510,7 @@ TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDo
 
 // Inserts a fixture row directly into REPACK_ARCHIVE_PENDING_QUEUE: driving a repack archive
 // job to this point through the scheduler would need a full tape session (see the retrieve
-// equivalent above). Only VID/DRIVE/HOST/MOUNT_TYPE/LOGICAL_LIBRARY/MOUNT_ID are omitted - those
+// equivalent above). Only VID/DRIVE/HOST/MOUNT_TYPE/LOGICAL_LIBRARY/MOUNT_ID are omitted: those
 // are always overwritten from the mount's own info by moveJobsToDbActiveQueue() when the job is
 // dispatched, never carried over from PENDING.
 void insertRepackArchivePendingJob(cta::rdbms::Conn& conn,
@@ -542,7 +542,7 @@ void insertRepackArchivePendingJob(cta::rdbms::Conn& conn,
     )
   )SQL");
   stmt.bindUint64(":REPACK_REQUEST_ID", repackRequestId);
-  // No FK on ARCHIVE_REQUEST_ID in this queue - reusing archiveFileId keeps the fixture simple.
+  // No FK on ARCHIVE_REQUEST_ID in this queue: reusing archiveFileId keeps the fixture simple.
   stmt.bindUint64(":ARCHIVE_REQUEST_ID", archiveFileId);
   stmt.bindUint32(":REQUEST_JOB_COUNT", requestJobCount);
   stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
@@ -565,7 +565,7 @@ void insertRepackArchivePendingJob(cta::rdbms::Conn& conn,
 
 // Finds the ArchiveForRepack potential mount for tapePool (requires a matching row already
 // queued, e.g. via insertRepackArchivePendingJob()) and creates a real repack archive mount on
-// destVid, exactly as a tape server would - so the job objects returned by its getNextJobBatch()
+// destVid, exactly as a tape server would, so the job objects returned by its getNextJobBatch()
 // have isRepack set the same way production does (ArchiveMount::setIsRepack() ->
 // ArchiveRdbJob::initialize()), not hand-constructed.
 std::unique_ptr<cta::SchedulerDatabase::ArchiveMount> createRepackArchiveMount(cta::SchedulerDatabase& db,

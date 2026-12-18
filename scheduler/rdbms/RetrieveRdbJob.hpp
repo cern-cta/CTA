@@ -32,7 +32,7 @@ public:
   explicit RetrieveRdbJob(rdbms::ConnPool& connPool, const rdbms::Rset& rset, bool rowFromRepack);
 
   /**
-   * Not supported under pgsched: RecallReportPacker never calls this - it accumulates failures
+   * Not supported under pgsched: RecallReportPacker never calls this; it accumulates failures
    * via prepareFailTransfer() and flushes them through RetrieveMount::failTransferBatch()
    * instead. Kept only because SchedulerDatabase::RetrieveJob declares it unconditionally (the
    * objectstore backend's implementation is the real one). Throws
@@ -60,7 +60,7 @@ public:
 #endif
 
   /**
-   * Not supported under pgsched: RecallReportPacker never calls this - it accumulates report
+   * Not supported under pgsched: RecallReportPacker never calls this; it accumulates report
    * failures via prepareFailReport() and flushes them through
    * RelationalDB::failRetrieveJobBatchReport() instead. Kept only because
    * SchedulerDatabase::RetrieveJob declares it unconditionally (the objectstore backend's

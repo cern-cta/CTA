@@ -13,7 +13,7 @@
 #include <utility>
 
 // USER archive and retrieve failure batching: ArchiveMount/RetrieveMount failTransferBatch() and
-// failReportBatch() - requeue vs exceed-retries bucketing, multi-copy grouping, within-mount
+// failReportBatch(): requeue vs exceed-retries bucketing, multi-copy grouping, within-mount
 // exhaustion and alternate-copy rotation, mixed batches, and failure-log persistence. See
 // docs/content/dev/internals/shared-state/scheduler-db/postgresql/failure-handling.md.
 
@@ -63,7 +63,7 @@ void insertRetrievePendingJobWithAlternates(cta::rdbms::Conn& conn,
       'diskInstance', :DISK_FILE_ID, 9751, 9752, '/retrieve/path', :CHECKSUMBLOB
     )
   )SQL");
-  // Same value as :ARCHIVE_FILE_ID - the statement parser rejects a repeated :name, so the
+  // Same value as :ARCHIVE_FILE_ID: the statement parser rejects a repeated :name, so the
   // RETRIEVE_REQUEST_ID occurrence needs its own placeholder.
   stmt.bindUint64(":RETRIEVE_REQUEST_ID", archiveFileId);
   stmt.bindUint64(":ARCHIVE_FILE_ID", archiveFileId);
@@ -456,10 +456,10 @@ TEST_P(RelationalDBTest, archiveFailTransferBatchRequeue_withinMountExhausted) {
 
   auto conn = db.getRelationalDB().getConn();
   // Job requeued for a different mount: MOUNT_ID must be NULL, and RETRIES_WITHIN_MOUNT must be
-  // reset to 0 rather than written through at its exhausted value - exactly what the single-job
-  // ArchiveRdbJob::requeueJobToMount() does. Leaving it at the ceiling would deny the job its
-  // within-mount budget if this same still-running mount re-popped the row (MOUNT_ID is NULL, so it
-  // can): updateRetryCounts() only resets the counter when it sees a different mount id.
+  // reset to 0 rather than written through at its exhausted value. Leaving it at the ceiling would
+  // deny the job its within-mount budget if this same still-running mount re-popped the row
+  // (MOUNT_ID is NULL, so it can): updateRetryCounts() only resets the counter when it sees a
+  // different mount id.
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM ARCHIVE_PENDING_QUEUE"
                                 " WHERE STATUS = 'AJS_ToTransferForUser' AND MOUNT_ID IS NULL"
@@ -543,7 +543,7 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_rotatesToSecondAlterna
     auto conn = db.getRelationalDB().getConn();
     // Current copy is copy 1 on vid1 (fSeq=10, blockId=100); the real second alternate is copy 2
     // on vid2 (fSeq=20, blockId=200). selectNextString() finds vid1 at index 0 in ALTERNATE_VIDS
-    // and returns the entry at index 1 - vid2 - so a correct rotation must pick up copy 2's
+    // and returns the entry at index 1, vid2, so a correct rotation must pick up copy 2's
     // fields, not copy 1's again.
     insertRetrievePendingJobWithAlternates(conn,
                                            archiveFileId,
@@ -570,7 +570,7 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_rotatesToSecondAlterna
 
   // maxRetriesWithinMount=1: updateRetryCounts() sets retriesWithinMount to 1 on this first
   // failure (lastMountWithFailure starts at 0, differs from the real mount id), which already
-  // meets the threshold - so prepareFailTransfer() takes the rotation branch immediately.
+  // meets the threshold, so prepareFailTransfer() takes the rotation branch immediately.
   jobs.front()->prepareFailTransfer("within-mount exhausted, rotate to second alternate");
   std::vector<SchedulerDatabase::RetrieveJob*> batch = {jobs.front().get()};
   mount->failTransferBatch(batch, lc);
@@ -605,8 +605,8 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_rotatesToSecondAlterna
 // repack rows carry empty ALTERNATE_* lists (the recalled source copy is not a rearchive target,
 // so RetrieveRequest::makeJobRow() had no jobs to list), and nothing ties the retry limits to the
 // lists being populated. selectNextString() returns the current VID with index 0 for an empty
-// list, and indexing the empty coordinate vectors with it was undefined behaviour - such a row
-// must instead requeue to a new mount on its unchanged source coordinates.
+// list, and indexing the empty coordinate vectors with that index is undefined behaviour: such a
+// row must requeue to a new mount on its unchanged source coordinates instead.
 TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_noAlternatesKeepsSourceCoordinates) {
   using namespace cta;
 
@@ -896,9 +896,9 @@ TEST_P(RelationalDBTest, archiveFailReportBatchExceedRetries) {
   // Job must appear in ARCHIVE_FAILED_QUEUE exactly once, at ReadyForDeletion, with
   // TOTAL_REPORT_RETRIES=1. Together with the 0-rows check above this pins the move's core
   // invariant: each row is written to the failed queue once AND removed from the active queue.
-  // Chaining the UPDATE, the INSERT and the DELETE into one statement broke exactly that - under a
+  // Chaining the UPDATE, the INSERT and the DELETE into one statement breaks exactly that: under a
   // single snapshot and command id PostgreSQL discards a DELETE of a row the same statement has
-  // already updated, so the row was duplicated into the failed queue and stranded in the active
+  // already updated, which duplicates the row into the failed queue and strands it in the active
   // queue at ReadyForDeletion, where nothing collects it.
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT, MAX(TOTAL_REPORT_RETRIES) AS MAX_RR FROM "
@@ -910,17 +910,16 @@ TEST_P(RelationalDBTest, archiveFailReportBatchExceedRetries) {
   }
 }
 
-// reportType must NOT influence ArchiveMount::failReportBatch()'s user/repack bucketing - only
+// reportType must NOT influence ArchiveMount::failReportBatch()'s user/repack bucketing: only
 // isRepack and the retry counters may. reportType is derived purely from the row's STATUS at
 // initialize() time (see ArchiveRdbJob::initialize()'s switch), and every job reaching this
-// function was fetched by getNextJobBatch() while STATUS was still AJS_ToTransferForUser -
-// mapping to NoReportRequired - with nothing re-evaluating it before this call. A bucketing rule
-// that special-cased NoReportRequired therefore fired on every USER job unconditionally (not just
-// repack, where it happens to be the correct outcome), sending a single transient bookkeeping-
-// write failure straight to ARCHIVE_FAILED_QUEUE without ever spending its report-retry budget.
-// This test forces reportType to NoReportRequired directly (there is no real archive code path
-// that sets it to this value for a reason other than that staleness) and asserts the job is
-// requeued anyway, same as archiveFailReportBatchRequeue above.
+// function was fetched by getNextJobBatch() while STATUS was still AJS_ToTransferForUser,
+// mapping to NoReportRequired, with nothing re-evaluating it before this call. A bucketing rule
+// that special-cased NoReportRequired would therefore fire on every USER job, not only the repack
+// ones where that outcome is correct, sending a single transient bookkeeping-write failure
+// straight to ARCHIVE_FAILED_QUEUE without ever spending its report-retry budget. The test forces
+// reportType to NoReportRequired, which no real archive path does for any other reason, and
+// asserts the job is requeued anyway, as in archiveFailReportBatchRequeue above.
 TEST_P(RelationalDBTest, archiveFailReportBatch_reportTypeIgnoredForUserBucketing) {
   using namespace cta;
 
@@ -1147,7 +1146,7 @@ TEST_P(RelationalDBTest, archiveFailReportBatch_persistsReportFailureLog) {
     // prepareFailReport only writes REPORT_FAILURE_LOG; the report failure reason must never leak
     // into FAILURE_LOG (the transfer log). FAILURE_LOG is never NULL here: the schema declares it
     // TEXT DEFAULT '', so a row is born with '' from any INSERT that omits the column (queueing,
-    // dispatch) - that default is also what keeps requeueJobBatch()'s FAILURE_LOG || ... append
+    // dispatch): that default is also what keeps requeueJobBatch()'s FAILURE_LOG || ... append
     // from turning the column NULL. Hence a content check, not a NULL check.
     const auto transferLog = rset.columnOptionalString("FAILURE_LOG");
     if (transferLog.has_value()) {
@@ -1265,7 +1264,7 @@ TEST_P(RelationalDBTest, retrieveFailReportBatchExceedRetries) {
     ASSERT_EQ(0u, rset.columnUint64("CNT"));
   }
   // Job must appear in RETRIEVE_FAILED_QUEUE with TOTAL_REPORT_RETRIES=1, and with STATUS already
-  // moved to ReadyForDeletion - failReportBatchExceedRetries() writes that status before moving
+  // moved to ReadyForDeletion: failReportBatchExceedRetries() writes that status before moving
   // the row, and STATUS is the column `cta-admin failedrequest ls` reports.
   {
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT, MAX(TOTAL_REPORT_RETRIES) AS MAX_RR FROM "

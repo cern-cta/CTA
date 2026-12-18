@@ -365,7 +365,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
 // --- Real (unmocked) RetrieveMount batch-wrapper coverage ---
 //
 // All the pgsched tests above exercise RecallReportPacker's accumulation logic through
-// MockRetrieveMountWithBatch, which overrides cta::RetrieveMount::failTransferBatch() directly -
+// MockRetrieveMountWithBatch, which overrides cta::RetrieveMount::failTransferBatch() directly, so
 // so the real unwrap-and-delegate body of that method (scheduler/RetrieveMount.cpp) never
 // actually runs under test. The test below constructs a real cta::RetrieveMount wrapping a
 // minimal fake SchedulerDatabase::RetrieveMount to close that gap.
@@ -403,7 +403,7 @@ public:
 };
 
 // Minimal SchedulerDatabase::RetrieveMount fake: records exactly what failTransferBatch()
-// receives - call count and the raw pointers themselves, in order.
+// receives: call count and the raw pointers themselves, in order.
 class FakeSchedDbRetrieveMount : public cta::SchedulerDatabase::RetrieveMount {
 public:
   std::vector<cta::SchedulerDatabase::RetrieveJob*> lastFailTransferBatch;
@@ -441,7 +441,7 @@ public:
 };
 
 // Exposes cta::RetrieveMount's protected (catalogue, dbMount) constructor so the test can wrap a
-// FakeSchedDbRetrieveMount without overriding the method under test - unlike
+// FakeSchedDbRetrieveMount without overriding the method under test: unlike
 // MockRetrieveMount/MockRetrieveMountWithBatch, which both override failTransferBatch() directly.
 class RetrieveMountWithRealDbDelegate : public cta::RetrieveMount {
 public:
@@ -469,7 +469,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RetrieveMountFailTransferBatchVec
   mount.failTransferBatch(failedJobs, lc);
 
   // Real body: unwraps each cta::RetrieveJob to its underlying m_dbJob raw pointer and forwards
-  // the resulting vector, unchanged, to the DB mount - verified here end to end.
+  // the resulting vector, unchanged, to the DB mount: verified here end to end.
   ASSERT_EQ(1, dbMount->failTransferBatchCalls);
   ASSERT_EQ(expectedDbJobPtrs, dbMount->lastFailTransferBatch);
 }

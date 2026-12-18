@@ -291,7 +291,7 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
       .add("jobListSize", jobIDsList.size())
       .log(log::INFO, "In ArchiveMount::updateRepackJobSuccess(): Finished DB report for job list provided.");
     // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
-    // throttle) - see setJobBatchTransferred().
+    // throttle); see setJobBatchTransferred().
     postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
     txn.commit();
     // After processing, return the job object to the job pool for re-use

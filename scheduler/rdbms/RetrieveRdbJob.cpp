@@ -147,7 +147,7 @@ void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
     // A row without a usable alternate still requeues to a new mount, just on its unchanged source
     // coordinates. AddCopiesOnly repack rows legitimately carry empty alternate lists (the recalled
     // source copy is not a rearchive target, so makeJobRow() had no jobs to list), and
-    // selectNextString() then returns the current VID with index 0 - indexing the empty coordinate
+    // selectNextString() then returns the current VID with index 0: indexing the empty coordinate
     // vectors with it would be undefined behaviour. The same guard keeps a row whose current VID is
     // not in its list from pairing that VID with another tape's copyNb/fSeq/blockId.
     auto [newVid, index] = cta::utils::selectNextString(m_jobRow.vid, m_jobRow.alternateVids);

@@ -756,7 +756,7 @@ public:
   /**
   * @brief Remove all pending retrieve jobs for the given VID from RETRIEVE_PENDING_QUEUE.
   * Jobs that have an alternate copy (ALTERNATE_VIDS) are re-queued to RETRIEVE_PENDING_QUEUE
-  * with the next available copy's VID/FSEQ/BLOCK_ID/COPY_NB (same rotation as requeueJobToMount).
+  * with the next available copy's VID/FSEQ/BLOCK_ID/COPY_NB.
   * Jobs with no valid alternate and a non-empty RETRIEVE_ERROR_REPORT_URL are moved to
   * RETRIEVE_ACTIVE_QUEUE with status RJS_ToReportToUserForFailure.
   * Jobs with no valid alternate and no RETRIEVE_ERROR_REPORT_URL are silently deleted
@@ -880,14 +880,14 @@ public:
   // failReportBatchRequeue: batch UPDATE for jobs where report retries are not exhausted.
   // Resets IS_REPORTING=FALSE, updates TOTAL_REPORT_RETRIES and REPORT_FAILURE_LOG.
   // No table move — job stays in RETRIEVE_ACTIVE_QUEUE for retry.
-  // No isRepack parameter: this disk/EOS report-failure path never receives a repack job -
+  // No isRepack parameter: this disk/EOS report-failure path never receives a repack job;
   // see RelationalDB::failRetrieveJobBatchReport()'s comment for why.
   static uint64_t failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
 
   // failReportBatchExceedRetries: batch UPDATE for jobs that have exhausted report retries or have
-  // NoReportRequired - writes STATUS=ReadyForDeletion plus the counters, then batch-moves them to
+  // NoReportRequired: writes STATUS=ReadyForDeletion plus the counters, then batch-moves them to
   // RETRIEVE_FAILED_QUEUE.
-  // No isRepack parameter - see failReportBatchRequeue() above.
+  // No isRepack parameter; see failReportBatchRequeue() above.
   static uint64_t failReportBatchExceedRetries(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
 #endif
 };
