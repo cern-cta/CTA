@@ -10,7 +10,21 @@ Configure background reporting, repack, and scheduler cleanup. See [Maintenance 
 
 Available routines depend on the compiled scheduler backend; use the matching [annotated example](#example-configuration) for routine names, descriptions and defaults.
 
-TODO: Document the required routines for each scheduler backend and how to avoid gaps or unintended duplication.
+All routines are enabled by default.
+
+Keep the [garbage collection](../../../concepts/data-management/garbage-collection.md) routines for your scheduler backend enabled in at least one running instance; otherwise, abandoned work is never released:
+
+| Scheduler backend | Garbage collection routines |
+| --- | --- |
+| Objectstore | `garbage_collect` |
+| PostgreSQL | `user_active_queue_cleanup`, `repack_active_queue_cleanup`, `user_pending_queue_cleanup`, `repack_pending_queue_cleanup` |
+
+With PostgreSQL, also enable `scheduler_maintenance_cleanup`, which deletes old failed jobs and mount heartbeats.
+
+Several instances can safely run the same PostgreSQL cleanup routine.
+They take turns rather than working at the same time, but each processes up to one batch per cycle, so additional instances release a large backlog faster.
+
+TODO: Document the other required routines for each scheduler backend and how to avoid gaps or unintended duplication.
 
 ## Intervals and batch sizes
 

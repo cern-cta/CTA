@@ -90,7 +90,8 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 500.
     batch_size = 500
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat may be stale before its jobs may be considered for collection.
+    # Also the age after which an unfinished report to the disk system is made available again.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
   [routines.repack_active_queue_cleanup]
@@ -98,7 +99,7 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 500.
     batch_size = 500
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat may be stale before its jobs may be considered for collection.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
   [routines.user_pending_queue_cleanup]
@@ -106,7 +107,7 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 500.
     batch_size = 500
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat may be stale before its jobs may be considered for collection.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
   [routines.repack_pending_queue_cleanup]
@@ -114,7 +115,7 @@ enabled_experimental_features = ["telemetry"]
     # Type: integer; default: 500.
     batch_size = 500
 
-    # Minimum queue-entry age in seconds before collection.
+    # Seconds a mount's liveness heartbeat may be stale before its jobs may be considered for collection.
     # Type: integer; default: 900.
     age_for_collection_secs = 900
 
