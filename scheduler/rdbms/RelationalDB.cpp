@@ -6,6 +6,7 @@
 #include "scheduler/rdbms/RelationalDB.hpp"
 
 #include "catalogue/Catalogue.hpp"
+#include "common/dataStructures/ArchiveFile.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"
 #include "common/log/TimingList.hpp"
