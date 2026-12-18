@@ -40,13 +40,6 @@ void CtaAdminGrpcCmd::setupKrb5AuthenticatedAdminCall(std::shared_ptr<grpc::Chan
   cta::frontend::grpc::client::AsyncClient<cta::xrd::Negotiation> clientNeg(log, spChannelNegotiation);
   try {
     strToken = clientNeg.exe<cta::frontend::grpc::client::NegotiationRequestHandler>()->token();
-    /*
-     * TODO: ???
-     *        Move encoder to client::NegotiationRequestHandler
-     *        or server::NegotiationRequestHandler
-     *        or KerberosAuthenticator
-     *       ???
-     */
     strEncodedToken = cta::utils::base64encode(strToken);
 
   } catch (const cta::exception::Exception& e) {

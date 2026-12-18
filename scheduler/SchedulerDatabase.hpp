@@ -19,7 +19,6 @@
 #include "common/dataStructures/DriveReport.hpp"
 #include "common/dataStructures/DriveState.hpp"
 #include "common/dataStructures/JobQueueType.hpp"
-#include "common/dataStructures/MountControl.hpp"
 #include "common/dataStructures/MountPolicy.hpp"
 #include "common/dataStructures/MountType.hpp"
 #include "common/dataStructures/RepackInfo.hpp"
@@ -66,7 +65,6 @@ class Timer;
 }
 
 class ArchiveRequest;
-class LogicalLibrary;
 class RetrieveRequestDump;
 class SchedulerDatabase;
 class StorageClass;

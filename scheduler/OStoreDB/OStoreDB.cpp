@@ -28,7 +28,6 @@
 #include "objectstore/RepackQueueAlgorithms.hpp"
 #include "objectstore/RepackRequest.hpp"
 #include "objectstore/Sorter.hpp"
-#include "scheduler/LogicalLibrary.hpp"
 #include "scheduler/OStoreDB/MemQueues.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/session/TapeSessionStats.hpp"

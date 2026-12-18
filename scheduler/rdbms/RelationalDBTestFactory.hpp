@@ -8,7 +8,6 @@
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/log/DummyLogger.hpp"
 #include "rdbms/Login.hpp"
-#include "scheduler/LogicalLibrary.hpp"
 #include "scheduler/RetrieveRequestDump.hpp"
 #include "scheduler/SchedulerDatabaseFactory.hpp"
 #include "scheduler/rdbms/RelationalDB.hpp"

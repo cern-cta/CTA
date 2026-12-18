@@ -3,7 +3,6 @@
 
 # Disk-file access and disk-system reporting.
 add_library(ctadisk SHARED
-  src/DiskReporter.cpp
   src/DiskReporterFactory.cpp
   src/EOSReporter.cpp
   src/DiskFile.cpp

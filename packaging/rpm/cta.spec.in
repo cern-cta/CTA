@@ -619,7 +619,6 @@ Provides CTA unit and integration tests.
 %{_bindir}/cta-unit-tests-rdbms-oracle.sh
 %endif
 %{_bindir}/cta-unit-tests
-%{_bindir}/cta-unit-tests-multiprocess
 %{_bindir}/cta-unit-tests-valgrind.sh
 %{_libdir}/libctacataloguecmdlineunittests.so*
 %{_libdir}/libctacommonunittests.so*
