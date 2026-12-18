@@ -208,6 +208,8 @@ TEST(EncryptionKeyStoreTest, RejectsRawNulAndEscapedNulInOtherEntries) {
   EncryptionKeyStore store(file.path());
   file.stringAppend(std::string(1, '\0') + "trailing");
   EXPECT_THROW(store.getKey("key"), exception::UserError);
+  file.stringFill(R"({"key":"valid","other\u0000suffix":"unused"})");
+  EXPECT_THROW(store.getKey("key"), exception::UserError);
   file.stringFill(R"({"key":"valid","other":"bad\u0000"})");
   EXPECT_THROW(store.getKey("key"), exception::UserError);
 }

@@ -34,25 +34,22 @@ std::string EncryptionKeyStore::getKey(const std::string& name) const {
     throw exception::UserError(context + "cannot read a complete JSON document");
   }
 
-  // Reject escaped NULs throughout the file, including in unselected entries.
-  for (auto pos = input.find('\\'); pos != std::string::npos; pos = input.find('\\', pos + 2)) {
-    if (input.compare(pos, 6, "\\u0000") == 0) {
-      throw exception::UserError(context + "key names and values cannot contain NUL");
-    }
-  }
-
-  // Check decoded top-level names before the parser overwrites earlier entries.
   std::set<std::string> seenNames;
-  const auto checkName = [&](int depth, nlohmann::json::parse_event_t event, const nlohmann::json& parsed) {
-    if (depth == 1 && event == nlohmann::json::parse_event_t::key
-        && !seenNames.insert(parsed.get_ref<const std::string&>()).second) {
-      throw exception::UserError(context + "duplicate encryption key name");
+  const auto validateStrings = [&](int depth, nlohmann::json::parse_event_t event, const nlohmann::json& parsed) {
+    if (const auto* text = parsed.get_ptr<const std::string*>()) {
+      if (text->find('\0') != std::string::npos) {
+        throw exception::UserError(context + "key names and values cannot contain NUL");
+      }
+      // Check decoded top-level names before the parser overwrites earlier entries.
+      if (depth == 1 && event == nlohmann::json::parse_event_t::key && !seenNames.insert(*text).second) {
+        throw exception::UserError(context + "duplicate encryption key name");
+      }
     }
     return true;
   };
 
   // Suppress parser diagnostics because they can include key material.
-  const auto keys = nlohmann::json::parse(input, checkName, false);
+  const auto keys = nlohmann::json::parse(input, validateStrings, false);
   if (!keys.is_object()) {
     throw exception::UserError(context + "expected a JSON object mapping key names to strings");
   }
