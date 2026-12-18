@@ -8,7 +8,7 @@
 #include "StatisticsService.hpp"
 #include "StatisticsServiceFactory.hpp"
 #include "StatisticsUpdateCmdLineArgs.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "common/utils/Timer.hpp"
 #include "rdbms/ConnPool.hpp"
 
@@ -36,21 +36,19 @@ int StatisticsUpdateCmd::exceptionThrowingMain(const int argc, char* const* cons
   auto catalogueConn = catalogueConnPool.getConn();
 
   // hecks catalogue database content to perform the update of the TAPE statistics
-  cta::catalogue::SchemaChecker::Builder catalogueCheckerBuilder("catalogue", loginCatalogue.dbType, catalogueConn);
-  std::unique_ptr<cta::catalogue::SchemaChecker> catalogueChecker;
-  catalogueChecker = catalogueCheckerBuilder.build();
+  catalogue::SchemaChecker catalogueChecker("catalogue", loginCatalogue.dbType, catalogueConn);
 
-  catalogue::SchemaCheckerResult result = catalogueChecker->checkTableContainsColumns("TAPE",
-                                                                                      {"VID",
-                                                                                       "DIRTY",
-                                                                                       "NB_MASTER_FILES",
-                                                                                       "MASTER_DATA_IN_BYTES",
-                                                                                       "NB_COPY_NB_1",
-                                                                                       "COPY_NB_1_IN_BYTES",
-                                                                                       "NB_COPY_NB_GT_1",
-                                                                                       "COPY_NB_GT_1_IN_BYTES"});
-  result += catalogueChecker->checkTableContainsColumns("TAPE_FILE", {"VID", "ARCHIVE_FILE_ID", "FSEQ", "COPY_NB"});
-  result += catalogueChecker->checkTableContainsColumns("ARCHIVE_FILE", {"ARCHIVE_FILE_ID", "SIZE_IN_BYTES"});
+  catalogue::SchemaCheckerResult result = catalogueChecker.checkTableContainsColumns("TAPE",
+                                                                                     {"VID",
+                                                                                      "DIRTY",
+                                                                                      "NB_MASTER_FILES",
+                                                                                      "MASTER_DATA_IN_BYTES",
+                                                                                      "NB_COPY_NB_1",
+                                                                                      "COPY_NB_1_IN_BYTES",
+                                                                                      "NB_COPY_NB_GT_1",
+                                                                                      "COPY_NB_GT_1_IN_BYTES"});
+  result += catalogueChecker.checkTableContainsColumns("TAPE_FILE", {"VID", "ARCHIVE_FILE_ID", "FSEQ", "COPY_NB"});
+  result += catalogueChecker.checkTableContainsColumns("ARCHIVE_FILE", {"ARCHIVE_FILE_ID", "SIZE_IN_BYTES"});
 
   if (result.getStatus() == catalogue::SchemaCheckerResult::Status::FAILED) {
     result.displayErrors(std::cerr);

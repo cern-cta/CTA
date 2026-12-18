@@ -396,6 +396,7 @@ Provides shared libraries for accessing the CTA catalogue.
 %files -n cta-lib-catalogue
 %license COPYING
 %{_libdir}/libctacatalogue.so.*
+%{_libdir}/libcta-embedded-catalogue-schema.so.*
 %{_libdir}/libctacataloguesqlite.so.*
 %{_libdir}/libctadropschemacmd.so.*
 %{_libdir}/libctardbms.so.*
@@ -707,6 +708,7 @@ Provides unversioned linker names for developing applications with CTA shared li
 %{_libdir}/libctacataloguepostgres.so
 %{_libdir}/libctacatalogueinmemory.so
 %{_libdir}/libctacatalogue.so
+%{_libdir}/libcta-embedded-catalogue-schema.so
 %{_libdir}/libctacataloguesqlite.so
 %{_libdir}/libctadropschemacmd.so
 %{_libdir}/libctaschemachecker.so

@@ -14,8 +14,6 @@
 #include "catalogue/MediaType.hpp"
 #include "catalogue/TapeDrivesCatalogueState.hpp"
 #include "catalogue/TapeItemWrittenPointer.hpp"
-#include "catalogue/rdbms/oracle/OracleCatalogue.hpp"
-#include "catalogue/schema/CurrentCatalogueSchemas.hpp"
 #include "common/dataStructures/DiskInstance.hpp"
 #include "common/dataStructures/LogicalLibrary.hpp"
 #include "common/dataStructures/MountPolicy.hpp"
@@ -543,49 +541,13 @@ public:
     const char* what() const noexcept { return "Failed to get scheduler"; }
   };
 
-#undef USE_ORACLE_CATALOGUE
-#ifdef USE_ORACLE_CATALOGUE
-  class OracleCatalogueExposingConnection : public cta::catalogue::OracleCatalogue {
-  public:
-    template<typename... Ts>
-    OracleCatalogueExposingConnection(Ts&... args) : cta::catalogue::OracleCatalogue(args...) {}
-
-    cta::rdbms::Conn getConn() { return m_connPool.getConn(); }
-  };
-#endif
-
   void SetUp() override {
     using namespace cta;
 
     const TapeSessionTestParam& param = GetParam();
     const uint64_t nbConns = 1;
     const uint64_t nbArchiveFileListingConns = 1;
-#ifdef USE_ORACLE_CATALOGUE
-    cta::rdbms::Login login = cta::rdbms::Login::parseFile("/etc/cta/cta-catalogue.conf");
-
-    m_catalogue = std::make_unique<OracleCatalogueExposingConnection>(m_dummyLog,
-                                                                      login,
-                                                                      nbConns,
-                                                                      nbArchiveFileListingConns,
-                                                                      maxTriesToConnect);
-    try {
-      // If we decide to create an oracle catalogue, we have to prepare it.
-      // This is a striped down version of CreateSchemaCmd.
-      OracleCatalogueExposingConnection& oracleCatalogue =
-        dynamic_cast<OracleCatalogueExposingConnection&>(*m_catalogue);
-      auto conn = oracleCatalogue.getConn();
-      for (auto& name : conn.getTableNames()) {
-        if (name == "CTA_CATALOGUE") {
-          throw cta::exception::Exception("In SetUp(): schema is already populated.");
-        }
-      }
-      cta::catalogue::OracleCatalogueSchema schema;
-      conn.executeNonQueries(schema.sql);
-    } catch (std::bad_cast&) {}
-#else
-    //m_catalogue = std::make_unique<catalogue::SchemaCreatingSqliteCatalogue>(m_tempSqliteFile.path(), nbConns);
     m_catalogue = std::make_unique<catalogue::InMemoryCatalogue>(m_dummyLog, nbConns, nbArchiveFileListingConns);
-#endif
     m_db = param.dbFactory.create(m_catalogue);
     // These tests exercise transfers, including single-file failures, as soon as work is queued.
     m_scheduler = std::make_unique<Scheduler>(*m_catalogue, *m_db, "schedulerBackendName", 1);
@@ -1167,7 +1129,6 @@ protected:
   const std::string s_vid = "TSTVID";  // We really need size <= 6 characters due to tape label format.
   const std::string s_mediaType = "LTO7M";
   const std::string s_vendor = "TestVendor";
-  //TempFile m_tempSqliteFile;
   // Destination directory created by SetUp() and removed by TearDown() for each test.
   char m_tmpDir[100] {};
 

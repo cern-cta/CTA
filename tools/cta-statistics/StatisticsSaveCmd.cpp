@@ -7,7 +7,7 @@
 
 #include "StatisticsService.hpp"
 #include "StatisticsServiceFactory.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "rdbms/ConnPool.hpp"
 
 #include <memory>
@@ -75,18 +75,17 @@ void StatisticsSaveCmd::verifyCmdLineArgs(const StatisticsSaveCmdLineArgs& cmdLi
 
 void StatisticsSaveCmd::checkCatalogueSchema(cta::rdbms::Conn* catalogueConn, cta::rdbms::Login::DbType dbType) const {
   // Check that the catalogue contains the table TAPE with the columns we need
-  cta::catalogue::SchemaChecker::Builder catalogueCheckerBuilder("catalogue", dbType, *catalogueConn);
-  std::unique_ptr<cta::catalogue::SchemaChecker> catalogueChecker = catalogueCheckerBuilder.build();
+  catalogue::SchemaChecker catalogueChecker("catalogue", dbType, *catalogueConn);
 
-  catalogue::SchemaCheckerResult result = catalogueChecker->checkTableContainsColumns("TAPE",
-                                                                                      {"NB_MASTER_FILES",
-                                                                                       "MASTER_DATA_IN_BYTES",
-                                                                                       "NB_COPY_NB_1",
-                                                                                       "COPY_NB_1_IN_BYTES",
-                                                                                       "NB_COPY_NB_GT_1",
-                                                                                       "COPY_NB_GT_1_IN_BYTES",
-                                                                                       "DIRTY"});
-  result += catalogueChecker->checkTableContainsColumns("TAPE_POOL", {"VIRTUAL_ORGANIZATION_ID"});
+  catalogue::SchemaCheckerResult result = catalogueChecker.checkTableContainsColumns("TAPE",
+                                                                                     {"NB_MASTER_FILES",
+                                                                                      "MASTER_DATA_IN_BYTES",
+                                                                                      "NB_COPY_NB_1",
+                                                                                      "COPY_NB_1_IN_BYTES",
+                                                                                      "NB_COPY_NB_GT_1",
+                                                                                      "COPY_NB_GT_1_IN_BYTES",
+                                                                                      "DIRTY"});
+  result += catalogueChecker.checkTableContainsColumns("TAPE_POOL", {"VIRTUAL_ORGANIZATION_ID"});
 
   if (result.getStatus() == catalogue::SchemaCheckerResult::Status::FAILED) {
     result.displayErrors(std::cerr);

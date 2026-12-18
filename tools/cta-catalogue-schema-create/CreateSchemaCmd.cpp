@@ -6,11 +6,11 @@
 #include "CreateSchemaCmd.hpp"
 
 #include "CreateSchemaCmdLineArgs.hpp"
-#include "catalogue/schema/CurrentCatalogueSchemas.hpp"
-#include "catalogue/schema/VersionedCatalogueSchemas.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/utils/utils.hpp"
+#include "embedded-catalogue-schema/CurrentCatalogueSchemas.hpp"
+#include "embedded-catalogue-schema/VersionedCatalogueSchemas.hpp"
 #include "rdbms/AutocommitMode.hpp"
 #include "rdbms/ConnPool.hpp"
 #include "rdbms/Login.hpp"

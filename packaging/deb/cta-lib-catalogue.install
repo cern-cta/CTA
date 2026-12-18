@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 usr/lib/*/libctacatalogue.so.*
+usr/lib/*/libcta-embedded-catalogue-schema.so.*
 usr/lib/*/libctacatalogueinmemory.so.*
 usr/lib/*/libctacataloguepostgres.so.*
 usr/lib/*/libctacataloguesqlite.so.*

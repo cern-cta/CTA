@@ -8,7 +8,7 @@ add_executable(cta-catalogue-schema-verify
   VerifySchemaCmdLineArgs.cpp
   VerifySchemaCmdMain.cpp)
 
-target_link_libraries(cta-catalogue-schema-verify ctacatalogue ctaschemachecker)
+target_link_libraries(cta-catalogue-schema-verify ctacatalogue cta-embedded-catalogue-schema ctaschemachecker)
 
 install(TARGETS cta-catalogue-schema-verify DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/cta-catalogue-schema-verify.1 DESTINATION ${CMAKE_INSTALL_MANDIR}/man1)

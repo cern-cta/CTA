@@ -78,6 +78,7 @@ set_property(TARGET ctaobjectstore PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctaobjectstore PROPERTY   VERSION "${CTA_LIBVERSION}")
 
 target_link_libraries(ctaobjectstore
+  cta-catalogue-headers
   rados
   cryptopp
   ctacommon

@@ -6,20 +6,35 @@
 #include "VerifySchemaCmd.hpp"
 
 #include "VerifySchemaCmdLineArgs.hpp"
-#include "catalogue/Catalogue.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
-#include "catalogue/SQLiteSchemaComparer.hpp"
-#include "catalogue/SQLiteSchemaInserter.hpp"
-#include "catalogue/SchemaChecker.hpp"
+#include "catalogue/schema/SchemaChecker.hpp"
 #include "common/exception/Exception.hpp"
-#include "common/log/DummyLogger.hpp"
-#include "rdbms/AutocommitMode.hpp"
+#include "embedded-catalogue-schema/CatalogueSchemaSql.hpp"
 #include "rdbms/ConnPool.hpp"
 
 #include <algorithm>
-#include <map>
+#include <iostream>
+#include <string_view>
 
 namespace cta::catalogue {
+
+namespace {
+
+std::string_view schemaDatabase(rdbms::Login::DbType database) {
+  switch (database) {
+    case rdbms::Login::DBTYPE_IN_MEMORY:
+    case rdbms::Login::DBTYPE_SQLITE:
+      return "sqlite";
+    case rdbms::Login::DBTYPE_POSTGRESQL:
+      return "postgres";
+    case rdbms::Login::DBTYPE_ORACLE:
+      return "oracle";
+    case rdbms::Login::DBTYPE_NONE:
+      throw exception::Exception("The database type should not be DBTYPE_NONE");
+  }
+  throw exception::Exception("Unknown database type: value=" + std::to_string(database));
+}
+
+}  // namespace
 
 //------------------------------------------------------------------------------
 // constructor
@@ -48,18 +63,22 @@ int VerifySchemaCmd::exceptionThrowingMain(const int argc, char* const* const ar
     return 1;
   }
 
-  SchemaChecker::Builder schemaCheckerBuilder("catalogue", login.dbType, conn);
-  std::unique_ptr<SchemaChecker> schemaChecker(
-    schemaCheckerBuilder.useMapStatementsReader().useSQLiteSchemaComparer().build());
+  SchemaChecker schemaChecker("catalogue", login.dbType, conn);
+  const auto version = schemaChecker.getCatalogueVersion();
+  std::cout << "Schema version : " << version << std::endl;
+  const auto* sql = CatalogueSchemaSql::find(version, schemaDatabase(login.dbType));
+  if (!sql) {
+    throw exception::Exception("No schema has been found for version number " + version);
+  }
 
-  SchemaCheckerResult result = schemaChecker->displayingCompareSchema(std::cout, std::cerr);
-  result += schemaChecker->warnParallelTables();
-  result += schemaChecker->warnSchemaUpgrading();
-  result += schemaChecker->warnProcedures();
-  result += schemaChecker->warnSynonyms();
-  result += schemaChecker->warnTypes();
-  result += schemaChecker->warnErrorLoggingTables();
-  result += schemaChecker->warnMissingIndexes();
+  SchemaCheckerResult result = schemaChecker.displayingCompareSchema(*sql, std::cout, std::cerr);
+  result += schemaChecker.warnParallelTables();
+  result += schemaChecker.warnSchemaUpgrading();
+  result += schemaChecker.warnProcedures();
+  result += schemaChecker.warnSynonyms();
+  result += schemaChecker.warnTypes();
+  result += schemaChecker.warnErrorLoggingTables();
+  result += schemaChecker.warnMissingIndexes();
   result.displayWarnings(std::cout);
   if (result.getStatus() == SchemaCheckerResult::Status::FAILED && isUpgrading(&conn)) {
     return 2;
