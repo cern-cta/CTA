@@ -13,7 +13,7 @@
 #include <chrono>
 #include <ctime>
 #include <gtest/gtest.h>
-#include <jwt-cpp/jwt.h>
+#include <jwt-cpp/traits/nlohmann-json/defaults.h>
 #include <optional>
 #include <string>
 #include <vector>
@@ -166,7 +166,7 @@ std::string createTestJwt(bool expired, const std::string& kid, const std::strin
                  .set_payload_claim("exp",
                                     jwt::claim(std::chrono::system_clock::now()
                                                + (expired ? -std::chrono::minutes(60) : std::chrono::minutes(60))))
-                 .set_payload_claim("gen", jwt::claim(picojson::value(static_cast<int64_t>(gen))))
+                 .set_payload_claim("gen", jwt::claim(nlohmann::json(gen)))
                  .set_header_claim("kid", jwt::claim(kid))
                  .set_payload_claim("sub", jwt::claim(std::string("subjectClaim")))
                  .set_payload_claim("aud", jwt::claim(std::string("test-audience")))
@@ -315,7 +315,7 @@ TEST_F(ValidateJwtTestFixture, BadTokenMissingExp) {
                         .set_issuer("test")
                         .set_payload_claim("jti", jwt::claim(std::string("test-jti")))
                         .set_header_claim("kid", jwt::claim(std::string("test-kid")))
-                        .set_payload_claim("gen", jwt::claim(picojson::value(static_cast<int64_t>(1))))
+                        .set_payload_claim("gen", jwt::claim(nlohmann::json(1)))
                         .set_payload_claim("sub", jwt::claim(std::string("subjectClaim")))
                         .set_payload_claim("aud", jwt::claim(std::string("test-audience")))
                         .sign(jwt::algorithm::rs256("", rsa_priv_key, "", ""));
@@ -389,7 +389,7 @@ TEST_F(ValidateJwtTestFixture, BadTokenMissingSub) {
       .set_issuer("test")
       .set_payload_claim("jti", jwt::claim(std::string("test-jti")))
       .set_payload_claim("exp", jwt::claim(std::chrono::system_clock::now() + std::chrono::minutes(60)))
-      .set_payload_claim("gen", jwt::claim(picojson::value(static_cast<int64_t>(1))))
+      .set_payload_claim("gen", jwt::claim(nlohmann::json(1)))
       .set_header_claim("kid", jwt::claim(std::string("test-kid")))
       .set_payload_claim("aud", jwt::claim(std::string("test-audience")))
       .sign(jwt::algorithm::rs256("", rsa_priv_key, "", ""));
@@ -630,7 +630,7 @@ TEST_F(ValidateJwtTestFixture, TokenWithMatchingAudienceIsValid) {
       .set_issuer("test")
       .set_payload_claim("jti", jwt::claim(std::string("test-jti")))
       .set_payload_claim("exp", jwt::claim(std::chrono::system_clock::now() + std::chrono::minutes(60)))
-      .set_payload_claim("gen", jwt::claim(picojson::value(static_cast<int64_t>(0))))
+      .set_payload_claim("gen", jwt::claim(nlohmann::json(0)))
       .set_header_claim("kid", jwt::claim(std::string("test-kid")))
       .set_payload_claim("sub", jwt::claim(std::string("subjectClaim")))
       .set_payload_claim("aud", jwt::claim(std::string("cta-frontend")))

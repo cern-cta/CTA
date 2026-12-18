@@ -6,6 +6,7 @@
 #include "Statistics.hpp"
 
 #include <chrono>
+#include <nlohmann/json.hpp>
 
 namespace cta::statistics {
 
@@ -72,33 +73,29 @@ std::unique_ptr<Statistics> Statistics::Builder::build(cta::rdbms::Rset* rset) {
 }
 
 std::ostream& operator<<(std::ostream& stream, const Statistics& stats) {
-  stream << "{"
-         << "\"statisticsPerVo\": [";
-  const auto& allVoStatistics = stats.getAllVOStatistics();
-  uint64_t nbElementsVoStatistics = allVoStatistics.size();
-  uint64_t i = 0;
-  for (auto& [voName, stat] : allVoStatistics) {
-    stream << "{"
-           << "\"vo\": \"" << voName << "\","
-           << "\"nbMasterFiles\": " << stat.nbMasterFiles << ","
-           << "\"masterDataInBytes\": " << stat.masterDataInBytes << ","
-           << "\"nbCopyNb1\": " << stat.nbCopyNb1 << ","
-           << "\"copyNb1InBytes\": " << stat.copyNb1InBytes << ","
-           << "\"nbCopyNbGt1\": " << stat.nbCopyNbGt1 << ","
-           << "\"copyNbGt1InBytes\": " << stat.copyNbGt1InBytes << "}";
-    if (++i < nbElementsVoStatistics) {
-      stream << ",";
-    }
+  using Json = nlohmann::ordered_json;
+  auto perVo = Json::array();
+  for (const auto& [voName, stat] : stats.getAllVOStatistics()) {
+    perVo.push_back({
+      {"vo",                voName                },
+      {"nbMasterFiles",     stat.nbMasterFiles    },
+      {"masterDataInBytes", stat.masterDataInBytes},
+      {"nbCopyNb1",         stat.nbCopyNb1        },
+      {"copyNb1InBytes",    stat.copyNb1InBytes   },
+      {"nbCopyNbGt1",       stat.nbCopyNbGt1      },
+      {"copyNbGt1InBytes",  stat.copyNbGt1InBytes }
+    });
   }
-  stream << "],"
-         << "\"totalFiles\": " << stats.getTotalFiles() << ","
-         << "\"totalBytes\": " << stats.getTotalBytes() << ","
-         << "\"totalFilesCopyNb1\": " << stats.getTotalFilesCopyNb1() << ","
-         << "\"totalBytesCopyNb1\": " << stats.getTotalBytesCopyNb1() << ","
-         << "\"totalFilesCopyNbGt1\": " << stats.getTotalFilesCopyNbGt1() << ","
-         << "\"totalBytesCopyNbGt1\": " << stats.getTotalBytesCopyNbGt1() << ","
-         << "\"updateTime\": " << stats.getUpdateTime() << "}";
-  return stream;
+  return stream << Json {
+           {"statisticsPerVo",     std::move(perVo)              },
+           {"totalFiles",          stats.getTotalFiles()         },
+           {"totalBytes",          stats.getTotalBytes()         },
+           {"totalFilesCopyNb1",   stats.getTotalFilesCopyNb1()  },
+           {"totalBytesCopyNb1",   stats.getTotalBytesCopyNb1()  },
+           {"totalFilesCopyNbGt1", stats.getTotalFilesCopyNbGt1()},
+           {"totalBytesCopyNbGt1", stats.getTotalBytesCopyNbGt1()},
+           {"updateTime",          stats.getUpdateTime()         }
+  };
 }
 
 }  // namespace cta::statistics

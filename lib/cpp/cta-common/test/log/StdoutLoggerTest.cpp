@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 #include <iostream>
-#include <json-c/json.h>
+#include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -40,15 +40,6 @@ std::vector<std::string> splitLines(const std::string& text) {
   return lines;
 }
 
-bool isValidJson(const std::string& line) {
-  json_object* obj = json_tokener_parse(line.c_str());
-  if (obj == nullptr) {
-    return false;
-  }
-  json_object_put(obj);
-  return true;
-}
-
 TEST(cta_log_StdoutLogger, basicTest) {
   std::string jat = "Just a test";
   std::string output;
@@ -74,7 +65,7 @@ TEST(cta_log_StdoutLogger, jsonFormat) {
   }
   const auto lines = splitLines(output);
   ASSERT_EQ(1, lines.size());
-  ASSERT_TRUE(isValidJson(lines.front())) << lines.front();
+  ASSERT_TRUE(nlohmann::json::accept(lines.front())) << lines.front();
 }
 
 TEST(cta_log_StdoutLogger, concurrentJsonLinesDoNotInterleave) {
@@ -103,7 +94,7 @@ TEST(cta_log_StdoutLogger, concurrentJsonLinesDoNotInterleave) {
   const auto lines = splitLines(output);
   ASSERT_EQ(nbThreads * nbMsgsPerThread, lines.size());
   for (const auto& line : lines) {
-    ASSERT_TRUE(isValidJson(line)) << line;
+    ASSERT_TRUE(nlohmann::json::accept(line)) << line;
   }
 }
 

@@ -15,7 +15,8 @@ add_library(ctatapeddrive
 )
 # Cleanup records session state without depending on the session orchestration library.
 target_link_libraries(ctatapeddrive
-  ctacommon
+  PRIVATE nlohmann_json::nlohmann_json
+  PUBLIC ctacommon
   ctascsi
   ctacatalogue
   cta-mediachanger-client
