@@ -48,6 +48,18 @@ Retrieved files and bytes are counted from the completed retrieve rows; a user-p
 
 The retrieve-to-archive transform and its progress update commit in one transaction, and the progress statement locks the tracking row `FOR NO KEY UPDATE`: the same transaction's child-queue inserts hold `FOR KEY SHARE` locks on that row through their foreign keys, which `FOR UPDATE` conflicts with, so two workers on the same repack request would deadlock.
 
+When a copy of a multi-copy file fails permanently, the whole group is swept, which can include a
+sibling copy that already reached tape and the catalogue. Counting every swept row as a failure
+would keep the totals balanced but misreport what happened, so the swept rows are counted by what
+each one actually did: failures against the failure counters, successes against the archived ones.
+The per-tape breakdown is credited in the same transaction, so it cannot disagree with the
+request-wide total.
+
+On the retrieve side a failed recall prevents one archive job *per destination copy*, and the
+request's archive total was counted per copy at expansion, so the prevented-request counter is
+credited per copy too. Crediting it per file instead would leave a failed multi-copy recall
+permanently short of completeness.
+
 A per-file subrequest creation failure only increments the request's failure counters. Check `FAILED_TO_CREATE_ARCHIVE_REQ` when testing expansion, since the expansion call returns normally after recording it.
 
 ## Cancellation

@@ -14,19 +14,13 @@
 namespace cta::schedulerdb::postgres {
 
 uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::string& vid) {
-  // Cancels a repack request in ANY state, a running one included: deleting the tracking row lets
-  // the ON DELETE CASCADE foreign keys remove every row in the REPACK_* queue tables. A live
-  // session's later statements against the deleted jobs match nothing and are tolerated (see the
-  // caller). Buffer files are deliberately not removed; see the buffer lifecycle documentation.
+  // Deleting the tracking row is the cancel: ON DELETE CASCADE removes the request's rows from the
+  // REPACK_* queue tables, in any state, a running request included. A live session's later
+  // statements then match nothing, which its caller tolerates. Buffer files are left in place.
   //
-  // No lock pre-ordering here, by choice. The report sweeps take {queue rows, tracking row,
-  // destination statistics}, while this cascade reaches the queue rows only after the tracking row,
-  // so a cancel racing a sweep on the same request can deadlock and Postgres aborts one side. Both
-  // sides recover: this is a synchronous, single VID admin command the operator re runs, and a
-  // losing sweep batch rolls back whole and is re picked on the next maintd cycle. Pre locking the
-  // request's rows first would cost locks proportional to the request size on every cancel and
-  // still could not prevent the race, since jobs move between queue tables while such a pre lock
-  // walks them.
+  // This takes no locks ahead of the cascade, so it can deadlock with a concurrent report sweep.
+  // That is accepted rather than prevented, because both sides recover
+  // (docs: pgsched repack-workflows.md, "Cancellation").
   const char* const sql = R"SQL(
     DELETE FROM REPACK_REQUEST_TRACKING
     WHERE

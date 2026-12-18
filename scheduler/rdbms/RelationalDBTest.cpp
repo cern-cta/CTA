@@ -559,11 +559,10 @@ TEST_P(RelationalDBTest, createArchiveMountCarriesThePoolVoForUserArchives) {
   EXPECT_EQ("userPoolVo", optDrive->nextVo.value_or(""));
 }
 
-// Regression test: a mount busy reporting an already-fetched batch must not look inactive to
-// the dead-mount reclaim routine for not having fetched new work recently -
-// refreshMountLivenessHeartbeat() must also run on report, not just on fetch. Before the fix,
-// the window between a file being written and the report's commit let the reclaim routine
-// grab and re-queue the job, causing a duplicate re-transfer.
+// A mount busy reporting an already-fetched batch must not look inactive to the dead-mount reclaim
+// routine merely for not having fetched new work recently, so refreshMountLivenessHeartbeat() runs
+// on report as well as on fetch. Without that, the window between writing a file and committing its
+// report is long enough for the reclaim routine to grab and re-queue the job, re-transferring it.
 TEST_P(RelationalDBTest, archiveMountHeartbeatRefreshedOnReportNotJustFetch) {
   using namespace cta;
 
