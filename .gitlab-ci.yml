@@ -173,12 +173,6 @@ variables:
   # Keep pip resolution for the standalone documentation requirements.
   DS_PIP_MANIFEST_FILE_NAME_PATTERN: "requirements.txt"
 
-  IMAGE_PLATFORM: "$[[ inputs.platform ]]"
-  IMAGE_VARIANT: >-
-    $[[ inputs.platform ]] / $SCHEDULER_TYPE / Oracle $ENABLE_ORACLE_SUPPORT /
-    $[[ inputs.cmake-build-type ]] / $[[ inputs.analysis ]] /
-    internal $[[ inputs.enable-internal-repos ]] / telemetry $[[ inputs.compile-with-extra-telemetry ]]
-
   # Pipeline images
   # Updated by the weekly UPDATE_PIPELINE_IMAGES pipeline after every image has been built successfully
   PIPELINE_IMAGE_VERSION: "2026-12-19-16806786"

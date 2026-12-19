@@ -14,6 +14,8 @@ from ci.release.src.gitlab_api import GitLabAPIError
 from ci.report import images, pipeline
 from ci.report.images import MIB
 
+BUILD = {"platform": "el9", "backend": "objectstore"}
+
 
 def test_gate_covers_production_matrix_and_publication() -> None:
     build = Path(".gitlab/ci/build-image.gitlab-ci.yml")
@@ -34,7 +36,9 @@ def taped_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("DOCKER_PIPELINE_REGISTRY_PREFIX", "cta/test")
     monkeypatch.setenv("CI_COMMIT_SHORT_SHA", "abc")
-    monkeypatch.setenv("IMAGE_VARIANT", "el9")
+    monkeypatch.setenv("PLATFORM", "el9")
+    monkeypatch.setenv("SCHEDULER_TYPE", "objectstore")
+    monkeypatch.setenv("ENABLE_ORACLE_SUPPORT", "true")
     monkeypatch.setattr(images, "BUDGETS", Path("test.json"))
     images.BUDGETS.write_text('{"cta-taped": 2}')
     images.METRICS.mkdir()
@@ -46,8 +50,9 @@ def taped_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_budget_boundary_preserves_report(taped_metrics: None, extra: int, exit_code: int) -> None:
     with patch.object(images, "manifest", return_value={"layers": [{"size": MIB}, {"size": MIB + extra}]}):
         assert images.main() == exit_code
-    result = json.loads(images.RESULT.read_text())["images"]
-    assert result["cta-taped"] == {"bytes": 2 * MIB + extra, "local": "10 MB", "budget_mib": 2}
+    result = json.loads(images.RESULT.read_text())
+    assert result["build"] == BUILD
+    assert result["images"]["cta-taped"] == {"bytes": 2 * MIB + extra, "local": "10 MB", "budget_mib": 2}
 
 
 def test_missing_budget_preserves_other_measurements(taped_metrics: None, capsys: pytest.CaptureFixture[str]) -> None:
@@ -58,10 +63,8 @@ def test_missing_budget_preserves_other_measurements(taped_metrics: None, capsys
     assert set(json.loads(images.RESULT.read_text())["images"]) == {"cta-taped"}
 
 
-def test_missing_measurement_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("CI_COMMIT_SHORT_SHA", "abc")
-    monkeypatch.setenv("IMAGE_VARIANT", "el9")
+def test_missing_measurement_fails(taped_metrics: None) -> None:
+    (images.METRICS / "cta-taped.digest").unlink()
     assert images.main() == 1
 
 
@@ -82,13 +85,14 @@ def test_registry_uses_pushed_digest(monkeypatch: pytest.MonkeyPatch) -> None:
     request.assert_called_with("registry.example", f"/v2/cta/test/manifests/{digest}", "Bearer temporary")
 
 
-def test_baseline_requires_matching_variant() -> None:
+@pytest.mark.parametrize(("field", "value"), [("platform", "el10"), ("backend", "pgall")])
+def test_baseline_requires_matching_build(field: str, value: str) -> None:
     api = MagicMock()
-    api.get.return_value = {"variant": "el10"}
-    assert pipeline.baseline(api, "release/6", "el9") is None
+    api.get.return_value = {"build": {**BUILD, field: value}}
+    assert pipeline.baseline(api, "release/6", BUILD) is None
     api.get.assert_called_once_with("jobs/artifacts/release%2F6/raw/images.json", {"job": "check-image-sizes"})
     api.get.side_effect = GitLabAPIError("missing", 404)
-    assert pipeline.baseline(api, "main", "el9") is None
+    assert pipeline.baseline(api, "main", BUILD) is None
 
 
 def test_report_waits_only_for_automatic_pipeline_images() -> None:
@@ -206,9 +210,6 @@ def test_new_parent_resets_all_sections_even_when_child_finishes_first(report_en
 def report_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("CI_PIPELINE_ID", "12")
-    monkeypatch.setenv("IMAGE_PLATFORM", "el9")
-    monkeypatch.setenv("SCHEDULER_TYPE", "objectstore")
-    monkeypatch.setenv("ENABLE_ORACLE_SUPPORT", "true")
     monkeypatch.setenv("CI_PIPELINE_URL", "https://gitlab.example/12")
     monkeypatch.setenv("CI_PROJECT_URL", "https://gitlab.example/cta")
     monkeypatch.setenv("CI_COMMIT_SHA", "abcdef12" * 5)
@@ -223,11 +224,9 @@ def report_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_child_updates_only_its_variant(report_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CI_PIPELINE_SOURCE", "parent_pipeline")
     monkeypatch.setenv("CTA_REPORT_PARENT_ID", "10")
-    monkeypatch.setenv("IMAGE_PLATFORM", "debian13")
-    monkeypatch.setenv("SCHEDULER_TYPE", "pgsched")
-    monkeypatch.setenv("ENABLE_ORACLE_SUPPORT", "false")
+    build = {"platform": "debian13", "backend": "pgall"}
     image = {"bytes": 100 * MIB, "local": "300 MB", "budget_mib": 250}
-    images.RESULT.write_text(json.dumps({"variant": "debian13", "images": {"cta-taped": image}}))
+    images.RESULT.write_text(json.dumps({"build": build, "images": {"cta-taped": image}}))
     parent = pipeline.merge_comment("", 10, 10, {"el9.objectstore": "EL9", "ci": "shared images"})
     with patch.object(pipeline, "GitLabAPI") as client:
         api = client.return_value
@@ -252,8 +251,8 @@ def test_mr_report_preserves_ci_images(
     monkeypatch.setenv("CI_PIPELINE_SOURCE", "merge_request_event")
     monkeypatch.setenv("CI_MERGE_REQUEST_TARGET_BRANCH_NAME", branch)
     image = {"bytes": 110 * MIB, "local": "300 MB", "budget_mib": 100}
-    images.RESULT.write_text(json.dumps({"variant": "el9", "images": {"cta-taped": image}}))
-    previous = {"variant": "el9", "commit": "abc", "images": {"cta-taped": {"bytes": 80 * MIB}}}
+    images.RESULT.write_text(json.dumps({"build": BUILD, "images": {"cta-taped": image}}))
+    previous = {"build": BUILD, "commit": "abc", "images": {"cta-taped": {"bytes": 80 * MIB}}}
     directory = Path("pipeline-images")
     directory.mkdir()
     (directory / "42.json").write_text(json.dumps({"name": "cta-ci-build.el9", "local": "3.12 GB"}))

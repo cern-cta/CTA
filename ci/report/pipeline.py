@@ -13,7 +13,6 @@ from urllib.parse import quote
 
 from ci.release.src.gitlab_api import GitLabAPI, GitLabAPIError
 from ci.report.images import MIB, RESULT
-from scripts.build.cta_version import build_variant
 
 MARKER = "<!-- cta-pipeline-report -->"
 TITLE = "📊 CTA pipeline report"
@@ -23,14 +22,14 @@ BLOCK = re.compile(r"<!-- section ([\w.]+) (\d+) -->\n(.*?)\n<!-- end section --
 REPORT = Path("pipeline-report.md")
 
 
-def baseline(api: GitLabAPI, branch: str, variant: str) -> dict[str, Any] | None:
+def baseline(api: GitLabAPI, branch: str, build: dict[str, str]) -> dict[str, Any] | None:
     try:
         data = api.get(f"jobs/artifacts/{quote(branch, safe='')}/raw/{RESULT}", {"job": "check-image-sizes"})
     except GitLabAPIError as error:
         if error.status_code != 404:
             print(f"Could not load image baseline for {branch}: {error}")
         return None
-    return {**data, "branch": branch} if data["variant"] == variant else None
+    return {**data, "branch": branch} if data.get("build") == build else None
 
 
 @dataclass
@@ -149,11 +148,12 @@ def collect_sections(api: GitLabAPI | None, pipeline_id: int, parent_id: int) ->
     sections: dict[str, Section] = {}
     current = json.loads(RESULT.read_text()) if RESULT.exists() else None
     if current and current["images"]:
-        previous = baseline(api, os.environ["CI_MERGE_REQUEST_TARGET_BRANCH_NAME"], current["variant"]) if api else None
-        platform = os.environ["IMAGE_PLATFORM"]
-        variant = build_variant(os.environ["SCHEDULER_TYPE"], os.environ["ENABLE_ORACLE_SUPPORT"]) or "objectstore"
-        title = f"CTA images ({PLATFORMS[platform]}, {variant})"
-        sections[f"{platform}.{variant}"] = image_table(current, previous, title)
+        build = current["build"]
+        previous = baseline(api, os.environ["CI_MERGE_REQUEST_TARGET_BRANCH_NAME"], build) if api else None
+        platform = build["platform"]
+        backend = build["backend"]
+        title = f"CTA images ({PLATFORMS[platform]}, {backend})"
+        sections[f"{platform}.{backend}"] = image_table(current, previous, title)
 
     if pipeline_id != parent_id:
         return sections

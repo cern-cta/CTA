@@ -13,14 +13,6 @@ spec:
 #  Image build / publish configuration
 # =========================================================================
 
-.production-image-targets: &production-image-targets
-  - cta-taped
-  - cta-rmcd
-  - cta-maintd
-  - cta-admin-api
-  - cta-workflow-api
-  - cta-tools
-
 .buildah:
   image:
     name: $IMAGE_DOCKER_IMAGE_BUILDER
@@ -31,6 +23,7 @@ spec:
     REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/docker/registries.conf"
   before_script:
     - !reference [.merge-train-guard, before_script]
+    - source ci/utils/buildah.sh
     # Configure storage. See https://gitlab.cern.ch/gitlabci-examples/build_docker_image/-/blob/fce98393aab8f3ffca3b8449036ccb02275c8a46/.gitlab-ci.yml#L19
     - mkdir -p "${CONTAINER_STORAGE}" ~/.config/containers
     - |
@@ -67,39 +60,12 @@ spec:
         -u "$DEST_REGISTRY_USERNAME" \
         --password-stdin \
         "$DOCKER_IMAGE_REGISTRY"
-    # Oracle packages are not allowed in public images. Refuse to publish an image containing any.
-    - |
-      check_oracle_packages_for_public_image() {
-        local image_ref="$1"
-        local private_prefix="${DOCKER_IMAGE_REGISTRY}/${DOCKER_PIPELINE_REGISTRY_PREFIX}/"
-        local allowed_prefix
-        for allowed_prefix in "$private_prefix" $ORACLE_PACKAGE_REGISTRY_WHITELIST; do
-          if [[ "$image_ref" == "$allowed_prefix"* ]]; then
-            echo "Skipping Oracle package check for whitelisted image destination: ${image_ref}"
-            return
-          fi
-        done
-
-        local check_container installed_packages oracle_packages check_status=0
-        check_container="$(buildah from "$image_ref")"
-        installed_packages="$(buildah run "$check_container" -- sh -c \
-          'if command -v rpm >/dev/null 2>&1; then rpm -qa;
-           elif command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W;
-           else echo "Cannot inspect installed packages" >&2; exit 1; fi')" || check_status=$?
-        buildah rm "$check_container"
-        if (( check_status != 0 )); then return "$check_status"; fi
-        if oracle_packages="$(grep -Ei '(oracle|occi)' <<< "$installed_packages")"; then
-          echo "Refusing to publish an image containing Oracle-related packages:"
-          echo "$oracle_packages"
-          return 1
-        fi
-      }
 
 # =========================================================================
 #  Build CTA Images
 # =========================================================================
 
-.build-cta-image:
+build-cta-images:
   extends: .build-image
   stage: build:image
   needs:
@@ -118,7 +84,7 @@ spec:
       when: never
     - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
       when: never
-      # Debug is manual for merge requests as it's quite large. However, build automatically in other cases
+    # Build the large debug image on demand in merge requests.
     - if: '$TARGET_NAME == "cta-debug" && $CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
       allow_failure: true
@@ -200,12 +166,15 @@ spec:
     paths:
       # Cache package mounts only, not temporary images or the overlay storage database.
       - .buildah-tmp/buildah-cache-*/
-
-build-cta-images:
-  extends: .build-cta-image
   parallel:
     matrix:
-      - TARGET_NAME: *production-image-targets
+      - TARGET_NAME: &production-image-targets
+          - cta-taped
+          - cta-rmcd
+          - cta-maintd
+          - cta-admin-api
+          - cta-workflow-api
+          - cta-tools
       - TARGET_NAME: [cta-debug]
 
 check-image-sizes:
@@ -226,6 +195,7 @@ check-image-sizes:
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
+    PLATFORM: "$[[ inputs.platform ]]"
   script:
     - python3 -m ci.report.images
   artifacts:
@@ -238,9 +208,23 @@ check-image-sizes:
 #  Build Pipeline Images
 # =========================================================================
 
-build-pipeline-images-local:
-  extends: .buildah
+.pipeline-image:
   stage: build:image
+  artifacts:
+    expire_in: 30 days
+    paths:
+      - pipeline-images/
+  parallel:
+    matrix:
+      - IMAGE_SCOPE: "shared"
+        IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
+      # Add one platform entry and its docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
+      - IMAGE_SCOPE: "platform"
+        PLATFORM: ["el9", "el10", "debian13"]
+        IMAGE_KIND: ["build", "test"]
+
+build-pipeline-images-local:
+  extends: [.buildah, .pipeline-image]
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -283,41 +267,7 @@ build-pipeline-images-local:
       - GET_SOURCES_ATTEMPTS
       - FF_TIMESTAMPS
   script:
-    - &pipeline-image-inputs |
-      case "$IMAGE_SCOPE" in
-        shared)
-          DOCKERFILE="docker/pipeline/${IMAGE_KIND}.Dockerfile"
-          TAG_SUFFIX=""
-          ;;
-        platform)
-          DOCKERFILE="docker/cta/${PLATFORM}/${IMAGE_KIND}.Dockerfile"
-          TAG_SUFFIX=".${PLATFORM}"
-          ;;
-        *)
-          echo "Unsupported pipeline image scope: ${IMAGE_SCOPE}"
-          exit 1
-          ;;
-      esac
-      IMAGE_NAME="cta-ci-${IMAGE_KIND}"
-    - IMAGE_REF="localhost/${IMAGE_NAME}:check${TAG_SUFFIX}"
-    - &build-pipeline-image buildah bud --file "$DOCKERFILE" --tag "$IMAGE_REF" "$CI_PROJECT_DIR"
-    - &record-pipeline-size |
-      mkdir -p pipeline-images
-      size="$(buildah images --format '{{.Size}}' "$IMAGE_REF")"
-      echo "$IMAGE_NAME$TAG_SUFFIX $size"
-      printf '{"name":"%s","local":"%s"}\n' "$IMAGE_NAME$TAG_SUFFIX" "$size" > "pipeline-images/$CI_JOB_ID.json"
-  artifacts: &pipeline-image-sizes
-    expire_in: 30 days
-    paths:
-      - pipeline-images/
-  parallel: &pipeline-images
-    matrix:
-      - IMAGE_SCOPE: "shared"
-        IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
-      # Add one platform entry and its docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
-      - IMAGE_SCOPE: "platform"
-        PLATFORM: ["el9", "el10", "debian13"]
-        IMAGE_KIND: ["build", "test"]
+    - build_pipeline_image local
 
 # Keep optional builds out of the matrix that report-pipeline waits for.
 build-pipeline-images-manual:
@@ -340,8 +290,7 @@ build-pipeline-images-manual:
     - when: manual
 
 build-pipeline-images:
-  extends: .build-image
-  stage: build:image
+  extends: [.build-image, .pipeline-image]
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -353,20 +302,4 @@ build-pipeline-images:
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
   script:
-    - *pipeline-image-inputs
-    - IMAGE_TAG="${NEW_PIPELINE_IMAGE_VERSION:?Missing pipeline image version}${TAG_SUFFIX}"
-    - IMAGE_REF="${DOCKER_IMAGE_REGISTRY}/${DOCKER_PUBLIC_REGISTRY_PREFIX}/container_registry/${IMAGE_NAME}:${IMAGE_TAG}"
-    - |
-      case "$IMAGE_REF" in
-        gitlab-registry.cern.ch/cta/public_registry/container_registry/cta-ci-*:* ) ;;
-        *)
-          echo "Refusing to push pipeline image to non-whitelisted registry: ${IMAGE_REF}"
-          exit 1
-          ;;
-      esac
-    - *build-pipeline-image
-    - if [[ "$IMAGE_SCOPE" == "platform" ]]; then check_oracle_packages_for_public_image "$IMAGE_REF"; fi
-    - buildah push "$IMAGE_REF"
-    - *record-pipeline-size
-  artifacts: *pipeline-image-sizes
-  parallel: *pipeline-images
+    - build_pipeline_image publish

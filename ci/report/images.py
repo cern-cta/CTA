@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode, urlsplit
 
+from scripts.build.cta_version import build_variant
+
 MIB = 1024**2
 BUDGETS = Path(__file__).with_name("budgets.json")
 METRICS = Path("image-metrics")
@@ -82,7 +84,11 @@ def main() -> int:
     if missing := budgets.keys() - images.keys():
         print(f"Missing production measurements: {', '.join(sorted(missing))}")
         failed = True
-    result = {"variant": os.environ["IMAGE_VARIANT"], "commit": os.environ["CI_COMMIT_SHORT_SHA"], "images": images}
+    build = {
+        "platform": os.environ["PLATFORM"],
+        "backend": build_variant(os.environ["SCHEDULER_TYPE"], os.environ["ENABLE_ORACLE_SUPPORT"]) or "objectstore",
+    }
+    result = {"build": build, "commit": os.environ["CI_COMMIT_SHORT_SHA"], "images": images}
     RESULT.write_text(json.dumps(result, indent=2))
     return int(failed)
 
