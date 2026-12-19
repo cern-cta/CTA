@@ -448,12 +448,24 @@ def test_archive_metadata_ends_up_in_eos_report(
     )
     _assert_empty_response(upload_response, "Archive metadata upload")
 
-    # EOS flushes the report asynchronously. Search in the pod instead of copying the whole daily report.
+    # EOS records the opaque base64 value verbatim so CTA scheduling metadata can be audited.
+    # The report is flushed asynchronously. Poll in the pod to avoid copying the whole daily report.
     report_file = eos_mgm.get_report_file_path()
     field = f"archivemetadata={archive_metadata_b64}"
     print(f"Waiting for {field} in {report_file}")
     command = f"grep -Fq -- {shlex.quote(field)} {shlex.quote(str(report_file))}"
-    wait_for_condition(lambda: eos_mgm.exec(command, throw_on_failure=False).success)
+    last_error = ""
+
+    def report_contains_metadata() -> bool:
+        nonlocal last_error
+        result = eos_mgm.exec(command, capture_output=True, throw_on_failure=False)
+        last_error = result.stderr.strip()
+        return result.success
+
+    try:
+        wait_for_condition(report_contains_metadata)
+    except TimeoutError as error:
+        pytest.fail(f"Missing {field} in {report_file}: {last_error or error}")
 
 
 def test_stage_poll_and_release(

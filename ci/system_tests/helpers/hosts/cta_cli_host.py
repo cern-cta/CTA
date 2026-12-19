@@ -34,7 +34,7 @@ class CtaCliHost(RemoteHost):
         print(f"Waiting for drives {drive_name} to be {desired_status}")
         for _ in range(timeout):
             drives_info = json.loads(self.exec_with_output(f"cta-admin --json drive ls '{drive_name}'"))
-            if not any(drive["driveStatus"] != desired_status for drive in drives_info):
+            if drives_info and all(drive["driveStatus"] == desired_status for drive in drives_info):
                 print(f"Drives {drive_name} are set {desired_status}")
                 return
             time.sleep(1)
@@ -95,8 +95,9 @@ class CtaCliHost(RemoteHost):
         return [tape for tape in tape_ls_json if not tape.get("full", False)]
 
     def _written_tapes(self) -> list[dict[str, Any]]:
-        # Skip unwritten and reclaimed tapes with zero last fSeq. Positive counters can outlive moved files,
-        # so still check the current tape-file rows before selecting a VID.
+        # A zero last fSeq rules out unwritten and reclaimed tapes.
+        # TAPE.NB_MASTER_FILES and TAPE.DATA_IN_BYTES are cumulative and can stay positive after repack.
+        # Callers must check TAPE_FILE for the files still on each candidate tape.
         tapes = json.loads(self.exec_with_output("cta-admin --json tape ls --all"))
         return [tape for tape in tapes if int(tape["lastFseq"]) > 0]
 
@@ -108,8 +109,11 @@ class CtaCliHost(RemoteHost):
         raise RuntimeError("Failed to find a VID to repack")
 
     def get_first_vid_with_single_copy_files(self, min_files: int = 1) -> str:
-        """Find a tape with enough live files, none replicated on another tape."""
-        # Count copies with one listing per tape. A separate lookup per archive ID takes minutes.
+        """Return the first active VID with at least `min_files` live files, each with exactly one copy.
+
+        Each tape-file row represents one copy, so counting archive IDs across all tapes gives the copy counts.
+        One `tf ls` per archive ID took minutes on a 2000-file tape.
+        """
         files_per_vid: dict[str, list[str]] = {}
         copy_count: Counter[str] = Counter()
         for tape in self._written_tapes():
@@ -254,6 +258,7 @@ class CtaCliHost(RemoteHost):
                 try:
                     repack_json = json.loads(self.exec_with_output(f"cta-admin --json re ls --vid {vid}"))
                 except json.JSONDecodeError:
+                    # The CLI can return empty output before the request becomes visible.
                     repack_json = []
                 if repack_json:
                     last_expanded_fseq = repack_json[0]["lastExpandedFseq"]

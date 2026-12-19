@@ -213,9 +213,12 @@ delete_instance() {
 
   log_task "Deleting CTA instance ${namespace}..."
   # Remove controllers before their pods so replacements cannot start with the chart's full grace period.
+  # Delete Deployments before ReplicaSets to prevent the Deployments from recreating them.
   kubectl delete deployments,statefulsets,jobs,replicasets --all -n "${namespace}" --cascade=orphan >/dev/null
 
   # Let pods stop and claims detach during the namespace controller's initial delay.
+  # For pods still terminating at its first check, the controller estimates the wait from the pod spec's
+  # terminationGracePeriodSeconds even when --now shortened the grace period. It resyncs after half that estimate.
   # Never force pod deletion. Wait for the namespace to disappear before reusing tape devices or reclaiming PVs.
   kubectl delete pods --all -n "${namespace}" --now --wait=false >/dev/null \
     || log_warn "Could not delete all pods in ${namespace}; continuing with namespace deletion."

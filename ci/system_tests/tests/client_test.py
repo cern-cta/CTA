@@ -2,12 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
+import functools
 import json
 import re
 import shlex
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -1045,53 +1046,59 @@ def test_eos_timestamps_correctness(eos_client: EosClientHost, disk_instance_nam
     assert persistent_timestamps(eos_client.file_info(disk_instance_name, file_path)) == timestamps_before_archive
 
 
+@pytest.fixture
+def single_drive(cta_cli: CtaCliHost, cta_taped: CtaTapedHost) -> Iterator[CtaTapedHost]:
+    """Route transfers to a known drive so the test can inspect its logs or state."""
+    try:
+        cta_cli.set_all_drives_down()
+        cta_cli.set_drive_up(cta_taped.drive_name)
+        yield cta_taped
+    finally:
+        cta_cli.set_all_drives_up()
+
+
 def test_retrieve_with_unreachable_free_space_endpoint(
     eos_client: EosClientHost,
     cta_cli: CtaCliHost,
-    cta_taped: CtaTapedHost,
+    single_drive: CtaTapedHost,
     disk_instance_name: str,
     test_dir: Path,
 ) -> None:
     resource_name = f"unreachable_space_{uuid.uuid4().hex}"
     # An absolute .invalid name fails resolution without waiting for XRootD's connection retries.
     query = "eos:cta-free-space.invalid.:default"
-    log_file = shlex.quote(str(cta_taped.log_file_path))
+    log_file = shlex.quote(str(single_drive.log_file_path))
 
-    try:
-        cta_cli.set_all_drives_down()
-        cta_cli.set_drive_up(cta_taped.drive_name)
-        file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
-        # Match the unique filename, allowing URL query parameters, within the catalogue's 100-character limit.
-        file_regexp = rf"/{re.escape(resource_name)}([?]|$)"
+    file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
+    # Match the unique filename, allowing URL query parameters, within the catalogue's 100-character limit.
+    file_regexp = rf"/{re.escape(resource_name)}([?]|$)"
 
-        # Create a temp new disk instance to retrieve to with our unreachable endpoint
-        with (
-            TempDiskInstanceSpace(
-                cta_cli,
-                resource_name,
-                disk_instance_name,
-                free_space_query_url=query,
-                refresh_interval=1,
-            ),
-            TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, file_regexp),
-        ):
-            previous_lines = int(cta_taped.exec_with_output(f"wc -l < {log_file}"))
-            eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
+    # Create a temp new disk instance to retrieve to with our unreachable endpoint
+    with (
+        TempDiskInstanceSpace(
+            cta_cli,
+            resource_name,
+            disk_instance_name,
+            free_space_query_url=query,
+            refresh_interval=1,
+        ),
+        TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, file_regexp),
+    ):
+        previous_lines = int(single_drive.exec_with_output(f"wc -l < {log_file}"))
+        eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
 
-            # Find the warning in the logs
-            wait_for_condition(
-                lambda: bool(
-                    find_line(
-                        cta_taped.exec_with_output(f"tail -n +{previous_lines + 1} {log_file}"),
-                        resource_name,
-                        query,
-                        "Failed to query disk-system free space; backpressure will not be applied.",
-                    )
+        # Find the warning in the logs
+        wait_for_condition(
+            lambda: bool(
+                find_line(
+                    single_drive.exec_with_output(f"tail -n +{previous_lines + 1} {log_file}"),
+                    resource_name,
+                    query,
+                    "Failed to query disk-system free space; backpressure will not be applied.",
                 )
             )
-            eos_client.evict_file(disk_instance_name, file_path)
-    finally:
-        cta_cli.set_all_drives_up()
+        )
+        eos_client.evict_file(disk_instance_name, file_path)
 
 
 # This test screws with the tape pools and archive routes, so it should be the last one in the suite that tests anything
@@ -1118,6 +1125,7 @@ def _restore_retrieve_tapes(cta_cli: CtaCliHost, tapes: list[str], *, queues_emp
             cta_cli.modify_tape_state(vid, "BROKEN", reason="Trigger cleanup", wait=False)
         for vid in unique_tapes:
             cta_cli.wait_for_tape_state(vid, "BROKEN")
+        # Confirm queues have drained before making the tapes available for retrieval again.
         cta_cli.wait_for_queue_file_counts(dict.fromkeys(unique_tapes, 0))
     _set_tape_states(cta_cli, unique_tapes, ["ACTIVE"] * len(unique_tapes))
 
@@ -1538,14 +1546,13 @@ class TestRuntimeDeployment:
 
         schema = json.loads(logging_schema_path.read_text(encoding="utf-8"))
         definitions = schema["$defs"]
-        # The required program field selects exactly one service. Compile that branch once for all its pods.
-        assert "program" in definitions["common"]["required"]
-        validators: dict[str, Callable[[dict[str, Any]], Any]] = {}
-        for branch in schema.pop("oneOf"):
-            program = branch["$ref"].removeprefix("#/$defs/")
-            assert definitions[program]["properties"]["program"] == {"const": program}
-            assert program not in validators
-            validators[program] = cast(Callable[[dict[str, Any]], Any], fastjsonschema.compile(schema | branch))
+
+        # The log filename identifies the service. Validating its definition directly avoids trying every
+        # oneOf branch for each record and preserves the field-level error that oneOf would hide.
+        @functools.cache
+        def validator_for(program: str) -> Callable[[dict[str, Any]], Any]:
+            service_schema = {"$defs": definitions, "$ref": f"#/$defs/{program}"}
+            return cast(Callable[[dict[str, Any]], Any], fastjsonschema.compile(service_schema))
 
         defined_events = set(definitions["common"]["$defs"]["sharedEvent"]["enum"])
         observed_events: set[str] = set()
@@ -1553,7 +1560,7 @@ class TestRuntimeDeployment:
 
         for host, path in logging_paths:
             program = host.log_file_path.stem
-            validate = validators[program]
+            validate = validator_for(program)
             events = definitions[program].get("$defs", {}).get("serviceEvent")
             if events:
                 defined_events.update(events["enum"])
@@ -1589,13 +1596,13 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     cta_cli: CtaCliHost,
+    single_drive: CtaTapedHost,
     disk_instance_name: str,
     test_dir: Path,
 ) -> None:
     # EOS rejects the recalled replica on close because its namespace checksum no longer matches the tape copy.
     # The retrieve must then fail and free the drive
     failure_timeout_secs = 300
-    cta_cli.set_all_drives_up()
     file_path = eos_client.generate_and_archive_file(
         disk_instance_name, test_dir / "retrieve_checksum_mismatch", append_uid=True
     )
@@ -1637,18 +1644,16 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
         # CTA checks the EOS checksum against the archived copy before accepting deletion.
         set_checksum(original_checksum)
 
-    def drive_states() -> dict[str, str]:
-        drives = json.loads(cta_cli.exec_with_output("cta-admin --json drive ls"))
-        return {drive["driveName"]: drive["driveStatus"] for drive in drives}
-
+    drive = single_drive.drive_name
     assert retrieve_error, (
-        f"Retrieve of {file_path} was not reported as failed within {failure_timeout_secs}s; drives: {drive_states()}"
+        f"Retrieve of {file_path} was not reported as failed within {failure_timeout_secs}s. "
+        f"Drive {drive} is {cta_cli.get_drive_status(drive)}"
     )
     print(f"Retrieve failed as expected: {retrieve_error}")
     # CTA forwards the disk system's rejection, so users can see why the retrieve failed
     assert "checksum" in retrieve_error, f"sys.retrieve.error does not explain the failure: {retrieve_error}"
 
-    wait_for_condition(lambda: "DRAINING_TO_DISK" not in drive_states().values(), timeout_secs=30)
+    cta_cli.wait_for_drive_status(drive, "UP", timeout=30)
 
     assert eos_client.is_file_on_tape_only(disk_instance_name, file_path)
 
