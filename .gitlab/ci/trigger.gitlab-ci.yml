@@ -87,6 +87,12 @@ spec:
   variables:
     CTA_REPORT_PARENT_ID: "$CI_PIPELINE_ID"
 
+# =========================================================================
+#  Trigger variants
+# =========================================================================
+
+# No EL9: objectstore as that is the default config
+
 "EL10: objectstore":
   extends: .build-variant
   trigger:
@@ -181,8 +187,7 @@ spec:
           catalogue-type: postgres
 
 "Analysis: ASan + UBSan":
-  extends:
-    - .trigger-child-pipeline
+  extends: .trigger-child-pipeline
   trigger:
     include:
       - local: .gitlab-ci.yml
@@ -191,8 +196,7 @@ spec:
           analysis: "address,undefined"
 
 "Analysis: TSan":
-  extends:
-    - .trigger-child-pipeline
+  extends: .trigger-child-pipeline
   trigger:
     include:
       - local: .gitlab-ci.yml
@@ -201,8 +205,7 @@ spec:
           analysis: "thread"
 
 "Telemetry: pgsched":
-  extends:
-    - .trigger-child-pipeline
+  extends: .trigger-child-pipeline
   trigger:
     include:
       - local: .gitlab-ci.yml

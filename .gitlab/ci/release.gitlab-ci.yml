@@ -19,8 +19,6 @@ internal-release-cta:
   rules:
     - !reference [.rules, on-tag]
   image: $IMAGE_REPOSITORY_PUBLISH
-  before_script:
-    - !reference [.scripts, merge-train-guard]
   script:
     # TODO: Publish cta-udev from RPMS/noarch and include it in upload/promotion filters.
     - echo "Publishing to internal CTA repository"

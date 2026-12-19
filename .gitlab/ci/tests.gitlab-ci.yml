@@ -114,8 +114,6 @@ unit-test-rust:
     entrypoint: ["/usr/bin/env"]
   variables:
     GIT_SUBMODULE_STRATEGY: "recursive"
-  before_script:
-    - !reference [.scripts, merge-train-guard]
   script:
     - |
       cargo llvm-cov nextest --config-file .cargo/nextest.toml --profile ci --cobertura --output-path cobertura.xml &&

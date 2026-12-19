@@ -42,8 +42,6 @@ prepare-cta-version:
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
-  before_script:
-    - !reference [.scripts, merge-train-guard]
   script:
     - CTA_MAJOR_VERSION=$(python3 scripts/build/cta_version.py major project.json)
     - CTA_VERSION_BASE=$(python3 scripts/build/cta_version.py)

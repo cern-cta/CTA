@@ -173,10 +173,6 @@ stages:
   - .post
 
 variables:
-  # Scan Python workspace dependencies through uv.lock; pip-compile cannot resolve workspace sources.
-  # Keep pip resolution for the standalone documentation requirements.
-  DS_PIP_MANIFEST_FILE_NAME_PATTERN: "requirements.txt"
-
   # Pipeline images
   # Updated by the weekly UPDATE_PIPELINE_IMAGES pipeline after every image has been built successfully
   PIPELINE_IMAGE_VERSION: "2026-12-19-16806786"
@@ -207,7 +203,7 @@ variables:
     Catalogue:$[[ inputs.catalogue-type ]] - Analysis:$[[ inputs.analysis ]]
 
   # Workflow rules can override a variable, but the input is fixed when the pipeline starts.
-  # They force SBOM generation for tags and for push and child pipelines on the default and release branches.
+  # They force SBOM generation for tags, release branches and push and child pipelines on the default branch.
   ENABLE_SBOM_GENERATION: "$[[ inputs.enable-sbom-generation ]]"
 
   # Build and runtime defaults
@@ -282,7 +278,7 @@ workflow:
     # Skip the extra pipeline when the release job pushes the docs to gl-pages
     - if: '$CI_COMMIT_BRANCH == "gl-pages"'
       when: never
-    # Renovate only runs on the default branch
+    # UPDATE_DEPENDENCIES only runs on the default branch
     - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
       when: never
     # Let Renovate and pipeline image builds finish even if someone pushes another commit
@@ -315,22 +311,22 @@ workflow:
         CARGO_CACHE_POLICY: "pull-push"
         CACHE_BRANCH: "$CI_COMMIT_BRANCH"
         ENABLE_SBOM_GENERATION: "true"
-    # The release procedure checks that we have an existing successful pipeline before pushing
-    # This ensures that we create said pipeline on e.g. pushes to release pipelines
+    # The release procedure checks that the commit has a successful pipeline before tagging it
+    # Start a pipeline when we push to a release branch so we can tag that commit
     - if: '$CI_COMMIT_BRANCH =~ /^release\//'
       auto_cancel:
         on_new_commit: none
       variables:
         ENABLE_SBOM_GENERATION: "true"
-    # Don't auto-cancel triggered pipelines on the main branch
+    # Don't auto-cancel pipelines on the default branch or pipelines started with a trigger token
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "trigger"
       auto_cancel:
         on_new_commit: none
     # Skip pushes to feature branches so we do not run a second pipeline alongside the merge request pipeline
     - if: $CI_PIPELINE_SOURCE != "push"
 
-# We can't define these in .gitlab/ci/templates/rules.gitlab-ci.yml as GitLab as that would
-# create a circular dependency; it won't work with GitLab's evaluation order.
+# We can't define these in .gitlab/ci/templates/rules.gitlab-ci.yml because GitLab decides which files
+# to include before it reads the rules in those files.
 .include-rules:
   default-pipeline: &default-pipeline
     if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'

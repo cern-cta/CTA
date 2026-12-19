@@ -246,8 +246,6 @@ machete-rust:
     entrypoint: ["/usr/bin/env"]
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
-  before_script:
-    - !reference [.scripts, merge-train-guard]
   script:
     - cargo machete
 
@@ -381,8 +379,7 @@ lint-dockerfile:
       - $FORMAT_DIFF
 
 format-cpp:
-  extends:
-    - .format-report
+  extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
@@ -408,8 +405,7 @@ format-cpp:
     - git diff --exit-code --no-ext-diff > "$FORMAT_DIFF"
 
 format-python:
-  extends:
-    - .format-report
+  extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
@@ -424,8 +420,7 @@ format-python:
     - uv run --no-sync ruff format . --check --diff > "$FORMAT_DIFF"
 
 format-toml:
-  extends:
-    - .format-report
+  extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
@@ -443,8 +438,7 @@ format-toml:
     - git diff --exit-code --no-ext-diff > "$FORMAT_DIFF"
 
 format-rust:
-  extends:
-    - .format-report
+  extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
@@ -518,7 +512,5 @@ validate-python-lock:
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
-  before_script:
-    - !reference [.scripts, merge-train-guard]
   script:
     - uv lock --check --verbose

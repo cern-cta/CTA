@@ -145,8 +145,7 @@ build-cta:
 
 # Compile the PostgreSQL variant without publishing packages.
 build-cta-pgsched:
-  extends:
-    - build-cta
+  extends: build-cta
   rules:
     - !reference [.rules, skip-cta-build]
     - if: '"$[[ inputs.scheduler-type ]]" == "pgsched"'

@@ -18,8 +18,6 @@ enrich-sboms-cern-info:
   image: $IMAGE_SBOM_HELPER
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
-  before_script:
-    - !reference [.scripts, merge-train-guard]
   script:
     - mkdir -p sboms
     - |
