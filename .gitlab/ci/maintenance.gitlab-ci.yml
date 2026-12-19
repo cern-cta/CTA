@@ -35,7 +35,7 @@ update-dependencies:
 update-pipeline-image-version:
   extends: .renovate
   needs:
-    - job: generate-pipeline-images-tag
+    - job: prepare-pipeline-image-tag
       artifacts: true
     - job: build-pipeline-images
       artifacts: false

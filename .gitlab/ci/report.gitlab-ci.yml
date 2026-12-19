@@ -81,18 +81,18 @@ report-release:
       artifacts: false
   parallel:
     matrix:
-      - REPORT_JOB: ["internal-release-cta"]
+      - REPORT_JOB: ["publish-rpms-internal"]
         REPORT_DESCRIPTION: ["Internal RPM publication"]
-      - REPORT_JOB: ["public-release-cta-unstable"]
+      - REPORT_JOB: ["publish-rpms-public-unstable"]
         REPORT_DESCRIPTION: ["Unstable RPM publication and verification"]
-      - REPORT_JOB: ["public-release-cta-testing"]
+      - REPORT_JOB: ["publish-rpms-public-testing"]
         REPORT_DESCRIPTION: ["Testing RPM publication and verification"]
       - REPORT_JOB: ["publish-python-private"]
         REPORT_DESCRIPTION: ["Private Python package publication"]
       - REPORT_JOB: ["stress-test"]
         REPORT_DESCRIPTION: ["Stress tests"]
 
-report-stable-release:
+report-release-stable:
   extends: .release-report
   needs:
     - job: $[[ matrix.REPORT_JOB ]]
@@ -102,7 +102,7 @@ report-stable-release:
     - !reference [.rules, always-on-release-tag]
   parallel:
     matrix:
-      - REPORT_JOB: ["public-release-cta-stable"]
+      - REPORT_JOB: ["publish-rpms-public-stable"]
         REPORT_DESCRIPTION: ["Stable RPM publication and verification"]
       - REPORT_JOB: ["publish-python-public"]
         REPORT_DESCRIPTION: ["Public Python package publication"]

@@ -121,7 +121,7 @@
     - "**/CMakeLists.txt"
     - "cmake/**/*"
     - "ci/checks/check_installed_layout.sh"
-    - ".gitlab/ci/tests.gitlab-ci.yml"
+    - ".gitlab/ci/test.gitlab-ci.yml"
 
   gfal2-integration:
     - "project.json"

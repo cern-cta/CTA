@@ -17,7 +17,7 @@ The job deploys an EOS-backed instance in `stress-<job-id>`, resets the catalogu
     The job input defaults to the `keep-stress-test-namespace` pipeline input.
     The runner is released when the job ends. Coordinate cleanup before the next stress run, which may otherwise fail because the library is still in use.
 
-Use `EXTRA_PYTEST_ARGS` for test options, including `--test-config <path>`, and `EXTRA_SPAWN_ARGS` for deployment overrides. Test configuration paths are relative to `ci/system_tests/`. Consult the `stress-test` definition in `.gitlab/ci/tests-kubernetes.gitlab-ci.yml` for the effective arguments and backend-specific settings.
+Use `EXTRA_PYTEST_ARGS` for test options, including `--test-config <path>`, and `EXTRA_SPAWN_ARGS` for deployment overrides. Test configuration paths are relative to `ci/system_tests/`. Consult the `stress-test` definition in `.gitlab/ci/system-test.gitlab-ci.yml` for the effective arguments and backend-specific settings.
 
 Running `cta-dev test stress` locally does not automatically reproduce the dedicated runner or its stress configuration. For runner administration, see [CI Maintenance](../../contributing/maintainers/ci-maintenance.md).
 

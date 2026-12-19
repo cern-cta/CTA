@@ -32,7 +32,7 @@ build-cta:
       artifacts: true
     - job: check-merge-train-duplicate
       optional: true
-    - job: modify-project-json
+    - job: prepare-eos-regression
       optional: true
   rules:
     - !reference [.rules, skip-cta-build]
@@ -236,7 +236,7 @@ build-python:
 #  Build documentation
 # =========================================================================
 
-build-rust-docs:
+build-docs-rust:
   stage: build
   needs:
     - job: check-merge-train-duplicate
@@ -263,7 +263,7 @@ build-docs:
   needs:
     - job: check-merge-train-duplicate
       optional: true
-    - job: build-rust-docs
+    - job: build-docs-rust
       artifacts: true
   rules:
     - !reference [.rules, skip-documentation-build]

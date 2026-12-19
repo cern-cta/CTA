@@ -70,7 +70,7 @@ spec:
       optional: true # Existing-image pipelines do not prepare a build version.
     - job: check-merge-train-duplicate
       optional: true
-    - job: modify-project-json
+    - job: prepare-eos-regression
       optional: true
     # Image jobs are optional because we may want run with existing docker images
     - job: build-cta-images
@@ -328,7 +328,7 @@ stress-test:
       optional: true # Existing-image pipelines do not prepare a build version.
     - job: check-merge-train-duplicate
       optional: true
-    - job: modify-project-json
+    - job: prepare-eos-regression
       optional: true
     # Image jobs are optional because we may want run with existing docker images
     - job: build-cta-images

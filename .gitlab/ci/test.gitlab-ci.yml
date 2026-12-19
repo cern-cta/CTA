@@ -231,7 +231,7 @@ test-cta-valgrind:
 #  Package installation and compliance
 # =========================================================================
 
-test-cta-rpm-install:
+test-cta-install-rpm:
   stage: test
   needs:
     - job: check-merge-train-duplicate
@@ -283,7 +283,7 @@ test-cta-rpm-install:
     reports:
       metrics: metrics.txt
 
-test-cta-debian-install:
+test-cta-install-debian:
   stage: test
   needs:
     - job: check-merge-train-duplicate

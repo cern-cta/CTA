@@ -162,7 +162,7 @@ stages:
   - trigger
   - lint
   - build
-  - build:image
+  - build-image
   - test
   - system-test
   - sbom
@@ -420,7 +420,7 @@ include:
       scheduler-type: $[[ inputs.scheduler-type ]]
       catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
-  - local: .gitlab/ci/tests.gitlab-ci.yml
+  - local: .gitlab/ci/test.gitlab-ci.yml
     rules:
       - *default-pipeline
     inputs:
@@ -428,7 +428,7 @@ include:
       catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       analysis: $[[ inputs.analysis ]]
-  - local: .gitlab/ci/tests-kubernetes.gitlab-ci.yml
+  - local: .gitlab/ci/system-test.gitlab-ci.yml
     rules:
       - if: *maintenance-pipeline
         when: never

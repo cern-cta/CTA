@@ -128,7 +128,7 @@ lint-python:
     paths:
       - ruff.json
 
-type-check-python:
+lint-python-types:
   stage: lint
   needs:
     - job: check-merge-train-duplicate
@@ -197,7 +197,7 @@ lint-rust:
     reports:
       codequality: cargo-clippy.json
 
-deny-rust:
+lint-rust-deny:
   allow_failure: true
   stage: lint
   needs:
@@ -224,7 +224,7 @@ deny-rust:
   script:
     - cargo deny --config .cargo/deny.toml check
 
-machete-rust:
+lint-rust-machete:
   stage: lint
   needs:
     - job: check-merge-train-duplicate

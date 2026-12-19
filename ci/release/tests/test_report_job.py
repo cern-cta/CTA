@@ -131,7 +131,7 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
     (reports,) = yaml.load_all((ci / "report.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     _, release = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     jobs = []
-    for name in ("report-release", "report-stable-release"):
+    for name in ("report-release", "report-release-stable"):
         assert reports[name]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False}]
         jobs.extend(job for row in reports[name]["parallel"]["matrix"] for job in row["REPORT_JOB"])
     assert len(jobs) == len(set(jobs))
