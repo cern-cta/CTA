@@ -5,6 +5,10 @@ spec:
   inputs:
     platform:
       type: string
+    scheduler-type:
+      type: string
+    catalogue-type:
+      type: string
     enable-internal-repos:
       type: boolean
 ---
@@ -271,6 +275,8 @@ check-image-sizes:
   variables:
     GIT_SUBMODULE_STRATEGY: none
     PLATFORM: "$[[ inputs.platform ]]"
+    SCHEDULER_TYPE: "$[[ inputs.scheduler-type ]]"
+    CATALOGUE_TYPE: "$[[ inputs.catalogue-type ]]"
   script:
     - python3 -m ci.report.images
   artifacts:

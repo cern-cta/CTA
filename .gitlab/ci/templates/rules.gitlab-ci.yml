@@ -7,6 +7,8 @@ spec:
       type: string
     platform:
       type: string
+    catalogue-type:
+      type: string
 ---
 
 # Each entry is one rule. Jobs list them in first-match order.
@@ -58,7 +60,7 @@ spec:
 
   # Releases and manual jobs
   skip-oracle:
-    if: '$CATALOGUE_TYPE == "oracle"'
+    if: '"$[[ inputs.catalogue-type ]]" == "oracle"'
     when: never
 
   skip-prereleases:

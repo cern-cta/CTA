@@ -5,6 +5,8 @@ spec:
   inputs:
     platform:
       type: string
+    catalogue-type:
+      type: string
     enable-internal-repos:
       type: boolean
     analysis:
@@ -201,7 +203,7 @@ unit-test-oracle:
       optional: true
     - job: build-cta
   rules:
-    - if: '$CATALOGUE_TYPE != "oracle"'
+    - if: '"$[[ inputs.catalogue-type ]]" != "oracle"'
       when: never
     - !reference [.test-rules, allow-asan-failure]
     - when: on_success
@@ -268,7 +270,7 @@ test-cta-rpm-install:
         cta-tools-rs \
         cta-udev
     - |
-      if [[ "$CATALOGUE_TYPE" == "oracle" ]]; then
+      if [[ "$[[ inputs.catalogue-type ]]" == "oracle" ]]; then
         dnf install --nogpgcheck -y cta-lib-catalogue-occi
       fi
     # Check that everything was installed properly

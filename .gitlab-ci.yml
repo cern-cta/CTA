@@ -207,13 +207,9 @@ variables:
   # Use the same image tag for build selection and system tests.
   CTA_REGRESSION_IMAGE: "$[[ inputs.custom-cta-image-tag ]]"
 
-  # The scheduler and catalogue together identify the build variant (e.g. pgsched + postgres gives pgall).
-  # GitLab substitutes inputs into the YAML when it creates the pipeline, but does not export them to job environments.
-  # We define these two variables here because the image size report reads both from the environment and several
-  # jobs use them in rules and scripts. For options like the CMake generator, we pass the input directly to the command.
-  SCHEDULER_TYPE: "$[[ inputs.scheduler-type ]]"
-  CATALOGUE_TYPE: "$[[ inputs.catalogue-type ]]"
-  PIPELINE_DESCRIPTION: "$[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - Scheduler:$SCHEDULER_TYPE - Catalogue:$CATALOGUE_TYPE - Analysis:$[[ inputs.analysis ]]"
+  PIPELINE_DESCRIPTION: >-
+    $[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - Scheduler:$[[ inputs.scheduler-type ]] -
+    Catalogue:$[[ inputs.catalogue-type ]] - Analysis:$[[ inputs.analysis ]]
 
   # Build and runtime defaults
   ENABLE_SBOM_GENERATION: "$[[ inputs.enable-sbom-generation ]]"
@@ -347,12 +343,15 @@ include:
     inputs:
       pipeline-type: $[[ inputs.pipeline-type ]]
       platform: $[[ inputs.platform ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
   - local: .gitlab/ci/.pre.gitlab-ci.yml
     rules:
       - &except-dependency-update
         if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
     inputs:
       platform: $[[ inputs.platform ]]
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       custom-eos-image-tag: $[[ inputs.custom-eos-image-tag ]]
   - local: .gitlab/ci/trigger.gitlab-ci.yml
     rules:
@@ -392,6 +391,8 @@ include:
       - *except-dependency-update
     inputs:
       platform: $[[ inputs.platform ]]
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       build-generator: $[[ inputs.build-generator ]]
       cmake-build-type: $[[ inputs.cmake-build-type ]]
@@ -402,12 +403,15 @@ include:
       - *except-dependency-update
     inputs:
       platform: $[[ inputs.platform ]]
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
   - local: .gitlab/ci/tests.gitlab-ci.yml
     rules:
       - *default-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       analysis: $[[ inputs.analysis ]]
   - local: .gitlab/ci/tests-kubernetes.gitlab-ci.yml
@@ -420,6 +424,8 @@ include:
         when: never
       - when: always
     inputs:
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       analysis: $[[ inputs.analysis ]]
       admin-api-authentication: $[[ inputs.admin-api-authentication ]]
       workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]

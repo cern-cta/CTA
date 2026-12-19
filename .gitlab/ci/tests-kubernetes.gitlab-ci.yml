@@ -3,6 +3,10 @@
 
 spec:
   inputs:
+    scheduler-type:
+      type: string
+    catalogue-type:
+      type: string
     analysis:
       description: "C/C++ analysis mode: Valgrind or compiler sanitizers."
       type: string
@@ -30,7 +34,7 @@ spec:
     CTA_ARGS=(--cta-values presets/cta/auth/workflow-api-$[[ inputs.workflow-api-authentication ]].yaml
               --cta-values presets/cta/auth/admin-api-$[[ inputs.admin-api-authentication ]].yaml)
   - | # Which scheduler config to use
-    if [[ "$SCHEDULER_TYPE" == "objectstore" ]]; then
+    if [[ "$[[ inputs.scheduler-type ]]" == "objectstore" ]]; then
       SCHEDULER_CONFIG=presets/cta/scheduler/ceph.yaml
       CTA_ARGS+=(--scheduler-secret cta-ceph-scheduler-connection-string)
     else
@@ -38,14 +42,14 @@ spec:
       INFRA_ARGS+=(--infra-values presets/infra/scheduler-postgres.yaml)
     fi
   - |
-    CATALOGUE_CONFIG="presets/cta/catalogue/$CATALOGUE_TYPE.yaml"
-    if [[ "$CATALOGUE_TYPE" == "oracle" ]]; then
+    CATALOGUE_CONFIG="presets/cta/catalogue/$[[ inputs.catalogue-type ]].yaml"
+    if [[ "$[[ inputs.catalogue-type ]]" == "oracle" ]]; then
       CTA_ARGS+=(--catalogue-secret cta-oracle-catalogue-connection-string)
     else
       INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
     fi
   - | # Opportunistic batching overlay (pgsched only)
-    if [[ "$SCHEDULER_TYPE" == "pgsched" ]] && $[[ inputs.enable-opportunistic-batching ]]; then
+    if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]] && $[[ inputs.enable-opportunistic-batching ]]; then
       CTA_ARGS+=(--cta-values presets/cta/tests/opportunistic-batching.yaml)
     fi
   - IMAGE_TAG="${CTA_REGRESSION_IMAGE:-${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}}"
@@ -327,7 +331,7 @@ stress-test:
       parallel: !reference [.production-images, parallel]
   rules:
     - !reference [.system-test-rules, manual-with-sanitizers]
-    - if: '$CI_COMMIT_TAG && $CATALOGUE_TYPE == "postgres"'
+    - if: '$CI_COMMIT_TAG && "$[[ inputs.catalogue-type ]]" == "postgres"'
       when: manual
     - !reference [.rules, on-default-tag]
     - !reference [.rules, optional-manual]
@@ -346,10 +350,10 @@ stress-test:
   script:
     - |
       STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml)
-      if [[ "$SCHEDULER_TYPE" == "pgsched" ]]; then
+      if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
         INFRA_ARGS=()
-        if [[ "$CATALOGUE_TYPE" == "postgres" ]]; then
+        if [[ "$[[ inputs.catalogue-type ]]" == "postgres" ]]; then
           INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
         fi
         EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
