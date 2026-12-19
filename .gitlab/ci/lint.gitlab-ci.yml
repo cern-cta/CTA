@@ -298,6 +298,33 @@ machete-rust:
   script:
     - cargo machete
 
+lint-renovate:
+  stage: lint
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - if: '$PIPELINE_TYPE != "DEFAULT"'
+      when: never
+    - changes:
+        - "renovate.json"
+        - "ci/renovate/check-extraction.mjs"
+        - ".gitlab-ci.yml"
+        - ".gitlab/ci/lint.gitlab-ci.yml"
+        - ".devcontainer/devcontainer.json"
+        - "docker/**/*.Dockerfile"
+        - "ci/orchestration/helm/{ci-infra,dcache}/**/*"
+        - "ci/orchestration/presets/infra/telemetry.yaml"
+        - "pyproject.toml"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  image: $IMAGE_RENOVATE
+  variables:
+    GIT_SUBMODULE_STRATEGY: "none"
+    LOG_FORMAT: "json"
+    RENOVATE_EXIT_CODE_FOR_ERRORS: "true"
+  script:
+    - renovate --platform=local --dry-run=extract --require-config=required | node ci/renovate/check-extraction.mjs
+
 lint-yaml:
   stage: lint
   needs:
