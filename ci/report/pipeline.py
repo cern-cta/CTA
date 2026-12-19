@@ -44,7 +44,7 @@ class Section:
     def details(self, url: str = "") -> str:
         opening = "<details open>" if self.expanded else "<details>"
         title = f'<a href="{url}">{self.title}</a>' if url else self.title
-        summary = f"{self.icon} {title} · {self.summary}".lstrip()
+        summary = f"{title} · {self.summary} {self.icon}".rstrip()
         return f"{opening}\n<summary>{summary}</summary>\n\n{self.body}\n\n</details>"
 
 
