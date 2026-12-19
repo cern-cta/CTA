@@ -197,6 +197,7 @@ lint-helm:
   artifacts:
     when: always
     expire_in: 7 days
+    expose_as: "Rendered Helm manifests"
     paths:
       - artifacts/helm-lint/
 
@@ -351,7 +352,7 @@ lint-dockerfile:
   script:
     - find docker -type f -name '*Dockerfile' -exec hadolint --failure-threshold warning {} +
 
-# Each format job writes its diff to FORMAT_DIFF and fails if the formatting needs to change.
+# Use YAML anchors for diff paths because GitLab hides MR links when artifacts:paths uses CI variables.
 # Print the diff in after_script so we can still see it when the job fails.
 .format-report:
   stage: lint
@@ -376,8 +377,6 @@ lint-dockerfile:
   artifacts:
     when: on_failure
     expire_in: 7 days
-    paths:
-      - $FORMAT_DIFF
 
 format-cpp:
   extends: .format-report
@@ -392,7 +391,7 @@ format-cpp:
     - !reference [.rules, always-on-lint-config-changes]
     - !reference [.rules, optional-manual]
   variables:
-    FORMAT_DIFF: artifacts/clang-format.diff
+    FORMAT_DIFF: &clang-format-diff artifacts/clang-format.diff
   before_script:
     - !reference [.source-checks, before_script]
     - mkdir -p artifacts
@@ -404,6 +403,10 @@ format-cpp:
         -name '*.cxx' -o -name '*.hpp' -o -name '*.hh' -o -name '*.json' \
       \) -exec uv run --no-sync clang-format -i {} +
     - git diff --exit-code --no-ext-diff > "$FORMAT_DIFF"
+  artifacts:
+    expose_as: "clang-format diff"
+    paths:
+      - *clang-format-diff
 
 format-python:
   extends: .format-report
@@ -414,11 +417,15 @@ format-python:
     - !reference [.rules, optional-manual]
   image: $IMAGE_PYTHON
   variables:
-    FORMAT_DIFF: artifacts/ruff.diff
+    FORMAT_DIFF: &ruff-diff artifacts/ruff.diff
   script:
     - uv sync --locked --only-group lint
     - echo "Running ruff on all Python files"
     - uv run --no-sync ruff format . --check --diff > "$FORMAT_DIFF"
+  artifacts:
+    expose_as: "Python formatting diff"
+    paths:
+      - *ruff-diff
 
 format-toml:
   extends: .format-report
@@ -432,11 +439,15 @@ format-toml:
     - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
-    FORMAT_DIFF: artifacts/taplo.diff
+    FORMAT_DIFF: &taplo-diff artifacts/taplo.diff
   script:
     - echo "Running Taplo on all TOML files"
     - taplo fmt
     - git diff --exit-code --no-ext-diff > "$FORMAT_DIFF"
+  artifacts:
+    expose_as: "TOML formatting diff"
+    paths:
+      - *taplo-diff
 
 format-rust:
   extends: .format-report
@@ -451,10 +462,14 @@ format-rust:
     - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
-    FORMAT_DIFF: artifacts/cargo-fmt.diff
+    FORMAT_DIFF: &cargo-fmt-diff artifacts/cargo-fmt.diff
   script:
     - echo "Running cargo fmt on all Rust files"
     - cargo fmt --all -- --check > "$FORMAT_DIFF" 2>&1
+  artifacts:
+    expose_as: "Rust formatting diff"
+    paths:
+      - *cargo-fmt-diff
 
 type-check-python:
   stage: lint
