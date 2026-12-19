@@ -121,4 +121,8 @@ It requires Podman, `curl`, `jq`, and `unzip`, and prompts for GitLab API authen
 
 Use the collected evidence to reproduce the failure with the relevant [local test suite](../system-tests.md) or [debugging workflow](../../tools-and-environment/debugging.md). If the failure appears unrelated to your change, discuss it with the team.
 
-Retry a job when a transient failure has been resolved and you want to rerun it for the same revision and pipeline inputs. Start a new pipeline when changing the revision or inputs. Inspect the cause before retrying; repeated retries are not a substitute for investigating a reproducible failure.
+Retry a job once you have resolved a transient failure.
+Start a new pipeline to change the revision or pipeline inputs.
+
+To change job inputs, select **Retry job with modified values** or open a manual job before starting it.
+For example, use `verbose_pytest` to run system tests with `-vv`, or `collect_pod_logs` to keep pod logs even if the MR job succeeds.

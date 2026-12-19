@@ -13,7 +13,9 @@ Start `stress-test` from the GitLab pipeline. It also runs automatically for app
 The job deploys an EOS-backed instance in `stress-<job-id>`, resets the catalogue and scheduler, and enables telemetry. It prepares the test resources, generates and archives files, requests retrieval, and checks completion. Afterwards, it collects logs and removes the instance.
 
 !!! note "Retaining an instance"
-    Use the `keep-stress-test-namespace` pipeline input when you need the instance for investigation. This skips automatic cleanup but does not reserve the runner after the job ends. Coordinate cleanup before the next stress run, which may otherwise fail because the library is still in use.
+    Enable `keep_namespace` to retain the instance for investigation. This also skips pod log collection.
+    The job input defaults to the `keep-stress-test-namespace` pipeline input.
+    The runner is released when the job ends. Coordinate cleanup before the next stress run, which may otherwise fail because the library is still in use.
 
 Use `EXTRA_PYTEST_ARGS` for test options, including `--test-config <path>`, and `EXTRA_SPAWN_ARGS` for deployment overrides. Test configuration paths are relative to `ci/system_tests/`. Consult the `stress-test` definition in `.gitlab/ci/tests-kubernetes.gitlab-ci.yml` for the effective arguments and backend-specific settings.
 
@@ -37,7 +39,9 @@ Use the configuration and `ci/system_tests/tests/stress_test.py` from the tested
 
 ## Monitor and evaluate
 
-Use the private [CTA CI Stress Test dashboard](https://monit-grafana.cern.ch/d/cew9yi19uk074d/cta-ci-stress-test?orgId=165) (CERN access required). Select the run's `stress-<job-id>` service namespace and time range, with the corresponding scheduler and catalogue filters where applicable.
+Use the private [CTA CI Stress Test dashboard](https://monit-grafana.cern.ch/d/cew9yi19uk074d/cta-ci-stress-test?orgId=165) (CERN access required).
+The dashboard link on a completed job sets the time range for that run.
+Select the run's `stress-<job-id>` service namespace, with the corresponding scheduler and catalogue filters where applicable.
 
 Correlate metrics with the workload phases in the test log. Compare archive and retrieve throughput, queue growth and draining, and resource or database bottlenecks where metrics are available. Compare equivalent workloads: changes to concurrency, batching, backend, or image versions can affect the result independently of the code being investigated.
 

@@ -40,7 +40,8 @@ The script names above are illustrative. Add any other dependencies needed by th
 
 ### Pipeline configuration
 
-- Define user-facing settings in `spec.inputs` in `.gitlab-ci.yml`, with a description, type, and appropriate default. Provide `options` when valid values are limited.
+- Define pipeline-wide settings in `spec.inputs` in `.gitlab-ci.yml`, with a description, type, and appropriate default. Provide `options` when valid values are limited.
+- Use [job inputs](https://docs.gitlab.com/ci/jobs/job_inputs/) for settings that users can change when starting or retrying an individual job.
 - Keep internal variables distinct from inputs. Define shared values centrally rather than repeating them across jobs.
 - Secrets MUST NOT appear in job definitions, logs, or artifacts. Supply them through GitLab CI/CD variables or the relevant secret store.
 - Choose `rules` for the pipeline sources and inputs the job supports. Jobs SHOULD run on success unless another behaviour is needed.

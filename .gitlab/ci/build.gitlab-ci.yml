@@ -177,6 +177,7 @@ build-cta-pgsched:
 
 reset-sccache:
   stage: build
+  manual_confirmation: "Clear the objectstore and PostgreSQL build caches for this merge request branch?"
   needs:
     - job: check-merge-train-duplicate
       optional: true
