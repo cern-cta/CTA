@@ -12,17 +12,19 @@ ARG TAPLO_VERSION="=0.10.0"
 
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
-RUN dnf install -y epel-release dnf-plugins-core && \
+RUN dnf install -y --nodocs epel-release dnf-plugins-core && \
     dnf config-manager --set-enabled crb && \
-    dnf install -y git curl jq python3 bat gcc gcc-c++ make \
+    dnf install -y --nodocs git-core curl jq python3 bat gcc gcc-c++ make \
         openssl-devel pkgconf-pkg-config protobuf-compiler && \
     dnf clean all --enablerepo=\*
 
-# Match repository components explicitly; coverage additionally needs llvm-tools-preview.
+# Coverage needs llvm-tools-preview in addition to the components in rust-toolchain.toml.
+# Hard-link identical copies of libLLVM so rustc and the coverage tools can each use their expected path.
 RUN curl -O https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init && \
     chmod +x rustup-init && \
     ./rustup-init -y --no-modify-path --default-toolchain nightly --profile minimal \
-        --component clippy,rustfmt,rust-docs,llvm-tools-preview && \
+        --component clippy,rustfmt,llvm-tools-preview && \
+    hardlink --ignore-time --respect-name /root/.rustup/toolchains && \
     rm rustup-init
 
 ENV PATH="/root/.cargo/bin:${PATH}"

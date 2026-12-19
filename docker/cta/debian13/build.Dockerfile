@@ -3,7 +3,7 @@
 
 # Build from the repository root: podman build -f docker/cta/debian13/build.Dockerfile .
 # CI installs source-package build dependencies at runtime, which requires root.
-FROM debian:13@sha256:9c6e381421d0f48d1b8133e573f33c185ee16cbf505eda9c4a8a4791b25ea8a6
+FROM debian:13-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 
 # Build helpers must support the distribution Python; newer Python tooling belongs in the Python CI image.
 ARG CTA_DEPENDENCY_REPOSITORY=https://cta-public-repo.web.cern.ch/testing/cta-6/debian
@@ -36,14 +36,21 @@ RUN apt-get update && apt-get satisfy -y --no-install-recommends \
       "$(python3 /opt/cta/scripts/project-json/generate_build_requires.py --platform debian13)" && \
     rm -rf /var/lib/apt/lists/*
 
-# Use the same nightly Rust channel and pinned cargo-cyclonedx/sccache versions as EL9.
+# Match rust-toolchain.toml so rustup can use the checkout without downloading missing components.
+# The default profile would also install the offline Rust manuals.
 RUN curl --fail --location --proto '=https' --proto-redir '=https' \
       https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init \
       -o /tmp/rustup-init && chmod +x /tmp/rustup-init && \
-    /tmp/rustup-init -y --no-modify-path --default-toolchain nightly && rm /tmp/rustup-init
+    /tmp/rustup-init -y --no-modify-path --default-toolchain nightly \
+        --profile minimal --component clippy,rustfmt && \
+    rm /tmp/rustup-init
 ENV PATH="/root/.cargo/bin:${PATH}"
+
+# cargo-cyclonedx generates the Rust SBOM. Keep both installs and cleanup in one layer
+# so the image never stores Cargo's download cache. CI caches its own CARGO_HOME.
 RUN cargo install cargo-cyclonedx@${CARGO_CYCLONEDX_VERSION} && \
-    cargo install sccache@${SCCACHE_VERSION} --locked --no-default-features
+    cargo install sccache@${SCCACHE_VERSION} --locked --no-default-features && \
+    rm -rf /root/.cargo/registry /root/.cargo/git
 
 # PostgreSQL server tools are needed by the scheduler's unit-test fixture.
 ENV PATH="/usr/lib/postgresql/17/bin:${PATH}"

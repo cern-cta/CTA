@@ -8,4 +8,5 @@ FROM docker.io/ruby:3.4-alpine@sha256:68d60620b4458fc58c1e1d04a79ee26b85564fdd53
 # hadolint ignore=DL3018
 RUN apk add --no-cache git && \
     gem install danger:9.6.2 danger-gitlab:10.0.0 faraday-retry:2.4.0 --no-document && \
+    rm -rf "$GEM_HOME/cache" && \
     danger --version

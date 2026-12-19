@@ -3,5 +3,5 @@
 
 [toolchain]
   channel    = "nightly"
-  components = ["clippy", "rustfmt", "rust-docs"]
+  components = ["clippy", "rustfmt"]
   profile    = "minimal"

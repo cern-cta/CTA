@@ -5,5 +5,5 @@ FROM gitlab-registry.cern.ch/linuxsupport/alma9-base:latest@sha256:4c92661780d70
 
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
-RUN dnf install -y createrepo epel-release almalinux-release-devel postgresql-server util-linux valgrind && \
+RUN dnf install -y --nodocs createrepo epel-release almalinux-release-devel postgresql-server util-linux valgrind && \
     dnf clean all --enablerepo=\*

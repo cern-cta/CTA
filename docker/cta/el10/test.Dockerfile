@@ -6,6 +6,6 @@ FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4
 
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
-RUN dnf install -y createrepo_c epel-release dnf-plugins-core postgresql-server util-linux valgrind && \
+RUN dnf install -y --nodocs createrepo_c epel-release dnf-plugins-core postgresql-server util-linux valgrind && \
     dnf config-manager --set-enabled crb && \
     dnf clean all --enablerepo=\*

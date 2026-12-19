@@ -915,7 +915,10 @@ build_cta() {
   local -r build_container_name="cta-build${project_root//\//-}-${platform}"
   local -r mount_basedir="/shared/CTA"
   local -r num_jobs=$(nproc --ignore=2)
-  local -r build_command=(podman build)
+  local build_command=(podman build)
+  if [[ $platform == el9 || $platform == el10 ]]; then
+    build_command+=(--build-arg WITH_CLANG_TOOLS=1)
+  fi
   local -r build_dockerfile="docker/cta/${platform}/build.Dockerfile"
   local dockerfile_fingerprint
   # Record the Dockerfile contents, including uncommitted edits.

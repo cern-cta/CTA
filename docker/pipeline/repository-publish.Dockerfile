@@ -5,9 +5,9 @@ FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4
 
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
-RUN dnf install -y epel-release dnf-plugins-core && \
+RUN dnf install -y --nodocs epel-release dnf-plugins-core && \
     dnf config-manager --set-enabled crb && \
-    dnf install -y git curl jq python3 krb5-workstation rsync openssh-clients xrootd-client && \
+    dnf install -y --nodocs krb5-workstation openssh-clients xrootd-client && \
     dnf clean all --enablerepo=\*
 
 # Verify the client tools without contacting a repository or obtaining credentials.
