@@ -74,6 +74,4 @@ pre-commit run gitlab-ci --all-files
 
 This checks job key order, one file per stage and one stage per file, and preservation of the merge-train guard in explicit `before_script` definitions. The `lint-yaml` CI job runs these same checks alongside YAML linting. These checks do not validate every convention or the complete pipeline behaviour.
 
-The `lint-pipelines` job simulates selected default-branch and release pipelines with the [CI Lint API](https://docs.gitlab.com/api/lint/).
-
 For changes to job selection or dependencies, inspect the resulting pipeline for the relevant source and inputs. Confirm that intended jobs are included, dependencies are available, and required checks block on failure.
