@@ -21,6 +21,11 @@ spec:
       type: boolean
       default: false
 ---
+
+# =========================================================================
+#  Kubernetes test setup
+# =========================================================================
+
 # These tests deploy images from the registry; image-build artifacts are not needed.
 # Version metadata, the merge-train flag and regression configuration still come from preparatory jobs.
 # These are also the only tests executed on our personal runners instead of the GitLab runners.
@@ -190,7 +195,7 @@ spec:
         - ci/orchestration/helm/eos/charts/*.tgz
 
 # =========================================================================
-#  Tests
+#  System tests
 # =========================================================================
 
 test-client:
@@ -232,9 +237,11 @@ test-cta-tools:
     CTA_OVERRIDE_VALUES: "presets/cta/tests/disable-repack-maintenance.yaml"
 
 # =========================================================================
-#  Manual tests
+#  Additional system tests
 # =========================================================================
 
+# On tags and schedules we run the schema, lifecycle and external tape format tests automatically.
+# Set enable-dcache-tests to run dCache automatically. With sanitizers all four tests are manual.
 test-catalogue-schema-update:
   extends: .kubernetes-test
   stage: system-test
@@ -307,7 +314,7 @@ test-dcache:
     EXTRA_SPAWN_ARGS: "--dcache-enabled true --eos-enabled false --cta-values presets/cta/auth/workflow-api-mtls.yaml"
 
 # =========================================================================
-#  Stress Test
+#  Stress tests
 # =========================================================================
 
 stress-test:

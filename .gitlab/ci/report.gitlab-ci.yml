@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# =========================================================================
+#  Merge request and pipeline reports
+# =========================================================================
+
 danger-review:
   stage: report
   needs: []
@@ -52,6 +56,10 @@ report-pipeline:
     expire_in: 30 days
     paths:
       - pipeline-report.md
+
+# =========================================================================
+#  Release reports
+# =========================================================================
 
 .release-report:
   allow_failure: true

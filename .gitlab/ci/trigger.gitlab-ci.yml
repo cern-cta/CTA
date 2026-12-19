@@ -36,6 +36,10 @@ spec:
       type: boolean
 ---
 
+# =========================================================================
+#  Child pipeline configuration
+# =========================================================================
+
 .trigger-child-pipeline:
   allow_failure: true
   stage: trigger
@@ -91,7 +95,7 @@ spec:
     CTA_REPORT_PARENT_ID: "$CI_PIPELINE_ID"
 
 # =========================================================================
-#  Trigger variants
+#  Build variants
 # =========================================================================
 
 # The main pipeline already builds EL9 with objectstore and Oracle by default.
@@ -189,6 +193,10 @@ spec:
           scheduler-type: pgsched
           catalogue-type: postgres
 
+# =========================================================================
+#  Analysis and telemetry
+# =========================================================================
+
 "Analysis: ASan + UBSan":
   extends: .trigger-child-pipeline
   trigger:
@@ -216,6 +224,10 @@ spec:
           <<: *child-pipeline-inputs
           scheduler-type: "pgsched"
           compile-with-extra-telemetry: true
+
+# =========================================================================
+#  External analysis
+# =========================================================================
 
 "Analysis: SonarCloud":
   allow_failure: true

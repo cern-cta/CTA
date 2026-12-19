@@ -14,7 +14,7 @@ spec:
 ---
 
 # =========================================================================
-#  Image build / publish configuration
+#  Image build and publish settings
 # =========================================================================
 
 .buildah:
@@ -59,7 +59,7 @@ spec:
         "$DOCKER_IMAGE_REGISTRY"
 
 # =========================================================================
-#  Build CTA Images
+#  Build CTA images
 # =========================================================================
 
 build-cta-images:
@@ -150,7 +150,7 @@ build-cta-images:
   parallel: !reference [.matrices, all-cta-images]
 
 # =========================================================================
-#  Build Pipeline Images
+#  Build pipeline images
 # =========================================================================
 
 .pipeline-image:
@@ -250,7 +250,7 @@ build-pipeline-images:
     - buildah push "$image_ref" "docker://$destination"
 
 # =========================================================================
-#  Check CTA Image Sizes
+#  Check CTA image sizes
 # =========================================================================
 
 check-image-sizes:
