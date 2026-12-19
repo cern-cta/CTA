@@ -32,24 +32,22 @@ spec:
         dpkg-scanpackages --multiversion --type ddeb . /dev/null >> Packages
       )
       printf 'deb [trusted=yes] file:%s ./\n' "${CTAREPODIR}" > /etc/apt/sources.list.d/cta-local-testing.list
-      apt-get update || exit 75
-      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cta-tests cta-tests-dbgsym cta-tools \
-        || exit 75
+      apt-get update
+      DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends cta-tests cta-tests-dbgsym cta-tools
     else
       cp -r build/$[[ inputs.platform ]]/RPM "${CTAREPODIR}"
       createrepo "${CTAREPODIR}"
       printf '[cta-local-testing]\nname=CTA artifacts\nbaseurl=file://%s\ngpgcheck=0\nenabled=1\npriority=2\n' \
         "${CTAREPODIR}" > /etc/yum.repos.d/cta-local-testing.repo
-      dnf -y --nogpgcheck install cta-release || exit 75
+      dnf -y --nogpgcheck install cta-release
       cta-versionlock apply
       if $[[ inputs.enable-internal-repos ]]; then
         cp -f packaging/rpm/repos/$[[ inputs.platform ]]/internal/*.repo /etc/yum.repos.d/
       fi
-      dnf -y --nogpgcheck install cta-tests cta-tests-debuginfo cta-catalogue-utils || exit 75
+      dnf -y --nogpgcheck install cta-tests cta-tests-debuginfo cta-catalogue-utils
     fi
 
 .cpp-test:
-  retry: !reference [.retry-package-install, retry]
   rules:
     # Temporarily allow ASan failures: the default runner lacks ptrace capabilities required by LeakSanitizer.
     - if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
@@ -133,7 +131,6 @@ unit-test-rust:
   coverage: '/^TOTAL.*\s(\d+\.\d+)%/'
 
 test-cta-valgrind:
-  retry: !reference [.retry-package-install, retry]
   stage: test
   needs:
     - job: check-merge-train-duplicate

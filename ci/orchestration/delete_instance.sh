@@ -211,18 +211,19 @@ delete_instance() {
   rm -f /tmp/${namespace}-rmcd-*-values.yaml
   rm -f /tmp/${namespace}-taped-*-values.yaml
 
-  # Empty the namespace before deleting it. The namespace controller estimates the wait for pods that are still
-  # terminating from their spec terminationGracePeriodSeconds, not from the shortened grace
-  # period used below, and resyncs only after half of that; objects with finalizers add 15s per resync.
   log_task "Deleting CTA instance ${namespace}..."
-  # Remove the controllers first, keeping their pods, so that pods deleted below are not recreated with the chart's
-  # grace period. Deployments must go before their ReplicaSets, or the ReplicaSets would be recreated.
+  # Remove controllers before their pods so replacements cannot start with the chart's full grace period.
+  # Delete Deployments before ReplicaSets to prevent the Deployments from recreating them.
   kubectl delete deployments,statefulsets,jobs,replicasets --all -n "${namespace}" --cascade=orphan >/dev/null
-  # Do not force the deletion: the next job needs the tape devices released by stopped containers.
-  kubectl delete pods --all -n "${namespace}" --now --timeout=120s >/dev/null \
-    || log_warn "Pods in namespace ${namespace} did not terminate in time; continuing with namespace deletion."
-  kubectl delete pvc --all -n "${namespace}" --timeout=60s >/dev/null \
-    || log_warn "Persistent volume claims in namespace ${namespace} were not removed in time; continuing with namespace deletion."
+
+  # Let pods stop and claims detach during the namespace controller's initial delay.
+  # For pods still terminating at its first check, the controller estimates the wait from the pod spec's
+  # terminationGracePeriodSeconds even when --now shortened the grace period. It resyncs after half that estimate.
+  # Never force pod deletion. Wait for the namespace to disappear before reusing tape devices or reclaiming PVs.
+  kubectl delete pods --all -n "${namespace}" --now --wait=false >/dev/null \
+    || log_warn "Could not delete all pods in ${namespace}; continuing with namespace deletion."
+  kubectl delete pvc --all -n "${namespace}" --wait=false >/dev/null \
+    || log_warn "Could not delete all persistent volume claims in ${namespace}; continuing with namespace deletion."
   kubectl delete namespace "${namespace}" --wait=true >/dev/null
 
   # Reclaim any PVs

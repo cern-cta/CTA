@@ -1078,6 +1078,8 @@ build_cta() {
     print_header "SETTING UP BUILD CONTAINER"
     build_container_restarted=true
     log_task "Building the build container image..."
+    local previous_image_id
+    previous_image_id=$(podman image inspect --format '{{.Id}}' "$build_image_name" 2>/dev/null || true)
     "${build_command[@]}" --no-cache -t "${build_image_name}" -f "${build_dockerfile}" .
     log_task "Starting build container ${build_container_name}..."
     local run_output
@@ -1092,6 +1094,12 @@ build_cta() {
       die "Failed to create build container '${build_container_name}': ${run_output}"
     fi
 
+    # Other worktrees can still use the previous builder. Never force its removal.
+    if [[ -n "$previous_image_id" ]] &&
+       podman images -q --filter "id=$previous_image_id" --filter dangling=true | grep -q .; then
+      podman image rm "$previous_image_id" >/dev/null \
+        || log_warn "Could not remove superseded image $previous_image_id."
+    fi
   fi
 
   print_header "BUILDING PACKAGES"

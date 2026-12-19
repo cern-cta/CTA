@@ -17,7 +17,8 @@ import pytest
 from system_tests.helpers.error_expectations import ErrorExpectations
 from system_tests.helpers.hosts import CtaCliHost, CtaTapedHost, EosClientHost, EosMgmHost
 from system_tests.helpers.test_config import TestConfig
-from system_tests.helpers.utils import Timeout
+from system_tests.helpers.utils import Timeout, wait_for_condition
+from system_tests.helpers.utils.temp_resources import TempDiskInstanceSpace, TempDiskSystem
 
 Fixture = Annotated
 
@@ -94,7 +95,6 @@ def _submit_repack_request(
     mount_policy_name: str,
     add_copies_only: bool = False,
     move_only: bool = False,
-    with_back_pressure: bool = False,
     no_recall: bool = False,
     max_files_to_select: int | None = None,
     submit_only: bool = False,
@@ -102,9 +102,8 @@ def _submit_repack_request(
 ) -> None:
     """Submit a repack request and wait for it to complete.
 
-    on_submitted, if given, runs right after the repack request is submitted and before the
-    (possibly long, possibly timing-out) wait for completion below - so a caller that needs to
-    register cleanup for the just-submitted request can do so before anything that might raise.
+    on_submitted runs immediately after submission so callers can register cleanup before a possible
+    timeout or release backpressure once the retrieve queue sleeps.
     """
     repack_timeout_secs = 120
 
@@ -112,7 +111,6 @@ def _submit_repack_request(
     print(f"\nTesting with the following options: {config_str}\n")
 
     assert not (add_copies_only and move_only)  # Mutually exclusive
-    assert not (with_back_pressure and submit_only)  # Mutually exclusive
 
     print(f"Deleting existing repack request for VID {vid_to_repack}")
     cta_cli.remove_repack_request(vid_to_repack)
@@ -120,50 +118,18 @@ def _submit_repack_request(
     print(f"Marking the tape {vid_to_repack} as full before Repacking it")
     cta_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full true")
 
-    if with_back_pressure:
-        print("Backpressure test: setting too high free space requirements")
-        ds_ls_json = json.loads(cta_cli.exec_with_output("cta-admin --json ds ls"))
-        if not any(item.get("name") == "repackBuffer" for item in ds_ls_json):
-            dis_name = "repackDiskInstanceSpace"
-            add_disk_instance_space_cmd = (
-                f"cta-admin dis add "
-                f"  -n {dis_name} "
-                f"  --di {disk_instance_name} "
-                f"  -u 'eosSpace:default' "
-                f"  -i 5 "
-                f"  -m 'Repack test dis'"
-            )
-            cta_cli.exec(add_disk_instance_space_cmd)
-
-            add_disk_system_cmd = (
-                f"cta-admin ds add "
-                f"  -n repackBuffer "
-                f"  --di {disk_instance_name} "
-                f"  --dis {dis_name} "
-                f"  -r 'root://{disk_instance_name}/{repack_buffer_dir}' "
-                f"  -f 111222333444555 "
-                f"  -s 20 "
-                f"  -m 'Repack test buffer ds'"
-            )
-            cta_cli.exec(add_disk_system_cmd)
-        else:
-            print("Disk system repackBuffer already defined. Ensuring too high free space requirements.")
-            cta_cli.exec("cta-admin ds ch -n repackBuffer -f 111222333444555")
-
-        cta_cli.exec("cta-admin ds ls")
-
     recycle_tape_file_json = json.loads(
         cta_cli.exec_with_output(f"cta-admin --json recycletf ls --vid {vid_to_repack}")
     )
     nb_recycle_tape_file_prev = len(recycle_tape_file_json)
 
     # Construct and submit repack request
-    total_files_on_tape = cta_cli.get_number_of_files_on_tape(vid_to_repack)
     print(f"Submitting repack request for VID {vid_to_repack}, buffer directory: {repack_buffer_dir}")
-    print(f"Number of files currently on VID {vid_to_repack}: {total_files_on_tape}")
 
     extra_repack_options: list[str] = []
+    total_files_on_tape = None
     if max_files_to_select is not None:
+        total_files_on_tape = cta_cli.get_number_of_files_on_tape(vid_to_repack)
         assert max_files_to_select <= total_files_on_tape
         print(f"Partial repack covering {max_files_to_select}/{total_files_on_tape} files from tape {vid_to_repack}")
         extra_repack_options.append(f"--maxfilestoselect {max_files_to_select}")
@@ -186,56 +152,18 @@ def _submit_repack_request(
     if submit_only:
         return
 
-    # Now we wait
-    if with_back_pressure:
-        print("Backpressure test: waiting to see a report of sleeping retrieve queue.")
-
-        with Timeout(repack_timeout_secs) as t:
-            is_sleeping = False
-            while not is_sleeping and not t.expired:
-                with contextlib.suppress(json.JSONDecodeError, KeyError, TypeError):
-                    queues = json.loads(cta_cli.exec_with_output("cta-admin --json sq"))
-                    # Check if our target VID is currently sleeping for space
-                    is_sleeping = any(
-                        q.get("vid") == vid_to_repack and q.get("sleepingForSpace") is True for q in queues
-                    )
-
-                if not is_sleeping:
-                    print(
-                        f"\tWaiting for retrieve queue for tape {vid_to_repack} to be sleeping: Seconds passed = "
-                        f"{int(time.time() - t.start)}"
-                    )
-                    time.sleep(1)
-
-            if t.expired:
-                raise TimeoutError(
-                    f"Retrieve queue for tape {vid_to_repack} failed to sleep within {repack_timeout_secs} seconds"
-                )
-
-        print("Turning free space requirement to one byte (zero is not allowed).")
-        cta_cli.exec_with_output("cta-admin ds ch -n repackBuffer -f 1")
-        print(cta_cli.exec_with_output("cta-admin ds ls"))
-
     print("Waiting for repack to proceed.")
     with Timeout(repack_timeout_secs) as t:
-        is_finished = False
-        while not is_finished and not t.expired:
+        while not t.expired:
             with contextlib.suppress(json.JSONDecodeError, IndexError, KeyError):
                 repack_ls_json = json.loads(
                     cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}")
                 )
-                if repack_ls_json and len(repack_ls_json) > 0:
-                    status = repack_ls_json[0].get("status")
-                    is_finished = status in ["Complete", "Failed"]
-
-            if not is_finished:
-                print(
-                    f"\tWaiting for repack request on tape {vid_to_repack} to complete: Seconds passed = "
-                    f"{int(time.time() - t.start)}"
-                )
-                time.sleep(1)
-
-        if t.expired:
+                repack_request = repack_ls_json[0]
+                if repack_request["status"] in ("Complete", "Failed"):
+                    break
+            time.sleep(1)
+        else:
             print(f"Timed out after {repack_timeout_secs} seconds waiting for tape {vid_to_repack} to be repacked")
             print("Result of show queues")
             print(cta_cli.exec_with_output("cta-admin sq"))
@@ -257,14 +185,7 @@ def _submit_repack_request(
                 # Prevent parsing crash from hiding the main failure logs above
                 print(f"Parsing failed: {e}")
 
-            raise TimeoutError(
-                f"Retrieve queue for tape {vid_to_repack} failed to sleep within {repack_timeout_secs} seconds"
-            )
-
-    # Summary
-
-    repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
-    repack_request = repack_ls_json[0]
+            raise TimeoutError(f"Repack of tape {vid_to_repack} failed to finish within {repack_timeout_secs} seconds")
 
     recycletf_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json recycletf ls --vid {vid_to_repack}"))
     destination_infos = repack_request.get("destinationInfos", [])
@@ -280,24 +201,15 @@ def _submit_repack_request(
 
         pytest.fail("Repack request failed")
 
-    # Check for Max Files Selection (partial repack)
-    # Use the pre-repack total_files_on_tape (captured above) to determine whether we did a
-    # partial selection: re-reading it post-repack would give the wrong count after a move_only
-    # repack because exactly max_files_to_select files have been moved off the tape.
-    if max_files_to_select is not None:
-        all_files_selected = bool(repack_request.get("allFilesSelectedAtStart"))
-
-        if total_files_on_tape > max_files_to_select:
-            assert not all_files_selected
-        else:
-            assert all_files_selected
-            files_remaining = len(json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid_to_repack}")))
-            if add_copies_only:
-                # AddCopiesOnly reads the source copies but never replaces or removes them - a
-                # successful run leaves every source file exactly where it was.
-                assert files_remaining == total_files_on_tape
-            else:
-                assert files_remaining == 0
+    # Compare the limit with the original count. A move-only repack has already removed the selected files
+    # from the source, so counting them now could make a partial selection look complete.
+    if total_files_on_tape is not None:
+        selected_all = max_files_to_select == total_files_on_tape
+        assert bool(repack_request.get("allFilesSelectedAtStart")) == selected_all
+        if selected_all:
+            # AddCopiesOnly leaves the original copies on the source tape.
+            expected_remaining = total_files_on_tape if add_copies_only else 0
+            assert cta_cli.get_number_of_files_on_tape(vid_to_repack) == expected_remaining
 
     if len(destination_infos) != 0:
         print(f"{'DestinationVID':<15}\t{'NbFiles':<10}\t{'totalSize'}")
@@ -338,15 +250,15 @@ def _submit_repack_request(
     print(f"Repack request on VID {vid_to_repack} succeeded\n")
 
 
-def _lowest_fseq_archive_ids(cta_cli: CtaCliHost, vid: str, count: int) -> list[str]:
-    """Archive IDs of the `count` lowest-fSeq tape files on `vid`.
+def _files_in_repack_order(cta_cli: CtaCliHost, vid: str) -> list[dict[str, Any]]:
+    """Return files in ascending fSeq order.
 
-    Repack expansion walks a tape in fSeq order, so combined with --maxfilestoselect these are
-    exactly the files a repack of `vid` will select.
+    Expansion takes the first --maxfilestoselect files in this order. Record their archive IDs before
+    submission so cleanup can remove exactly the copies added by this repack.
     """
     tape_files: list[dict[str, Any]] = json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
     tape_files.sort(key=lambda tf: int(tf["tf"]["fSeq"]))
-    return [str(tf["af"]["archiveId"]) for tf in tape_files[:count]]
+    return tape_files
 
 
 def _remove_tape_file_copies(cta_cli: CtaCliHost, vid: str, disk_instance: str, archive_ids: list[str]) -> None:
@@ -447,16 +359,39 @@ def test_repack_move_only_with_backpressure(
     vid_to_repack = cta_cli.get_first_vid_containing_files()
     cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
 
-    print(f'Launching the repack "move only" test on VID {vid_to_repack} (with backpressure)')
-    _submit_repack_request(
-        cta_cli,
-        vid_to_repack=vid_to_repack,
-        disk_instance_name=disk_instance_name,
-        repack_buffer_dir=repack_buffer_dir,
-        mount_policy_name=repack_mp_name,
-        move_only=True,
-        with_back_pressure=True,
-    )
+    resource = f"repackBuffer_{uuid.uuid4().hex}"
+
+    def queue_sleeping() -> bool:
+        queues = json.loads(cta_cli.exec_with_output("cta-admin --json sq"))
+        return any(q.get("vid") == vid_to_repack and q.get("sleepingForSpace") is True for q in queues)
+
+    def release_backpressure() -> None:
+        print(f"Waiting for the retrieve queue for {vid_to_repack} to sleep for space")
+        wait_for_condition(queue_sleeping, timeout_secs=120)
+        cta_cli.exec(f"cta-admin ds ch -n {resource} -f 1")
+
+    # Only this run's buffer should be subject to the high free-space requirement.
+    with (
+        TempDiskInstanceSpace(cta_cli, resource, disk_instance_name, refresh_interval=5),
+        TempDiskSystem(
+            cta_cli,
+            resource,
+            disk_instance_name,
+            resource,
+            f"root://{disk_instance_name}/{repack_buffer_dir}",
+            targeted_free_space=111_222_333_444_555,
+            sleep_time=5,
+        ),
+    ):
+        _submit_repack_request(
+            cta_cli,
+            vid_to_repack=vid_to_repack,
+            disk_instance_name=disk_instance_name,
+            repack_buffer_dir=repack_buffer_dir,
+            mount_policy_name=repack_mp_name,
+            move_only=True,
+            on_submitted=release_backpressure,
+        )
 
     cta_cli.remove_repack_request(vid_to_repack)
     cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
@@ -695,6 +630,33 @@ def test_repack_move_only(
         cta_cli.reclaim_tape(vid_to_repack)
 
 
+def _stage_repack_files(
+    eos_client: EosClientHost,
+    eos_mgm: EosMgmHost,
+    disk_instance_name: str,
+    directory: Path,
+    tape_files: list[dict[str, Any]],
+) -> list[Path]:
+    # Submit all recalls before waiting so they can share a tape mount.
+    lookups = [f"eos fileinfo fid:{int(file['df']['diskId'])} --path" for file in tape_files]
+    paths = [
+        Path(line.removeprefix("path:").strip()) for line in eos_mgm.exec_with_output(" && ".join(lookups)).splitlines()
+    ]
+    assert len(paths) == len(tape_files)
+    eos_client.retrieve_files(disk_instance_name, paths, parallelism=4)
+
+    # CTA expects <VID>/<zero-padded fSeq> and must be able to delete the root-owned copies.
+    target = shlex.quote(str(directory))
+    eos_mgm.exec(f"eos mkdir -p {target} && eos chmod 777 {target}")
+    staged = [directory / f"{int(file['tf']['fSeq']):09d}" for file in tape_files]
+    copies = [
+        f"eos cp {shlex.quote(str(path))} {shlex.quote(str(destination))}"
+        for path, destination in zip(paths, staged, strict=True)
+    ]
+    eos_mgm.exec(" && ".join(copies))
+    return staged
+
+
 def test_repack_with_user_provided_files(
     cta_cli: CtaCliHost,
     eos_client: EosClientHost,
@@ -705,37 +667,15 @@ def test_repack_with_user_provided_files(
 ) -> None:
     vid_to_repack = cta_cli.get_first_vid_containing_files()
     number_of_user_provided_files = 10
-    # For CTA to find user provided files, it needs two things:
-    # 1. The directory name is the VID of the tape the user provided files are on
-    # 2. The file name is the fseq of the file
-    # Here we create the directory with the VID name
-    repack_sub_dir = f"{repack_buffer_dir}/{vid_to_repack}"
-    eos_mgm.exec(f"eos mkdir -p {repack_sub_dir}")
-    # CTA must be able to delete the root-owned user-provided files after repacking.
-    eos_mgm.exec(f"eos chmod 777 {repack_sub_dir}")
-    print(
-        f"Will inject {number_of_user_provided_files} files into the repack buffer directory to "
-        f"simulate user provided files"
+    tape_files = json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
+    assert len(tape_files) > number_of_user_provided_files
+    _stage_repack_files(
+        eos_client,
+        eos_mgm,
+        disk_instance_name,
+        repack_buffer_dir / vid_to_repack,
+        tape_files[:number_of_user_provided_files],
     )
-
-    assert number_of_user_provided_files < cta_cli.get_number_of_files_on_tape(vid_to_repack)
-
-    tape_file_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
-
-    # Create some user provided files by retrieving them manually and copying them onto the right path in the repack
-    # buffer
-    for tape_file in tape_file_ls_json[:number_of_user_provided_files]:
-        disk_id = tape_file["df"]["diskId"]
-        # Figure out the path on EOS from where we should copy
-        eos_file_path_to_copy_from = Path(
-            eos_mgm.exec_with_output(f"eos fileinfo fid:{disk_id} --path | cut -d':' -f2 | tr -d ' '")
-        )
-        # Retrieve the file so that it's on disk
-        eos_client.retrieve_file(disk_instance_name, eos_file_path_to_copy_from)
-        print(f"Copying the retrieved file {eos_file_path_to_copy_from} into the repack buffer {repack_sub_dir}")
-        file_fseq = int(tape_file["tf"]["fSeq"])
-        # Copy the file into the repack buffer. Note the file name MUST match the fseq of the file
-        eos_mgm.exec(f"eos cp {eos_file_path_to_copy_from} {repack_sub_dir}/{file_fseq:09d}")
 
     cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f"Launching a repack request on VID {vid_to_repack}")
@@ -757,6 +697,7 @@ def test_repack_with_user_provided_files(
     total_files_to_archive = int(repack_request["totalFilesToArchive"])
 
     # The repack process should only retrieve the files not already present in the repack buffer
+    assert user_provided_files == number_of_user_provided_files
     assert total_files_to_retrieve == total_files_to_archive - user_provided_files
     assert retrieved_files == total_files_to_retrieve
     assert archived_files == total_files_to_archive
@@ -846,6 +787,7 @@ def test_repack_cancellation(
         # In case of the objectstore we expect the retrieve queue to still have jobs
         assert nb_files_in_queue == nb_files_on_tape_to_repack
 
+    # The following add-copies tests can select a destination tape in another library.
     cta_cli.set_all_drives_up(wait=False)
     cta_cli.wait_for_queue_to_empty(vid_to_repack)
     cta_cli.remove_repack_request(vid_to_repack)
@@ -899,20 +841,12 @@ def test_repack_just_add_copies_with_missing_copy(
     source_tape = next(t for t in all_tapes if t["vid"] == vid_to_repack)
     original_source_full = "true" if source_tape.get("full", False) else "false"
 
-    # Clamped: _submit_repack_request() asserts maxfilestoselect <= the tape's file count, and
-    # which tape the helper above returns depends on what earlier tests moved around.
-    files_on_tape = cta_cli.get_number_of_files_on_tape(vid_to_repack)
-    max_files_to_select = min(files_to_select, files_on_tape)
-
-    # Expansion walks the tape in fSeq order, so with maxfilestoselect these are exactly the files
-    # that will get a second copy - recorded now so cleanup can remove those copies again.
-    added_copy_archive_ids = _lowest_fseq_archive_ids(cta_cli, vid_to_repack, max_files_to_select)
-    print(
-        f"Source tape {vid_to_repack} holds {files_on_tape} files, each with one tape copy. "
-        f"--maxfilestoselect {max_files_to_select} limits this repack to the first "
-        f"{len(added_copy_archive_ids)} files in tape sequence order."
-    )
-    print(f"Selected archive IDs: {', '.join(added_copy_archive_ids)}")
+    # Earlier repacks may leave fewer files than the limit. Submit only the number actually selected.
+    tape_files = _files_in_repack_order(cta_cli, vid_to_repack)
+    files_on_tape = len(tape_files)
+    selected_files = tape_files[:files_to_select]
+    added_copy_archive_ids = [str(tf["af"]["archiveId"]) for tf in selected_files]
+    print(f"Selected {len(selected_files)} of {files_on_tape} on {vid_to_repack}: {', '.join(added_copy_archive_ids)}")
 
     # Each mutation registers its own rollback right after it succeeds, so a failure partway
     # through setup still cleans up exactly what was applied. Callbacks run in reverse order,
@@ -1009,7 +943,7 @@ def test_repack_just_add_copies_with_missing_copy(
             repack_buffer_dir=repack_buffer_dir,
             mount_policy_name=repack_mp_name,
             add_copies_only=True,
-            max_files_to_select=max_files_to_select,
+            max_files_to_select=len(selected_files),
             on_submitted=register_repack_request_cleanup,
         )
 
@@ -1068,35 +1002,15 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
     source_tape = next(t for t in all_tapes if t["vid"] == vid_to_repack)
     original_source_full = "true" if source_tape.get("full", False) else "false"
 
-    max_files_to_select = min(files_to_select, cta_cli.get_number_of_files_on_tape(vid_to_repack))
-
-    # Expansion walks the tape in fSeq order, so with maxfilestoselect these are exactly the files
-    # that will get a second copy - recorded now so cleanup can remove those copies again.
-    added_copy_archive_ids = _lowest_fseq_archive_ids(cta_cli, vid_to_repack, max_files_to_select)
+    selected_files = _files_in_repack_order(cta_cli, vid_to_repack)[:files_to_select]
+    added_copy_archive_ids = [str(tf["af"]["archiveId"]) for tf in selected_files]
 
     with contextlib.ExitStack() as cleanup:
-        # Stage exactly one user-provided file (mechanism mirrors test_repack_with_user_provided_files
-        # above). It must be the LOWEST-fSeq file, or it would fall outside the maxfilestoselect
-        # window and userProvidedFiles would stay 0. Staged inside the ExitStack with its own
-        # removal registered: on success CTA deletes it from the buffer itself, but after a failure
-        # it must not linger as a stray user-provided input for later repacks of this tape.
-        repack_sub_dir = f"{repack_buffer_dir}/{vid_to_repack}"
-        eos_mgm.exec(f"eos mkdir -p {repack_sub_dir}")
-        eos_mgm.exec(f"eos chmod 777 {repack_sub_dir}")
-        tape_file_ls_json: list[dict[str, Any]] = json.loads(
-            cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}")
+        # Stage the lowest fSeq so it falls inside the limited selection and counts as user-provided.
+        # CTA deletes the staged file on success. Register cleanup here in case the repack fails.
+        (staged_file_path,) = _stage_repack_files(
+            eos_client, eos_mgm, disk_instance_name, repack_buffer_dir / vid_to_repack, selected_files[:1]
         )
-        tape_file_ls_json.sort(key=lambda tf: int(tf["tf"]["fSeq"]))
-        user_provided_tape_file = tape_file_ls_json[0]
-        disk_id = user_provided_tape_file["df"]["diskId"]
-        eos_file_path_to_copy_from = Path(
-            eos_mgm.exec_with_output(f"eos fileinfo fid:{disk_id} --path | cut -d':' -f2 | tr -d ' '")
-        )
-        eos_client.retrieve_file(disk_instance_name, eos_file_path_to_copy_from)
-        user_provided_fseq = int(user_provided_tape_file["tf"]["fSeq"])
-        staged_file_path = f"{repack_sub_dir}/{user_provided_fseq:09d}"
-        print(f"Copying the retrieved file {eos_file_path_to_copy_from} into the repack buffer {repack_sub_dir}")
-        eos_mgm.exec(f"eos cp {eos_file_path_to_copy_from} {staged_file_path}")
 
         def remove_staged_file() -> None:
             # rm failing is expected when the repack already deleted the file itself; what matters
@@ -1185,7 +1099,7 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
             repack_buffer_dir=repack_buffer_dir,
             mount_policy_name=repack_mp_name,
             add_copies_only=True,
-            max_files_to_select=max_files_to_select,
+            max_files_to_select=len(selected_files),
             on_submitted=register_repack_request_cleanup,
         )
 
@@ -1220,29 +1134,17 @@ def test_repack_with_user_provided_files_no_recall(
     repack_mp_name: str,
     disk_instance_name: str,
 ) -> None:
-    # See the comments in test_repack_with_user_provided_files
     vid_to_repack = cta_cli.get_first_vid_containing_files()
     number_of_user_provided_files = 10
-    print(f"Will inject {number_of_user_provided_files} files into the repack buffer directory")
-    repack_sub_dir = f"{repack_buffer_dir}/{vid_to_repack}"
-    eos_mgm.exec(f"eos mkdir -p {repack_sub_dir}")
-    # CTA must be able to delete the root-owned user-provided files after repacking.
-    eos_mgm.exec(f"eos chmod 777 {repack_sub_dir}")
-
-    tape_file_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
-
-    assert number_of_user_provided_files < cta_cli.get_number_of_files_on_tape(vid_to_repack)
-
-    for i in range(number_of_user_provided_files):
-        tape_file = tape_file_ls_json[i + 1]
-        disk_id = tape_file["df"]["diskId"]
-        eos_file_path_to_copy_from = Path(
-            eos_mgm.exec_with_output(f"eos fileinfo fid:{disk_id} --path | cut -d':' -f2 | tr -d ' '")
-        )
-        eos_client.retrieve_file(disk_instance_name, eos_file_path_to_copy_from)
-        print(f"Copying the retrieved file {eos_file_path_to_copy_from} into the repack buffer {repack_sub_dir}")
-        file_fseq = int(tape_file["tf"]["fSeq"])
-        eos_mgm.exec(f"eos cp {eos_file_path_to_copy_from} {repack_sub_dir}/{file_fseq:09d}")
+    tape_files = json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
+    assert len(tape_files) > number_of_user_provided_files
+    _stage_repack_files(
+        eos_client,
+        eos_mgm,
+        disk_instance_name,
+        repack_buffer_dir / vid_to_repack,
+        tape_files[1 : number_of_user_provided_files + 1],
+    )
 
     cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f"Launching a repack request on VID {vid_to_repack}")

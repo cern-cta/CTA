@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
+import functools
 import json
 import re
 import shlex
@@ -101,6 +102,25 @@ def prepare_test_paths(
         disk_instance_name, test_dir / "idempotent_prepare", append_uid=True
     )
     return PrepareTestPaths(tape_file, no_prepare_dir, missing_dir)
+
+
+@pytest.fixture(scope="class")
+def evict_files(
+    eos_client: EosClientHost, cta_cli: CtaCliHost, disk_instance_name: str, test_dir: Path
+) -> dict[bool, Path]:
+    # Give each eviction case its own replica, but share the archive and recall mounts.
+    cta_cli.set_all_drives_up()
+    files = {
+        include_missing: eos_client.generate_and_archive_file(
+            disk_instance_name, test_dir / "prepare_evict", append_uid=True, wait=False
+        )
+        for include_missing in (False, True)
+    }
+    for path in files.values():
+        eos_client.wait_for_file_archival(disk_instance_name, path)
+        eos_client.wait_for_file_eviction(disk_instance_name, path)
+    eos_client.retrieve_files(disk_instance_name, list(files.values()))
+    return files
 
 
 @pytest.fixture(scope="class")
@@ -746,17 +766,12 @@ class TestPrepare:
     def test_prepare_evict(
         self,
         eos_client: EosClientHost,
-        cta_cli: CtaCliHost,
         disk_instance_name: str,
         test_dir: Path,
+        evict_files: dict[bool, Path],
         include_missing: bool,
     ) -> None:
-        # Put a freshly archived file on disk before requesting its eviction
-        cta_cli.set_all_drives_up()
-        file_path = eos_client.generate_and_archive_file(
-            disk_instance_name, test_dir / "prepare_evict", append_uid=True
-        )
-        eos_client.retrieve_file(disk_instance_name, file_path)
+        file_path = evict_files[include_missing]
         paths = [file_path]
         if include_missing:
             paths.append(test_dir / "none" / str(uuid.uuid4()))
@@ -1039,8 +1054,8 @@ def test_retrieve_with_unreachable_free_space_endpoint(
     test_dir: Path,
 ) -> None:
     resource_name = f"unreachable_space_{uuid.uuid4().hex}"
-    # Target the pod itself at port 1, which will produce a guaranteed connection refusal
-    query = "eos:127.0.0.1:1:default"
+    # An absolute .invalid name fails resolution without waiting for XRootD's connection retries.
+    query = "eos:cta-free-space.invalid.:default"
     log_file = shlex.quote(str(cta_taped.log_file_path))
 
     try:
@@ -1096,16 +1111,17 @@ def _set_tape_states(cta_cli: CtaCliHost, tapes: list[str], states: list[str]) -
             future.result()
 
 
-def _trigger_retrieve_queue_cleanup(cta_cli: CtaCliHost, tapes: list[str]) -> None:
+def _restore_retrieve_tapes(cta_cli: CtaCliHost, tapes: list[str], *, queues_empty: bool = False) -> None:
     unique_tapes = sorted(set(tapes))
-    for state in ("BROKEN", "ACTIVE"):
+    # Only force cleanup when the test hasn't already verified that every queue is empty.
+    if not queues_empty:
         for vid in unique_tapes:
-            cta_cli.modify_tape_state(vid, state, reason="Trigger cleanup", wait=False)
+            cta_cli.modify_tape_state(vid, "BROKEN", reason="Trigger cleanup", wait=False)
         for vid in unique_tapes:
-            cta_cli.wait_for_tape_state(vid, state)
-        if state == "BROKEN":
-            # Confirm queues are drained before making the tapes available for retrieval again.
-            cta_cli.wait_for_queue_file_counts(dict.fromkeys(unique_tapes, 0))
+            cta_cli.wait_for_tape_state(vid, "BROKEN")
+        # Confirm queues have drained before making the tapes available for retrieval again.
+        cta_cli.wait_for_queue_file_counts(dict.fromkeys(unique_tapes, 0))
+    _set_tape_states(cta_cli, unique_tapes, ["ACTIVE"] * len(unique_tapes))
 
 
 def _assert_prepare_response(response: dict[str, Any], path: Path, *, requested: bool, has_reqid: bool) -> None:
@@ -1228,7 +1244,7 @@ class TestRetrieveQueueCleanup:
         if selected_queue is not None:
             abort = eos_client.abort_prepare(disk_instance_name, request_id, [path])
             assert abort.success, abort.stderr
-        _trigger_retrieve_queue_cleanup(cta_cli, tapes)
+        _restore_retrieve_tapes(cta_cli, tapes, queues_empty=selected_queue is None)
 
     @pytest.mark.parametrize(
         ("start_state", "end_state", "queue_preserved"),
@@ -1280,7 +1296,7 @@ class TestRetrieveQueueCleanup:
 
         abort = eos_client.abort_prepare(disk_instance_name, request_id, [path])
         assert abort.success, abort.stderr
-        _trigger_retrieve_queue_cleanup(cta_cli, [vid])
+        _restore_retrieve_tapes(cta_cli, [vid], queues_empty=not queue_preserved)
 
     @pytest.mark.parametrize(
         ("start_states", "start_queue", "end_states", "end_queue"),
@@ -1333,7 +1349,7 @@ class TestRetrieveQueueCleanup:
 
         abort = eos_client.abort_prepare(disk_instance_name, request_id, [path])
         assert abort.success, abort.stderr
-        _trigger_retrieve_queue_cleanup(cta_cli, tapes)
+        _restore_retrieve_tapes(cta_cli, tapes, queues_empty=end_queue is None)
 
     def test_three_copy_requeue_prefers_active_over_disabled(
         self,
@@ -1412,7 +1428,7 @@ class TestRetrieveQueueCleanup:
             if request_id:
                 abort = eos_client.abort_prepare(disk_instance_name, request_id, [path])
                 assert abort.success, abort.stderr
-            _trigger_retrieve_queue_cleanup(cta_cli, [tape_0, tape_1, tape_2])
+            _restore_retrieve_tapes(cta_cli, [tape_0, tape_1, tape_2])
 
     def test_multi_file_prepare_failure_does_not_affect_other_file(
         self,
@@ -1450,7 +1466,7 @@ class TestRetrieveQueueCleanup:
                     abort = eos_client.abort_prepare(disk_instance_name, request_id, [two_copy_path])
                     assert abort.success, abort.stderr
             finally:
-                _trigger_retrieve_queue_cleanup(cta_cli, tapes)
+                _restore_retrieve_tapes(cta_cli, tapes)
 
     def test_multi_file_cancellation_does_not_affect_other_file(
         self,
@@ -1496,7 +1512,7 @@ class TestRetrieveQueueCleanup:
                     abort = eos_client.abort_prepare(disk_instance_name, request_id, paths)
                     assert abort.success, abort.stderr
             finally:
-                _trigger_retrieve_queue_cleanup(cta_cli, tapes)
+                _restore_retrieve_tapes(cta_cli, tapes)
 
 
 # Tests for correct runtime behaviour w.r.t. logs, config files, etc
@@ -1523,14 +1539,22 @@ class TestRuntimeDeployment:
                 copy.result()
 
         schema = json.loads(logging_schema_path.read_text(encoding="utf-8"))
-        validate = cast(Callable[[dict[str, Any]], Any], fastjsonschema.compile(schema))
         definitions = schema["$defs"]
+
+        # The log filename identifies the service. Validating its definition directly avoids trying every
+        # oneOf branch for each record and preserves the field-level error that oneOf would hide.
+        @functools.cache
+        def validator_for(program: str) -> Callable[[dict[str, Any]], Any]:
+            service_schema = {"$defs": definitions, "$ref": f"#/$defs/{program}"}
+            return cast(Callable[[dict[str, Any]], Any], fastjsonschema.compile(service_schema))
+
         defined_events = set(definitions["common"]["$defs"]["sharedEvent"]["enum"])
         observed_events: set[str] = set()
         total_records = 0
 
         for host, path in logging_paths:
             program = host.log_file_path.stem
+            validate = validator_for(program)
             events = definitions[program].get("$defs", {}).get("serviceEvent")
             if events:
                 defined_events.update(events["enum"])
@@ -1544,17 +1568,9 @@ class TestRuntimeDeployment:
                         record = json.loads(line)
                     except json.JSONDecodeError as error:
                         pytest.fail(f"{path.name}:{number}:{error.colno}: invalid JSON: {error.msg}")
-                    if isinstance(record, dict) and "program" in record and record["program"] != program:
-                        pytest.fail(f"{path.name}:{number}: expected program {program}, got {record['program']!r}")
                     try:
                         validate(record)
                     except fastjsonschema.JsonSchemaException as error:
-                        # The top-level oneOf hides the field that failed validation.
-                        service_schema = {"$defs": definitions, "$ref": f"#/$defs/{program}"}
-                        try:
-                            fastjsonschema.validate(service_schema, record)
-                        except fastjsonschema.JsonSchemaException as detail:
-                            pytest.fail(f"{path.name}:{number}: {detail}")
                         pytest.fail(f"{path.name}:{number}: {error}")
                     if "event_name" in record:
                         observed_events.add(record["event_name"])
@@ -1574,13 +1590,21 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     cta_cli: CtaCliHost,
+    cta_taped: CtaTapedHost,
+    request: pytest.FixtureRequest,
     disk_instance_name: str,
     test_dir: Path,
 ) -> None:
     # EOS rejects the recalled replica on close because its namespace checksum no longer matches the tape copy.
     # The retrieve must then fail and free the drive
     failure_timeout_secs = 300
-    cta_cli.set_all_drives_up()
+
+    # Keep both transfers on the drive whose recovery we check below.
+    drive = cta_taped.drive_name
+    request.addfinalizer(cta_cli.set_all_drives_up)
+    cta_cli.set_all_drives_down()
+    cta_cli.set_drive_up(drive)
+
     file_path = eos_client.generate_and_archive_file(
         disk_instance_name, test_dir / "retrieve_checksum_mismatch", append_uid=True
     )
@@ -1617,28 +1641,20 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
                 if match:
                     retrieve_error = match.group(1)
                     break
-                time.sleep(5)
+                time.sleep(1)
     finally:
         # CTA checks the EOS checksum against the archived copy before accepting deletion.
         set_checksum(original_checksum)
 
-    drives = json.loads(cta_cli.exec_with_output("cta-admin --json drive ls"))
-    drive_states = {drive["driveName"]: drive["driveStatus"] for drive in drives}
     assert retrieve_error, (
-        f"Retrieve of {file_path} was not reported as failed within {failure_timeout_secs}s; drives: {drive_states}"
+        f"Retrieve of {file_path} was not reported as failed within {failure_timeout_secs}s. "
+        f"Drive {drive} is {cta_cli.get_drive_status(drive)}"
     )
     print(f"Retrieve failed as expected: {retrieve_error}")
     # CTA forwards the disk system's rejection, so users can see why the retrieve failed
     assert "checksum" in retrieve_error, f"sys.retrieve.error does not explain the failure: {retrieve_error}"
 
-    # wait that the drive switches from DRAINING_TO_DISK
-    with Timeout(30) as t:
-        while not t.expired:
-            if "DRAINING_TO_DISK" not in drive_states.values():
-                break
-            else:
-                print(drive_states.values())
-            time.sleep(5)
+    cta_cli.wait_for_drive_status(drive, "UP", timeout=30)
 
     assert eos_client.is_file_on_tape_only(disk_instance_name, file_path)
 

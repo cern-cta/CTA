@@ -9,6 +9,9 @@ Create two weekly schedules on the default branch, selecting the corresponding `
 1. `UPDATE_DEPENDENCIES`: Renovate proposes upstream dependency updates configured in `renovate.json`, including pinned versions in Dockerfiles and external CI image references.
 2. `UPDATE_PIPELINE_IMAGES`: build the complete image set from the selected revision, then run Renovate to propose that release in `PIPELINE_IMAGE_VERSION`.
 
+Scheduled `UPDATE_DEPENDENCIES` pipelines also run `deny-rust` to catch new Rust advisories between dependency changes.
+Review warnings from this job separately because Renovate does not manage Rust dependencies.
+
 Schedule `UPDATE_DEPENDENCIES` first and leave time to review and merge its MRs before `UPDATE_PIPELINE_IMAGES` starts.
 The schedules are independent: completing the dependency pipeline only creates or refreshes MRs, and does not make those changes available to the image build.
 The image refresh includes dependency changes only when they have been merged into its selected revision; changes merged later are picked up by the next refresh, or by a manually started refresh after merging.
