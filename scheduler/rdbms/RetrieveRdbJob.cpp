@@ -138,9 +138,9 @@ void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
   m_jobRow.updateJobRowFailureLog(failureReason);
   m_jobRow.updateRetryCounts(m_mountId);
   // If not terminal and within-mount limit exceeded, rotate to alternate VID. Reset
-  // retriesWithinMount to 0: the batch SQL reads > 0 as "record MOUNT_ID on the requeued row"
-  // (within-mount-retry bookkeeping; claims go by VID), and the reset also gives the row a fresh
-  // within-mount budget wherever it is claimed next.
+  // retriesWithinMount to 0: the batch SQL reads > 0 as "record MOUNT_ID on the requeued row",
+  // which pins the next attempt to this mount, so 0 leaves MOUNT_ID NULL and any mount of the tape
+  // can claim the row. The reset also gives it a fresh within-mount budget wherever it lands.
   if (m_jobRow.totalRetries < m_jobRow.maxTotalRetries
       && m_jobRow.retriesWithinMount >= m_jobRow.maxRetriesWithinMount) {
     m_jobRow.retriesWithinMount = 0;

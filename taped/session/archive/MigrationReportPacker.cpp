@@ -330,6 +330,9 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
     try {
       reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
     } catch (const cta::exception::Exception& ex) {
+      // Swallowed so the failed jobs below are still flushed, but the session must still see the
+      // reporting failure, exactly as it would if this throw had propagated.
+      reportPacker.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
       cta::log::ScopedParamContainer params(reportPacker.m_lc);
       params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
       reportPacker.m_lc.log(cta::log::ERR,

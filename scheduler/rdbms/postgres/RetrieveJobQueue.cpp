@@ -349,10 +349,10 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   }
 
   // MOUNT_ID records which mount a within-mount retry belongs to (retries_within_mount > 0;
-  // prepareFailTransfer() sets it to 0 when rotating to a new mount). It is ownership bookkeeping
-  // for operators and the dead-mount pending cleanup, never a claim filter: retrieve claims and
-  // summaries go by VID alone, so a retry left behind at end of session is claimable by the next
-  // mount of the tape immediately.
+  // prepareFailTransfer() sets it to 0 when rotating to a new mount, which leaves MOUNT_ID NULL).
+  // The claim takes rows of its VID whose MOUNT_ID is NULL or is the claiming mount itself, so a
+  // row still pinned when a session ends waits for the dead-mount pending cleanup to clear
+  // MOUNT_ID before another mount can take it. Queue summaries count by VID and ignore MOUNT_ID.
   std::string sql2 = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure,
                failure_log, vid, fseq, copy_nb, block_id) AS (
