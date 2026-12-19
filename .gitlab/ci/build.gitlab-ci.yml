@@ -21,6 +21,10 @@ spec:
       type: boolean
 ---
 
+# =========================================================================
+#  Build CTA
+# =========================================================================
+
 build-cta:
   stage: build
   needs:
@@ -28,7 +32,7 @@ build-cta:
       artifacts: true
     - job: check-merge-train-duplicate
       optional: true
-    - job: modify-project-json
+    - job: prepare-eos-regression
       optional: true
   rules:
     - !reference [.rules, skip-cta-build]
@@ -198,58 +202,9 @@ reset-sccache:
       key: *objectstore-sccache-key
     - *pgsched-sccache
 
-build-rust-docs:
-  stage: build
-  needs:
-    - job: check-merge-train-duplicate
-      optional: true
-  rules:
-    - !reference [.rules, skip-documentation-build]
-    - !reference [.rules, on-tag]
-    - !reference [.rules, on-default-branch-push]
-    - !reference [.rules, on-merge-request]
-    - !reference [.rules, on-web-pipeline]
-  image: $IMAGE_RUST
-  variables:
-    GIT_SUBMODULE_STRATEGY: "recursive"
-  script:
-    - cargo doc -q --no-deps --workspace --target-dir target
-    - test -f target/doc/index.html
-  artifacts:
-    paths:
-      - target/doc/
-    expire_in: 7 days
-
-build-docs:
-  stage: build
-  needs:
-    - job: check-merge-train-duplicate
-      optional: true
-    - job: build-rust-docs
-      artifacts: true
-  rules:
-    - !reference [.rules, skip-documentation-build]
-    - !reference [.rules, on-tag]
-    - !reference [.rules, on-default-branch-push]
-    - !reference [.rules, on-merge-request]
-    - !reference [.rules, on-web-pipeline]
-  image: $IMAGE_PYTHON
-  variables:
-    GIT_SUBMODULE_STRATEGY: normal
-    GIT_SUBMODULE_PATHS: lib/schemas/cta-catalogue-schema
-  before_script:
-    - !reference [.scripts, merge-train-guard]
-    - source ci/docs/prepare-environment.sh
-  script:
-    - python -m unittest discover --start-directory docs/tests --pattern 'test_*.py'
-    - python docs/build.py build --rust-docs target/doc --clean
-  artifacts:
-    paths:
-      - build/docs/site/
-      # Publication reassembles these inputs with versioned URLs, without native toolchains.
-      - build/docs/content/
-      - build/docs/generated/
-    expire_in: 7 days
+# =========================================================================
+#  Build Python packages
+# =========================================================================
 
 build-python:
   stage: build
@@ -276,3 +231,60 @@ build-python:
     expire_in: 7 days
     paths:
       - build/python/
+
+# =========================================================================
+#  Build documentation
+# =========================================================================
+
+build-docs-rust:
+  stage: build
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - !reference [.rules, skip-documentation-build]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-default-branch-push]
+    - !reference [.rules, on-merge-request]
+    - !reference [.rules, on-web-pipeline]
+  image: $IMAGE_RUST
+  variables:
+    GIT_SUBMODULE_STRATEGY: "recursive"
+  script:
+    - cargo doc -q --no-deps --workspace --target-dir target
+    - test -f target/doc/index.html
+  artifacts:
+    paths:
+      - target/doc/
+    expire_in: 7 days
+
+build-docs:
+  stage: build
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+    - job: build-docs-rust
+      artifacts: true
+  rules:
+    - !reference [.rules, skip-documentation-build]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-default-branch-push]
+    - !reference [.rules, on-merge-request]
+    - !reference [.rules, on-web-pipeline]
+  image: $IMAGE_PYTHON
+  variables:
+    GIT_SUBMODULE_STRATEGY: normal
+    GIT_SUBMODULE_PATHS: lib/schemas/cta-catalogue-schema
+  before_script:
+    - !reference [.scripts, merge-train-guard]
+    - source ci/docs/prepare-environment.sh
+  script:
+    - python -m unittest discover --start-directory docs/tests --pattern 'test_*.py'
+    - python docs/build.py build --rust-docs target/doc --clean
+  artifacts:
+    paths:
+      - build/docs/site/
+      # Publication reassembles these inputs with versioned URLs, without native toolchains.
+      - build/docs/content/
+      - build/docs/generated/
+    expire_in: 7 days

@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# =========================================================================
+#  Publish documentation
+# =========================================================================
+
 # Publish validated documentation independently of RPM and image publication.
 publish-docs:
   interruptible: false
@@ -32,7 +36,7 @@ publish-docs:
     expire_in: never
 
 # =========================================================================
-#  Deploy Review App
+#  Deploy review app
 # =========================================================================
 
 # set up a review app for the merge request. it will be

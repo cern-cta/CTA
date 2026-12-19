@@ -61,7 +61,7 @@ prepare-cta-version:
     reports:
       dotenv: cta-version.env
 
-modify-project-json:
+prepare-eos-regression:
   stage: .pre
   rules:
     - !reference [.rules, on-regression-pipeline]
@@ -90,7 +90,7 @@ modify-project-json:
     paths:
       - project.json
 
-generate-pipeline-images-tag:
+prepare-pipeline-image-tag:
   stage: .pre
   rules:
     - !reference [.rules, on-pipeline-image-update]

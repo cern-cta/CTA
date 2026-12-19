@@ -15,6 +15,11 @@ spec:
       options: ["none", "valgrind", "address", "undefined", "address,undefined", "thread"]
       default: "none"
 ---
+
+# =========================================================================
+#  C++ test setup
+# =========================================================================
+
 .setup-cta-install: &setup-cta-install
   - |
     mkdir -p "${CTAREPODIR}"
@@ -76,78 +81,9 @@ spec:
     reports:
       junit: test-results/*.xml
 
-unit-test-python:
-  stage: test
-  needs:
-    - job: check-merge-train-duplicate
-      optional: true
-  rules:
-    - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-changes]
-  script:
-    # Documentation publication and system tests run in their own environments.
-    - uv sync --locked --all-packages --all-extras --no-default-groups --group unit-tests
-    - |
-      uv run --no-sync python -m pytest --junitxml=python-ci-unit-tests.xml \
-        --cov --cov-report=term --cov-report=xml:coverage.xml
-  artifacts:
-    when: always
-    reports:
-      junit: python-ci-unit-tests.xml
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage.xml
-  coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?%)$/'
-
-unit-test-rust:
-  stage: test
-  needs:
-    - job: check-merge-train-duplicate
-      optional: true
-  rules:
-    - changes: !reference [.changes, rust-sources]
-    - changes: !reference [.changes, rust-dependencies]
-    - changes: !reference [.changes, rust-build-config]
-    - changes: !reference [.changes, rust-test-config]
-  image:
-    name: $IMAGE_RUST
-    entrypoint: ["/usr/bin/env"]
-  variables:
-    GIT_SUBMODULE_STRATEGY: "recursive"
-  script:
-    - |
-      cargo llvm-cov nextest --config-file .cargo/nextest.toml --profile ci --cobertura --output-path cobertura.xml &&
-      cargo llvm-cov report --summary-only
-  artifacts:
-    when: always
-    reports:
-      junit: target/nextest/ci/junit.xml
-      coverage_report:
-        coverage_format: cobertura
-        path: cobertura.xml
-  coverage: '/^TOTAL.*\s(\d+\.\d+)%/'
-
-test-cta-valgrind:
-  stage: test
-  needs:
-    - job: check-merge-train-duplicate
-      optional: true
-    - job: build-cta
-  rules:
-    - !reference [.rules, skip-debian]
-    - !reference [.rules, skip-tags]
-    - !reference [.rules, skip-with-sanitizers]
-    - if: '"$[[ inputs.analysis ]]" == "valgrind"'
-    - !reference [.rules, optional-manual]
-  image: $IMAGE_TEST
-  variables:
-    GIT_SUBMODULE_STRATEGY: "none"
-    CTAREPODIR: /tmp/repo
-  before_script:
-    - !reference [.scripts, merge-train-guard]
-    - *setup-cta-install
-  script:
-    - /usr/bin/cta-unit-tests-valgrind.sh
+# =========================================================================
+#  Unit tests
+# =========================================================================
 
 unit-test-cta:
   extends: .cpp-test
@@ -214,7 +150,88 @@ unit-test-oracle:
   # All pipelines use the same Oracle account. Only let one job use it at a time.
   resource_group: oracle-centralized-db-cta-dev04
 
-test-cta-rpm-install:
+unit-test-python:
+  stage: test
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-python-changes]
+  script:
+    # Documentation publication and system tests run in their own environments.
+    - uv sync --locked --all-packages --all-extras --no-default-groups --group unit-tests
+    - |
+      uv run --no-sync python -m pytest --junitxml=python-ci-unit-tests.xml \
+        --cov --cov-report=term --cov-report=xml:coverage.xml
+  artifacts:
+    when: always
+    reports:
+      junit: python-ci-unit-tests.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+  coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?%)$/'
+
+unit-test-rust:
+  stage: test
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - changes: !reference [.changes, rust-sources]
+    - changes: !reference [.changes, rust-dependencies]
+    - changes: !reference [.changes, rust-build-config]
+    - changes: !reference [.changes, rust-test-config]
+  image:
+    name: $IMAGE_RUST
+    entrypoint: ["/usr/bin/env"]
+  variables:
+    GIT_SUBMODULE_STRATEGY: "recursive"
+  script:
+    - |
+      cargo llvm-cov nextest --config-file .cargo/nextest.toml --profile ci --cobertura --output-path cobertura.xml &&
+      cargo llvm-cov report --summary-only
+  artifacts:
+    when: always
+    reports:
+      junit: target/nextest/ci/junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: cobertura.xml
+  coverage: '/^TOTAL.*\s(\d+\.\d+)%/'
+
+# =========================================================================
+#  Memory checks
+# =========================================================================
+
+test-cta-valgrind:
+  stage: test
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+    - job: build-cta
+  rules:
+    - !reference [.rules, skip-debian]
+    - !reference [.rules, skip-tags]
+    - !reference [.rules, skip-with-sanitizers]
+    - if: '"$[[ inputs.analysis ]]" == "valgrind"'
+    - !reference [.rules, optional-manual]
+  image: $IMAGE_TEST
+  variables:
+    GIT_SUBMODULE_STRATEGY: "none"
+    CTAREPODIR: /tmp/repo
+  before_script:
+    - !reference [.scripts, merge-train-guard]
+    - *setup-cta-install
+  script:
+    - /usr/bin/cta-unit-tests-valgrind.sh
+
+# =========================================================================
+#  Package installation and compliance
+# =========================================================================
+
+test-cta-install-rpm:
   stage: test
   needs:
     - job: check-merge-train-duplicate
@@ -266,7 +283,7 @@ test-cta-rpm-install:
     reports:
       metrics: metrics.txt
 
-test-cta-debian-install:
+test-cta-install-debian:
   stage: test
   needs:
     - job: check-merge-train-duplicate

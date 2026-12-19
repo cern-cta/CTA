@@ -14,7 +14,7 @@ spec:
 ---
 
 # =========================================================================
-#  Image build / publish configuration
+#  Image build and publish settings
 # =========================================================================
 
 .buildah:
@@ -59,12 +59,12 @@ spec:
         "$DOCKER_IMAGE_REGISTRY"
 
 # =========================================================================
-#  Build CTA Images
+#  Build CTA images
 # =========================================================================
 
 build-cta-images:
   extends: .buildah-authenticated
-  stage: build:image
+  stage: build-image
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -74,7 +74,7 @@ build-cta-images:
       artifacts: true
     - job: build-cta
       artifacts: true
-    - job: modify-project-json
+    - job: prepare-eos-regression
       optional: true
   rules:
     - !reference [.rules, skip-cta-build]
@@ -150,11 +150,11 @@ build-cta-images:
   parallel: !reference [.matrices, all-cta-images]
 
 # =========================================================================
-#  Build Pipeline Images
+#  Build pipeline images
 # =========================================================================
 
 .pipeline-image:
-  stage: build:image
+  stage: build-image
   script:
     - name="cta-ci-$IMAGE_KIND"
     - suffix="${PLATFORM:+.$PLATFORM}"
@@ -211,7 +211,7 @@ build-pipeline-images-local:
 build-pipeline-images:
   extends: [.buildah-authenticated, .pipeline-image]
   needs:
-    - job: generate-pipeline-images-tag
+    - job: prepare-pipeline-image-tag
       artifacts: true
   rules:
     - !reference [.rules, on-pipeline-image-update]
@@ -250,11 +250,11 @@ build-pipeline-images:
     - buildah push "$image_ref" "docker://$destination"
 
 # =========================================================================
-#  Check CTA Image Sizes
+#  Check CTA image sizes
 # =========================================================================
 
 check-image-sizes:
-  stage: build:image
+  stage: build-image
   needs:
     # Depending on the entire matrix would skip this job when cta-debug is manual.
     - job: build-cta-images

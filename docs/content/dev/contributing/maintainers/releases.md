@@ -91,10 +91,10 @@ Publication follows this policy for each selected variant, including manually tr
 
 | Job | Publication |
 | --- | --- |
-| `internal-release-cta` | Automatic on tags after package builds. |
-| `public-release-cta-unstable` | Automatic for RC and final tags after internal publication; manual for dev tags. |
-| `public-release-cta-testing` | Automatic for dev tags after internal publication; manual for RC and final tags. |
-| `public-release-cta-stable` | Manual for final tags after internal and unstable publication. |
+| `publish-rpms-internal` | Automatic on tags after package builds. |
+| `publish-rpms-public-unstable` | Automatic for RC and final tags after internal publication; manual for dev tags. |
+| `publish-rpms-public-testing` | Automatic for dev tags after internal publication; manual for RC and final tags. |
+| `publish-rpms-public-stable` | Manual for final tags after internal and unstable publication. |
 | `publish-images-private` | Automatic on tags after internal publication and image builds. |
 | `publish-images-public` | Automatic after stable publication and image builds, only without Oracle support. |
 
@@ -104,7 +104,7 @@ Check publication jobs and their status notes on the release issue.
 
 `report-images-private` and `report-images-public` post a result for each image as soon as its publication job finishes.
 `report-release` covers internal, unstable and testing RPMs, private Python packages and stress tests.
-On final tags, `report-stable-release` also covers stable RPMs and public Python packages.
+On final tags, `report-release-stable` also covers stable RPMs and public Python packages.
 Reporting failures do not fail publication.
 After retrying a job, rerun its reporter if it has already completed.
 Canceling the whole pipeline can prevent reporting; check the job logs in that case.

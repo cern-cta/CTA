@@ -162,7 +162,7 @@ stages:
   - trigger
   - lint
   - build
-  - build:image
+  - build-image
   - test
   - system-test
   - sbom
@@ -187,6 +187,7 @@ variables:
   IMAGE_LINTIAN: "gitlab-registry.cern.ch/cta/public_registry/container_registry/cta-ci-lintian:${PIPELINE_IMAGE_VERSION}"
   IMAGE_REPOSITORY_PUBLISH: "gitlab-registry.cern.ch/cta/public_registry/container_registry/cta-ci-repository-publish:${PIPELINE_IMAGE_VERSION}"
   IMAGE_DANGER: "gitlab-registry.cern.ch/cta/public_registry/container_registry/cta-ci-danger:${PIPELINE_IMAGE_VERSION}"
+
   # External images
   IMAGE_RENOVATE: "${DOCKER_IMAGE_PROXY}/docker.io/renovate/renovate:44.252.3@sha256:71315c0978221efdb17304ccf117538bf5d73f4054daccc8d97aa641d124e8db"
   IMAGE_DOCKER_IMAGE_BUILDER: "${DOCKER_IMAGE_PROXY}/quay.io/buildah/stable:v1.43-immutable@sha256:a7f924c402346631870a8d9e5617c1e4d049da42754447d82520c2c047622369"
@@ -198,6 +199,7 @@ variables:
   IMAGE_SBOM_HELPER: "registry.cern.ch/code-scanners/sbom-helper:latest@sha256:7ea6f02ea26320ad1cf4dc48a0a2c58aae619a915654ba85b032c845f08af99d"
   IMAGE_SBOMQS: "${DOCKER_IMAGE_PROXY}/ghcr.io/interlynk-io/sbomqs@sha256:500d5eca9fe4ce3616fdfaed67d877d638b3d52d31ad30bcba6b6cfd4c435767"  # v2.0.11
 
+  # Pipeline description and SBOM generation
   PIPELINE_DESCRIPTION: >-
     $[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - Scheduler:$[[ inputs.scheduler-type ]] -
     Catalogue:$[[ inputs.catalogue-type ]] - Analysis:$[[ inputs.analysis ]]
@@ -213,7 +215,7 @@ variables:
   OS_PACKAGE_CACHE_POLICY: "pull"
   CARGO_CACHE_POLICY: "pull"
 
-  # Registry publishing configuration and credentials
+  # Container registries
   DOCKER_IMAGE_REGISTRY: "gitlab-registry.cern.ch"
   DOCKER_PIPELINE_REGISTRY_PREFIX: "cta/ctageneric"
   DOCKER_RELEASE_REGISTRY_PREFIX: "cta/eoscta-operations/registry/container_registry"
@@ -225,7 +227,9 @@ variables:
   DOCKER_RELEASE_LOGIN_PASSWORD: $REGISTRY_TOKEN_OPERATIONS_PUSH
   DOCKER_PUBLIC_LOGIN_USERNAME: "nonempty" # Tokens don't require a username, but GitLab requires a non-empty value for this variable to be set
   DOCKER_PUBLIC_LOGIN_PASSWORD: $REGISTRYTOKEN_publicpush
-  # GitLab PyPI package registries, addressed by URL-encoded project path.
+
+  # Python package registries
+  # Use the URL-encoded GitLab project path in each registry URL.
   # Tokens need the write_package_registry scope (write_registry only covers containers).
   PYPI_RELEASE_REGISTRY_URL: "${CI_API_V4_URL}/projects/cta%2Feoscta-operations%2Fregistry/packages/pypi"
   PYPI_PUBLIC_REGISTRY_URL: "${CI_API_V4_URL}/projects/cta%2Fpublic_registry/packages/pypi"
@@ -416,7 +420,7 @@ include:
       scheduler-type: $[[ inputs.scheduler-type ]]
       catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
-  - local: .gitlab/ci/tests.gitlab-ci.yml
+  - local: .gitlab/ci/test.gitlab-ci.yml
     rules:
       - *default-pipeline
     inputs:
@@ -424,7 +428,7 @@ include:
       catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       analysis: $[[ inputs.analysis ]]
-  - local: .gitlab/ci/tests-kubernetes.gitlab-ci.yml
+  - local: .gitlab/ci/system-test.gitlab-ci.yml
     rules:
       - if: *maintenance-pipeline
         when: never

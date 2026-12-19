@@ -34,7 +34,7 @@ Mermaid colors are defined in `docs/content/stylesheets/extra.css`. Check diagra
 
 ## Publishing
 
-`build-rust-docs` generates the Rust reference for `build-docs`, which runs the documentation tests and a strict site build.
+`build-docs-rust` generates the Rust reference for `build-docs`, which runs the documentation tests and a strict site build.
 Publication uses a Zensical-compatible `mike` fork to rebuild the staged pages with versioned URLs, reusing the generated Rust reference, command manual, and catalogue diagram.
 Its dependency is declared in `pyproject.toml` and pinned in `uv.lock`.
 
@@ -63,7 +63,7 @@ Documentation corrections for an older minor series can be published without rel
     ```
 
     Use the CERN GitLab remote and ensure the new tag matches the project’s protection rules. Do not move existing tags; older versions cannot replace newer published documentation, and reuse of a version for a different commit is rejected.
-3. Let `build-docs` and `publish-docs` run. Leave `internal-release-cta` and the software publication jobs untriggered.
+3. Let `build-docs` and `publish-docs` run. Leave `publish-rpms-internal` and the software publication jobs untriggered.
 4. Verify the updated series on the public site. Updating an older series leaves `latest` pointing to the highest published series.
 
 !!! note "Current limitation"
