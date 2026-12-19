@@ -74,9 +74,6 @@ pre-commit run gitlab-ci --all-files
 
 This checks job key order, one file per stage and one stage per file, and preservation of the merge-train guard in explicit `before_script` definitions. The `lint-yaml` CI job runs these same checks alongside YAML linting. These checks do not validate every convention or the complete pipeline behaviour.
 
-When an MR changes the CI configuration, the pipeline checker or its GitLab client, `lint-pipelines` runs if `CI_API_TOKEN` is available.
-It uses the [CI Lint API](https://docs.gitlab.com/api/lint/) to simulate default-branch pushes with the default and all-PostgreSQL configurations, a development tag and a stable tag.
-The checker loads the configuration from the MR pipeline commit and uses existing tags only for their release context.
-The simulations check selected jobs and publication rules without starting pipelines.
+The `lint-pipelines` job simulates selected default-branch and release pipelines with the [CI Lint API](https://docs.gitlab.com/api/lint/).
 
 For changes to job selection or dependencies, inspect the resulting pipeline for the relevant source and inputs. Confirm that intended jobs are included, dependencies are available, and required checks block on failure.
