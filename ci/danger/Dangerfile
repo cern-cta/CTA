@@ -118,8 +118,6 @@ markdown <<~MSG
   ## 🤖 This merge request was automatically reviewed by [Danger](https://danger.systems/ruby/)
 
   Danger helps enforce project standards by performing various automated checks on the merge request.
-  Please address all messages before merging.
-  If any warning is intentional, acknowledge it by replying to this comment.
 
   🔁 Retry [the `danger-review` job](#{danger_review_job_url}) if needed to refresh these results.
 
