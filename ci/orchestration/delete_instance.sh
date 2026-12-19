@@ -160,27 +160,6 @@ reclaim_released_pvs() {
   done
 }
 
-delete_namespace() (
-  local namespace="$1"
-
-  kubectl delete namespace "$namespace" --wait=false >/dev/null
-
-  # The namespace controller reports remaining resources and their finalizers in its condition messages.
-  # Keep the diagnostic watch independent of the deletion check in case the stream closes early.
-  kubectl get namespace "$namespace" --ignore-not-found --watch --output-watch-events -o json > >(
-    jq --unbuffered -c '{
-      event: .type,
-      phase: .object.status.phase,
-      finalizers: ((.object.spec.finalizers // []) + (.object.metadata.finalizers // [])),
-      conditions: [.object.status.conditions[]? | {type, status, lastTransitionTime, message}]
-    }'
-  ) &
-  local watcher=$!
-  trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
-
-  kubectl wait --for=delete "namespace/$namespace" --timeout=-1s
-)
-
 delete_instance() {
   local log_directory=""
   local wipe_pvs=true
@@ -232,27 +211,20 @@ delete_instance() {
   rm -f /tmp/${namespace}-rmcd-*-values.yaml
   rm -f /tmp/${namespace}-taped-*-values.yaml
 
-  # Empty the namespace before deleting it. The namespace controller estimates the wait for pods that are still
-  # terminating from their spec terminationGracePeriodSeconds, not from the shortened grace
-  # period used below, and resyncs only after half of that; objects with finalizers add 15s per resync.
   log_task "Deleting CTA instance ${namespace}..."
-  # Remove the controllers first, keeping their pods, so that pods deleted below are not recreated with the chart's
-  # grace period. Deployments must go before their ReplicaSets, or the ReplicaSets would be recreated.
-  log_task "Deleting workload controllers..."
+  # Remove controllers before their pods so replacements cannot start with the chart's full grace period.
   kubectl delete deployments,statefulsets,jobs,replicasets --all -n "${namespace}" --cascade=orphan >/dev/null
-  # Do not force the deletion: the next job needs the tape devices released by stopped containers.
-  log_task "Deleting pods..."
-  kubectl delete pods --all -n "${namespace}" --now --timeout=120s >/dev/null \
-    || log_warn "Pods in namespace ${namespace} did not terminate in time; continuing with namespace deletion."
-  log_task "Deleting persistent volume claims..."
-  kubectl delete pvc --all -n "${namespace}" --timeout=60s >/dev/null \
-    || log_warn "Persistent volume claims in namespace ${namespace} were not removed in time; continuing with namespace deletion."
-  log_task "Deleting namespace..."
-  delete_namespace "$namespace"
+
+  # Let pods stop and claims detach during the namespace controller's initial delay.
+  # Never force pod deletion. Wait for the namespace to disappear before reusing tape devices or reclaiming PVs.
+  kubectl delete pods --all -n "${namespace}" --now --wait=false >/dev/null \
+    || log_warn "Could not delete all pods in ${namespace}; continuing with namespace deletion."
+  kubectl delete pvc --all -n "${namespace}" --wait=false >/dev/null \
+    || log_warn "Could not delete all persistent volume claims in ${namespace}; continuing with namespace deletion."
+  kubectl delete namespace "${namespace}" --wait=true >/dev/null
 
   # Reclaim any PVs
   if [[ "$wipe_pvs" = true ]]; then
-    log_task "Reclaiming persistent volumes..."
     reclaim_released_pvs "$namespace"
   else
     log_warn "Skipping reclamation of released persistent volumes."
