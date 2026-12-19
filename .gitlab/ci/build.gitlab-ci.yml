@@ -26,7 +26,7 @@ spec:
 # =========================================================================
 
 build-cta:
-  stage: build
+  stage: 🔨 build
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -180,7 +180,7 @@ build-cta-pgsched:
       policy: pull
 
 reset-sccache:
-  stage: build
+  stage: 🔨 build
   manual_confirmation: "Clear the objectstore and PostgreSQL build caches for this merge request branch?"
   needs:
     - job: check-merge-train-duplicate
@@ -207,7 +207,7 @@ reset-sccache:
 # =========================================================================
 
 build-python:
-  stage: build
+  stage: 🔨 build
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -237,7 +237,7 @@ build-python:
 # =========================================================================
 
 build-docs-rust:
-  stage: build
+  stage: 🔨 build
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -259,7 +259,7 @@ build-docs-rust:
     expire_in: 7 days
 
 build-docs:
-  stage: build
+  stage: 🔨 build
   needs:
     - job: check-merge-train-duplicate
       optional: true

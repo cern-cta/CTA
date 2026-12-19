@@ -8,7 +8,7 @@
 # Publish validated documentation independently of RPM and image publication.
 publish-docs:
   interruptible: false
-  stage: deploy
+  stage: 🚀 deploy
   needs:
     - job: build-docs
   rules:
@@ -42,7 +42,7 @@ publish-docs:
 # set up a review app for the merge request. it will be
 # automatically stopped when the MR is closed or merged
 deploy-mr-review-app:
-  stage: deploy
+  stage: 🚀 deploy
   needs:
     - job: build-docs
   rules:
@@ -62,7 +62,7 @@ deploy-mr-review-app:
     auto_stop_in: 1 week
 
 stop-mr-review-app:
-  stage: deploy
+  stage: 🚀 deploy
   # Cleanup must remain runnable after artifacts from earlier jobs expire.
   dependencies: []
   rules:

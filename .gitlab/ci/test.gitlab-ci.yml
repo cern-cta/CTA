@@ -87,7 +87,7 @@ spec:
 
 unit-test-cta:
   extends: .cpp-test
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -102,7 +102,7 @@ unit-test-cta:
 
 unit-test-postgresql:
   extends: .cpp-test
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -116,7 +116,7 @@ unit-test-postgresql:
 
 unit-test-oracle:
   extends: .cpp-test
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -151,7 +151,7 @@ unit-test-oracle:
   resource_group: oracle-centralized-db-cta-dev04
 
 unit-test-python:
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -174,7 +174,7 @@ unit-test-python:
   coverage: '/^TOTAL\s+\d+\s+\d+\s+(\d+(?:\.\d+)?%)$/'
 
 unit-test-rust:
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -206,7 +206,7 @@ unit-test-rust:
 # =========================================================================
 
 test-cta-valgrind:
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -232,7 +232,7 @@ test-cta-valgrind:
 # =========================================================================
 
 test-cta-install-rpm:
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -284,7 +284,7 @@ test-cta-install-rpm:
       metrics: metrics.txt
 
 test-cta-install-debian:
-  stage: test
+  stage: 🧪 test
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -318,7 +318,7 @@ test-cta-install-debian:
 
 # Uses lintian to test Debian package compliance
 test-cta-debian-compliance:
-  stage: test
+  stage: 🧪 test
   needs:
     - job: build-cta
       artifacts: true

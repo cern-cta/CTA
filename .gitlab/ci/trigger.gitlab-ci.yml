@@ -42,7 +42,7 @@ spec:
 
 .trigger-child-pipeline:
   allow_failure: true
-  stage: trigger
+  stage: ⚡ trigger
   needs: []
   rules:
     - !reference [.rules, skip-tags]
@@ -231,7 +231,7 @@ spec:
 
 "Analysis: SonarCloud":
   allow_failure: true
-  stage: trigger
+  stage: ⚡ trigger
   needs: []
   rules:
     - !reference [.rules, manual-on-merge-request]
