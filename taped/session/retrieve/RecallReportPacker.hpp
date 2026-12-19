@@ -12,7 +12,6 @@
 #include "scheduler/RetrieveMount.hpp"
 #include "taped/session/ReportPackerInterface.hpp"
 
-#include <chrono>
 #include <memory>
 #include <utility>
 #include <vector>

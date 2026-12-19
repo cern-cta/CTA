@@ -11,7 +11,6 @@
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/session/ReportPackerInterface.hpp"
 
-#include <chrono>
 #include <list>
 #include <memory>
 #include <utility>
