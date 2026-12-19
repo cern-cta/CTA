@@ -89,6 +89,7 @@ build-cta:
         BUILD_OPTIONS+=" --enable-sccache"
       fi
     - if $[[ inputs.enable-internal-repos ]]; then BUILD_OPTIONS+=" --enable-internal-repos"; fi
+    - if [[ "${SKIP_DEBUG_PACKAGES:-false}" == "true" ]]; then BUILD_OPTIONS+=" --skip-debug-packages"; fi
     - |
       if $[[ inputs.compile-with-extra-telemetry ]]; then
         BUILD_OPTIONS+=" --extra-telemetry"
@@ -172,6 +173,7 @@ build-cta-pgsched:
     # so this will always run, even if the pipeline type was already postgres
     SCHEDULER_TYPE: "pgsched"
     ENABLE_SCCACHE: "true"
+    SKIP_DEBUG_PACKAGES: "true"
   before_script:
     - !reference [.merge-train-guard, before_script]
     # This compilation check deliberately differs from the primary pipeline variant.

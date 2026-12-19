@@ -181,6 +181,20 @@ spec:
     reports:
       metrics: $METRICS_FILE
       junit: $TEST_REPORT_FILE
+  # Cache only remote dependencies. Local charts must reflect the current checkout.
+  cache:
+    - key:
+        prefix: helm-ci-infra
+        files:
+          - ci/orchestration/helm/ci-infra/Chart.yaml
+      paths:
+        - ci/orchestration/helm/ci-infra/charts/*.tgz
+    - key:
+        prefix: helm-eos
+        files:
+          - ci/orchestration/helm/eos/Chart.yaml
+      paths:
+        - ci/orchestration/helm/eos/charts/*.tgz
 
 # =========================================================================
 #  Tests

@@ -217,16 +217,21 @@ delete_instance() {
   log_task "Deleting CTA instance ${namespace}..."
   # Remove the controllers first, keeping their pods, so that pods deleted below are not recreated with the chart's
   # grace period. Deployments must go before their ReplicaSets, or the ReplicaSets would be recreated.
+  log_task "Deleting workload controllers..."
   kubectl delete deployments,statefulsets,jobs,replicasets --all -n "${namespace}" --cascade=orphan >/dev/null
   # Do not force the deletion: the next job needs the tape devices released by stopped containers.
+  log_task "Deleting pods..."
   kubectl delete pods --all -n "${namespace}" --now --timeout=120s >/dev/null \
     || log_warn "Pods in namespace ${namespace} did not terminate in time; continuing with namespace deletion."
+  log_task "Deleting persistent volume claims..."
   kubectl delete pvc --all -n "${namespace}" --timeout=60s >/dev/null \
     || log_warn "Persistent volume claims in namespace ${namespace} were not removed in time; continuing with namespace deletion."
+  log_task "Deleting namespace..."
   kubectl delete namespace "${namespace}" --wait=true >/dev/null
 
   # Reclaim any PVs
   if [[ "$wipe_pvs" = true ]]; then
+    log_task "Reclaiming persistent volumes..."
     reclaim_released_pvs "$namespace"
   else
     log_warn "Skipping reclamation of released persistent volumes."
