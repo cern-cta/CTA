@@ -8,7 +8,7 @@ import re
 import shlex
 import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -1046,59 +1046,53 @@ def test_eos_timestamps_correctness(eos_client: EosClientHost, disk_instance_nam
     assert persistent_timestamps(eos_client.file_info(disk_instance_name, file_path)) == timestamps_before_archive
 
 
-@pytest.fixture
-def single_drive(cta_cli: CtaCliHost, cta_taped: CtaTapedHost) -> Iterator[CtaTapedHost]:
-    """Route transfers to a known drive so the test can inspect its logs or state."""
-    try:
-        cta_cli.set_all_drives_down()
-        cta_cli.set_drive_up(cta_taped.drive_name)
-        yield cta_taped
-    finally:
-        cta_cli.set_all_drives_up()
-
-
 def test_retrieve_with_unreachable_free_space_endpoint(
     eos_client: EosClientHost,
     cta_cli: CtaCliHost,
-    single_drive: CtaTapedHost,
+    cta_taped: CtaTapedHost,
     disk_instance_name: str,
     test_dir: Path,
 ) -> None:
     resource_name = f"unreachable_space_{uuid.uuid4().hex}"
     # An absolute .invalid name fails resolution without waiting for XRootD's connection retries.
     query = "eos:cta-free-space.invalid.:default"
-    log_file = shlex.quote(str(single_drive.log_file_path))
+    log_file = shlex.quote(str(cta_taped.log_file_path))
 
-    file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
-    # Match the unique filename, allowing URL query parameters, within the catalogue's 100-character limit.
-    file_regexp = rf"/{re.escape(resource_name)}([?]|$)"
+    try:
+        cta_cli.set_all_drives_down()
+        cta_cli.set_drive_up(cta_taped.drive_name)
+        file_path = eos_client.generate_and_archive_file(disk_instance_name, test_dir / resource_name)
+        # Match the unique filename, allowing URL query parameters, within the catalogue's 100-character limit.
+        file_regexp = rf"/{re.escape(resource_name)}([?]|$)"
 
-    # Create a temp new disk instance to retrieve to with our unreachable endpoint
-    with (
-        TempDiskInstanceSpace(
-            cta_cli,
-            resource_name,
-            disk_instance_name,
-            free_space_query_url=query,
-            refresh_interval=1,
-        ),
-        TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, file_regexp),
-    ):
-        previous_lines = int(single_drive.exec_with_output(f"wc -l < {log_file}"))
-        eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
+        # Create a temp new disk instance to retrieve to with our unreachable endpoint
+        with (
+            TempDiskInstanceSpace(
+                cta_cli,
+                resource_name,
+                disk_instance_name,
+                free_space_query_url=query,
+                refresh_interval=1,
+            ),
+            TempDiskSystem(cta_cli, resource_name, disk_instance_name, resource_name, file_regexp),
+        ):
+            previous_lines = int(cta_taped.exec_with_output(f"wc -l < {log_file}"))
+            eos_client.retrieve_file(disk_instance_name, file_path, wait_timeout_secs=120)
 
-        # Find the warning in the logs
-        wait_for_condition(
-            lambda: bool(
-                find_line(
-                    single_drive.exec_with_output(f"tail -n +{previous_lines + 1} {log_file}"),
-                    resource_name,
-                    query,
-                    "Failed to query disk-system free space; backpressure will not be applied.",
+            # Find the warning in the logs
+            wait_for_condition(
+                lambda: bool(
+                    find_line(
+                        cta_taped.exec_with_output(f"tail -n +{previous_lines + 1} {log_file}"),
+                        resource_name,
+                        query,
+                        "Failed to query disk-system free space; backpressure will not be applied.",
+                    )
                 )
             )
-        )
-        eos_client.evict_file(disk_instance_name, file_path)
+            eos_client.evict_file(disk_instance_name, file_path)
+    finally:
+        cta_cli.set_all_drives_up()
 
 
 # This test screws with the tape pools and archive routes, so it should be the last one in the suite that tests anything
@@ -1596,13 +1590,21 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     cta_cli: CtaCliHost,
-    single_drive: CtaTapedHost,
+    cta_taped: CtaTapedHost,
+    request: pytest.FixtureRequest,
     disk_instance_name: str,
     test_dir: Path,
 ) -> None:
     # EOS rejects the recalled replica on close because its namespace checksum no longer matches the tape copy.
     # The retrieve must then fail and free the drive
     failure_timeout_secs = 300
+
+    # Keep both transfers on the drive whose recovery we check below.
+    drive = cta_taped.drive_name
+    request.addfinalizer(cta_cli.set_all_drives_up)
+    cta_cli.set_all_drives_down()
+    cta_cli.set_drive_up(drive)
+
     file_path = eos_client.generate_and_archive_file(
         disk_instance_name, test_dir / "retrieve_checksum_mismatch", append_uid=True
     )
@@ -1644,7 +1646,6 @@ def test_retrieve_fails_when_disk_checksum_mismatches_tape(
         # CTA checks the EOS checksum against the archived copy before accepting deletion.
         set_checksum(original_checksum)
 
-    drive = single_drive.drive_name
     assert retrieve_error, (
         f"Retrieve of {file_path} was not reported as failed within {failure_timeout_secs}s. "
         f"Drive {drive} is {cta_cli.get_drive_status(drive)}"
