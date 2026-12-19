@@ -20,11 +20,6 @@ from .disk_client_host import DiskClientHost, PrepareRequest, PrepareRequests
 from .eos_constants import EOS_TAPE_FILESYSTEM_ID
 
 
-def prepare_response_for_path(response: dict[str, Any], path: Path) -> dict[str, Any]:
-    """Find the per-path result in a multi-file PREPARE response."""
-    return next(item for item in response["responses"] if item["path"] == str(path))
-
-
 class EosClientHost(DiskClientHost):
     def prepare_files(
         self,

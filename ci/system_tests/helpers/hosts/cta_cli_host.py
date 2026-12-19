@@ -107,7 +107,7 @@ class CtaCliHost(RemoteHost):
                 return vid
         raise RuntimeError("Failed to find a VID to repack")
 
-    def find_single_copy_vid(self, min_files: int) -> str | None:
+    def get_first_vid_with_single_copy_files(self, min_files: int = 1) -> str:
         """Find a tape with enough live files, none replicated on another tape."""
         # Count copies with one listing per tape. A separate lookup per archive ID takes minutes.
         files_per_vid: dict[str, list[str]] = {}
@@ -123,13 +123,7 @@ class CtaCliHost(RemoteHost):
         for vid, archive_ids in files_per_vid.items():
             if all(copy_count[archive_id] == 1 for archive_id in archive_ids):
                 return vid
-        return None
-
-    def get_first_vid_with_single_copy_files(self, min_files: int = 1) -> str:
-        vid = self.find_single_copy_vid(min_files)
-        if vid is None:
-            raise RuntimeError(f"Failed to find a VID with at least {min_files} single-copy file(s)")
-        return vid
+        raise RuntimeError(f"Failed to find a VID with at least {min_files} single-copy file(s)")
 
     def get_number_of_files_on_tape(self, vid: str) -> int:
         tapefile_json = self.exec_with_output(f"cta-admin --json tf ls --vid {vid}")

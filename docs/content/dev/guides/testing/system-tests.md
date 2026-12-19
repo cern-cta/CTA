@@ -10,26 +10,7 @@ Run the `client` suite against your deployed instance:
 cta-dev test client
 ```
 
-The `client` suite covers archive, retrieval, eviction and PREPARE workflows.
-Use `cta-dev test --help` to list suites, or `cta-dev test` to choose interactively.
-
-CI runs several suites in one deployment, with a single setup and verification phase.
-Run individual workloads with `cta-dev test <suite>`.
-
-| GitLab job | Suites in execution order |
-|---|---|
-| `test-client` | `tape_rest_api`, `client`, `transfer_failure`, `retrieve_queue_cleanup`, `runtime` |
-| `test-repack` | `repack`, `repack_routing`, `repack_failure` |
-
-Run retrieve queue cleanup after all transfers because it changes tape pools and leaves the drives down.
-Repack routing reuses archived files from `repack` or prepares its own files when run independently.
-The `repack_failure` suite requires one empty active tape for its three-file workload.
-It creates a dedicated archive route so that files from previous routing tests cannot cause a failure before the retrieve step.
-
-The `runtime` suite validates service logs and checks that the client workload emitted the required events.
-Run `cta-dev test runtime` against an instance that still has those logs, before teardown.
-This command reads the existing logs without running setup or teardown.
-To reproduce the CI selection locally, pass the suite paths together in the order above as described in [Run pytest directly](#run-pytest-directly).
+This suite covers a broad range of CTA workflows and takes a few minutes to run. Use `cta-dev test --help` to list suites, or `cta-dev test` to choose interactively.
 
 To rebuild, redeploy, and run the suite in one command:
 
@@ -41,7 +22,7 @@ For deployment options and replacement behaviour, see [cta-dev Reference](../too
 
 ## Lifecycle and cleanup
 
-When running a workload suite, `cta-dev` includes:
+When running a test suite, `cta-dev` includes:
 
 ```text
 setup -> selected suite -> verification -> teardown

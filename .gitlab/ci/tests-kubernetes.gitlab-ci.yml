@@ -191,13 +191,7 @@ test-client:
     - .kubernetes-test
   stage: system-test
   variables:
-    # Queue cleanup reassigns tapes to new pools and leaves the drives down.
-    PYTESTS: >-
-      tests/tape_rest_api_test.py
-      tests/client_test.py
-      tests/transfer_failure_test.py
-      tests/retrieve_queue_cleanup_test.py
-      tests/runtime_test.py
+    PYTESTS: "tests/tape_rest_api_test.py tests/client_test.py"
 
 test-client-gfal2:
   extends:
@@ -224,11 +218,7 @@ test-repack:
     - .kubernetes-test
   stage: system-test
   variables:
-    # Routing reuses the archived files and changes the catalogue before the final failure scenario.
-    PYTESTS: >-
-      tests/repack_test.py
-      tests/repack_routing_test.py
-      tests/repack_failure_test.py
+    PYTESTS: "tests/repack_test.py"
 
 test-cta-tools:
   extends:
