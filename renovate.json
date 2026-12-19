@@ -101,10 +101,12 @@
       "description": "Update infrastructure and dCache helper images, including existing digest pins.",
       "managerFilePatterns": [
         "ci/orchestration/helm/ci-infra/values.yaml",
-        "ci/orchestration/helm/dcache/templates/_startup.tpl"
+        "ci/orchestration/helm/dcache/templates/_startup.tpl",
+        "ci/orchestration/helm/dcache/values.yaml"
       ],
       "matchStrings": [
-        "image: (?<depName>gitlab-registry[.]cern[.]ch/linuxsupport/alma10-base|docker[.]io/postgres|postgres|docker[.]io/dcache/ci-init-cert):(?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
+        "image: (?<depName>gitlab-registry[.]cern[.]ch/linuxsupport/alma10-base|docker[.]io/postgres|postgres|docker[.]io/dcache/ci-init-cert):(?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
+        "repository: (?<depName>gitlab-registry[.]cern[.]ch/linuxsupport/alma10-base)\\s+tag: (?<currentValue>[^\\s@]+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker"
