@@ -122,7 +122,7 @@ def test_report_status(baseline_mib: int, delta_bytes: int, status: str) -> None
     old = baseline_mib * MIB
     image = {"bytes": old + delta_bytes, "local": "300 MB", "budget_mib": 250}
     data = {"images": {"taped": image}}
-    previous = {"commit": "abc", "images": {"taped": {"bytes": old}}}
+    previous = {"branch": "main", "commit": "abc", "images": {"taped": {"bytes": old}}}
     section = pipeline.image_table(data, previous)
     assert status in section.body
     assert section.expanded == (status != "OK")
@@ -137,7 +137,7 @@ def test_summary_counts_each_image_once() -> None:
             for name, limit in [("taped", 100), ("tools", 120), ("rmcd", 120)]
         }
     }
-    previous = {"commit": "abc", "images": {name: {"bytes": 100 * MIB} for name in current["images"]}}
+    previous = {"branch": "main", "commit": "abc", "images": {name: {"bytes": 100 * MIB} for name in current["images"]}}
     section = pipeline.image_table(current, previous)
     assert re.findall(r"\d+", section.summary) == ["1", "2"]
     assert section.body.count("Over limit") == 1
@@ -241,13 +241,16 @@ def test_child_updates_only_its_variant(report_env: None, monkeypatch: pytest.Mo
     assert comment.index("EL9") < comment.index("Debian13") < comment.index("shared images")
     assert "[pipeline #10](https://gitlab.example/cta/-/pipelines/10)" in comment
     assert "[pipeline #12](https://gitlab.example/cta/-/pipelines/12)" in pipeline.REPORT.read_text()
-    assert "Target branch" not in comment
+    assert "| Image | Uncompressed | Compressed | Size limit | Status |" in comment
     assert "EL9" not in pipeline.REPORT.read_text()
 
 
-@pytest.mark.parametrize("baseline_error", [False, True])
-def test_mr_report_preserves_ci_images(report_env: None, monkeypatch: pytest.MonkeyPatch, baseline_error: bool) -> None:
+@pytest.mark.parametrize(("branch", "baseline_error"), [("main", False), ("release/6", False), ("main", True)])
+def test_mr_report_preserves_ci_images(
+    report_env: None, monkeypatch: pytest.MonkeyPatch, branch: str, baseline_error: bool
+) -> None:
     monkeypatch.setenv("CI_PIPELINE_SOURCE", "merge_request_event")
+    monkeypatch.setenv("CI_MERGE_REQUEST_TARGET_BRANCH_NAME", branch)
     image = {"bytes": 110 * MIB, "local": "300 MB", "budget_mib": 100}
     images.RESULT.write_text(json.dumps({"variant": "el9", "images": {"cta-taped": image}}))
     previous = {"variant": "el9", "commit": "abc", "images": {"cta-taped": {"bytes": 80 * MIB}}}
@@ -259,18 +262,25 @@ def test_mr_report_preserves_ci_images(report_env: None, monkeypatch: pytest.Mon
         api.get.side_effect = [GitLabAPIError("unavailable", 503) if baseline_error else previous]
         api.get_all.return_value = []
         pipeline.main()
-    api.get.assert_called_once_with("jobs/artifacts/main/raw/images.json", {"job": "check-image-sizes"})
+    encoded = branch.replace("/", "%2F")
+    api.get.assert_called_once_with(f"jobs/artifacts/{encoded}/raw/images.json", {"job": "check-image-sizes"})
     api.get_all.assert_called_once_with("merge_requests/2/notes")
     report = pipeline.REPORT.read_text()
     comment = api.post.call_args.kwargs["json"]["body"]
     for output in (report, comment):
+        assert "| Image | Uncompressed |" in output
         assert "cta-ci-build.el9" in output
         assert "cta-taped" in output
         assert "Over limit" in output
         if baseline_error:
-            assert "Target branch" not in output
+            assert "| Image | Uncompressed | Compressed | Size limit | Status |" in output
+            assert "| `cta-taped` | 300 MB | 110.0 MiB | 100 MiB |" in output
         else:
-            assert "+37.5%" in output
+            assert (
+                "| Image | MR (uncompressed) | MR (compressed) | "
+                f"`{branch}` (compressed) | Change | Size limit | Status |" in output
+            )
+            assert "| `cta-taped` | 300 MB | 110.0 MiB | 80.0 MiB | +30.0 MiB (+37.5%) | 100 MiB |" in output
     assert "<details" not in report
     assert "<details open>" in comment
     assert "<details>" in comment

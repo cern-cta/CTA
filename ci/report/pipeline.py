@@ -30,7 +30,7 @@ def baseline(api: GitLabAPI, branch: str, variant: str) -> dict[str, Any] | None
         if error.status_code != 404:
             print(f"Could not load image baseline for {branch}: {error}")
         return None
-    return data if data["variant"] == variant else None
+    return {**data, "branch": branch} if data["variant"] == variant else None
 
 
 @dataclass
@@ -49,12 +49,14 @@ class Section:
 
 
 def image_table(current: dict[str, Any], previous: dict[str, Any] | None, title: str = "CTA images") -> Section:
-    columns = ["Target branch", "Local", "Change"] if previous else ["Local"]
-    headers = ["Image", *columns, "Registry (compressed)", "Size limit", "Status"]
-    lines = ["| " + " | ".join(headers) + " |", "|---|" + "---:|" * (len(headers) - 2) + "---|"]
-    over_budget = growth = 0
+    sizes = ["Uncompressed", "Compressed"]
+    caption = "Size limits apply to compressed images."
     if previous:
-        lines = [f"Compared with target branch commit `{previous['commit']}`.", "", *lines]
+        sizes = ["MR (uncompressed)", "MR (compressed)", f"`{previous['branch']}` (compressed)", "Change"]
+        caption = f"Compared with target branch commit `{previous['commit']}`. Changes and limits use compressed sizes."
+    headers = ["Image", *sizes, "Size limit", "Status"]
+    lines = [caption, "", "| " + " | ".join(headers) + " |", "|---|" + "---:|" * (len(headers) - 2) + "---|"]
+    over_budget = growth = 0
     for name, image in current["images"].items():
         size = image["bytes"]
         limit = image["budget_mib"]
@@ -79,9 +81,8 @@ def image_table(current: dict[str, Any], previous: dict[str, Any] | None, title:
             status = "✅ OK"
 
         registry = f"{size / MIB:.1f} MiB"
-        local = image["local"]
-        measurements = [target, local, change] if previous else [local]
-        cells = [f"`{name}`", *measurements, registry, f"{limit} MiB", status]
+        comparison = [target, change] if previous else []
+        cells = [f"`{name}`", image["local"], registry, *comparison, f"{limit} MiB", status]
         lines.append("| " + " | ".join(cells) + " |")
     issues = []
     if over_budget:
@@ -160,7 +161,9 @@ def collect_sections(api: GitLabAPI | None, pipeline_id: int, parent_id: int) ->
     if checks:
         checks.sort(key=lambda item: item["name"])
         rows = "\n".join(f"| `{item['name']}` | {item['local']} |" for item in checks)
-        sections["ci"] = Section("Pipeline images", f"{len(checks)} built", f"| Image | Local |\n|---|---:|\n{rows}")
+        sections["ci"] = Section(
+            "Pipeline images", f"{len(checks)} built", f"| Image | Uncompressed |\n|---|---:|\n{rows}"
+        )
     return sections
 
 
