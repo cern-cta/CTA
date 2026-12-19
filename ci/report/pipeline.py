@@ -93,26 +93,6 @@ def image_table(current: dict[str, Any], previous: dict[str, Any] | None, title:
     return Section(title, summary, "\n".join(lines), icon=icon, expanded=bool(issues))
 
 
-def pipeline_images(api: GitLabAPI, pipeline_id: int) -> list[dict[str, str]]:
-    # Most of this matrix is manual. Collect finished checks without depending on skipped jobs.
-    try:
-        jobs = api.get_all(f"pipelines/{pipeline_id}/jobs", {"scope[]": "success"})
-    except GitLabAPIError as error:
-        print(f"Could not list jobs for pipeline {pipeline_id}: {error}")
-        return []
-
-    checks = []
-    for job in jobs:
-        if not job["name"].startswith("build-pipeline-images-local:"):
-            continue
-        job_id = job["id"]
-        try:
-            checks.append(api.get(f"jobs/{job_id}/artifacts/pipeline-images/{job_id}.json"))
-        except GitLabAPIError as error:
-            print(f"Could not load image measurements for job {job_id}: {error}")
-    return checks
-
-
 def footer(pipeline_id: int, *, prefix: str = "") -> str:
     project = os.environ["CI_PROJECT_URL"]
     return (
@@ -176,12 +156,7 @@ def collect_sections(api: GitLabAPI | None, pipeline_id: int, parent_id: int) ->
 
     if pipeline_id != parent_id:
         return sections
-    if api:
-        checks = pipeline_images(api, pipeline_id)
-    elif os.environ.get("CI_MERGE_REQUEST_IID"):
-        return sections
-    else:
-        checks = [json.loads(path.read_text()) for path in Path("pipeline-images").glob("*.json")]
+    checks = [json.loads(path.read_text()) for path in Path("pipeline-images").glob("*.json")]
     if checks:
         checks.sort(key=lambda item: item["name"])
         rows = "\n".join(f"| `{item['name']}` | {item['local']} |" for item in checks)

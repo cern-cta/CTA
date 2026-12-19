@@ -12,7 +12,9 @@ Jobs use explicit `needs` dependencies so independent work can run in parallel o
 
 CI jobs use pinned execution images so package updates do not silently change the environment of an existing pipeline definition.
 In ordinary merge requests and branch pushes, `build-pipeline-images-local` builds each image whose Dockerfile or build inputs changed.
-Other images can be built manually without blocking the pipeline.
+The MR report waits for these builds and reads their sizes from job artifacts.
+Other images can be built with `build-pipeline-images-manual` without blocking the pipeline.
+Their sizes are available in the job logs and artifacts.
 Only `UPDATE_PIPELINE_IMAGES` runs `build-pipeline-images` to build and push the complete set.
 Updating the pinned images is a separate [maintenance workflow](../../../contributing/maintainers/ci-maintenance.md#weekly-pipeline-image-updates).
 

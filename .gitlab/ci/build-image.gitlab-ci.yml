@@ -245,30 +245,33 @@ build-pipeline-images-local:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline" || $CI_COMMIT_TAG'
+    - &local-image-excluded
+      if: '$PIPELINE_TYPE != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline" || $CI_COMMIT_TAG'
       when: never
     # Without a diff GitLab treats every changes rule as a match.
-    - if: '$CI_PIPELINE_SOURCE != "merge_request_event" && ($CI_PIPELINE_SOURCE != "push" || $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000")'
-      when: manual
-      allow_failure: true
-    - changes:
+    - if: &local-image-no-diff '$CI_PIPELINE_SOURCE != "merge_request_event" && ($CI_PIPELINE_SOURCE != "push" || $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000")'
+      when: never
+    - &image-common
+      changes:
         - .dockerignore
         - docker/registries.conf
-    - if: '$IMAGE_SCOPE == "shared"'
+    - &image-shared
+      if: '$IMAGE_SCOPE == "shared"'
       changes:
         - docker/pipeline/$IMAGE_KIND.Dockerfile
-    - if: '$IMAGE_SCOPE == "platform"'
+    - &image-platform
+      if: '$IMAGE_SCOPE == "platform"'
       changes:
         - docker/cta/$PLATFORM/$IMAGE_KIND.Dockerfile
-    - if: '$IMAGE_KIND == "python" || $IMAGE_KIND == "source-checks"'
+    - &image-python
+      if: '$IMAGE_KIND == "python" || $IMAGE_KIND == "source-checks"'
       changes:
         - .python-version
-    - if: '$PLATFORM == "debian13" && $IMAGE_KIND == "build"'
+    - &image-debian
+      if: '$PLATFORM == "debian13" && $IMAGE_KIND == "build"'
       changes:
         - project.json
         - scripts/project-json/generate_build_requires.py
-    - when: manual
-      allow_failure: true
   # Only inherit the builder and checkout settings from the top-level YAML variables.
   inherit:
     variables:
@@ -315,6 +318,26 @@ build-pipeline-images-local:
       - IMAGE_SCOPE: "platform"
         PLATFORM: ["el9", "el10", "debian13"]
         IMAGE_KIND: ["build", "test"]
+
+# Keep optional builds out of the matrix that report-pipeline waits for.
+build-pipeline-images-manual:
+  extends: build-pipeline-images-local
+  allow_failure: true
+  rules:
+    - *local-image-excluded
+    - if: *local-image-no-diff
+      when: manual
+    - <<: *image-common
+      when: never
+    - <<: *image-shared
+      when: never
+    - <<: *image-platform
+      when: never
+    - <<: *image-python
+      when: never
+    - <<: *image-debian
+      when: never
+    - when: manual
 
 build-pipeline-images:
   extends: .build-image

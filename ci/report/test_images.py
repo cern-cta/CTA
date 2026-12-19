@@ -91,13 +91,20 @@ def test_baseline_requires_matching_variant() -> None:
     assert pipeline.baseline(api, "main", "el9") is None
 
 
-def test_missing_artifact_preserves_other_checks() -> None:
-    api = MagicMock()
-    api.get_all.return_value = [{"id": i, "name": f"build-pipeline-images-local: [{i}]"} for i in range(3)]
-    first = {"name": "build", "local": "1 GB"}
-    last = {"name": "test", "local": "2 GB"}
-    api.get.side_effect = [first, GitLabAPIError("missing", 404), last]
-    assert pipeline.pipeline_images(api, 12) == [first, last]
+def test_report_waits_only_for_automatic_pipeline_images() -> None:
+    build = Path(".gitlab/ci/build-image.gitlab-ci.yml")
+    _, jobs = yaml.load_all(build.read_text(), Loader=GitLabLoader)
+    automatic = jobs["build-pipeline-images-local"]["rules"]
+    manual = jobs["build-pipeline-images-manual"]["rules"]
+    assert all(rule.get("when") != "manual" for rule in automatic)
+    assert [rule for rule in manual if "changes" in rule] == [
+        {**rule, "when": "never"} for rule in automatic if "changes" in rule
+    ]
+    report = Path(".gitlab/ci/report.gitlab-ci.yml")
+    (report_jobs,) = yaml.load_all(report.read_text(), Loader=GitLabLoader)
+    needs = report_jobs["report-pipeline"]["needs"]
+    assert {"job": "build-pipeline-images-local", "optional": True, "artifacts": True} in needs
+    assert all(item["job"] != "build-pipeline-images-manual" for item in needs)
 
 
 @pytest.mark.parametrize(
@@ -244,14 +251,16 @@ def test_mr_report_preserves_ci_images(report_env: None, monkeypatch: pytest.Mon
     image = {"bytes": 110 * MIB, "local": "300 MB", "budget_mib": 100}
     images.RESULT.write_text(json.dumps({"variant": "el9", "images": {"cta-taped": image}}))
     previous = {"variant": "el9", "commit": "abc", "images": {"cta-taped": {"bytes": 80 * MIB}}}
+    directory = Path("pipeline-images")
+    directory.mkdir()
+    (directory / "42.json").write_text(json.dumps({"name": "cta-ci-build.el9", "local": "3.12 GB"}))
     with patch.object(pipeline, "GitLabAPI") as client:
         api = client.return_value
-        api.get.side_effect = [
-            GitLabAPIError("unavailable", 503) if baseline_error else previous,
-            {"name": "cta-ci-build.el9", "local": "3.12 GB"},
-        ]
-        api.get_all.side_effect = [[{"id": 42, "name": "build-pipeline-images-local: [platform, el9, build]"}], []]
+        api.get.side_effect = [GitLabAPIError("unavailable", 503) if baseline_error else previous]
+        api.get_all.return_value = []
         pipeline.main()
+    api.get.assert_called_once_with("jobs/artifacts/main/raw/images.json", {"job": "check-image-sizes"})
+    api.get_all.assert_called_once_with("merge_requests/2/notes")
     report = pipeline.REPORT.read_text()
     comment = api.post.call_args.kwargs["json"]["body"]
     for output in (report, comment):
@@ -267,9 +276,15 @@ def test_mr_report_preserves_ci_images(report_env: None, monkeypatch: pytest.Mon
     assert "<details>" in comment
 
 
-def test_scheduled_report_sorts_local_images_without_posting(report_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CI_PIPELINE_SOURCE", "schedule")
-    monkeypatch.delenv("CI_MERGE_REQUEST_IID")
+@pytest.mark.parametrize("source", ["schedule", "merge_request_event"])
+def test_report_sorts_local_images_without_posting(
+    report_env: None, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    monkeypatch.setenv("CI_PIPELINE_SOURCE", source)
+    if source == "schedule":
+        monkeypatch.delenv("CI_MERGE_REQUEST_IID")
+    else:
+        monkeypatch.delenv("CI_API_TOKEN")
     directory = Path("pipeline-images")
     directory.mkdir()
     (directory / "41.json").write_text(json.dumps({"name": "cta-ci-danger", "local": "105 MB"}))

@@ -25,7 +25,10 @@ report-pipeline:
   allow_failure: true
   stage: report
   needs:
-    # Exactly one producer runs in each supported pipeline type.
+    # The local matrix contains only changed images and can be absent.
+    - job: build-pipeline-images-local
+      artifacts: true
+      optional: true
     - job: check-image-sizes
       artifacts: true
       optional: true
