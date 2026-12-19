@@ -293,7 +293,7 @@ workflow:
         on_new_commit: none
       variables:
         ENABLE_SBOM_GENERATION: "true" # always generate SBOMs for releases
-    # Set cache settings for merge requests and their child pipelines
+    # Let the MR pipeline and its child pipelines reuse the cache from earlier builds on the same branch
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || ($CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_ID)
       variables:
         ENABLE_SCCACHE: "true"
@@ -346,10 +346,9 @@ workflow:
     if: '"$[[ inputs.platform ]]" == "debian13"'
     when: never
 
-# Include the actual jobs here.
-# We need to propagate the CI/CD Inputs accordingly.
-# We also sometimes skip certain stages entirely based on configuration; we can do this here
-# because each file contains a single stage (except for the templates)
+# Each stage has its own file. To skip the whole stage, add a rule to its include here.
+# To skip an individual job, add the rule to the job itself.
+# Pass each file the pipeline inputs it uses.
 include:
   - local: .gitlab/ci/templates/scripts.gitlab-ci.yml
   - local: .gitlab/ci/templates/matrices.gitlab-ci.yml
@@ -429,7 +428,7 @@ include:
     rules:
       - if: *maintenance-pipeline
         when: never
-      # To be removed once the Debian system tests work
+      # Enable Debian system tests once they can access the catalogue tools.
       - *skip-debian
       - when: always
     inputs:

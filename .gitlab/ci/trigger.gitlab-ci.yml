@@ -50,6 +50,8 @@ spec:
       yaml_variables: false
     include:
       - local: .gitlab-ci.yml
+        # Pass the original inputs here. For example, ENABLE_SBOM_GENERATION is a string,
+        # but the child pipeline expects a boolean for enable-sbom-generation.
         inputs: &child-pipeline-inputs
           platform: $[[ inputs.platform ]]
           enable-internal-repos: $[[ inputs.enable-internal-repos ]]
@@ -67,7 +69,7 @@ spec:
           enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
     strategy: mirror
 
-# Only the EL9 pgsched variant runs automatically on tags.
+# On tags we start EL9 pgsched with Oracle automatically. The other variants are manual.
 .build-variant:
   extends: .trigger-child-pipeline
   rules:
@@ -80,7 +82,8 @@ spec:
     - !reference [.rules, manual-on-merge-request-or-branch]
   trigger:
     forward:
-      # Only the report ID crosses the pipeline boundary as a variable.
+      # Pass the parent pipeline ID so each variant can update the same MR comment.
+      # Disable variable inheritance below so we only forward CTA_REPORT_PARENT_ID.
       yaml_variables: true
   inherit:
     variables: false
@@ -91,8 +94,8 @@ spec:
 #  Trigger variants
 # =========================================================================
 
-# No EL9: objectstore as that is the default config
-
+# The main pipeline already builds EL9 with objectstore and Oracle by default.
+# We spell out the platform in each job because GitLab checks the allowed inputs before expanding job variables.
 "EL10: objectstore":
   extends: .build-variant
   trigger:

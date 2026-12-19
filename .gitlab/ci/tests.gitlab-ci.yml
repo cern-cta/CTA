@@ -211,7 +211,7 @@ unit-test-oracle:
         run_cpp_test cta-unit-tests-rdbms /usr/bin/cta-unit-tests-rdbms "${CTA_CATALOGUE_CONF}"
       fi
     - exit "$test_status"
-  # Oracle tests share a single database account.
+  # All pipelines use the same Oracle account. Only let one job use it at a time.
   resource_group: oracle-centralized-db-cta-dev04
 
 test-cta-rpm-install:

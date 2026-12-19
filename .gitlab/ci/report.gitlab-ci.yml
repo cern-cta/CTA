@@ -34,7 +34,8 @@ report-pipeline:
       artifacts: true
       optional: true
   rules:
-    # Handle image updates before skip-cta-build excludes them.
+    # We still want the pipeline image sizes even though we skip the CTA build.
+    # Keep this rule above skip-cta-build, which also matches UPDATE_PIPELINE_IMAGES.
     - !reference [.rules, on-pipeline-image-update]
     - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_IID && $CTA_REPORT_PARENT_ID'
       when: always

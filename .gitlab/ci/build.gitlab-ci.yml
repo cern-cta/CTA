@@ -50,7 +50,8 @@ build-cta:
   before_script:
     - !reference [.scripts, merge-train-guard]
     - |
-      # The extra compile check needs version suffixes for its own scheduler.
+      # prepare-cta-version used the scheduler selected for the pipeline.
+      # build-cta-pgsched uses pgsched instead, so we need to recalculate the image tag and package version.
       if [[ "${COMPILE_CHECK:-false}" == "true" ]]; then
         version_args=("${CTA_VERSION_BASE:?Missing CTA_VERSION_BASE}" "$[[ inputs.platform ]]" "$BUILD_SCHEDULER" "$[[ inputs.catalogue-type ]]")
         CTA_IMAGE_TAG=$(python3 scripts/build/cta_version.py image "${version_args[@]}")
@@ -150,7 +151,7 @@ build-cta-pgsched:
     - !reference [.rules, skip-cta-build]
     - if: '"$[[ inputs.scheduler-type ]]" == "pgsched"'
       when: never
-    # Refresh the PostgreSQL compiler cache for new merge requests.
+    # Build pgsched on pushes to the default branch so new MRs can reuse its compiler cache.
     - !reference [.rules, on-default-branch-push]
     - !reference [.rules, on-merge-request-with-code-changes]
     - !reference [.rules, manual-on-merge-request]
@@ -163,7 +164,7 @@ build-cta-pgsched:
   cache:
     - <<: *dnf-cache
       policy: pull
-    # Cache restoration precedes before_script. Prefer PostgreSQL builds, then reuse common objectstore objects.
+    # If neither branch has a pgsched cache yet, reuse the files we already compiled for objectstore.
     - &pgsched-sccache
       <<: *sccache
       key: "sccache-pgsched-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CACHE_BRANCH}"

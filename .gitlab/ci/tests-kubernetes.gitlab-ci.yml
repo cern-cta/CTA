@@ -388,7 +388,7 @@ stress-test:
         --collect-logs "${CI_PROJECT_DIR}/test_logs/${NAMESPACE}/pods"
   tags:
     - stress
-  # Stress tests share one runner.
+  # We only have one stress test machine, so run one stress test at a time.
   resource_group: stress-test
   artifacts:
     when: always

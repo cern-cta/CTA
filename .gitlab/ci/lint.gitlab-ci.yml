@@ -211,7 +211,7 @@ deny-rust:
     - if: $CI_COMMIT_TAG
       when: always
       allow_failure: false  # Keep dependency checks mandatory for releases.
-    # Scan the default branch on schedule even when dependencies haven't changed.
+    # Check for new advisories on the default branch even when Cargo.lock hasn't changed.
     - !reference [.rules, always-on-default-branch]
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-rust-dependencies]
@@ -351,7 +351,8 @@ lint-dockerfile:
   script:
     - find docker -type f -name '*Dockerfile' -exec hadolint --failure-threshold warning {} +
 
-# The formatter or git diff sets the job status. Only display the captured output here.
+# Each format job writes its diff to FORMAT_DIFF and fails if the formatting needs to change.
+# Print the diff in after_script so we can still see it when the job fails.
 .format-report:
   stage: lint
   needs:

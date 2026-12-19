@@ -58,12 +58,12 @@ spec:
     when: never
 
   # Sanitizers
-  # The default runner lacks the ptrace capabilities required by LeakSanitizer.
+  # Allow ASan jobs to fail until LeakSanitizer can use ptrace on the default runner.
   allow-address-sanitizer-failure:
     if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
     allow_failure: true
 
-  # Valgrind uses an uninstrumented build, so its system tests can run automatically.
+  # Valgrind only runs during the unit tests, so we can still run the system tests automatically.
   manual-with-sanitizers:
     if: &with-sanitizers '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
     when: manual
@@ -124,7 +124,9 @@ spec:
     if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     when: always
 
-  # Match each path independently so mixed documentation and code changes still build (GitLab 19.2+).
+  # If an MR only changes README.md, leave the build manual. If it also changes a .cpp file, build automatically.
+  # We exclude docs so we don't have to update this rule every time we add a new source directory.
+  # changes:regexp requires GitLab 19.2 or later.
   on-merge-request-with-code-changes:
     if: $CI_PIPELINE_SOURCE == "merge_request_event"
     changes:

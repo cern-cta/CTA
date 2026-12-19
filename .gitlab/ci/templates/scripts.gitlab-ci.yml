@@ -3,8 +3,7 @@
 
 .scripts:
   # Skip duplicate merge-train jobs before setup starts.
-  # This script is the default before_script, so if scripts override the before_script manually
-  # they should explicitly reference it and run it first
+  # Jobs with their own before_script replace the default, so they must run this guard first.
   merge-train-guard:
     - |
       if [[ "$MERGE_TRAIN_DUPLICATE" == "true" ]]; then
