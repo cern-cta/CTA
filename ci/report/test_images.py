@@ -95,20 +95,16 @@ def test_baseline_requires_matching_build(field: str, value: str) -> None:
     assert pipeline.baseline(api, "main", BUILD) is None
 
 
-def test_report_waits_only_for_automatic_pipeline_images() -> None:
+def test_report_collects_changed_pipeline_images() -> None:
     build = Path(".gitlab/ci/build-image.gitlab-ci.yml")
     _, jobs = yaml.load_all(build.read_text(), Loader=GitLabLoader)
     automatic = jobs["build-pipeline-images-local"]["rules"]
-    manual = jobs["build-pipeline-images-manual"]["rules"]
+    assert all(rule.get("when") == "never" or "changes" in rule for rule in automatic)
     assert all(rule.get("when") != "manual" for rule in automatic)
-    assert [rule for rule in manual if "changes" in rule] == [
-        {**rule, "when": "never"} for rule in automatic if "changes" in rule
-    ]
     report = Path(".gitlab/ci/report.gitlab-ci.yml")
     (report_jobs,) = yaml.load_all(report.read_text(), Loader=GitLabLoader)
     needs = report_jobs["report-pipeline"]["needs"]
     assert {"job": "build-pipeline-images-local", "optional": True, "artifacts": True} in needs
-    assert all(item["job"] != "build-pipeline-images-manual" for item in needs)
 
 
 @pytest.mark.parametrize(
