@@ -28,7 +28,7 @@ spec:
         Leave empty to build the selected ref for the regression.
       type: string
       rules:
-        - if: &regression '$[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_BRANCH" || $[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_VERSION"'
+        - if: &regression-pipeline '$[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_BRANCH" || $[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_VERSION"'
           default: ""
 
     custom-eos-image-tag:
@@ -41,7 +41,7 @@ spec:
         Leave empty to use the latest EOS release selected by CTA.
       type: string
       rules:
-        - if: *regression
+        - if: *regression-pipeline
           default: ""
 
     # =========================================================================
@@ -55,7 +55,7 @@ spec:
           options: ["el9", "el10", "debian13"]
           default: "el9"
         # Regression pipelines require Kubernetes system tests.
-        - if: *regression
+        - if: *regression-pipeline
           options: ["el9", "el10"]
           default: "el9"
 
@@ -66,7 +66,7 @@ spec:
         - if: &debian '$[[ inputs.platform ]] == "debian13"'
           options: ["pgsched"]
           default: "pgsched"
-        - if: &non-maintenance '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES" && $[[ inputs.pipeline-type ]] != "UPDATE_DEPENDENCIES"'
+        - if: &non-maintenance-pipeline '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES" && $[[ inputs.pipeline-type ]] != "UPDATE_DEPENDENCIES"'
           options: ["pgsched", "objectstore"]
           default: "objectstore"
 
@@ -77,7 +77,7 @@ spec:
         - if: *debian
           options: ["postgres"]
           default: "postgres"
-        - if: *non-maintenance
+        - if: *non-maintenance-pipeline
           options: ["oracle", "postgres"]
           default: "oracle"
 
@@ -90,7 +90,7 @@ spec:
       description: "C/C++ analysis mode: Valgrind or compiler sanitizers."
       type: string
       rules:
-        - if: *non-maintenance
+        - if: *non-maintenance-pipeline
           options: ["none", "valgrind", "address", "undefined", "address,undefined", "thread"]
           default: "none"
 
@@ -98,7 +98,7 @@ spec:
       description: "CMake build type for pipelines that compile CTA packages."
       type: string
       rules:
-        - if: *non-maintenance
+        - if: *non-maintenance-pipeline
           options: ["Release", "Debug", "RelWithDebInfo", "MinSizeRel"]
           default: "RelWithDebInfo"
 
@@ -111,7 +111,7 @@ spec:
       description: "Build generator for pipelines that compile CTA packages."
       type: string
       rules:
-        - if: *non-maintenance
+        - if: *non-maintenance-pipeline
           options: ["Ninja", "Unix Makefiles"]
           default: "Ninja"
 
@@ -127,7 +127,7 @@ spec:
       description: "Admin API authentication used by CTA and EOS."
       type: string
       rules:
-        - if: *non-maintenance
+        - if: *non-maintenance-pipeline
           options: ["jwt", "kerberos"]
           default: "jwt"
 
@@ -135,7 +135,7 @@ spec:
       description: "Workflow API authentication used by CTA and EOS."
       type: string
       rules:
-        - if: *non-maintenance
+        - if: *non-maintenance-pipeline
           options: ["jwt", "mtls"]
           default: "jwt"
 
@@ -293,7 +293,7 @@ workflow:
       when: never
     - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
       when: never
-    - if: &maintenance '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
+    - if: &maintenance-pipeline '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
       auto_cancel:
         on_new_commit: none
       variables:
@@ -346,7 +346,7 @@ include:
       custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
   - local: .gitlab/ci/.pre.gitlab-ci.yml
     rules:
-      - &except-dependency-update
+      - &except-dependency-update-pipeline
         if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
     inputs:
       platform: $[[ inputs.platform ]]
@@ -355,7 +355,7 @@ include:
       custom-eos-image-tag: $[[ inputs.custom-eos-image-tag ]]
   - local: .gitlab/ci/trigger.gitlab-ci.yml
     rules:
-      - &skip-child
+      - &skip-child-pipeline
         if: '$CI_PIPELINE_SOURCE == "parent_pipeline"'
         when: never
       - if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT"'
@@ -383,12 +383,12 @@ include:
       enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
   - local: .gitlab/ci/lint.gitlab-ci.yml
     rules:
-      - *skip-child
+      - *skip-child-pipeline
       - &default-pipeline
         if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
   - local: .gitlab/ci/build.gitlab-ci.yml
     rules:
-      - *except-dependency-update
+      - *except-dependency-update-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
       scheduler-type: $[[ inputs.scheduler-type ]]
@@ -400,7 +400,7 @@ include:
       compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
   - local: .gitlab/ci/build-image.gitlab-ci.yml
     rules:
-      - *except-dependency-update
+      - *except-dependency-update-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
       scheduler-type: $[[ inputs.scheduler-type ]]
@@ -416,7 +416,7 @@ include:
       analysis: $[[ inputs.analysis ]]
   - local: .gitlab/ci/tests-kubernetes.gitlab-ci.yml
     rules:
-      - if: *maintenance
+      - if: *maintenance-pipeline
         when: never
       # Debian system tests await a redesign of catalogue-tool access.
       - &skip-debian
@@ -446,17 +446,17 @@ include:
     rules:
       - *skip-debian
       - *skip-merge-train
-      - *skip-child
+      - *skip-child-pipeline
       - *default-pipeline
   - local: .gitlab/ci/maintenance.gitlab-ci.yml
     rules:
-      - if: *maintenance
+      - if: *maintenance-pipeline
     inputs:
       pipeline-type: $[[ inputs.pipeline-type ]]
   - local: .gitlab/ci/report.gitlab-ci.yml
     rules:
       - *skip-merge-train
-      - *except-dependency-update
+      - *except-dependency-update-pipeline
   - local: .gitlab/ci/.post.gitlab-ci.yml
     rules:
       - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && "$[[ inputs.pipeline-type ]]" == "DEFAULT"'

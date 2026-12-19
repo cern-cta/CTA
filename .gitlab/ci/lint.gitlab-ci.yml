@@ -14,12 +14,12 @@ lint-cpp:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, always-on-cpp-sources]
     - changes: !reference [.changes, cppcheck-config]
       when: always
     - !reference [.rules, always-on-source-check-dependencies]
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
@@ -59,10 +59,10 @@ lint-bash:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - changes: !reference [.changes, bash-sources]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
@@ -133,12 +133,12 @@ lint-rust:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, always-on-rust-sources]
     - !reference [.rules, always-on-rust-dependencies]
     - changes: !reference [.changes, rust-build-config]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
@@ -185,8 +185,8 @@ lint-helm:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-lint-config-changes]
     - changes: !reference [.changes, helm-charts]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_HELM
     entrypoint: [""]
@@ -207,7 +207,7 @@ deny-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.rules, skip-default-push]
+    - !reference [.rules, skip-default-branch-push]
     - if: $CI_COMMIT_TAG
       when: always
       allow_failure: false  # Keep dependency checks mandatory for releases.
@@ -235,11 +235,11 @@ machete-rust:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, always-on-rust-sources]
     - changes: !reference [.changes, rust-manifests]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
@@ -257,10 +257,10 @@ lint-renovate:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.rules, on-lint-config-changes]
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - changes: !reference [.changes, renovate-config]
     - changes: !reference [.changes, dockerfiles]
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - !reference [.rules, on-lint-config-changes]
   image: $IMAGE_RENOVATE
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
@@ -277,11 +277,11 @@ lint-yaml:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - changes: !reference [.changes, yaml-sources]
       when: always
     - !reference [.rules, always-on-source-check-dependencies]
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
@@ -340,10 +340,10 @@ lint-dockerfile:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - changes: !reference [.changes, dockerfiles]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_DOCKER_LINT
@@ -386,12 +386,12 @@ format-cpp:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, always-on-cpp-sources]
     - changes: !reference [.changes, clang-format-inputs]
       when: always
     - !reference [.rules, always-on-source-check-dependencies]
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   variables:
     FORMAT_DIFF: artifacts/clang-format.diff
@@ -429,10 +429,10 @@ format-toml:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - changes: !reference [.changes, toml-sources]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
@@ -448,11 +448,11 @@ format-rust:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, always-on-rust-sources]
     - changes: !reference [.changes, rust-format-config]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, always-on-default-branch]
     - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:

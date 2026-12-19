@@ -16,7 +16,7 @@ check-merge-train-duplicate:
   stage: .pre
   needs: []
   rules:
-    - !reference [.rules, skip-image-update]
+    - !reference [.rules, skip-pipeline-image-update]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
   inherit:
     default: false
@@ -66,7 +66,7 @@ prepare-cta-version:
 modify-project-json:
   stage: .pre
   rules:
-    - !reference [.rules, on-regression]
+    - !reference [.rules, on-regression-pipeline]
   variables:
     EOS_REGRESSION_IMAGE: "$[[ inputs.custom-eos-image-tag ]]"
     GIT_SUBMODULE_STRATEGY: "none"
@@ -95,7 +95,7 @@ modify-project-json:
 generate-pipeline-images-tag:
   stage: .pre
   rules:
-    - !reference [.rules, on-image-update]
+    - !reference [.rules, on-pipeline-image-update]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: "none"

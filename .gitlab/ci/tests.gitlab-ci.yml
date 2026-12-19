@@ -51,7 +51,7 @@ spec:
 
 .cpp-test:
   rules:
-    - !reference [.rules, allow-asan-failure]
+    - !reference [.rules, allow-address-sanitizer-failure]
     - when: on_success
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -190,7 +190,7 @@ unit-test-oracle:
   rules:
     - if: '"$[[ inputs.catalogue-type ]]" != "oracle"'
       when: never
-    - !reference [.rules, allow-asan-failure]
+    - !reference [.rules, allow-address-sanitizer-failure]
     - when: on_success
   image: $IMAGE_TEST
   variables:

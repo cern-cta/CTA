@@ -42,7 +42,7 @@ deploy-mr-review-app:
   needs:
     - job: build-docs
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - !reference [.rules, on-merge-request]
   variables:
     DOCS_SITE_NAME: "cta.docs.cern.ch"
   script:
@@ -62,7 +62,7 @@ stop-mr-review-app:
   # Cleanup must remain runnable after artifacts from earlier jobs expire.
   dependencies: []
   rules:
-    - !reference [.rules, manual-on-mr]
+    - !reference [.rules, manual-on-merge-request]
   variables:
     GIT_STRATEGY: none
   script:

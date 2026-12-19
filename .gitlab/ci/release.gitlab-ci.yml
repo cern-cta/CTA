@@ -177,7 +177,7 @@ publish-images-private:
 
     DEST_REGISTRY_USERNAME: $DOCKER_RELEASE_LOGIN_USERNAME
     DEST_REGISTRY_PASSWORD: $DOCKER_RELEASE_LOGIN_PASSWORD
-  parallel: !reference [.matrices, all-images]
+  parallel: !reference [.matrices, all-cta-images]
 
 publish-images-public:
   extends: .publish-image
@@ -218,7 +218,7 @@ publish-images-public:
         exit 1
       fi
     - !reference [.publish-image, before_script]
-  parallel: !reference [.matrices, all-images]
+  parallel: !reference [.matrices, all-cta-images]
 
 # =========================================================================
 #  Publish Python packages

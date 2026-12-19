@@ -51,7 +51,7 @@ enrich-sboms-cern-info:
     expire_in: 30 days
     paths:
       - sboms/${TARGET_NAME}.cdx.json
-  parallel: !reference [.matrices, production-images]
+  parallel: !reference [.matrices, production-cta-images]
 
 score-sboms:
   stage: sbom
@@ -104,4 +104,4 @@ score-sboms:
     reports:
       cyclonedx:
         - sboms/${TARGET_NAME}.cdx.json
-  parallel: !reference [.matrices, production-images]
+  parallel: !reference [.matrices, production-cta-images]

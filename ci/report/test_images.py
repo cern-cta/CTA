@@ -21,16 +21,16 @@ def test_gate_covers_production_matrix_and_publication() -> None:
     ci = Path(".gitlab/ci")
     matrices = yaml.safe_load((ci / "templates/matrices.gitlab-ci.yml").read_text())[".matrices"]
     _, build = yaml.load_all((ci / "build-image.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
-    assert build["build-cta-images"]["parallel"] == Reference(".matrices", "all-images")
+    assert build["build-cta-images"]["parallel"] == Reference(".matrices", "all-cta-images")
     needs = {item["job"]: item for item in build["check-image-sizes"]["needs"]}
-    assert needs["build-cta-images"]["parallel"] == Reference(".matrices", "production-images")
+    assert needs["build-cta-images"]["parallel"] == Reference(".matrices", "production-cta-images")
 
     def targets(template: str) -> set[str]:
         return {name for row in matrices[template]["matrix"] for name in row["TARGET_NAME"]}
 
     assert (
-        targets("all-images") - {"cta-debug"}
-        == targets("production-images")
+        targets("all-cta-images") - {"cta-debug"}
+        == targets("production-cta-images")
         == set(json.loads(images.BUDGETS.read_text()))
     )
     _, jobs = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)

@@ -17,64 +17,34 @@ spec:
 
 # Each entry is one rule. Jobs list them in first-match order.
 .rules:
-  # Pipeline selection
-  skip-non-default:
+  # Pipeline types
+  skip-non-default-pipelines:
     if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT"'
     when: never
 
-  on-regression:
+  on-regression-pipeline:
     if: '"$[[ inputs.pipeline-type ]]" == "REGR_AGAINST_CTA_BRANCH" || "$[[ inputs.pipeline-type ]]" == "REGR_AGAINST_CTA_VERSION"'
 
+  on-pipeline-image-update:
+    if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+
+  skip-pipeline-image-update:
+    if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+    when: never
+
+  # Build selection
   skip-cta-build:
     if: '"$[[ inputs.custom-cta-image-tag ]]" != "" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
     when: never
 
-  skip-docs:
+  skip-documentation-build:
     if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline"'
     when: never
-
-  skip-image-update:
-    if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
-    when: never
-
-  on-image-update:
-    if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
 
   on-sbom-enabled:
     if: '$ENABLE_SBOM_GENERATION == "true"'
 
-  # Pipeline sources
-  skip-scheduled-branches:
-    if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH'
-    when: never
-
-  on-schedule:
-    if: $CI_PIPELINE_SOURCE == "schedule"
-
-  on-web:
-    if: '$CI_PIPELINE_SOURCE == "web"'
-
-  on-default-push: &on-default-push
-    if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-
-  skip-default-push:
-    <<: *on-default-push
-    when: never
-
-  on-mr:
-    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-
-  manual-on-mr:
-    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    when: manual
-    allow_failure: true
-
-  manual-on-mr-or-branch:
-    if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH'
-    when: manual
-    allow_failure: true
-
-  # Platform and test selection
+  # Platforms and catalogues
   skip-debian:
     if: '"$[[ inputs.platform ]]" == "debian13"'
     when: never
@@ -83,8 +53,13 @@ spec:
     if: '"$[[ inputs.platform ]]" != "debian13"'
     when: never
 
+  skip-oracle:
+    if: '"$[[ inputs.catalogue-type ]]" == "oracle"'
+    when: never
+
+  # Sanitizers
   # The default runner lacks the ptrace capabilities required by LeakSanitizer.
-  allow-asan-failure:
+  allow-address-sanitizer-failure:
     if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
     allow_failure: true
 
@@ -98,73 +73,90 @@ spec:
     if: *with-sanitizers
     when: never
 
-  # Releases and manual jobs
-  skip-oracle:
-    if: '"$[[ inputs.catalogue-type ]]" == "oracle"'
+  # Tags and releases
+  skip-tags:
+    if: $CI_COMMIT_TAG
     when: never
 
   skip-prereleases:
     if: '$CI_COMMIT_TAG =~ /\.(dev|rc)[1-9][0-9]*$/'
     when: never
 
-  skip-tags:
+  on-tag:
     if: $CI_COMMIT_TAG
-    when: never
+
+  always-on-tag:
+    if: $CI_COMMIT_TAG
+    when: always
 
   manual-on-tag:
     if: $CI_COMMIT_TAG
     when: manual
     allow_failure: true
 
-  on-default-tag:
+  on-tag-in-default-pipeline:
     if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT"'
-
-  on-tag:
-    if: $CI_COMMIT_TAG
 
   always-on-release-tag:
     if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT" && "$[[ inputs.platform ]]" != "debian13"'
     when: always
 
-  always-on-tag:
-    if: $CI_COMMIT_TAG
-    when: always
-
-  optional-manual:
-    when: manual
-    allow_failure: true
-
-  # Change-based checks
-  # Match each path independently so mixed documentation and code changes still build (GitLab 19.2+).
-  on-mr-with-code-changes:
-    if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    changes:
-      regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
-
+  # Branches
   on-tag-or-default-branch:
     if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-  on-python-changes:
-    changes: !reference [.changes, python-workspace]
-
-  on-lint-config-changes:
-    changes: !reference [.changes, lint-config]
-
-  # Lint checks that run even after an earlier job fails
   always-on-default-branch:
     if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     when: always
 
-  always-on-lint-config-changes:
-    changes: !reference [.changes, lint-config]
+  on-default-branch-push: &on-default-branch-push
+    if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+  skip-default-branch-push:
+    <<: *on-default-branch-push
+    when: never
+
+  # Merge requests
+  on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+  always-on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     when: always
+
+  # Match each path independently so mixed documentation and code changes still build (GitLab 19.2+).
+  on-merge-request-with-code-changes:
+    if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    changes:
+      regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
+
+  manual-on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    when: manual
+    allow_failure: true
+
+  manual-on-merge-request-or-branch:
+    if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH'
+    when: manual
+    allow_failure: true
+
+  # Scheduled and web pipelines
+  skip-scheduled-branches:
+    if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH'
+    when: never
+
+  on-schedule:
+    if: $CI_PIPELINE_SOURCE == "schedule"
+
+  on-web-pipeline:
+    if: '$CI_PIPELINE_SOURCE == "web"'
+
+  # File changes
+  on-python-changes:
+    changes: !reference [.changes, python-workspace]
 
   always-on-cpp-sources:
     changes: !reference [.changes, cpp-sources]
-    when: always
-
-  always-on-source-check-dependencies:
-    changes: !reference [.changes, source-check-dependencies]
     when: always
 
   always-on-rust-sources:
@@ -174,3 +166,19 @@ spec:
   always-on-rust-dependencies:
     changes: !reference [.changes, rust-dependencies]
     when: always
+
+  always-on-source-check-dependencies:
+    changes: !reference [.changes, source-check-dependencies]
+    when: always
+
+  on-lint-config-changes:
+    changes: !reference [.changes, lint-config]
+
+  always-on-lint-config-changes:
+    changes: !reference [.changes, lint-config]
+    when: always
+
+  # Fallback
+  optional-manual:
+    when: manual
+    allow_failure: true

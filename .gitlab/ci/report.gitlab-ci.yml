@@ -5,8 +5,7 @@ danger-review:
   stage: report
   needs: []
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: always
+    - !reference [.rules, always-on-merge-request]
   image: $IMAGE_DANGER
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
@@ -35,12 +34,12 @@ report-pipeline:
       artifacts: true
       optional: true
   rules:
-    - !reference [.rules, on-image-update]
+    # Handle image updates before skip-cta-build excludes them.
+    - !reference [.rules, on-pipeline-image-update]
     - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_IID && $CTA_REPORT_PARENT_ID'
       when: always
     - !reference [.rules, skip-cta-build]
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      when: always
+    - !reference [.rules, always-on-merge-request]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
@@ -110,7 +109,7 @@ report-images-private:
   variables:
     REPORT_JOB: "publish-images-private: [${TARGET_NAME}]"
     REPORT_DESCRIPTION: "Private image publication"
-  parallel: !reference [.matrices, all-images]
+  parallel: !reference [.matrices, all-cta-images]
 
 report-images-public:
   extends: .release-report
@@ -127,4 +126,4 @@ report-images-public:
   variables:
     REPORT_JOB: "publish-images-public: [${TARGET_NAME}]"
     REPORT_DESCRIPTION: "Public image publication"
-  parallel: !reference [.matrices, all-images]
+  parallel: !reference [.matrices, all-cta-images]

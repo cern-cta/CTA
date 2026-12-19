@@ -66,7 +66,7 @@ spec:
     - job: build-cta-images
       artifacts: false
       optional: true
-      parallel: !reference [.matrices, production-images]
+      parallel: !reference [.matrices, production-cta-images]
   rules:
     - !reference [.rules, manual-with-sanitizers]
     - when: on_success
@@ -210,7 +210,7 @@ test-cta-tools:
   stage: system-test
   rules:
     # Keep tools outside dependency-regression pipelines.
-    - !reference [.rules, skip-non-default]
+    - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
     - when: on_success
   variables:
@@ -228,7 +228,7 @@ test-catalogue-schema-update:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.rules, skip-non-default]
+    - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
     - !reference [.rules, on-tag]
     - !reference [.rules, on-schedule]
@@ -262,7 +262,7 @@ test-lifecycle:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.rules, skip-non-default]
+    - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
     - !reference [.rules, on-tag]
     - !reference [.rules, on-schedule]
@@ -276,7 +276,7 @@ test-external-tape-formats:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.rules, skip-non-default]
+    - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
     - !reference [.rules, on-tag]
     - !reference [.rules, on-schedule]
@@ -289,7 +289,7 @@ test-dcache:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.rules, skip-non-default]
+    - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
     - if: '"$[[ inputs.enable-dcache-tests ]]" == "true"'
     - !reference [.rules, optional-manual]
@@ -319,12 +319,12 @@ stress-test:
     - job: build-cta-images
       artifacts: false
       optional: true
-      parallel: !reference [.matrices, production-images]
+      parallel: !reference [.matrices, production-cta-images]
   rules:
     - !reference [.rules, manual-with-sanitizers]
     - if: '$CI_COMMIT_TAG && "$[[ inputs.catalogue-type ]]" == "postgres"'
       when: manual
-    - !reference [.rules, on-default-tag]
+    - !reference [.rules, on-tag-in-default-pipeline]
     - !reference [.rules, optional-manual]
   variables:
     CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"

@@ -140,7 +140,7 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
     for destination in ("private", "public"):
         publisher = f"publish-images-{destination}"
         reporter = reports[f"report-images-{destination}"]
-        assert release[publisher]["parallel"] == reporter["parallel"] == Reference(".matrices", "all-images")
+        assert release[publisher]["parallel"] == reporter["parallel"] == Reference(".matrices", "all-cta-images")
         assert reporter["needs"] == [
             {
                 "job": publisher,

@@ -32,8 +32,8 @@ build-cta:
       optional: true
   rules:
     - !reference [.rules, skip-cta-build]
-    - !reference [.rules, on-mr-with-code-changes]
-    - !reference [.rules, manual-on-mr]
+    - !reference [.rules, on-merge-request-with-code-changes]
+    - !reference [.rules, manual-on-merge-request]
     - when: on_success
   image: $IMAGE_BUILD
   variables:
@@ -148,13 +148,13 @@ build-cta-pgsched:
   extends:
     - build-cta
   rules:
+    - !reference [.rules, skip-cta-build]
     - if: '"$[[ inputs.scheduler-type ]]" == "pgsched"'
       when: never
-    - !reference [.rules, skip-cta-build]
-    - !reference [.rules, on-mr-with-code-changes]
-    - !reference [.rules, manual-on-mr]
     # Refresh the PostgreSQL compiler cache for new merge requests.
-    - !reference [.rules, on-default-push]
+    - !reference [.rules, on-default-branch-push]
+    - !reference [.rules, on-merge-request-with-code-changes]
+    - !reference [.rules, manual-on-merge-request]
   variables:
     BUILD_SCHEDULER: pgsched
     COMPILE_CHECK: "true"
@@ -181,8 +181,8 @@ reset-sccache:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.rules, skip-image-update]
-    - !reference [.rules, manual-on-mr]
+    - !reference [.rules, skip-pipeline-image-update]
+    - !reference [.rules, manual-on-merge-request]
   variables:
     GIT_STRATEGY: none
     BUILD_CACHE_POLICY: push
@@ -203,11 +203,11 @@ build-rust-docs:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.rules, skip-docs]
+    - !reference [.rules, skip-documentation-build]
     - !reference [.rules, on-tag]
-    - !reference [.rules, on-web]
-    - !reference [.rules, on-mr]
-    - !reference [.rules, on-default-push]
+    - !reference [.rules, on-default-branch-push]
+    - !reference [.rules, on-merge-request]
+    - !reference [.rules, on-web-pipeline]
   image: $IMAGE_RUST
   variables:
     GIT_SUBMODULE_STRATEGY: "recursive"
@@ -227,11 +227,11 @@ build-docs:
     - job: build-rust-docs
       artifacts: true
   rules:
-    - !reference [.rules, skip-docs]
+    - !reference [.rules, skip-documentation-build]
     - !reference [.rules, on-tag]
-    - !reference [.rules, on-web]
-    - !reference [.rules, on-mr]
-    - !reference [.rules, on-default-push]
+    - !reference [.rules, on-default-branch-push]
+    - !reference [.rules, on-merge-request]
+    - !reference [.rules, on-web-pipeline]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: normal

@@ -151,7 +151,7 @@ build-cta-images:
     paths:
       # Cache package mounts only, not temporary images or the overlay storage database.
       - .buildah-tmp/buildah-cache-*/
-  parallel: !reference [.matrices, all-images]
+  parallel: !reference [.matrices, all-cta-images]
 
 # =========================================================================
 #  Build Pipeline Images
@@ -192,7 +192,7 @@ build-pipeline-images-local:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.rules, skip-non-default]
+    - !reference [.rules, skip-non-default-pipelines]
     - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
       when: never
     - changes:
@@ -218,7 +218,7 @@ build-pipeline-images:
     - job: generate-pipeline-images-tag
       artifacts: true
   rules:
-    - !reference [.rules, on-image-update]
+    - !reference [.rules, on-pipeline-image-update]
   variables:
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
@@ -263,7 +263,7 @@ check-image-sizes:
     # Depending on the entire matrix would skip this job when cta-debug is manual.
     - job: build-cta-images
       artifacts: true
-      parallel: !reference [.matrices, production-images]
+      parallel: !reference [.matrices, production-cta-images]
     - job: check-merge-train-duplicate
       optional: true
   rules:
