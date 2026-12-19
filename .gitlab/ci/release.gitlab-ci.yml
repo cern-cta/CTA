@@ -20,7 +20,7 @@ internal-release-cta:
     - !reference [.rules, on-tag]
   image: $IMAGE_REPOSITORY_PUBLISH
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
   script:
     # TODO: Publish cta-udev from RPMS/noarch and include it in upload/promotion filters.
     - echo "Publishing to internal CTA repository"
@@ -40,7 +40,7 @@ internal-release-cta:
     - internal-release-cta
   image: $IMAGE_REPOSITORY_PUBLISH
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - |
       # Prereleases may use unstable and testing, but must never enter stable.
       if [[ "$RELEASE_CHANNEL" == "stable" ]] \
@@ -118,16 +118,13 @@ public-release-cta-stable:
     SOURCE_REGISTRY_USERNAME: ""
     GIT_SUBMODULE_STRATEGY: none
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - |
       if [[ -z "$SOURCE_REGISTRY_USERNAME" || -z "$SOURCE_REGISTRY_PASSWORD" ]]; then
         echo "Source registry credentials are not configured"
         exit 1
       fi
-      if [[ -z "$DEST_REGISTRY_USERNAME" || -z "$DEST_REGISTRY_PASSWORD" ]]; then
-        echo "Destination registry credentials are not configured"
-        exit 1
-      fi
+    - !reference [.scripts, check-destination-registry-credentials]
     - rm -f "$SOURCE_REGISTRY_AUTH_FILE" "$DEST_REGISTRY_AUTH_FILE"
     - |
       echo "$SOURCE_REGISTRY_PASSWORD" | buildah login \
@@ -235,7 +232,7 @@ publish-images-public:
     UV_PUBLISH_USERNAME: ""
     UV_PUBLISH_PASSWORD: ""
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - |
       if [[ -z "$PYPI_PUBLISH_URL" ]]; then
         echo "Destination PyPI registry is not configured"

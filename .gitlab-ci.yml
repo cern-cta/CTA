@@ -260,15 +260,6 @@ variables:
   UBSAN_OPTIONS: "print_stacktrace=1"
   GTEST_COLOR: "yes"
 
-# Quick check that should run in every job so that we can easily skip a pipeline
-.merge-train-guard:
-  before_script:
-    - |
-      if [[ "$MERGE_TRAIN_DUPLICATE" == "true" ]]; then
-        echo "Skipping duplicate merge-train workload."
-        exit 0
-      fi
-
 default:
   image: $IMAGE_PYTHON
   interruptible: true
@@ -281,60 +272,90 @@ default:
       - runner_interrupted
       - api_failure
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
 
 workflow:
   name: "$CI_PIPELINE_SOURCE - $CI_COMMIT_SHORT_SHA - $PIPELINE_DESCRIPTION"
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # Generated documentation is published by the release job itself.
+    # Skip the extra pipeline when the release job pushes the docs to gl-pages
     - if: '$CI_COMMIT_BRANCH == "gl-pages"'
       when: never
+    # Renovate only runs on the default branch
     - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
       when: never
+    # Let Renovate and pipeline image builds finish even if someone pushes another commit
     - if: &maintenance-pipeline '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
       auto_cancel:
         on_new_commit: none
       variables:
         PIPELINE_DESCRIPTION: "$[[ inputs.pipeline-type ]]"
+    # Don't interrupt tag pipelines
     - if: $CI_COMMIT_TAG
       auto_cancel:
         on_new_commit: none
       variables:
-        ENABLE_SBOM_GENERATION: "true"
-    # Merge-request pipelines use a branch cache.
+        ENABLE_SBOM_GENERATION: "true" # always generate SBOMs for releases
+    # Set cache settings for merge requests and their child pipelines
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || ($CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_ID)
       variables:
         ENABLE_SCCACHE: "true"
         BUILD_CACHE_POLICY: "pull-push"
         CARGO_CACHE_POLICY: "pull-push"
         CACHE_BRANCH: "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
-    # Default-branch pushes refresh the caches used by merge requests.
+    # Refresh the caches that merge requests use for each push to the default branch
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "parent_pipeline")
       auto_cancel:
         on_new_commit: none
       variables:
         ENABLE_SCCACHE: "true"
-        BUILD_CACHE_POLICY: "push" # Rebuild the compiler cache from scratch.
+        BUILD_CACHE_POLICY: "push" # Rebuild the compiler cache from scratch
         OS_PACKAGE_CACHE_POLICY: "pull-push"
         CARGO_CACHE_POLICY: "pull-push"
         CACHE_BRANCH: "$CI_COMMIT_BRANCH"
         ENABLE_SBOM_GENERATION: "true"
-    # Maintenance commits need an exact-commit pipeline before RC/final tagging.
-    - if: '$CI_COMMIT_BRANCH =~ /^release\// && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "parent_pipeline")'
+    # The release procedure checks that we have an existing successful pipeline before pushing
+    # This ensures that we create said pipeline on e.g. pushes to release pipelines
+    - if: '$CI_COMMIT_BRANCH =~ /^release\//'
       auto_cancel:
         on_new_commit: none
       variables:
         ENABLE_SBOM_GENERATION: "true"
+    # Don't auto-cancel triggered pipelines on the main branch
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "trigger"
       auto_cancel:
         on_new_commit: none
-    # Other feature-branch pushes use merge-request pipelines instead.
+    # Skip pushes to feature branches so we do not run a second pipeline alongside the merge request pipeline
     - if: $CI_PIPELINE_SOURCE != "push"
 
-# Select job families here. Each job sets its own execution policy.
+# We can't define these in .gitlab/ci/templates/rules.gitlab-ci.yml as GitLab as that would
+# create a circular dependency; it won't work with GitLab's evaluation order.
+.include-rules:
+  default-pipeline: &default-pipeline
+    if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+
+  except-dependency-update-pipeline: &except-dependency-update-pipeline
+    if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
+
+  skip-child-pipeline: &skip-child-pipeline
+    if: '$CI_PIPELINE_SOURCE == "parent_pipeline"'
+    when: never
+
+  skip-merge-train: &skip-merge-train
+    if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
+    when: never
+
+  skip-debian: &skip-debian
+    if: '"$[[ inputs.platform ]]" == "debian13"'
+    when: never
+
+# Include the actual jobs here.
+# We need to propagate the CI/CD Inputs accordingly.
+# We also sometimes skip certain stages entirely based on configuration; we can do this here
+# because each file contains a single stage (except for the templates)
 include:
+  - local: .gitlab/ci/templates/scripts.gitlab-ci.yml
   - local: .gitlab/ci/templates/matrices.gitlab-ci.yml
   - local: .gitlab/ci/templates/changes.gitlab-ci.yml
   - local: .gitlab/ci/templates/rules.gitlab-ci.yml
@@ -346,8 +367,7 @@ include:
       custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
   - local: .gitlab/ci/.pre.gitlab-ci.yml
     rules:
-      - &except-dependency-update-pipeline
-        if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
+      - *except-dependency-update-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
       scheduler-type: $[[ inputs.scheduler-type ]]
@@ -355,14 +375,10 @@ include:
       custom-eos-image-tag: $[[ inputs.custom-eos-image-tag ]]
   - local: .gitlab/ci/trigger.gitlab-ci.yml
     rules:
-      - &skip-child-pipeline
-        if: '$CI_PIPELINE_SOURCE == "parent_pipeline"'
-        when: never
+      - *skip-child-pipeline
       - if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT"'
         when: never
-      - &skip-merge-train
-        if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
-        when: never
+      - *skip-merge-train
       # A top-level tag still needs the EL9 release variant when started on Debian.
       - if: $CI_COMMIT_TAG
       - if: '"$[[ inputs.platform ]]" != "debian13"'
@@ -384,8 +400,7 @@ include:
   - local: .gitlab/ci/lint.gitlab-ci.yml
     rules:
       - *skip-child-pipeline
-      - &default-pipeline
-        if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+      - *default-pipeline
   - local: .gitlab/ci/build.gitlab-ci.yml
     rules:
       - *except-dependency-update-pipeline
@@ -418,10 +433,8 @@ include:
     rules:
       - if: *maintenance-pipeline
         when: never
-      # Debian system tests await a redesign of catalogue-tool access.
-      - &skip-debian
-        if: '"$[[ inputs.platform ]]" == "debian13"'
-        when: never
+      # To be removed once the Debian system tests work
+      - *skip-debian
       - when: always
     inputs:
       scheduler-type: $[[ inputs.scheduler-type ]]

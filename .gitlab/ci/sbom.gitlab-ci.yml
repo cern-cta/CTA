@@ -19,7 +19,7 @@ enrich-sboms-cern-info:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
   script:
     - mkdir -p sboms
     - |

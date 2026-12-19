@@ -26,7 +26,7 @@ spec:
     GIT_SUBMODULE_STRATEGY: "none"
     REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/docker/registries.conf"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     # Configure storage. See https://gitlab.cern.ch/gitlabci-examples/build_docker_image/-/blob/fce98393aab8f3ffca3b8449036ccb02275c8a46/.gitlab-ci.yml#L19
     - mkdir -p "${CONTAINER_STORAGE}" ~/.config/containers
     - |
@@ -51,11 +51,7 @@ spec:
     DEST_REGISTRY_USERNAME: ""
   before_script:
     - !reference [.buildah, before_script]
-    - |
-      if [[ -z "$DEST_REGISTRY_USERNAME" || -z "$DEST_REGISTRY_PASSWORD" ]]; then
-        echo "Destination registry credentials are not configured"
-        exit 1
-      fi
+    - !reference [.scripts, check-destination-registry-credentials]
     - |
       echo "$DEST_REGISTRY_PASSWORD" | buildah login \
         -u "$DEST_REGISTRY_USERNAME" \

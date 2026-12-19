@@ -83,7 +83,7 @@ spec:
     # Passed to the pytest tests verbatim
     EXTRA_PYTEST_ARGS: ""
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - bash ./ci/checks/check_runner_healthy.sh
     # Enable local telemetry if desired
     - |
@@ -334,7 +334,7 @@ stress-test:
     # Passed to the pytest tests verbatim
     EXTRA_PYTEST_ARGS: ""
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - bash ./ci/checks/check_runner_healthy.sh
     - UV_PROJECT_ENVIRONMENT=.venv uv sync --locked --only-group system-tests
     - source .venv/bin/activate

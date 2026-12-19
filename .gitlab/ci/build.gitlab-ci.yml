@@ -48,7 +48,7 @@ build-cta:
     # Keep statistics available until after_script, even during long builds.
     SCCACHE_IDLE_TIMEOUT: "0"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - |
       # The extra compile check needs version suffixes for its own scheduler.
       if [[ "${COMPILE_CHECK:-false}" == "true" ]]; then
@@ -237,7 +237,7 @@ build-docs:
     GIT_SUBMODULE_STRATEGY: normal
     GIT_SUBMODULE_PATHS: lib/schemas/cta-catalogue-schema
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - source ci/docs/prepare-environment.sh
   script:
     - python -m unittest discover --start-directory docs/tests --pattern 'test_*.py'

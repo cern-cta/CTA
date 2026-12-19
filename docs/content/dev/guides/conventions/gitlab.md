@@ -28,7 +28,7 @@ example-job:
     - job: check-merge-train-duplicate
       optional: true
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - ./ci/example-setup.sh
   script:
     - ./ci/example-check.sh

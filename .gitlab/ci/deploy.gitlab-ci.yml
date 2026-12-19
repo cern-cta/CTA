@@ -14,7 +14,7 @@ publish-docs:
     GIT_SUBMODULE_STRATEGY: none
     GIT_TERMINAL_PROMPT: "0"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - source ci/docs/prepare-environment.sh
   script:
     - test -n "$CI_JOB_TOKEN"

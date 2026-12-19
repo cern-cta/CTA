@@ -12,7 +12,6 @@ from typing import Any
 
 import yaml
 
-GUARD_JOB = ".merge-train-guard"
 # CI files are grouped by stage, as enforced by check_gitlab_ci_single_stage.py.
 # These stages are excluded from merge-train pipelines, so their jobs don't need the guard.
 MERGE_TRAIN_EXCLUDED_STAGES = {"release", "report", "trigger"}
@@ -22,6 +21,9 @@ MERGE_TRAIN_EXCLUDED_STAGES = {"release", "report", "trigger"}
 class Reference:
     job: str
     key: str
+
+
+GUARD = Reference(".scripts", "merge-train-guard")
 
 
 class GitLabLoader(yaml.SafeLoader):
@@ -69,15 +71,13 @@ def load_jobs(files: list[Path]) -> tuple[dict[str, dict[str, Any]], dict[str, P
 
 def references_guard(job_name: str, jobs: dict[str, dict[str, Any]], visited: set[str]) -> bool:
     # Follow before_script references transitively so guarded shared setup templates also satisfy the check.
-    if job_name == GUARD_JOB:
-        return True
     if job_name in visited:
         return False
     visited.add(job_name)
     before_script = jobs.get(job_name, {}).get("before_script", [])
     if not isinstance(before_script, list):
         return False
-    return any(
+    return GUARD in before_script or any(
         isinstance(command, Reference)
         and command.key == "before_script"
         and references_guard(command.job, jobs, visited)
@@ -103,10 +103,9 @@ def main() -> int:
         return 2
 
     errors = [
-        f"{origins[name]}: job '{name}' defines before_script without referencing {GUARD_JOB}"
+        f"{origins[name]}: job '{name}' defines before_script without !reference [{GUARD.job}, {GUARD.key}]"
         for name, definition in jobs.items()
-        if name != GUARD_JOB
-        and "before_script" in definition
+        if "before_script" in definition
         and stage_from_file(origins[name]) not in MERGE_TRAIN_EXCLUDED_STAGES
         and not references_guard(name, jobs, set())
     ]

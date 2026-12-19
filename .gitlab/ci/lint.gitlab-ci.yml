@@ -3,7 +3,7 @@
 
 .source-checks:
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - uv sync --locked --only-group source-checks
 
 lint-cpp:
@@ -100,7 +100,7 @@ lint-python:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - uv sync --locked --only-group lint
   script:
     - |
@@ -146,7 +146,7 @@ lint-rust:
   variables:
     GIT_SUBMODULE_STRATEGY: "recursive" # we need the proto defs
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - set -o pipefail
   script:
     - |
@@ -247,7 +247,7 @@ machete-rust:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
   script:
     - cargo machete
 
@@ -363,7 +363,7 @@ lint-dockerfile:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - mkdir -p artifacts
   after_script:
     - |
@@ -519,6 +519,6 @@ validate-python-lock:
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
   script:
     - uv lock --check --verbose
