@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Check that each GitLab CI job file declares at most one pipeline stage."""
+"""Keep each GitLab CI stage in its own job file."""
 
 import sys
 from pathlib import Path
@@ -45,6 +45,7 @@ def stages_in(path: Path) -> set[str]:
 def main() -> int:
     root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".gitlab/ci")
     files = [root] if root.is_file() else sorted(root.rglob("*.gitlab-ci.yml"))
+    stage_files: dict[str, Path] = {}
     failed = False
 
     for path in files:
@@ -52,6 +53,12 @@ def main() -> int:
         if len(stages) > 1:
             print(f"{path}: jobs use multiple stages: {', '.join(sorted(stages))}", file=sys.stderr)
             failed = True
+
+        for stage in sorted(stages):
+            previous = stage_files.setdefault(stage, path)
+            if previous != path:
+                print(f"{path}: stage '{stage}' is already declared in {previous}", file=sys.stderr)
+                failed = True
 
     return int(failed)
 

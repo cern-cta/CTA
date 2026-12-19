@@ -12,13 +12,18 @@ spec:
     cmake-build-type:
       type: string
     analysis:
-      description: "C/C++ analysis mode: Valgrind or compiler sanitizers."
       type: string
-      options: ["none", "valgrind", "address", "undefined", "address,undefined", "thread"]
-      default: "none"
     compile-with-extra-telemetry:
       type: boolean
 ---
+
+.build-rules:
+  # Match each path independently so mixed documentation and code changes still build (GitLab 19.2+).
+  on-mr-with-code-changes:
+    if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    changes:
+      regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
+
 build-cta:
   stage: build
   needs:
@@ -29,24 +34,13 @@ build-cta:
     - job: modify-project-json
       optional: true
   rules:
-    - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
-      when: never
-    # Build for any non-documentation change, including new source directories (GitLab 19.2+).
-    # Match each path independently so mixed documentation/code changes still build.
-    - changes:
-        regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
-      when: on_success
-    # Keep the build available manually for MRs without matching changes.
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
-      allow_failure: true # Ensures the pipeline counts as "passed" instead of "blocked"
-    # Ensure we cover any other cases that might trigger this
+    - !reference [.rules, skip-cta-build]
+    - !reference [.build-rules, on-mr-with-code-changes]
+    - !reference [.rules, manual-on-mr]
     - when: on_success
   image: $IMAGE_BUILD
   variables:
-    # These inputs are available as variables as certain jobs below override them
     CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
-    COMPILE_WITH_EXTRA_TELEMETRY: "$[[ inputs.compile-with-extra-telemetry ]]"
     CTA_PROTO_PATH: "lib/schemas/cta-proto"
     DNF_CACHE_DIR: "$CI_PROJECT_DIR/.dnf_cache"
     # Keep downloaded Rust dependencies inside the cacheable project directory.
@@ -58,6 +52,14 @@ build-cta:
     SCCACHE_IDLE_TIMEOUT: "0"
   before_script:
     - !reference [.merge-train-guard, before_script]
+    - |
+      # Select the extra scheduler here so rules can still see the pipeline's primary scheduler.
+      if [[ "${COMPILE_CHECK:-false}" == "true" ]]; then
+        export SCHEDULER_TYPE=pgsched
+        version_args=("${CTA_VERSION_BASE:?Missing CTA_VERSION_BASE}" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
+        CTA_IMAGE_TAG=$(python3 scripts/build/cta_version.py image "${version_args[@]}")
+        CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "${version_args[@]}")
+      fi
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
     - git -C "$CTA_PROTO_PATH" fetch --tags
     - CTA_PROTO_VERSION=$(git -C "$CTA_PROTO_PATH" --git-dir=.git describe --tags --always)
@@ -73,21 +75,21 @@ build-cta:
       # Valgrind runs against an ordinary, uninstrumented build.
       sanitizers="$[[ inputs.analysis ]]"
       if [[ "$sanitizers" == "valgrind" ]]; then sanitizers=none; fi
-      BUILD_OPTIONS=" --sanitizers ${sanitizers}"
-
+      build_options=(--sanitizers "$sanitizers")
     - |
       if [[ "$ENABLE_SCCACHE" == "true" ]]; then
-        BUILD_OPTIONS+=" --enable-sccache"
+        build_options+=(--enable-sccache)
       fi
-    - if $[[ inputs.enable-internal-repos ]]; then BUILD_OPTIONS+=" --enable-internal-repos"; fi
-    - if [[ "${SKIP_DEBUG_PACKAGES:-false}" == "true" ]]; then BUILD_OPTIONS+=" --skip-debug-packages"; fi
+    - if $[[ inputs.enable-internal-repos ]]; then build_options+=(--enable-internal-repos); fi
     - |
       if $[[ inputs.compile-with-extra-telemetry ]]; then
-        BUILD_OPTIONS+=" --extra-telemetry"
+        build_options+=(--extra-telemetry)
       fi
     - |
-      if [[ "$ENABLE_SBOM_GENERATION" == "true" ]]; then
-        BUILD_OPTIONS+=" --sbom-path ${CI_PROJECT_DIR}/sboms"
+      if [[ "${COMPILE_CHECK:-false}" == "true" ]]; then
+        build_options+=(--skip-debug-packages --skip-test-packages)
+      elif [[ "$ENABLE_SBOM_GENERATION" == "true" ]]; then
+        build_options+=(--sbom-path "${CI_PROJECT_DIR}/sboms")
       fi
     - |
       ./scripts/build/build_packages.sh all \
@@ -96,12 +98,12 @@ build-cta:
         --create-build-dir \
         --cta-version "${CTA_PACKAGE_VERSION:?Missing CTA_PACKAGE_VERSION}" \
         --cta-proto-version "${CTA_PROTO_VERSION}" \
-        --scheduler-type ${SCHEDULER_TYPE} \
-        --oracle-support ${ENABLE_ORACLE_SUPPORT} \
+        --scheduler-type "$SCHEDULER_TYPE" \
+        --oracle-support "$ENABLE_ORACLE_SUPPORT" \
         --cmake-build-type "${CMAKE_BUILD_TYPE}" \
         --jobs "$(nproc)" \
         --skip-unit-tests \
-        ${BUILD_OPTIONS}
+        "${build_options[@]}"
   after_script:
     - if [[ "$ENABLE_SCCACHE" == "true" ]]; then sccache --stop-server; fi
   tags: [cpu-intensive]
@@ -129,9 +131,9 @@ build-cta:
       paths:
         - .dnf_cache/
     - &sccache
-      key: &current-branch-sccache-key "sccache-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
+      key: "sccache-${SCHEDULER_TYPE}-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
       fallback_keys:
-        - &default-branch-sccache-key "sccache-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
+        - "sccache-${SCHEDULER_TYPE}-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
       policy: $BUILD_CACHE_POLICY
       paths:
         - .sccache/
@@ -150,60 +152,43 @@ build-cta-pgsched:
   extends:
     - build-cta
   rules:
-    - if: '"$[[ inputs.platform ]]" == "debian13"' # Debian is pgsched by default
+    - if: '$SCHEDULER_TYPE == "pgsched"'
       when: never
-    # Default-branch pushes seed the PostgreSQL compiler cache for new merge requests.
-    - if: '$CI_PIPELINE_SOURCE != "merge_request_event" && ($CI_PIPELINE_SOURCE != "push" || $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH)'
-      when: never
-    - !reference [build-cta, rules]
+    - !reference [.rules, skip-cta-build]
+    - !reference [.build-rules, on-mr-with-code-changes]
+    - !reference [.rules, manual-on-mr]
+    # Refresh the PostgreSQL compiler cache for new merge requests.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   variables:
-    # We don't have a way of separating what the user entered and what the actual value is,
-    # so this will always run, even if the pipeline type was already postgres
-    SCHEDULER_TYPE: "pgsched"
-    ENABLE_SCCACHE: "true"
-    SKIP_DEBUG_PACKAGES: "true"
-  before_script:
-    - !reference [.merge-train-guard, before_script]
-    # This compilation check deliberately differs from the primary pipeline variant.
-    - CTA_IMAGE_TAG=$(python3 scripts/build/cta_version.py image "${CTA_VERSION_BASE:?Missing CTA_VERSION_BASE}" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
-    - CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "$CTA_VERSION_BASE" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
-    - export CTA_IMAGE_TAG CTA_PACKAGE_VERSION
-    - !reference [build-cta, before_script]
+    COMPILE_CHECK: "true"
   # This compile check is off the critical path, so leave CPU-intensive runners for the primary build.
   tags: []
-  # Disable artifacts
-  artifacts:
-    paths: []
-    reports:
-      metrics: []
+  artifacts: null
   cache:
     - <<: *dnf-cache
       policy: pull
+    # Cache restoration precedes before_script. Prefer PostgreSQL builds, then reuse common objectstore objects.
     - &pgsched-sccache
       <<: *sccache
       key: "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
       fallback_keys:
         - "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
-        - *current-branch-sccache-key
-        - *default-branch-sccache-key
+        - &objectstore-sccache-key "sccache-objectstore-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
+        - "sccache-objectstore-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
     - <<: *cargo-cache
       policy: pull
 
 reset-sccache:
-  allow_failure: true
   stage: build
   needs:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
-      when: never
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      when: manual
-    - when: never
+    - !reference [.rules, skip-image-update]
+    - !reference [.rules, manual-on-mr]
   variables:
     CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
-    GIT_STRATEGY: none # We don't need the repo clone here
+    GIT_STRATEGY: none
     BUILD_CACHE_POLICY: push
     CACHE_BRANCH: "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
   script:
@@ -212,7 +197,8 @@ reset-sccache:
     # upload an empty cache
     - touch .sccache/.keep
   cache:
-    - *sccache
+    - <<: *sccache
+      key: *objectstore-sccache-key
     - *pgsched-sccache
 
 build-rust-docs:
@@ -221,11 +207,10 @@ build-rust-docs:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline"'
-      when: never
-    - if: $CI_COMMIT_TAG
-    - if: '$CI_PIPELINE_SOURCE == "web"'
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" || ($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)'
+    - !reference [.rules, skip-docs]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-web]
+    - !reference [.rules, on-mr-or-default-push]
   image: $IMAGE_RUST
   variables:
     GIT_SUBMODULE_STRATEGY: "recursive"
@@ -245,7 +230,10 @@ build-docs:
     - job: build-rust-docs
       artifacts: true
   rules:
-    - !reference [build-rust-docs, rules]
+    - !reference [.rules, skip-docs]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-web]
+    - !reference [.rules, on-mr-or-default-push]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: normal
@@ -265,7 +253,6 @@ build-docs:
     expire_in: 7 days
 
 build-python:
-  extends: .python-workspace
   stage: build
   needs:
     - job: prepare-cta-version
@@ -273,8 +260,7 @@ build-python:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
-      when: never
+    - !reference [.rules, skip-cta-build]
     - when: on_success
   script:
     - bash scripts/build/build_python.sh --cta-version "$CTA_VERSION_BASE"

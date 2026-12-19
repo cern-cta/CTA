@@ -3,10 +3,6 @@
 
 spec:
   inputs:
-    pipeline-type:
-      type: string
-    custom-eos-image-tag:
-      type: string
     platform:
       type: string
     enable-internal-repos:
@@ -36,6 +32,8 @@ spec:
       type: boolean
     keep-stress-test-namespace:
       type: boolean
+    enable-opportunistic-batching:
+      type: boolean
 ---
 
 .trigger-child-pipeline:
@@ -43,10 +41,7 @@ spec:
   stage: trigger
   needs: []
   rules:
-    - if: $CI_COMMIT_TAG
-      when: never
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.rules, skip-tags]
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || $CI_PIPELINE_SOURCE == "push"
       when: manual
   trigger:
@@ -73,6 +68,7 @@ spec:
           workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
           enable-dcache-tests: $[[ inputs.enable-dcache-tests ]]
           keep-stress-test-namespace: $[[ inputs.keep-stress-test-namespace ]]
+          enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
     strategy: mirror
 
 # Only EL9 pgsched with Oracle is automatic on tags; other variants are optional.
@@ -80,12 +76,7 @@ spec:
   extends: .trigger-child-pipeline
   allow_failure: false
   rules:
-    # Variant jobs disable variable inheritance, so use the input rather than PIPELINE_TYPE.
-    - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" || "$[[ inputs.pipeline-type ]]" != "DEFAULT"'
-      when: never
-    # Only build pgsched el9 automatically on tags
     - if: '$CI_COMMIT_TAG && $BUILD_PLATFORM == "el9" && $SCHEDULER_TYPE == "pgsched" && $ENABLE_ORACLE_SUPPORT == "true"'
-      when: on_success
       needs:
         - job: prepare-cta-version
           artifacts: false
@@ -102,7 +93,6 @@ spec:
     forward:
       # Forward the variant settings and report ID without parent defaults.
       yaml_variables: true
-    strategy: mirror
   inherit:
     variables: false
   variables:
@@ -202,7 +192,6 @@ spec:
         inputs:
           <<: *child-pipeline-inputs
           analysis: "address,undefined"
-    strategy: mirror
 
 "Analysis: TSan":
   extends:
@@ -213,7 +202,6 @@ spec:
         inputs:
           <<: *child-pipeline-inputs
           analysis: "thread"
-    strategy: mirror
 
 "Telemetry: pgsched":
   extends:
@@ -229,10 +217,9 @@ spec:
 "Analysis: SonarCloud":
   allow_failure: true
   stage: trigger
-  needs: []  # Ensure no artifacts are downloaded
+  needs: []
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-      when: manual
+    - !reference [.rules, manual-on-mr]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: manual
       variables:
@@ -240,14 +227,14 @@ spec:
         BRANCH_NAME: $CI_COMMIT_BRANCH
   image: $IMAGE_PYTHON
   variables:
-    GIT_STRATEGY: "none"  # Don't need anything from the repo for this job
+    GIT_STRATEGY: "none"
     TARGET_URL: https://api.github.com/repos/cern-cta/CTA/actions/workflows/sonar-source.yml/dispatches
     BRANCH_NAME: $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME
   script:
     - |
-      curl -X POST \
+      curl --fail-with-body --silent --show-error -X POST \
         -H "Accept: application/vnd.github+json" \
         -H "Authorization: Bearer $GITHUB_API_TOKEN" \
-        $TARGET_URL \
+        "$TARGET_URL" \
         -d "{\"ref\":\"${BRANCH_NAME}\"}"
     - echo "Please visit https://github.com/cern-cta/CTA/actions to see the progress of the analysis"

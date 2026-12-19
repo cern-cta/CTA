@@ -1,11 +1,6 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-.routine-lint:
-  rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT" || ($CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH)'
-      when: never
-
 .source-checks:
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -17,28 +12,20 @@ lint-cpp:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-cpp-sources]
+    - changes: !reference [.changes, cppcheck-config]
       when: always
-    - changes:
-        - "**/*.c"
-        - "**/*.h"
-        - "**/*.cpp"
-        - "**/*.hpp"
-        - "ci/checks/cppcheck-suppressions.txt"
-        - ".gitlab-ci.yml"  # For changes in the image
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-        - ".python-version"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-source-check-dependencies]
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.source-checks, before_script]
   script:
@@ -70,26 +57,18 @@ lint-bash:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - changes: !reference [.changes, bash-sources]
       when: always
-    - changes:
-        - "**/*.sh"
-        - "**/*.sh.in"
-        - "**/*.bash-completion"
-        - "packaging/deb/*.postinst"
-        - ".gitlab-ci.yml"  # For changes in the image
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   script:
     - shopt -s globstar nullglob dotglob
     - |
@@ -111,15 +90,15 @@ lint-python:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - !reference [.python-workspace, rules]
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-python-changes]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_PYTHON
     entrypoint: ["/usr/bin/env"]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.merge-train-guard, before_script]
     - uv sync --locked --only-group lint
@@ -152,18 +131,15 @@ lint-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-rust-sources]
+    - !reference [.rules, always-on-rust-dependencies]
+    - changes: !reference [.changes, rust-build-config]
       when: always
-    - changes:
-        - "**/*.rs"
-        - ".gitlab-ci.yml"  # For changes in the image
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -207,18 +183,10 @@ lint-helm:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE == "UPDATE_DEPENDENCIES" || ($CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH)'
-      when: never
-    - if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: on_success
-    - changes:
-        - "ci/orchestration/helm/**/*"
-        - "ci/orchestration/presets/**/*"
-        - "ci/checks/check_charts.sh"
-        - "ci/utils/helm_utils.sh"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: on_success
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-lint-config-changes]
+    - changes: !reference [.changes, helm-charts]
   image:
     name: $IMAGE_HELM
     entrypoint: [""]
@@ -232,7 +200,6 @@ lint-helm:
     paths:
       - artifacts/helm-lint/
 
-# check for security advisories, bans, licenses and package sources
 deny-rust:
   allow_failure: true
   stage: lint
@@ -240,26 +207,19 @@ deny-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    # Check for new advisories even when the lockfile hasn't changed.
-    - if: '$PIPELINE_TYPE == "UPDATE_DEPENDENCIES" && $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      when: always
-    - !reference [.routine-lint, rules]
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: never
     - if: $CI_COMMIT_TAG
       when: always
       allow_failure: false  # Keep dependency checks mandatory for releases.
-    - changes:
-        - "**/Cargo.toml"
-        - "**/Cargo.lock"
-        - "**/deny.toml"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
+    # Scan the default branch on schedule even when dependencies haven't changed.
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-rust-dependencies]
+    - changes: !reference [.changes, rust-advisory-config]
       when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -268,26 +228,20 @@ deny-rust:
   script:
     - cargo deny --config .cargo/deny.toml check
 
-# check for unused dependencies
 machete-rust:
   stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-rust-sources]
+    - changes: !reference [.changes, rust-manifests]
       when: always
-    - changes:
-        - "**/Cargo.toml"
-        - "**/*.rs"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -304,18 +258,9 @@ lint-renovate:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
-    - changes:
-        - "renovate.json"
-        - "ci/renovate/check-extraction.mjs"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-        - ".devcontainer/devcontainer.json"
-        - "docker/**/*.Dockerfile"
-        - "ci/orchestration/helm/{ci-infra,dcache}/**/*"
-        - "ci/orchestration/presets/infra/telemetry.yaml"
-        - "pyproject.toml"
+    - !reference [.rules, on-lint-config-changes]
+    - changes: !reference [.changes, renovate-config]
+    - changes: !reference [.changes, dockerfiles]
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   image: $IMAGE_RENOVATE
   variables:
@@ -331,26 +276,19 @@ lint-yaml:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - changes: !reference [.changes, yaml-sources]
       when: always
-    - changes:
-        - "**/*.yaml"
-        - "**/*.yml"
-        - "ci/checks/check_gitlab_ci_before_script_guard.py"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-        - ".python-version"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-source-check-dependencies]
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.source-checks, before_script]
   script:
@@ -365,15 +303,13 @@ lint-licenses:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
-      when: always
+    - !reference [.rules, skip-scheduled-branches]
     - when: always
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: [""]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.source-checks, before_script]
   script:
@@ -385,15 +321,13 @@ lint-secrets:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
-      when: always
+    - !reference [.rules, skip-scheduled-branches]
     - when: always
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: [""]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.source-checks, before_script]
   script:
@@ -405,64 +339,42 @@ lint-dockerfile:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - changes: !reference [.changes, dockerfiles]
       when: always
-    - changes:
-        - "docker/**/*Dockerfile"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_DOCKER_LINT
     entrypoint: [""]
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
   script:
     - find docker -type f -name '*Dockerfile' -exec hadolint --failure-threshold warning {} +
 
-# Generic format check job template
-# The idea is to extend this, fill in the FORMAT_DIFF variable
-# And then add a before_script: section that populates this FORMAT_DIFF file
+# The formatter or git diff sets the job status. Only display the captured output here.
 .format-report:
   stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
-  rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
-      when: always
-    - when: always
   image: $IMAGE_SOURCE_CHECKS
   variables:
-    GIT_SUBMODULE_STRATEGY: "none"  # Don't need submodules for these job
-    FORMAT_DIFF: ""
+    GIT_SUBMODULE_STRATEGY: "none"
   before_script:
     - !reference [.merge-train-guard, before_script]
-    - exit 1  # The jobs that extend this job should override this
-  script:
+    - mkdir -p artifacts
+  after_script:
     - |
-      if [[ ! -f "$FORMAT_DIFF" ]]; then
-        echo "FORMAT_DIFF file not found: $FORMAT_DIFF"
-        exit 1
+      if [[ -s "$FORMAT_DIFF" ]]; then
+        if [[ $(wc -l < "$FORMAT_DIFF") -le 1000 ]]; then
+          bat --style=plain --color=always "$FORMAT_DIFF"
+        else
+          echo "Format diff too large. Please check job artifacts"
+        fi
       fi
-    - |
-      if [[ $(wc -l < $FORMAT_DIFF) -le 1 ]]; then
-        echo "No formatting issues found"
-        exit 0
-      fi
-    - |
-      if [[ $(wc -l < $FORMAT_DIFF) -le 1000 ]]; then
-        bat --style=plain --color=always $FORMAT_DIFF
-      else
-        echo "Format diff too large. Please check job artifacts"
-      fi
-    - exit 1  # format checks failed, so the job should fail
   artifacts:
     when: on_failure
     expire_in: 7 days
@@ -473,125 +385,93 @@ format-cpp:
   extends:
     - .format-report
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-cpp-sources]
+    - changes: !reference [.changes, clang-format-inputs]
       when: always
-    - changes:
-        - "**/*.c"
-        - "**/*.h"
-        - "**/*.cc"
-        - "**/*.cpp"
-        - "**/*.cxx"
-        - "**/*.hh"
-        - "**/*.hpp"
-        - "**/*.json"
-        - ".clang-format"
-        - ".clang-format-ignore"
-        - ".gitlab-ci.yml"  # For changes in the image
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-        - ".python-version"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-source-check-dependencies]
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   variables:
     FORMAT_DIFF: artifacts/clang-format.diff
   before_script:
     - !reference [.source-checks, before_script]
     - mkdir -p artifacts
+  script:
     - echo "Running clang-format on all C/C++ and JSON files"
     - |
       find . -type d \( -name .git -o -name .venv \) -prune -o -type f \( \
         -name '*.c' -o -name '*.h' -o -name '*.cc' -o -name '*.cpp' -o \
         -name '*.cxx' -o -name '*.hpp' -o -name '*.hh' -o -name '*.json' \
       \) -exec uv run --no-sync clang-format -i {} +
-    - git diff --no-ext-diff > "$FORMAT_DIFF"
+    - git diff --exit-code --no-ext-diff > "$FORMAT_DIFF"
 
 format-python:
   extends:
     - .format-report
   rules:
-    - !reference [.routine-lint, rules]
-    - !reference [.python-workspace, rules]
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-python-changes]
+    - !reference [.rules, optional-manual]
   image: $IMAGE_PYTHON
   variables:
     FORMAT_DIFF: artifacts/ruff.diff
-  before_script:
-    - !reference [.merge-train-guard, before_script]
+  script:
     - uv sync --locked --only-group lint
-    - mkdir -p artifacts
     - echo "Running ruff on all Python files"
-    # The inherited report script handles formatting differences; preserve tool failures.
-    - |
-      status=0
-      uv run --no-sync ruff format . --check --diff > "$FORMAT_DIFF" || status=$?
-      if [[ "$status" -gt 1 ]]; then exit "$status"; fi
+    - uv run --no-sync ruff format . --check --diff > "$FORMAT_DIFF"
 
 format-toml:
   extends:
     - .format-report
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - changes: !reference [.changes, toml-sources]
       when: always
-    - changes:
-        - "**/*.toml"
-        - ".gitlab-ci.yml"
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
     FORMAT_DIFF: artifacts/taplo.diff
-  before_script:
-    - !reference [.merge-train-guard, before_script]
-    - mkdir -p artifacts
+  script:
     - echo "Running Taplo on all TOML files"
     - taplo fmt
-    - git diff --no-ext-diff > "$FORMAT_DIFF"
+    - git diff --exit-code --no-ext-diff > "$FORMAT_DIFF"
 
 format-rust:
   extends:
     - .format-report
   rules:
-    - !reference [.routine-lint, rules]
-    - if: $CI_COMMIT_TAG
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, always-on-tag]
+    - !reference [.rules, always-on-rust-sources]
+    - changes: !reference [.changes, rust-format-config]
       when: always
-    - changes:
-        - "**/*.rs"
-        - ".gitlab-ci.yml"  # For changes in the image
-        - ".gitlab/ci/lint.gitlab-ci.yml"
-      when: always
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: always
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
     FORMAT_DIFF: artifacts/cargo-fmt.diff
-  before_script:
-    - !reference [.merge-train-guard, before_script]
-    - mkdir -p artifacts
+  script:
     - echo "Running cargo fmt on all Rust files"
-    - cargo fmt --all -- --check > "$FORMAT_DIFF" 2>&1 || true
+    - cargo fmt --all -- --check > "$FORMAT_DIFF" 2>&1
 
 type-check-python:
-  extends: .python-workspace
   stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.routine-lint, rules]
-    - !reference [.python-workspace, rules]
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, skip-scheduled-branches]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-python-changes]
+    - !reference [.rules, optional-manual]
   variables:
     FORCE_COLOR: "3"
   script:
@@ -605,11 +485,8 @@ validate-catalogue-schema-version:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
     # Tags and the default branch require the catalogue schema submodule commit to be tagged.
     - if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-      when: on_success
       variables:
         CATALOGUE_SCHEMA_CHECK_PARAMS: "-t"
     # Other pipelines validate the schema versions without requiring a submodule tag.
@@ -624,11 +501,7 @@ validate-project-json:
   needs:
     - job: check-merge-train-duplicate
       optional: true
-    - job: modify-project-json
-      optional: true
   rules:
-    - if: '$PIPELINE_TYPE == "UPDATE_DEPENDENCIES"'
-      when: never
     - when: on_success
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
@@ -641,9 +514,8 @@ validate-python-lock:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
-    - !reference [.python-workspace, rules]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-python-changes]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: "none"

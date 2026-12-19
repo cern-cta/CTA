@@ -47,12 +47,23 @@ spec:
       dnf -y --nogpgcheck install cta-tests cta-tests-debuginfo cta-catalogue-utils
     fi
 
+.test-rules:
+  skip-debian:
+    if: '"$[[ inputs.platform ]]" == "debian13"'
+    when: never
+
+  skip-non-debian:
+    if: '"$[[ inputs.platform ]]" != "debian13"'
+    when: never
+
+  # The default runner lacks the ptrace capabilities required by LeakSanitizer.
+  allow-asan-failure:
+    if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
+    allow_failure: true
+
 .cpp-test:
   rules:
-    # Temporarily allow ASan failures: the default runner lacks ptrace capabilities required by LeakSanitizer.
-    - if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
-      when: on_success
-      allow_failure: true
+    - !reference [.test-rules, allow-asan-failure]
     - when: on_success
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -78,13 +89,13 @@ spec:
       junit: test-results/*.xml
 
 unit-test-python:
-  extends: .python-workspace
   stage: test
   needs:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.python-workspace, rules]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-python-changes]
   script:
     # Documentation publication and system tests run in their own environments.
     - uv sync --locked --all-packages --all-extras --no-default-groups --group unit-tests
@@ -106,10 +117,10 @@ unit-test-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - changes:
-        - "**/*.rs"
-        - "**/Cargo.toml"
-      when: on_success
+    - changes: !reference [.changes, rust-sources]
+    - changes: !reference [.changes, rust-dependencies]
+    - changes: !reference [.changes, rust-build-config]
+    - changes: !reference [.changes, rust-test-config]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -137,19 +148,15 @@ test-cta-valgrind:
       optional: true
     - job: build-cta
   rules:
-    - if: '"$[[ inputs.platform ]]" == "debian13"'
-      when: never
-    - if: $CI_COMMIT_TAG
-      when: never
+    - !reference [.test-rules, skip-debian]
+    - !reference [.rules, skip-tags]
     - if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
       when: never
     - if: '"$[[ inputs.analysis ]]" == "valgrind"'
-      when: on_success
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, optional-manual]
   image: $IMAGE_TEST
   variables:
-    GIT_SUBMODULE_STRATEGY: "none" # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
     CTAREPODIR: /tmp/repo
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -164,11 +171,9 @@ unit-test-cta:
     - job: check-merge-train-duplicate
       optional: true
     - job: build-cta
-  rules:
-    - !reference [.cpp-test, rules]
   image: $IMAGE_TEST
   variables:
-    GIT_SUBMODULE_STRATEGY: "none" # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
     CTAREPODIR: /tmp/repo
   script:
     - run_cpp_test cta-unit-tests /usr/bin/cta-unit-tests
@@ -181,11 +186,9 @@ unit-test-postgresql:
     - job: check-merge-train-duplicate
       optional: true
     - job: build-cta
-  rules:
-    - !reference [.cpp-test, rules]
   image: $IMAGE_TEST
   variables:
-    GIT_SUBMODULE_STRATEGY: "none" # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
     CTAREPODIR: /tmp/repo
   script:
     - bash tests/cta-unit-tests-rdbms-postgresql.sh --analysis "$[[ inputs.analysis ]]" --output-dir "$CI_PROJECT_DIR"
@@ -198,14 +201,13 @@ unit-test-oracle:
       optional: true
     - job: build-cta
   rules:
-    - if: '"$[[ inputs.platform ]]" == "debian13"'
-      when: never
     - if: '$ENABLE_ORACLE_SUPPORT == "false"'
       when: never
-    - !reference [.cpp-test, rules]
+    - !reference [.test-rules, allow-asan-failure]
+    - when: on_success
   image: $IMAGE_TEST
   variables:
-    GIT_SUBMODULE_STRATEGY: "none" # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
     CTAREPODIR: /tmp/repo
     ORACLE_USERNAME: cta_dev04
     ORACLE_PASSWORD: $CI_ORACLE_UNIT_TEST_DB_PASSWORD
@@ -224,8 +226,7 @@ unit-test-oracle:
         run_cpp_test cta-unit-tests-rdbms /usr/bin/cta-unit-tests-rdbms "${CTA_CATALOGUE_CONF}"
       fi
     - exit "$test_status"
-  # Adding this resource group ensures only a single instance of this job can run at any given time
-  # This is necessary as the job uses a single account on a centralized database.
+  # Oracle tests share a single database account.
   resource_group: oracle-centralized-db-cta-dev04
 
 test-cta-rpm-install:
@@ -235,26 +236,14 @@ test-cta-rpm-install:
       optional: true
     - job: build-cta
   rules:
-    - if: '"$[[ inputs.platform ]]" == "debian13"'
-      when: never
-    - if: '$CI_COMMIT_TAG || $CI_COMMIT_BRANCH == "main"'
-      when: on_success
+    - !reference [.test-rules, skip-debian]
+    - !reference [.rules, on-tag-or-default-branch]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - tools/cta-versionlock/**/*
-        - tools/cta-udev/**/*
-        - project.json
-        - packaging/**/*
-        - "**/CMakeLists.txt"
-        - cmake/**/*
-        - ci/checks/check_installed_layout.sh
-        - .gitlab/ci/tests.gitlab-ci.yml
-      when: on_success
-    - when: manual
-      allow_failure: true
+      changes: !reference [.changes, rpm-installation]
+    - !reference [.rules, optional-manual]
   image: $IMAGE_TEST
   variables:
-    GIT_SUBMODULE_STRATEGY: "none" # Don't need submodules for this job
+    GIT_SUBMODULE_STRATEGY: "none"
     CTAREPODIR: /tmp/repo
   script:
     - mkdir -p ${CTAREPODIR}
@@ -300,8 +289,7 @@ test-cta-debian-install:
     - job: build-cta
       artifacts: true
   rules:
-    - if: '"$[[ inputs.platform ]]" != "debian13" || $CUSTOM_CTA_IMAGE_TAG != ""'
-      when: never
+    - !reference [.test-rules, skip-non-debian]
     - when: on_success
   image: $IMAGE_TEST
   variables:
@@ -335,8 +323,7 @@ test-cta-debian-compliance:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '"$[[ inputs.platform ]]" != "debian13" || $CUSTOM_CTA_IMAGE_TAG != ""'
-      when: never
+    - !reference [.test-rules, skip-non-debian]
     - when: on_success
   image: $IMAGE_LINTIAN
   variables:

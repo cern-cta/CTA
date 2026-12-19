@@ -17,8 +17,7 @@ internal-release-cta:
       artifacts: true
     - build-cta
   rules:
-    - if: $CI_COMMIT_TAG
-      when: on_success
+    - !reference [.rules, on-tag]
   image: $IMAGE_REPOSITORY_PUBLISH
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -39,10 +38,6 @@ internal-release-cta:
     - job: prepare-cta-version
       artifacts: true
     - internal-release-cta
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: manual
-      allow_failure: true
   image: $IMAGE_REPOSITORY_PUBLISH
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -71,8 +66,7 @@ public-release-cta-unstable:
   rules:
     # RC and final releases go to unstable by default.
     - if: '$CI_COMMIT_TAG =~ /^v[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.rc[1-9][0-9]*)?$/'
-      when: on_success
-    - !reference [.public-release-cta, rules]
+    - !reference [.rules, manual-on-tag]
   variables:
     RELEASE_CHANNEL: unstable
 
@@ -81,8 +75,7 @@ public-release-cta-testing:
   rules:
     # dev releases go to testing by default
     - if: '$CI_COMMIT_TAG =~ /\.dev[1-9][0-9]*$/'
-      when: on_success
-    - !reference [.public-release-cta, rules]
+    - !reference [.rules, manual-on-tag]
   variables:
     RELEASE_CHANNEL: testing
 
@@ -95,15 +88,13 @@ public-release-cta-stable:
     # Anything in stable must also be in unstable
     - public-release-cta-unstable
   rules:
-    # dev/rc releases cannot land in stable
-    - if: '$CI_COMMIT_TAG =~ /\.(dev|rc)[1-9][0-9]*$/'
-      when: never
-    - !reference [.public-release-cta, rules]
+    - !reference [.rules, skip-prereleases]
+    - !reference [.rules, manual-on-tag]
   variables:
     RELEASE_CHANNEL: stable
   script:
     - !reference [.public-release-cta, script]
-    # Optional manual jobs allow failure; record success explicitly for dependent image publication.
+    # Optional manual jobs allow failure; record success explicitly for public images and Python packages.
     - printf 'STABLE_PUBLISHED_CTA_IMAGE_TAG=%s\n' "$CTA_IMAGE_TAG" > stable-publication.env
   artifacts:
     reports:
@@ -113,29 +104,8 @@ public-release-cta-stable:
 #  Publish Images
 # =========================================================================
 
-.cta-image-targets: &cta-image-targets
-  - cta-taped
-  - cta-rmcd
-  - cta-maintd
-  - cta-admin-api
-  - cta-workflow-api
-  - cta-tools
-  - cta-debug
-
 .publish-image:
   stage: release
-  needs:
-    - job: prepare-cta-version
-      artifacts: true
-    - job: internal-release-cta
-    - job: build-cta-images
-      artifacts: false
-      parallel:
-        matrix:
-          - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: on_success
   image:
     name: $IMAGE_DOCKER_IMAGE_BUILDER
     entrypoint: [""]
@@ -182,7 +152,9 @@ public-release-cta-stable:
     - rm -f "$SOURCE_REGISTRY_AUTH_FILE" "$DEST_REGISTRY_AUTH_FILE"
 
 publish-images-private:
-  extends: .publish-image
+  extends:
+    - .publish-image
+    - .all-images
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -196,12 +168,8 @@ publish-images-private:
         matrix:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
   rules:
-    - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
-      when: never
-    - if: $CI_COMMIT_TAG
-      when: on_success
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, on-tag]
+    - !reference [.rules, optional-manual]
   variables:
     DEST_REGISTRY: $DOCKER_IMAGE_REGISTRY
     DEST_IMAGE_PREFIX: $DOCKER_RELEASE_REGISTRY_PREFIX
@@ -211,12 +179,11 @@ publish-images-private:
 
     DEST_REGISTRY_USERNAME: $DOCKER_RELEASE_LOGIN_USERNAME
     DEST_REGISTRY_PASSWORD: $DOCKER_RELEASE_LOGIN_PASSWORD
-  parallel:
-    matrix:
-      - TARGET_NAME: *cta-image-targets
 
 publish-images-public:
-  extends: .publish-image
+  extends:
+    - .publish-image
+    - .all-images
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -230,12 +197,9 @@ publish-images-public:
         matrix:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
   rules:
-    - if: '$ENABLE_ORACLE_SUPPORT == "true"'
-      when: never
-    - if: '$CI_COMMIT_TAG =~ /\.(dev|rc)[1-9][0-9]*$/'
-      when: never
-    - if: $CI_COMMIT_TAG
-      when: on_success
+    - !reference [.rules, skip-oracle]
+    - !reference [.rules, skip-prereleases]
+    - !reference [.rules, on-tag]
   variables:
     DEST_REGISTRY: $DOCKER_IMAGE_REGISTRY
     DEST_IMAGE_PREFIX: $DOCKER_PUBLIC_REGISTRY_PREFIX
@@ -246,9 +210,9 @@ publish-images-public:
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
   before_script:
-    - |
+    - &require-stable-publication |
       if [[ "${STABLE_PUBLISHED_CTA_IMAGE_TAG:-}" != "${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}" ]]; then
-        echo "Public images require successful stable publication of $CTA_IMAGE_TAG."
+        echo "Public releases require successful stable publication of $CTA_IMAGE_TAG."
         exit 1
       fi
     - |
@@ -257,9 +221,6 @@ publish-images-public:
         exit 1
       fi
     - !reference [.publish-image, before_script]
-  parallel:
-    matrix:
-      - TARGET_NAME: *cta-image-targets
 
 # =========================================================================
 #  Publish Python packages
@@ -267,17 +228,6 @@ publish-images-public:
 
 .publish-python:
   stage: release
-  needs:
-    - job: prepare-cta-version
-      artifacts: true
-    - job: build-python
-      artifacts: true
-  rules:
-    # only publish python packages for default setup, there are independent of input variants
-    - if: '$CI_PIPELINE_SOURCE != "parent_pipeline"'
-      when: never
-    - if: $CI_COMMIT_TAG
-      when: on_success
   image:
     name: $IMAGE_PYTHON
     entrypoint: ["/usr/bin/env"]
@@ -318,10 +268,8 @@ publish-python-private:
     - job: build-python
       artifacts: true
   rules:
-    - if: $CI_COMMIT_TAG
-      when: on_success
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, on-tag]
+    - !reference [.rules, optional-manual]
   variables:
     PYPI_PUBLISH_URL: $PYPI_RELEASE_REGISTRY_URL
     UV_PUBLISH_USERNAME: $PYPI_RELEASE_LOGIN_USERNAME
@@ -337,18 +285,12 @@ publish-python-public:
     - job: build-python
       artifacts: true
   rules:
-    - if: '$CI_COMMIT_TAG =~ /\.(dev|rc)[1-9][0-9]*$/'
-      when: never
-    - if: $CI_COMMIT_TAG
-      when: on_success
+    - !reference [.rules, skip-prereleases]
+    - !reference [.rules, on-tag]
   variables:
     PYPI_PUBLISH_URL: $PYPI_PUBLIC_REGISTRY_URL
     UV_PUBLISH_USERNAME: $PYPI_PUBLIC_LOGIN_USERNAME
     UV_PUBLISH_PASSWORD: $PYPI_PUBLIC_LOGIN_PASSWORD
   before_script:
-    - |
-      if [[ "${STABLE_PUBLISHED_CTA_IMAGE_TAG:-}" != "${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}" ]]; then
-        echo "Public Python packages require successful stable publication of $CTA_IMAGE_TAG."
-        exit 1
-      fi
+    - *require-stable-publication
     - !reference [.publish-python, before_script]

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# System tests, size checks and SBOMs only need the production images.
+.production-images:
+  parallel:
+    matrix:
+      - TARGET_NAME: &production-images
+          - cta-taped
+          - cta-rmcd
+          - cta-maintd
+          - cta-admin-api
+          - cta-workflow-api
+          - cta-tools
+
+.all-images:
+  parallel:
+    matrix:
+      - TARGET_NAME: *production-images
+      - TARGET_NAME: [cta-debug]

@@ -33,7 +33,7 @@ Ordinary feature-branch pushes do not create push pipelines. Use the branch’s 
 | `DEFAULT` | Validate the selected revision with the configured builds and tests. |
 | `REGR_AGAINST_CTA_BRANCH` | Test a dependency combination, either building CTA from the selected revision or using an existing CTA image. |
 | `REGR_AGAINST_CTA_VERSION` | Compatibility alias for `REGR_AGAINST_CTA_BRANCH`; use the latter for new runs. |
-| `UPDATE_DEPENDENCIES` | Propose upstream dependency updates using Renovate. |
+| `UPDATE_DEPENDENCIES` | Run Renovate on the default branch to propose upstream dependency updates. |
 | `UPDATE_PIPELINE_IMAGES` | Rebuild the images used to execute CI jobs and propose updated image tags. See [CI Maintenance](../../../contributing/maintainers/ci-maintenance.md#weekly-pipeline-image-updates). |
 
 For a regression pipeline, the main inputs are:
@@ -42,7 +42,7 @@ For a regression pipeline, the main inputs are:
 - `custom-eos-image-tag`: select the EOS image to test.
 
 Debian 13 automatically selects the PostgreSQL scheduler and catalogue.
-Debian Kubernetes system tests are currently skipped, including in regression pipelines, pending a redesign of catalogue-tool access.
+Regression pipelines require Kubernetes system tests, which currently run only on EL9 and EL10.
 Automatic EOS selection uses an EL9 image independently of the CTA platform; an explicit EOS image tag is used unchanged.
 
 Use the input descriptions in the pipeline form for supported formats and defaults. Select compatible scheduler and Oracle settings for the chosen images. The selected Git revision still determines the pipeline configuration and test code.

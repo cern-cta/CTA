@@ -8,8 +8,6 @@ spec:
       type: string
       options: ["none", "valgrind", "address", "undefined", "address,undefined", "thread"]
       default: "none"
-    custom-cta-image-tag:
-      type: string
     admin-api-authentication:
       type: string
     workflow-api-authentication:
@@ -25,14 +23,6 @@ spec:
 # These tests deploy images from the registry; image-build artifacts are not needed.
 # Version metadata, the merge-train flag and regression configuration still come from preparatory jobs.
 # These are also the only tests executed on our personal runners instead of the GitLab runners.
-
-.cta-system-test-image-targets: &cta-system-test-image-targets
-  - cta-taped
-  - cta-rmcd
-  - cta-maintd
-  - cta-admin-api
-  - cta-workflow-api
-  - cta-tools
 
 .setup-k8s-test-variables: &setup-k8s-test-variables
   - | # Construct the deployment profiles used by Kubernetes tests
@@ -59,21 +49,16 @@ spec:
     if [[ "$SCHEDULER_TYPE" == "pgsched" ]] && $[[ inputs.enable-opportunistic-batching ]]; then
       CTA_ARGS+=(--cta-values presets/cta/tests/opportunistic-batching.yaml)
     fi
-  - | # Which image tag to use
-    if [[ -n "$[[ inputs.custom-cta-image-tag ]]" ]]; then
-      IMAGE_TAG="$[[ inputs.custom-cta-image-tag ]]"
-    else
-      IMAGE_TAG="${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"
-    fi
+  - IMAGE_TAG="${CTA_REGRESSION_IMAGE:-${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}}"
   # Export all variables here so that it is clear which ones are available
   - export SCHEDULER_CONFIG CATALOGUE_CONFIG IMAGE_TAG EXTRA_SPAWN_ARGS
 
-.sanitizer-manual-rules:
-  rules:
-    # Valgrind doesn't change anything in the system tests, keep it automatic
-    - if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
-      when: manual
-      allow_failure: true
+.system-test-rules:
+  # Valgrind uses an uninstrumented build, so its system tests can run automatically.
+  manual-with-sanitizers:
+    if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
+    when: manual
+    allow_failure: true
 
 .kubernetes-test:
   needs:
@@ -88,11 +73,9 @@ spec:
     - job: build-cta-images
       artifacts: false
       optional: true
-      parallel:
-        matrix:
-          - TARGET_NAME: *cta-system-test-image-targets
+      parallel: !reference [.production-images, parallel]
   rules:
-    - !reference [.sanitizer-manual-rules, rules]
+    - !reference [.system-test-rules, manual-with-sanitizers]
     - when: on_success
   variables:
     TEST_REPORT_FILE: "${CI_PROJECT_DIR}/report.xml"
@@ -213,17 +196,10 @@ test-client-gfal2:
   stage: system-test
   # Mostly guards EOS/GFAL behaviour, so MR pipelines run it only when the EOS deployment or this suite changes.
   rules:
-    - !reference [.sanitizer-manual-rules, rules]
+    - !reference [.system-test-rules, manual-with-sanitizers]
     - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
-      when: on_success
-    - changes:
-        - project.json
-        - ci/orchestration/helm/eos/**/*
-        - ci/orchestration/presets/eos/**/*
-        - ci/system_tests/tests/client_gfal_test.py
-      when: on_success
-    - when: manual
-      allow_failure: true
+    - changes: !reference [.changes, gfal2-integration]
+    - !reference [.rules, optional-manual]
   variables:
     PYTESTS: "tests/client_gfal_test.py"
 
@@ -240,9 +216,9 @@ test-cta-tools:
   stage: system-test
   rules:
     # Keep tools outside dependency-regression pipelines.
-    - if: '$PIPELINE_TYPE == "REGR_AGAINST_CTA_BRANCH" || $PIPELINE_TYPE == "REGR_AGAINST_CTA_VERSION"'
-      when: never
-    - !reference [.kubernetes-test, rules]
+    - !reference [.rules, skip-non-default]
+    - !reference [.system-test-rules, manual-with-sanitizers]
+    - when: on_success
   variables:
     PYTESTS: "tests/cta_admin_test.py tests/tape_tools_test.py tests/eos_restore_files_test.py"
     # We want to test cta-admin's behaviour on repack requests; not the actual repack itself
@@ -253,24 +229,16 @@ test-cta-tools:
 #  Manual tests
 # =========================================================================
 
-.manual-rules:
-  rules:
-    - if: '$PIPELINE_TYPE == "REGR_AGAINST_CTA_BRANCH" || $PIPELINE_TYPE == "REGR_AGAINST_CTA_VERSION"'
-      when: never
-    - !reference [.sanitizer-manual-rules, rules]
-    - if: $CI_COMMIT_TAG
-      when: on_success
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: on_success
-    - when: manual
-      allow_failure: true
-
 test-catalogue-schema-update:
   extends:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.manual-rules, rules]
+    - !reference [.rules, skip-non-default]
+    - !reference [.system-test-rules, manual-with-sanitizers]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-schedule]
+    - !reference [.rules, optional-manual]
   variables:
     PYTESTS: "tests/catalogue_schema_update_test.py"
   before_script:
@@ -300,7 +268,11 @@ test-lifecycle:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.manual-rules, rules]
+    - !reference [.rules, skip-non-default]
+    - !reference [.system-test-rules, manual-with-sanitizers]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-schedule]
+    - !reference [.rules, optional-manual]
   variables:
     PYTESTS: "tests/lifecycle_test.py"
     CTA_OVERRIDE_VALUES: "presets/cta/tests/lifecycle.yaml"
@@ -310,7 +282,11 @@ test-external-tape-formats:
     - .kubernetes-test
   stage: system-test
   rules:
-    - !reference [.manual-rules, rules]
+    - !reference [.rules, skip-non-default]
+    - !reference [.system-test-rules, manual-with-sanitizers]
+    - !reference [.rules, on-tag]
+    - !reference [.rules, on-schedule]
+    - !reference [.rules, optional-manual]
   variables:
     PYTESTS: "tests/external_tape_formats_test.py"
 
@@ -319,13 +295,10 @@ test-dcache:
     - .kubernetes-test
   stage: system-test
   rules:
-    - if: '$PIPELINE_TYPE == "REGR_AGAINST_CTA_BRANCH" || $PIPELINE_TYPE == "REGR_AGAINST_CTA_VERSION"'
-      when: never
-    - !reference [.sanitizer-manual-rules, rules]
+    - !reference [.rules, skip-non-default]
+    - !reference [.system-test-rules, manual-with-sanitizers]
     - if: '"$[[ inputs.enable-dcache-tests ]]" == "true"'
-      when: on_success
-    - when: manual
-      allow_failure: true
+    - !reference [.rules, optional-manual]
   variables:
     PYTESTS: "tests/dcache_test.py"
     # Match the dCache client's mTLS authentication, overriding the generic workflow API preset.
@@ -352,18 +325,13 @@ stress-test:
     - job: build-cta-images
       artifacts: false
       optional: true
-      parallel:
-        matrix:
-          - TARGET_NAME: *cta-system-test-image-targets
+      parallel: !reference [.production-images, parallel]
   rules:
-    - !reference [.sanitizer-manual-rules, rules]
+    - !reference [.system-test-rules, manual-with-sanitizers]
     - if: '$CI_COMMIT_TAG && $ENABLE_ORACLE_SUPPORT == "false"'
       when: manual
-      allow_failure: true
-    - if: '$CI_COMMIT_TAG && $PIPELINE_TYPE == "DEFAULT"'
-      when: on_success
-    - when: manual
-      allow_failure: true # Otherwise this blocks the pipeline
+    - !reference [.rules, on-default-tag]
+    - !reference [.rules, optional-manual]
   variables:
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
@@ -433,7 +401,7 @@ stress-test:
         --collect-logs "${CI_PROJECT_DIR}/test_logs/${NAMESPACE}/pods"
   tags:
     - stress
-  # As we only have 1 stress test machine, this resource group ensures only a single instance of this job can run at any given time
+  # Stress tests share one runner.
   resource_group: stress-test
   artifacts:
     when: always

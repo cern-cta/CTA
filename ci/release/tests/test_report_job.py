@@ -127,14 +127,27 @@ def test_missing_release_issue_fails_closed() -> None:
 
 
 def test_reporters_depend_on_individual_jobs_including_every_image_instance() -> None:
-    root = Path(__file__).resolve().parents[3]
-    report = list(yaml.load_all((root / ".gitlab/ci/report.gitlab-ci.yml").read_text(), Loader=GitLabLoader))[-1][
-        "report-release"
-    ]
-    release = list(yaml.load_all((root / ".gitlab/ci/release.gitlab-ci.yml").read_text(), Loader=GitLabLoader))[-1]
-    assert [need["job"] for need in report["needs"]] == ["$[[ matrix.REPORT_JOB ]]"]
-    jobs = [job for row in report["parallel"]["matrix"] for job in row["REPORT_JOB"]]
+    ci = Path(__file__).resolve().parents[3] / ".gitlab/ci"
+    (reports,) = yaml.load_all((ci / "report.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
+    _, release = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
+    assert reports[".report-release-job"]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False}]
+    jobs = []
+    for name in ("report-release", "report-stable-release"):
+        assert reports[name]["extends"] == ".report-release-job"
+        jobs.extend(job for row in reports[name]["parallel"]["matrix"] for job in row["REPORT_JOB"])
     assert len(jobs) == len(set(jobs))
-    for publisher in ("publish-images-private", "publish-images-public"):
-        targets = release[publisher]["parallel"]["matrix"][0]["TARGET_NAME"]
-        assert {job for job in jobs if job.startswith(publisher)} == {f"{publisher}: [{target}]" for target in targets}
+
+    # Each reporter must wait for the exact publisher instance it queries through the API.
+    for destination in ("private", "public"):
+        publisher = f"publish-images-{destination}"
+        reporter = reports[f"report-images-{destination}"]
+        assert ".all-images" in release[publisher]["extends"]
+        assert ".all-images" in reporter["extends"]
+        assert reporter["needs"] == [
+            {
+                "job": publisher,
+                "artifacts": False,
+                "parallel": {"matrix": [{"TARGET_NAME": ["$[[ matrix.TARGET_NAME ]]"]}]},
+            }
+        ]
+        assert reporter["variables"]["REPORT_JOB"] == f"{publisher}: [${{TARGET_NAME}}]"
