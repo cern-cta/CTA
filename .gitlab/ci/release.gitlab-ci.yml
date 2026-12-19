@@ -216,7 +216,7 @@ publish-images-public:
         exit 1
       fi
     - |
-      if $ENABLE_ORACLE_SUPPORT; then
+      if [[ "${CTA_BUILD_WITH_ORACLE:-}" != "false" ]]; then
         echo "Oracle-enabled images cannot be published publicly."
         exit 1
       fi

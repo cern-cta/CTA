@@ -201,7 +201,7 @@ unit-test-oracle:
       optional: true
     - job: build-cta
   rules:
-    - if: '$ENABLE_ORACLE_SUPPORT == "false"'
+    - if: '$CATALOGUE_TYPE != "oracle"'
       when: never
     - !reference [.test-rules, allow-asan-failure]
     - when: on_success
@@ -268,7 +268,7 @@ test-cta-rpm-install:
         cta-tools-rs \
         cta-udev
     - |
-      if $ENABLE_ORACLE_SUPPORT; then
+      if [[ "$CATALOGUE_TYPE" == "oracle" ]]; then
         dnf install --nogpgcheck -y cta-lib-catalogue-occi
       fi
     # Check that everything was installed properly

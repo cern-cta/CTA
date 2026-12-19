@@ -60,23 +60,31 @@ spec:
           default: "el9"
 
     scheduler-type:
-      description: "Scheduler implementation to build and test."
+      description: "Scheduler backend to build and test."
       type: string
       rules:
+        - if: &debian '$[[ inputs.platform ]] == "debian13"'
+          options: ["pgsched"]
+          default: "pgsched"
         - if: &non-maintenance '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES" && $[[ inputs.pipeline-type ]] != "UPDATE_DEPENDENCIES"'
           options: ["pgsched", "objectstore"]
           default: "objectstore"
+
+    catalogue-type:
+      description: "Catalogue backend to build and test. Selecting Oracle adds Oracle support and tests. You can still use the resulting RPMs to run CTA with PostgreSQL."
+      type: string
+      rules:
+        - if: *debian
+          options: ["postgres"]
+          default: "postgres"
+        - if: *non-maintenance
+          options: ["oracle", "postgres"]
+          default: "oracle"
 
     compile-with-extra-telemetry:
       description: "Compile with telemetry instrumentation for stress test performance measurements."
       type: boolean
       default: false
-
-    enable-oracle-support:
-      description: "Enable Oracle support."
-      # Boolean values cannot be conditionally hidden yet. See https://gitlab.com/gitlab-org/gitlab/-/issues/587643
-      type: boolean
-      default: true
 
     analysis:
       description: "C/C++ analysis mode: Valgrind or compiler sanitizers."
@@ -199,7 +207,13 @@ variables:
   # Use the same image tag for build selection and system tests.
   CTA_REGRESSION_IMAGE: "$[[ inputs.custom-cta-image-tag ]]"
 
-  PIPELINE_DESCRIPTION: "$[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - $SCHEDULER_TYPE - Oracle:$ENABLE_ORACLE_SUPPORT - Analysis:$[[ inputs.analysis ]]"
+  # The scheduler and catalogue together identify the build variant (e.g. pgsched + postgres gives pgall).
+  # GitLab substitutes inputs into the YAML when it creates the pipeline, but does not export them to job environments.
+  # We define these two variables here because the image size report reads both from the environment and several
+  # jobs use them in rules and scripts. For options like the CMake generator, we pass the input directly to the command.
+  SCHEDULER_TYPE: "$[[ inputs.scheduler-type ]]"
+  CATALOGUE_TYPE: "$[[ inputs.catalogue-type ]]"
+  PIPELINE_DESCRIPTION: "$[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - Scheduler:$SCHEDULER_TYPE - Catalogue:$CATALOGUE_TYPE - Analysis:$[[ inputs.analysis ]]"
 
   # Build and runtime defaults
   ENABLE_SBOM_GENERATION: "$[[ inputs.enable-sbom-generation ]]"
@@ -327,29 +341,12 @@ workflow:
 
 # Select job families here. Each job sets its own execution policy.
 include:
-  # Backend defaults are independent of the workflow rules for caches and cancellation.
-  - local: .gitlab/ci/templates/backend-defaults.gitlab-ci.yml
-    rules:
-      - &skip-maintenance
-        if: *maintenance
-        when: never
-      - if: '"$[[ inputs.platform ]]" == "debian13"'
-    inputs:
-      scheduler-type: pgsched
-      enable-oracle-support: false
-  - local: .gitlab/ci/templates/backend-defaults.gitlab-ci.yml
-    rules:
-      - *skip-maintenance
-      - if: '"$[[ inputs.platform ]]" != "debian13"'
-    inputs:
-      scheduler-type: $[[ inputs.scheduler-type ]]
-      enable-oracle-support: $[[ inputs.enable-oracle-support ]]
+  - local: .gitlab/ci/templates/matrices.gitlab-ci.yml
   - local: .gitlab/ci/templates/changes.gitlab-ci.yml
   - local: .gitlab/ci/templates/rules.gitlab-ci.yml
     inputs:
       pipeline-type: $[[ inputs.pipeline-type ]]
       platform: $[[ inputs.platform ]]
-  - local: .gitlab/ci/templates/images.gitlab-ci.yml
   - local: .gitlab/ci/.pre.gitlab-ci.yml
     rules:
       - &except-dependency-update
@@ -378,7 +375,7 @@ include:
       analysis: $[[ inputs.analysis ]]
       enable-sbom-generation: $[[ inputs.enable-sbom-generation ]]
       scheduler-type: $[[ inputs.scheduler-type ]]
-      enable-oracle-support: $[[ inputs.enable-oracle-support ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
       admin-api-authentication: $[[ inputs.admin-api-authentication ]]
       workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
@@ -415,7 +412,8 @@ include:
       analysis: $[[ inputs.analysis ]]
   - local: .gitlab/ci/tests-kubernetes.gitlab-ci.yml
     rules:
-      - *skip-maintenance
+      - if: *maintenance
+        when: never
       # Debian system tests await a redesign of catalogue-tool access.
       - &skip-debian
         if: '"$[[ inputs.platform ]]" == "debian13"'

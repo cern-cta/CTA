@@ -109,7 +109,7 @@ Reporting failures do not fail publication.
 After retrying a job, rerun its reporter if it has already completed.
 Canceling the whole pipeline can prevent reporting; check the job logs in that case.
 
-New images are reported automatically when added to the shared matrix in `.gitlab/ci/templates/images.gitlab-ci.yml`.
+New images are reported automatically when added to the shared matrix in `.gitlab/ci/templates/matrices.gitlab-ci.yml`.
 To report another kind of job, add its exact displayed name and a description to the appropriate matrix in `.gitlab/ci/report.gitlab-ci.yml`.
 
 Documentation publishes independently from protected final release tags; see [Documentation Site](documentation-site.md).

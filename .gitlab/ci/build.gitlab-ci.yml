@@ -56,7 +56,7 @@ build-cta:
       # Select the extra scheduler here so rules can still see the pipeline's primary scheduler.
       if [[ "${COMPILE_CHECK:-false}" == "true" ]]; then
         export SCHEDULER_TYPE=pgsched
-        version_args=("${CTA_VERSION_BASE:?Missing CTA_VERSION_BASE}" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
+        version_args=("${CTA_VERSION_BASE:?Missing CTA_VERSION_BASE}" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$CATALOGUE_TYPE")
         CTA_IMAGE_TAG=$(python3 scripts/build/cta_version.py image "${version_args[@]}")
         CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "${version_args[@]}")
       fi
@@ -99,7 +99,7 @@ build-cta:
         --cta-version "${CTA_PACKAGE_VERSION:?Missing CTA_PACKAGE_VERSION}" \
         --cta-proto-version "${CTA_PROTO_VERSION}" \
         --scheduler-type "$SCHEDULER_TYPE" \
-        --oracle-support "$ENABLE_ORACLE_SUPPORT" \
+        --oracle-support "$CTA_BUILD_WITH_ORACLE" \
         --cmake-build-type "${CMAKE_BUILD_TYPE}" \
         --jobs "$(nproc)" \
         --skip-unit-tests \

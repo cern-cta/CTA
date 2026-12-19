@@ -22,8 +22,8 @@ spec:
       type: boolean
     scheduler-type:
       type: string
-    enable-oracle-support:
-      type: boolean
+    catalogue-type:
+      type: string
     admin-api-authentication:
       type: string
     workflow-api-authentication:
@@ -51,18 +51,14 @@ spec:
     include:
       - local: .gitlab-ci.yml
         inputs: &child-pipeline-inputs
-          # Child variants use the default pipeline
           platform: $[[ inputs.platform ]]
           enable-internal-repos: $[[ inputs.enable-internal-repos ]]
           build-generator: $[[ inputs.build-generator ]]
           cmake-build-type: $[[ inputs.cmake-build-type ]]
           analysis: $[[ inputs.analysis ]]
           enable-sbom-generation: $[[ inputs.enable-sbom-generation ]]
-          # Forward the typed pipeline inputs, not the runtime CI/CD variables. Values
-          # overridden by workflow rules in commit pipelines are intentionally not
-          # forwarded to these child pipelines as they break the input type validation
           scheduler-type: $[[ inputs.scheduler-type ]]
-          enable-oracle-support: $[[ inputs.enable-oracle-support ]]
+          catalogue-type: $[[ inputs.catalogue-type ]]
           compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
           admin-api-authentication: $[[ inputs.admin-api-authentication ]]
           workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
@@ -71,117 +67,121 @@ spec:
           enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
     strategy: mirror
 
-# Only EL9 pgsched with Oracle is automatic on tags; other variants are optional.
+# Only the EL9 pgsched variant runs automatically on tags.
 .build-variant:
   extends: .trigger-child-pipeline
-  allow_failure: false
   rules:
-    - if: '$CI_COMMIT_TAG && $BUILD_PLATFORM == "el9" && $SCHEDULER_TYPE == "pgsched" && $ENABLE_ORACLE_SUPPORT == "true"'
-      needs:
-        - job: prepare-cta-version
-          artifacts: false
     - if: $CI_COMMIT_TAG
       when: manual
       allow_failure: true
-      needs:
+      needs: &tag-needs
         - job: prepare-cta-version
           artifacts: false
-    - if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH'
+    - &manual-variant
+      if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH'
       when: manual
       allow_failure: true
   trigger:
     forward:
-      # Forward the variant settings and report ID without parent defaults.
+      # Only the report ID crosses the pipeline boundary as a variable.
       yaml_variables: true
   inherit:
     variables: false
   variables:
     CTA_REPORT_PARENT_ID: "$CI_PIPELINE_ID"
 
-# Platform inputs must be literal: GitLab validates options before expanding job variables.
-
-.build-variant-el9:
-  extends: .build-variant
-  trigger:
-    include:
-      - local: .gitlab-ci.yml
-        inputs:
-          <<: *child-pipeline-inputs
-          platform: "el9"
-  variables:
-    BUILD_PLATFORM: "el9"
-
-.build-variant-el10:
-  extends: .build-variant
-  trigger:
-    include:
-      - local: .gitlab-ci.yml
-        inputs:
-          <<: *child-pipeline-inputs
-          platform: "el10"
-  variables:
-    BUILD_PLATFORM: "el10"
-
-.build-variant-debian13:
-  extends: .build-variant
-  trigger:
-    include:
-      - local: .gitlab-ci.yml
-        inputs:
-          <<: *child-pipeline-inputs
-          platform: "debian13"
-  variables:
-    BUILD_PLATFORM: "debian13"
-
-# The main pipeline already builds EL9/objectstore with Oracle.
-
 "EL10: objectstore":
-  extends: .build-variant-el10
-  variables:
-    SCHEDULER_TYPE: "objectstore"
-    ENABLE_ORACLE_SUPPORT: "true"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el10
+          scheduler-type: objectstore
+          catalogue-type: oracle
 
 "EL9: pgcat":
-  extends: .build-variant-el9
-  variables:
-    SCHEDULER_TYPE: "objectstore"
-    ENABLE_ORACLE_SUPPORT: "false"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el9
+          scheduler-type: objectstore
+          catalogue-type: postgres
 
 "EL10: pgcat":
-  extends: .build-variant-el10
-  variables:
-    SCHEDULER_TYPE: "objectstore"
-    ENABLE_ORACLE_SUPPORT: "false"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el10
+          scheduler-type: objectstore
+          catalogue-type: postgres
 
 "EL9: pgsched":
-  extends: .build-variant-el9
-  variables:
-    SCHEDULER_TYPE: "pgsched"
-    ENABLE_ORACLE_SUPPORT: "true"
+  extends: .build-variant
+  allow_failure: false
+  rules:
+    - if: $CI_COMMIT_TAG
+      needs: *tag-needs
+    - *manual-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el9
+          scheduler-type: pgsched
+          catalogue-type: oracle
 
 "EL10: pgsched":
-  extends: .build-variant-el10
-  variables:
-    SCHEDULER_TYPE: "pgsched"
-    ENABLE_ORACLE_SUPPORT: "true"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el10
+          scheduler-type: pgsched
+          catalogue-type: oracle
 
 "EL9: pgall":
-  extends: .build-variant-el9
-  variables:
-    SCHEDULER_TYPE: "pgsched"
-    ENABLE_ORACLE_SUPPORT: "false"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el9
+          scheduler-type: pgsched
+          catalogue-type: postgres
 
 "EL10: pgall":
-  extends: .build-variant-el10
-  variables:
-    SCHEDULER_TYPE: "pgsched"
-    ENABLE_ORACLE_SUPPORT: "false"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: el10
+          scheduler-type: pgsched
+          catalogue-type: postgres
 
 "Debian13: pgall":
-  extends: .build-variant-debian13
-  variables:
-    SCHEDULER_TYPE: "pgsched"
-    ENABLE_ORACLE_SUPPORT: "false"
+  extends: .build-variant
+  trigger:
+    include:
+      - local: .gitlab-ci.yml
+        inputs:
+          <<: *child-pipeline-inputs
+          platform: debian13
+          scheduler-type: pgsched
+          catalogue-type: postgres
 
 "Analysis: ASan + UBSan":
   extends:

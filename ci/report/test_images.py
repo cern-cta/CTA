@@ -19,7 +19,7 @@ BUILD = {"platform": "el9", "backend": "objectstore"}
 
 def test_gate_covers_production_matrix_and_publication() -> None:
     ci = Path(".gitlab/ci")
-    matrices = yaml.safe_load((ci / "templates/images.gitlab-ci.yml").read_text())
+    matrices = yaml.safe_load((ci / "templates/matrices.gitlab-ci.yml").read_text())
     _, build = yaml.load_all((ci / "build-image.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     assert ".all-images" in build["build-cta-images"]["extends"]
     needs = {item["job"]: item for item in build["check-image-sizes"]["needs"]}
@@ -45,7 +45,7 @@ def taped_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CI_COMMIT_SHORT_SHA", "abc")
     monkeypatch.setenv("PLATFORM", "el9")
     monkeypatch.setenv("SCHEDULER_TYPE", "objectstore")
-    monkeypatch.setenv("ENABLE_ORACLE_SUPPORT", "true")
+    monkeypatch.setenv("CATALOGUE_TYPE", "oracle")
     monkeypatch.setattr(images, "BUDGETS", Path("test.json"))
     images.BUDGETS.write_text('{"cta-taped": 2}')
     images.METRICS.mkdir()

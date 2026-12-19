@@ -58,7 +58,7 @@ spec:
 
   # Releases and manual jobs
   skip-oracle:
-    if: '$ENABLE_ORACLE_SUPPORT == "true"'
+    if: '$CATALOGUE_TYPE == "oracle"'
     when: never
 
   skip-prereleases:

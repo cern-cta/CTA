@@ -37,12 +37,11 @@ spec:
       SCHEDULER_CONFIG=presets/cta/scheduler/postgres.yaml
       INFRA_ARGS+=(--infra-values presets/infra/scheduler-postgres.yaml)
     fi
-  - | # Which catalogue config to use
-    if $ENABLE_ORACLE_SUPPORT; then
-      CATALOGUE_CONFIG=presets/cta/catalogue/oracle.yaml
+  - |
+    CATALOGUE_CONFIG="presets/cta/catalogue/$CATALOGUE_TYPE.yaml"
+    if [[ "$CATALOGUE_TYPE" == "oracle" ]]; then
       CTA_ARGS+=(--catalogue-secret cta-oracle-catalogue-connection-string)
     else
-      CATALOGUE_CONFIG=presets/cta/catalogue/postgres.yaml
       INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
     fi
   - | # Opportunistic batching overlay (pgsched only)
@@ -328,7 +327,7 @@ stress-test:
       parallel: !reference [.production-images, parallel]
   rules:
     - !reference [.system-test-rules, manual-with-sanitizers]
-    - if: '$CI_COMMIT_TAG && $ENABLE_ORACLE_SUPPORT == "false"'
+    - if: '$CI_COMMIT_TAG && $CATALOGUE_TYPE == "postgres"'
       when: manual
     - !reference [.rules, on-default-tag]
     - !reference [.rules, optional-manual]
@@ -350,7 +349,7 @@ stress-test:
       if [[ "$SCHEDULER_TYPE" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
         INFRA_ARGS=()
-        if ! $ENABLE_ORACLE_SUPPORT; then
+        if [[ "$CATALOGUE_TYPE" == "postgres" ]]; then
           INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
         fi
         EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"

@@ -58,7 +58,7 @@ jobs:
       CARGO_HOME: /root/.cargo
       RUSTUP_HOME: /root/.rustup
       SCHEDULER_TYPE: objectstore
-      ENABLE_ORACLE_SUPPORT: "TRUE"
+      CATALOGUE_TYPE: oracle
       BUILD_WRAPPER_OUT_DIR: build_wrapper_output_directory  # Directory where build-wrapper output will be placed
 
     steps:
@@ -90,11 +90,11 @@ jobs:
             export CI_COMMIT_TAG="$GITHUB_REF_NAME"
           fi
           CTA_VERSION_BASE=$(python3 scripts/build/cta_version.py)
-          CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "$CTA_VERSION_BASE" "$PLATFORM" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
+          CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "$CTA_VERSION_BASE" "$PLATFORM" "$SCHEDULER_TYPE" "$CATALOGUE_TYPE")
           CTA_USE_PGSCHED=OFF
           [[ "$SCHEDULER_TYPE" == "pgsched" ]] && CTA_USE_PGSCHED=ON
           CTA_WITH_ORACLE=OFF
-          [[ "${ENABLE_ORACLE_SUPPORT,,}" == "true" ]] && CTA_WITH_ORACLE=ON
+          [[ "$CATALOGUE_TYPE" == "oracle" ]] && CTA_WITH_ORACLE=ON
           echo "CTA_PACKAGE_VERSION=${CTA_PACKAGE_VERSION}" >> "$GITHUB_ENV"
           echo "CTA_USE_PGSCHED=${CTA_USE_PGSCHED}" >> "$GITHUB_ENV"
           echo "CTA_WITH_ORACLE=${CTA_WITH_ORACLE}" >> "$GITHUB_ENV"

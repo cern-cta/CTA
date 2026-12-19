@@ -129,7 +129,7 @@ build-cta-images:
         --build-context package_context="$CI_PROJECT_DIR/build/$PLATFORM/$PACKAGE_DIRECTORY" \
         --build-context python_context="$CI_PROJECT_DIR/build/python" \
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]" \
-        --build-arg ENABLE_ORACLE_SUPPORT="$ENABLE_ORACLE_SUPPORT" \
+        --build-arg ENABLE_ORACLE_SUPPORT="$CTA_BUILD_WITH_ORACLE" \
         --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=false \
         "${SBOM_ARGS[@]}" .
     - metrics="${CI_PROJECT_DIR}/image-metrics"

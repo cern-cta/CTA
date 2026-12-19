@@ -709,6 +709,11 @@ parse_options() {
     unsupported_argument "--scheduler-type is \"$scheduler_type\" but must be one of [objectstore, pgsched]."
   fi
 
+  catalogue_type=postgres
+  if [[ "$oracle_support" == true ]]; then
+    catalogue_type=oracle
+  fi
+
   if [[ $cta_version_provided == true && $cta_image_tag_provided == true ]]; then
     unsupported_argument "--cta-version and --cta-image-tag cannot be combined: the CTA version already determines the image tag. Pass --cta-version to deploy a locally built version, or --cta-image-tag to deploy an image built elsewhere."
   fi
@@ -717,7 +722,7 @@ parse_options() {
     cta_image_tag_is_valid "$cta_image_tag" || \
       unsupported_argument "--cta-image-tag is \"$cta_image_tag\" but may contain only letters, numbers, dots, underscores, and hyphens, must not start with a dot or hyphen, and may be at most 128 characters long."
   else
-    cta_image_tag=$(python3 "${project_root}/scripts/build/cta_version.py" image "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
+    cta_image_tag=$(python3 "${project_root}/scripts/build/cta_version.py" image "$cta_version" "$platform" "$scheduler_type" "$catalogue_type")
   fi
 
   # An explicit image tag refers to an image built elsewhere, most commonly by the CI. Without
@@ -1158,7 +1163,7 @@ build_cta() {
 
   # Resolve native package metadata before invoking the container build.
   local package_version
-  package_version=$(python3 "${project_root}/scripts/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$oracle_support")
+  package_version=$(python3 "${project_root}/scripts/build/cta_version.py" native "$cta_version" "$platform" "$scheduler_type" "$catalogue_type")
 
   bash "${project_root}/scripts/build/build_python.sh" --cta-version "$cta_version"
 

@@ -4,7 +4,7 @@ Use this guide to choose a pipeline, interpret its results, and investigate fail
 
 ## Pipeline design
 
-Each pipeline has a defined purpose and a selected configuration: platform, scheduler, Oracle support, and other inputs. Additional configurations can run as separate child pipelines using the same CI definition with different inputs. This keeps each variant's results and build artifacts identifiable and lets developers request additional coverage when needed.
+Each pipeline has a defined purpose and a selected configuration: platform, scheduler, catalogue and other inputs. Additional configurations can run as separate child pipelines using the same CI definition with different inputs. This keeps each variant's results and build artifacts identifiable and lets developers request additional coverage when needed.
 
 Pipeline types select the workflow, such as normal validation, dependency regression testing, or pipeline-image updates. They are distinct from build variants: a PostgreSQL scheduler child pipeline can still use the `DEFAULT` type.
 
@@ -41,11 +41,13 @@ For a regression pipeline, the main inputs are:
 - `custom-cta-image-tag`: use an existing CTA image instead of building the selected Git revision. Leave empty to build that revision.
 - `custom-eos-image-tag`: select the EOS image to test.
 
-Debian 13 automatically selects the PostgreSQL scheduler and catalogue.
+Use `scheduler-type` and `catalogue-type` to select the backends for system tests.
+Choosing `oracle` adds Oracle catalogue support and Oracle unit tests while keeping PostgreSQL support and unit tests.
+Debian 13 requires `scheduler-type: pgsched` and `catalogue-type: postgres` and selects both automatically.
 Regression pipelines require Kubernetes system tests, which currently run only on EL9 and EL10.
 Automatic EOS selection uses an EL9 image independently of the CTA platform; an explicit EOS image tag is used unchanged.
 
-Use the input descriptions in the pipeline form for supported formats and defaults. Select compatible scheduler and Oracle settings for the chosen images. The selected Git revision still determines the pipeline configuration and test code.
+Use the input descriptions in the pipeline form for supported formats and defaults. Select compatible scheduler and catalogue settings for the chosen images. The selected Git revision still determines the pipeline configuration and test code.
 
 [Scheduled pipelines](https://gitlab.cern.ch/cta/CTA/-/pipeline_schedules) provide additional periodic coverage; investigate their failures even when the MR pipeline passed. Schedule administration and pinned CI-image updates are covered in [CI Maintenance](../../../contributing/maintainers/ci-maintenance.md).
 
