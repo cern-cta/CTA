@@ -295,6 +295,24 @@ lint-yaml:
     - uv run --no-sync python3 ci/checks/check_gitlab_ci_single_stage.py .gitlab/ci/
     - uv run --no-sync yamllint .
 
+lint-pipelines:
+  stage: lint
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    # CI Lint needs an API token which may be unavailable in forks.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_API_TOKEN'
+      changes:
+        - .gitlab-ci.yml
+        - .gitlab/ci/**/*.yml
+        - ci/checks/check_gitlab_ci_pipelines.py
+        - ci/release/src/gitlab_api.py
+  variables:
+    GIT_SUBMODULE_STRATEGY: "none"
+  script:
+    - python3 -m ci.checks.check_gitlab_ci_pipelines
+
 lint-licenses:
   stage: lint
   needs:
