@@ -225,8 +225,7 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
                "In RetrieveMount::updateRetrieveJobStatusWrapper(): Failed to update all jobs to target status. "
                "Could be due to previous job cancellation.");
       }
-      // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
-      // throttle) so a reporting-only mount stays discoverable; see ArchiveMount's equivalent.
+      // While recording this batch, also mark the mount as alive (heartbeat), in the same transaction
       postgres::updateMountQueueLastFetch(
         txn,
         mountInfo.mountId,
