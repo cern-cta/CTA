@@ -36,6 +36,8 @@ report-pipeline:
     - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
     - if: '$CUSTOM_CTA_IMAGE_TAG == "" && $CI_PIPELINE_SOURCE == "merge_request_event"'
       when: always
+    - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_IID && $CTA_REPORT_PARENT_ID'
+      when: always
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none

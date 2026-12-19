@@ -100,11 +100,13 @@ spec:
       allow_failure: true
   trigger:
     forward:
-      # Forward the job backend settings without parent defaults.
+      # Forward the variant settings and report ID without parent defaults.
       yaml_variables: true
     strategy: mirror
   inherit:
     variables: false
+  variables:
+    CTA_REPORT_PARENT_ID: "$CI_PIPELINE_ID"
 
 # Platform inputs must be literal: GitLab validates options before expanding job variables.
 

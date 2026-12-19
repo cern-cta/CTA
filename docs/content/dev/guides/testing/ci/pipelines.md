@@ -16,7 +16,9 @@ Other images can be built manually without blocking the pipeline.
 Only `UPDATE_PIPELINE_IMAGES` runs `build-pipeline-images` to build and push the complete set.
 Updating the pinned images is a separate [maintenance workflow](../../../contributing/maintainers/ci-maintenance.md#weekly-pipeline-image-updates).
 
-The MR report compares production image download sizes with the target branch when the build configurations match.
+The MR report groups production image sizes by platform and build variant.
+Manual variant pipelines update the same comment as their parent pipeline.
+Each table compares download sizes with the target branch when the build configurations match.
 Exceeding a budget in `ci/report/budgets.json` blocks image publication even when no comparison is available.
 If an increase is intentional, explain it and update the budget in the same MR.
 

@@ -173,6 +173,7 @@ variables:
   # Keep pip resolution for the standalone documentation requirements.
   DS_PIP_MANIFEST_FILE_NAME_PATTERN: "requirements.txt"
 
+  IMAGE_PLATFORM: "$[[ inputs.platform ]]"
   IMAGE_VARIANT: >-
     $[[ inputs.platform ]] / $SCHEDULER_TYPE / Oracle $ENABLE_ORACLE_SUPPORT /
     $[[ inputs.cmake-build-type ]] / $[[ inputs.analysis ]] /

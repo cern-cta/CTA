@@ -50,7 +50,7 @@ elsif desc_section.strip.length < 40
 end
 
 unless gitlab.mr_body.match?(/(Closes|Fixes|Resolves) #\d+/)
-  warn("**No Issue Reference Found**\n\nConsider linking this MR to a related issue using `Closes #1234` or similar.")
+  message("**No Issue Reference Found**\n\nConsider linking this MR to a related issue using `Closes #1234` or similar.")
 end
 
 
@@ -87,7 +87,7 @@ end
 # --- MR size check ---
 
 if git.lines_of_code > 500
-  warn("**Large Merge Request**\n\nThis merge request includes over 500 changed lines (#{git.lines_of_code}). Consider splitting it into smaller MRs to improve reviewability.")
+  warn("**Large MR** (#{git.lines_of_code} changed lines). Consider splitting it.")
 end
 
 # --- Assignee check ---
