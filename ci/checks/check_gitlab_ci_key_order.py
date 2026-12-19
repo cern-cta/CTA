@@ -3,6 +3,8 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+"""Enforce CTA's preferred keyword order in GitLab CI job definitions."""
+
 import sys
 from pathlib import Path
 from typing import Any

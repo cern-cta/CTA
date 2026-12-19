@@ -3,6 +3,9 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Check the runner before starting system tests. Verify Kubernetes access,
+# image pull secrets and virtual tape library detection.
+
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 source "$script_dir/../../scripts/lib/log_utils.sh"
 

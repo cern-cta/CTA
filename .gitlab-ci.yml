@@ -335,7 +335,8 @@ workflow:
 # - The conditional file include below? The conditional includes are useful for skipping entire stages at once
 # - The rules: section of the job
 include:
-  # Select backend defaults without short-circuiting the shared workflow rules.
+  # Choose the scheduler and Oracle settings here because GitLab stops at the first matching workflow rule.
+  # A Debian rule there could skip the rules that configure caching and test reports.
   # Image-update pipelines have no scheduler input and do not need backend defaults.
   - local: .gitlab/ci/templates/backend-defaults.gitlab-ci.yml
     rules:

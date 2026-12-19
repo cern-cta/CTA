@@ -3,6 +3,9 @@
 # SPDX-FileCopyrightText: 2023 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Check that project.json and the catalogue schema submodule agree on the current version.
+# Each supported older version needs migration scripts for both Oracle and PostgreSQL.
+
 set -e
 
 source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/log_utils.sh"

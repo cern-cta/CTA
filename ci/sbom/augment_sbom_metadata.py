@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+"""Add the CTA image name, version, author and source URL to the CycloneDX SBOM from sbom-helper."""
+
 import argparse
 import json
 from typing import Any
