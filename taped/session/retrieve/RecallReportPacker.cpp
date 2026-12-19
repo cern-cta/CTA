@@ -224,7 +224,7 @@ void RecallReportPacker::ReportError::execute(RecallReportPacker& reportPacker) 
   try {
     m_failedRetrieveJob->prepareFailTransfer(m_failureLog);
     reportPacker.m_failedRetrieveJobs.push_back(std::move(m_failedRetrieveJob));
-    if (reportPacker.m_failedRetrieveJobs.size() >= RecallReportPacker::c_failedJobsBatchMax) {
+    if (reportPacker.m_failedRetrieveJobs.size() >= RecallReportPacker::FAILED_JOBS_BATCH_MAX) {
       reportPacker.flushFailedJobs(reportPacker.m_lc);
     }
   } catch (const cta::exception::Exception& ex) {

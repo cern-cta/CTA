@@ -208,7 +208,7 @@ void MigrationReportPacker::ReportFileNotArchived::execute(MigrationReportPacker
   // Accumulate; the DB write happens in one batch via flushFailedJobs().
   m_failedArchiveJob->prepareFailTransfer(m_failureLog);
   reportPacker.m_failedArchiveJobs.push_back(std::move(m_failedArchiveJob));
-  if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::c_failedJobsBatchMax) {
+  if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::FAILED_JOBS_BATCH_MAX) {
     reportPacker.flushFailedJobs(reportPacker.m_lc);
   }
 #else
@@ -475,7 +475,7 @@ void MigrationReportPacker::ReportError::execute(MigrationReportPacker& reportPa
 #ifdef CTA_PGSCHED
   m_failedArchiveJob->prepareFailTransfer(m_failureLog);
   reportPacker.m_failedArchiveJobs.push_back(std::move(m_failedArchiveJob));
-  if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::c_failedJobsBatchMax) {
+  if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::FAILED_JOBS_BATCH_MAX) {
     reportPacker.flushFailedJobs(reportPacker.m_lc);
   }
 #else

@@ -30,7 +30,7 @@ The job is then pushed onto an accumulator.
 
 The accumulator flushes at whichever of these comes first:
 
-- it holds `c_failedJobsBatchMax` jobs (600, hardcoded, the same for archive and retrieve);
+- it holds `FAILED_JOBS_BATCH_MAX` jobs (600, hardcoded, the same for archive and retrieve);
 - a periodic `ReportFlush` event arrives, the same event that flushes the successful jobs;
 - the session ends, or a batch error is reported.
 
@@ -136,7 +136,7 @@ Two numbers are easy to mistake for each other:
 
 - `flushMaxFiles` counts **successful** jobs waiting to be reported to the disk system. It is set
   per mount type, and has been raised for scale testing.
-- `c_failedJobsBatchMax` counts **failed** jobs waiting to be written to the scheduler database. It
+- `FAILED_JOBS_BATCH_MAX` counts **failed** jobs waiting to be written to the scheduler database. It
   is a compile-time constant of 600, the same in every deployment.
 
 They are not two settings for the same thing, and were never meant to match: one bounds a call out

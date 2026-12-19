@@ -269,7 +269,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedAccumula
   cta::tape::daemon::RecallReportPacker rrp(&retrieveMount, lc, rrpTracker);
   rrp.startThreads();
 
-  // 3 failed jobs — well below c_failedJobsBatchMax, so no mid-session flush
+  // 3 failed jobs — well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::RetrieveJob> job(new MockRetrieveJobWithPrepare(retrieveMount));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -301,7 +301,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedBatchSiz
 
   // Send 601 failed jobs: the 600th triggers an immediate mid-session flush,
   // leaving 1 job accumulated for the end-of-session flush.
-  // 600 matches c_failedJobsBatchMax in RecallReportPacker.
+  // 600 matches FAILED_JOBS_BATCH_MAX in RecallReportPacker.
   for (int i = 0; i < 601; i++) {
     std::unique_ptr<cta::RetrieveJob> job(new MockRetrieveJobWithPrepare(retrieveMount));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -331,7 +331,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
   cta::tape::daemon::RecallReportPacker rrp(&retrieveMount, lc, rrpTracker);
   rrp.startThreads();
 
-  // 3 failures — below c_failedJobsBatchMax (600), so no batch-size flush mid-session
+  // 3 failures — below FAILED_JOBS_BATCH_MAX (600), so no batch-size flush mid-session
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::RetrieveJob> job(new MockRetrieveJobWithPrepare(retrieveMount));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -340,7 +340,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
   }
 
   // RECALL_REPORT_PACKER_FLUSH_SIZE (2000) successful jobs trigger fullCheckAndFinishAsyncExecute(),
-  // which also calls flushFailedJobs() so a failed-job batch below c_failedJobsBatchMax still goes
+  // which also calls flushFailedJobs() so a failed-job batch below FAILED_JOBS_BATCH_MAX still goes
   // out on the same periodic/count-driven flush event as the successful batch.
   // MockRetrieveJob::asyncSetSuccessful() does not throw, so all 2000 reach m_successfulRetrieveJobs.
   for (unsigned int i = 0; i < 2000; i++) {
