@@ -18,7 +18,7 @@ FROM docker.io/almalinux/10-minimal:latest@sha256:59186585abee4673468ea8c7167917
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
 RUN microdnf install -y --nodocs --setopt=install_weak_deps=0 epel-release && \
-    microdnf install -y --nodocs --setopt=install_weak_deps=0 git-core jq patch bat ShellCheck libstdc++ && \
+    microdnf install -y --nodocs --setopt=install_weak_deps=0 git-core jq bat ShellCheck libstdc++ && \
     microdnf clean all
 
 COPY --from=cppcheck-build /usr/bin/cppcheck /usr/bin/cppcheck

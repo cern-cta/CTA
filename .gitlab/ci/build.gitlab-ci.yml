@@ -202,7 +202,6 @@ reset-sccache:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
     - when: never
-  image: $IMAGE_BUILD
   variables:
     CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
     GIT_STRATEGY: none # We don't need the repo clone here

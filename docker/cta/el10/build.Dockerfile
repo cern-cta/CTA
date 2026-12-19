@@ -17,14 +17,14 @@ ARG WITH_CLANG_TOOLS
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
 RUN dnf install -y --nodocs epel-release dnf-plugins-core git-core python3-dnf-plugin-versionlock && \
-    dnf config-manager --set-enabled crb && \
     dnf install -y --nodocs gcc gcc-c++ cmake rpm-build make ninja-build \
         systemd-devel corrosion ${WITH_CLANG_TOOLS:+clang-tools-extra} && \
     dnf clean all --enablerepo=\*
 
 # Match rust-toolchain.toml so rustup can use the checkout without downloading missing components.
 # The default profile would also install the offline Rust manuals.
-RUN curl -O https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init && \
+RUN curl --fail --location --proto '=https' --proto-redir '=https' \
+      -O https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init && \
     chmod +x rustup-init && \
     ./rustup-init -y --no-modify-path --default-toolchain nightly \
         --profile minimal --component clippy,rustfmt && \

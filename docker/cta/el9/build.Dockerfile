@@ -19,7 +19,7 @@ ARG WITH_CLANG_TOOLS
 RUN dnf install -y --nodocs epel-release almalinux-release-devel git-core python3-dnf-plugin-versionlock && \
     dnf install -y --nodocs gcc-toolset-14-gcc-c++ \
       gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel gcc-toolset-14-libtsan-devel \
-      cmake3 rpm-build dnf-utils make ninja-build \
+      cmake3 rpm-build dnf-plugins-core make ninja-build \
       systemd-devel corrosion ${WITH_CLANG_TOOLS:+clang-tools-extra} && \
     dnf clean all --enablerepo=\*
 
@@ -30,7 +30,8 @@ ENV CXX="/opt/rh/gcc-toolset-14/root/usr/bin/g++"
 
 # Match rust-toolchain.toml so rustup can use the checkout without downloading missing components.
 # The default profile would also install the offline Rust manuals.
-RUN curl -O https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init && \
+RUN curl --fail --location --proto '=https' --proto-redir '=https' \
+      -O https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init && \
     chmod +x rustup-init && \
     ./rustup-init -y --no-modify-path --default-toolchain nightly \
         --profile minimal --component clippy,rustfmt && \
