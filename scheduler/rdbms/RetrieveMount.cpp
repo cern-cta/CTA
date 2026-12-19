@@ -81,9 +81,9 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
           retVector.emplace_back(std::move(job));
           retVector.back()->initialize(queuedJobs, m_isRepack);
         }
-        // Create/refresh the dead-mount heartbeat in the SAME transaction as the dispatch. A crash
-        // between the move and a separate heartbeat write would otherwise leave active rows whose
-        // mount has no discovery record, so dead-mount cleanup could never find them.
+        // Write the heartbeat in the same transaction that claims the jobs. Otherwise, a crash after the
+        // claim but before the heartbeat would leave jobs in the active table that dead-mount cleanup
+        // cannot find.
         postgres::updateMountQueueLastFetch(txn,
                                             mountInfo.mountId,
                                             true /* isActive */,
