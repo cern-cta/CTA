@@ -22,18 +22,14 @@ spec:
   - cta-tools
   - cta-debug
 
-.build-image:
+.buildah:
   image:
     name: $IMAGE_DOCKER_IMAGE_BUILDER
     entrypoint: [""]
   variables:
     CONTAINER_STORAGE: "/builds/container-storage"
-    DEST_REGISTRY_PASSWORD: ""
-    DEST_REGISTRY_USERNAME: ""
     GIT_SUBMODULE_STRATEGY: "none"
     REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/docker/registries.conf"
-    # If necessary, add additional whitelisted private registries for images containing Oracle packages, separated by spaces.
-    ORACLE_PACKAGE_REGISTRY_WHITELIST: ""
   before_script:
     - !reference [.merge-train-guard, before_script]
     # Configure storage. See https://gitlab.cern.ch/gitlabci-examples/build_docker_image/-/blob/fce98393aab8f3ffca3b8449036ccb02275c8a46/.gitlab-ci.yml#L19
@@ -52,6 +48,16 @@ spec:
        [storage.options.overlay]
       EOF
     - cp ~/.config/containers/storage.conf /etc/containers/storage.conf || true
+
+.build-image:
+  extends: .buildah
+  variables:
+    DEST_REGISTRY_PASSWORD: ""
+    DEST_REGISTRY_USERNAME: ""
+    # If necessary, add additional whitelisted private registries for images containing Oracle packages, separated by spaces.
+    ORACLE_PACKAGE_REGISTRY_WHITELIST: ""
+  before_script:
+    - !reference [.buildah, before_script]
     - |
       if [[ -z "$DEST_REGISTRY_USERNAME" || -z "$DEST_REGISTRY_PASSWORD" ]]; then
         echo "Destination registry credentials are not configured"
@@ -202,7 +208,76 @@ build-cta-images:
 #  Build Pipeline Images
 # =========================================================================
 
-build-pipeline-images:
+check-pipeline-images:
+  extends: .buildah
+  stage: build:image
+  needs:
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - if: '$PIPELINE_TYPE != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline" || $CI_COMMIT_TAG'
+      when: never
+    # Without a diff GitLab treats every changes rule as a match.
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event" && ($CI_PIPELINE_SOURCE != "push" || $CI_COMMIT_BEFORE_SHA == "0000000000000000000000000000000000000000")'
+      when: manual
+      allow_failure: true
+    - changes:
+        - .dockerignore
+        - docker/registries.conf
+    - if: '$IMAGE_SCOPE == "shared"'
+      changes:
+        - docker/pipeline/$IMAGE_KIND.Dockerfile
+    - if: '$IMAGE_SCOPE == "platform"'
+      changes:
+        - docker/cta/$PLATFORM/$IMAGE_KIND.Dockerfile
+    - if: '$IMAGE_KIND == "python" || $IMAGE_KIND == "source-checks"'
+      changes:
+        - .python-version
+    - if: '$PLATFORM == "debian13" && $IMAGE_KIND == "build"'
+      changes:
+        - project.json
+        - scripts/project-json/generate_build_requires.py
+    - when: manual
+      allow_failure: true
+  # Only inherit the builder and checkout settings from the top-level YAML variables.
+  inherit:
+    variables:
+      - PIPELINE_TYPE
+      - IMAGE_DOCKER_IMAGE_BUILDER
+      - DOCKER_IMAGE_PROXY
+      - GIT_STRATEGY
+      - GIT_DEPTH
+      - GET_SOURCES_ATTEMPTS
+      - FF_TIMESTAMPS
+  script:
+    - &pipeline-image-inputs |
+      case "$IMAGE_SCOPE" in
+        shared)
+          DOCKERFILE="docker/pipeline/${IMAGE_KIND}.Dockerfile"
+          TAG_SUFFIX=""
+          ;;
+        platform)
+          DOCKERFILE="docker/cta/${PLATFORM}/${IMAGE_KIND}.Dockerfile"
+          TAG_SUFFIX=".${PLATFORM}"
+          ;;
+        *)
+          echo "Unsupported pipeline image scope: ${IMAGE_SCOPE}"
+          exit 1
+          ;;
+      esac
+      IMAGE_NAME="cta-ci-${IMAGE_KIND}"
+    - IMAGE_REF="localhost/${IMAGE_NAME}:check${TAG_SUFFIX}"
+    - &build-pipeline-image buildah bud --file "$DOCKERFILE" --tag "$IMAGE_REF" "$CI_PROJECT_DIR"
+  parallel: &pipeline-images
+    matrix:
+      - IMAGE_SCOPE: "shared"
+        IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
+      # Add one platform entry and its docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
+      - IMAGE_SCOPE: "platform"
+        PLATFORM: ["el9", "el10", "debian13"]
+        IMAGE_KIND: ["build", "test"]
+
+publish-pipeline-images:
   extends: .build-image
   stage: build:image
   needs:
@@ -216,22 +291,8 @@ build-pipeline-images:
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
   script:
-    - |
-      case "$IMAGE_SCOPE" in
-        shared)
-          DOCKERFILE="docker/pipeline/${IMAGE_KIND}.Dockerfile"
-          IMAGE_TAG="${NEW_PIPELINE_IMAGE_VERSION}"
-          ;;
-        platform)
-          DOCKERFILE="docker/cta/${PLATFORM}/${IMAGE_KIND}.Dockerfile"
-          IMAGE_TAG="${NEW_PIPELINE_IMAGE_VERSION}.${PLATFORM}"
-          ;;
-        *)
-          echo "Unsupported pipeline image scope: ${IMAGE_SCOPE}"
-          exit 1
-          ;;
-      esac
-    - IMAGE_NAME="cta-ci-${IMAGE_KIND}"
+    - *pipeline-image-inputs
+    - IMAGE_TAG="${NEW_PIPELINE_IMAGE_VERSION:?Missing pipeline image version}${TAG_SUFFIX}"
     - IMAGE_REF="${DOCKER_IMAGE_REGISTRY}/${DOCKER_PUBLIC_REGISTRY_PREFIX}/container_registry/${IMAGE_NAME}:${IMAGE_TAG}"
     - |
       case "$IMAGE_REF" in
@@ -241,15 +302,7 @@ build-pipeline-images:
           exit 1
           ;;
       esac
-    - echo "Building ${IMAGE_REF} from ${DOCKERFILE}"
-    - buildah bud --file "${DOCKERFILE}" --tag "${IMAGE_REF}" "$CI_PROJECT_DIR"
+    - *build-pipeline-image
     - if [[ "$IMAGE_SCOPE" == "platform" ]]; then check_oracle_packages_for_public_image "$IMAGE_REF"; fi
     - buildah push "$IMAGE_REF"
-  parallel:
-    matrix:
-      - IMAGE_SCOPE: "shared"
-        IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
-      # Add one platform entry and its docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
-      - IMAGE_SCOPE: "platform"
-        PLATFORM: ["el9", "el10", "debian13"]
-        IMAGE_KIND: ["build", "test"]
+  parallel: *pipeline-images

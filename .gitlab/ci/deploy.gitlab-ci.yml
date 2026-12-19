@@ -118,7 +118,7 @@ update-pipeline-image-version:
     - job: generate-pipeline-images-tag
       optional: true
       artifacts: true
-    - job: build-pipeline-images
+    - job: publish-pipeline-images
       optional: true
       artifacts: false
   rules:
