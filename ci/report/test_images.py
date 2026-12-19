@@ -90,7 +90,7 @@ def test_baseline_requires_matching_variant() -> None:
 
 def test_missing_artifact_preserves_other_checks() -> None:
     api = MagicMock()
-    api.get_all.return_value = [{"id": i, "name": f"check-pipeline-images: [{i}]"} for i in range(3)]
+    api.get_all.return_value = [{"id": i, "name": f"build-pipeline-images-local: [{i}]"} for i in range(3)]
     first = {"name": "build", "local": "1 GB"}
     last = {"name": "test", "local": "2 GB"}
     api.get.side_effect = [first, GitLabAPIError("missing", 404), last]
@@ -154,7 +154,7 @@ def test_report_includes_ci_images(
             else {"variant": "el9", "commit": "abc", "images": {"cta-taped": {"bytes": 100 * MIB}}},
             check,
         ]
-        api.get_all.side_effect = [[{"id": 42, "name": "check-pipeline-images: [platform, el9, build]"}], []]
+        api.get_all.side_effect = [[{"id": 42, "name": "build-pipeline-images-local: [platform, el9, build]"}], []]
         pipeline.main()
     report = pipeline.REPORT.read_text()
     assert "cta-ci-build.el9" in report

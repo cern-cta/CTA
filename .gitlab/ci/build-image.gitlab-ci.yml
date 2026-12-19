@@ -238,7 +238,7 @@ check-image-sizes:
 #  Build Pipeline Images
 # =========================================================================
 
-check-pipeline-images:
+build-pipeline-images-local:
   extends: .buildah
   stage: build:image
   needs:
@@ -316,7 +316,7 @@ check-pipeline-images:
         PLATFORM: ["el9", "el10", "debian13"]
         IMAGE_KIND: ["build", "test"]
 
-publish-pipeline-images:
+build-pipeline-images:
   extends: .build-image
   stage: build:image
   needs:

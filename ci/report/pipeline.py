@@ -66,7 +66,7 @@ def pipeline_images(api: GitLabAPI, pipeline_id: int) -> list[dict[str, str]]:
 
     checks = []
     for job in jobs:
-        if not job["name"].startswith("check-pipeline-images:"):
+        if not job["name"].startswith("build-pipeline-images-local:"):
             continue
         job_id = job["id"]
         try:

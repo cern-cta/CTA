@@ -29,7 +29,7 @@ report-pipeline:
     - job: check-image-sizes
       artifacts: true
       optional: true
-    - job: publish-pipeline-images
+    - job: build-pipeline-images
       artifacts: true
       optional: true
   rules:

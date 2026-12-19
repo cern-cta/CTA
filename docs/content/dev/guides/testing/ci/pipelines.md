@@ -11,9 +11,9 @@ Pipeline types select the workflow, such as normal validation, dependency regres
 Jobs use explicit `needs` dependencies so independent work can run in parallel once its prerequisites are ready. Shared runners and resources still limit concurrency, particularly for system and stress tests. Longer or specialized checks may be manual or scheduled to keep routine feedback timely.
 
 CI jobs use pinned execution images so package updates do not silently change the environment of an existing pipeline definition.
-In ordinary merge requests and branch pushes, `check-pipeline-images` builds each image whose Dockerfile or build inputs changed.
+In ordinary merge requests and branch pushes, `build-pipeline-images-local` builds each image whose Dockerfile or build inputs changed.
 Other images can be built manually without blocking the pipeline.
-Only `UPDATE_PIPELINE_IMAGES` runs `publish-pipeline-images` to publish the complete set.
+Only `UPDATE_PIPELINE_IMAGES` runs `build-pipeline-images` to build and push the complete set.
 Updating the pinned images is a separate [maintenance workflow](../../../contributing/maintainers/ci-maintenance.md#weekly-pipeline-image-updates).
 
 The MR report compares production image download sizes with the target branch when the build configurations match.
