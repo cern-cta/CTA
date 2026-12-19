@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
+import re
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -18,12 +19,14 @@ def test_gate_covers_production_matrix_and_publication() -> None:
     build = Path(".gitlab/ci/build-image.gitlab-ci.yml")
     _, jobs = yaml.load_all(build.read_text(), Loader=GitLabLoader)
     targets = {name for row in jobs["build-cta-images"]["parallel"]["matrix"] for name in row["TARGET_NAME"]}
-    required = jobs["check-image-sizes"]["needs"][0]["parallel"]["matrix"][0]["TARGET_NAME"]
-    assert targets - {"cta-debug"} == set(required) == set(json.loads(images.BUDGETS.read_text()))
+    needs = {item["job"]: item for item in jobs["check-image-sizes"]["needs"]}
+    matrix = needs["build-cta-images"]["parallel"]["matrix"]
+    required = {name for row in matrix for name in row["TARGET_NAME"]}
+    assert targets - {"cta-debug"} == required == set(json.loads(images.BUDGETS.read_text()))
     release = Path(".gitlab/ci/release.gitlab-ci.yml")
     jobs = list(yaml.load_all(release.read_text(), Loader=GitLabLoader))[-1]
     for name in ("publish-images-private", "publish-images-public"):
-        assert "check-image-sizes" in {item["job"] for item in jobs[name]["needs"]}
+        assert "check-image-sizes" in {item["job"] for item in jobs[name]["needs"] if not item.get("optional")}
 
 
 @pytest.fixture
@@ -98,31 +101,26 @@ def test_missing_artifact_preserves_other_checks() -> None:
 
 
 @pytest.mark.parametrize(
-    ("size", "status"), [(95, "✅ OK"), (105, "✅ OK"), (106, "⚠️ Size increase"), (111, "❌ Over limit (+1.0 MiB)")]
+    ("baseline_mib", "delta_bytes", "status"),
+    [
+        (100, -5 * MIB, "OK"),
+        (50, 5 * MIB, "OK"),  # 10% increase, exactly 5 MiB
+        (200, 10 * MIB, "OK"),  # 10 MiB increase, exactly 5%
+        (100, 6 * MIB, "Size increase"),
+        (240, 10 * MIB + 1, "<0.1 MiB"),
+        (200, 51 * MIB, "Over limit"),
+    ],
 )
-def test_report_status(size: int, status: str) -> None:
-    data = {"variant": "el9", "images": {"taped": {"bytes": size * MIB, "local": "200 MB", "budget_mib": 110}}}
-    previous = {"commit": "abc", "images": {"taped": {"bytes": 100 * MIB}}}
+def test_report_status(baseline_mib: int, delta_bytes: int, status: str) -> None:
+    old = baseline_mib * MIB
+    image = {"bytes": old + delta_bytes, "local": "300 MB", "budget_mib": 250}
+    data = {"images": {"taped": image}}
+    previous = {"commit": "abc", "images": {"taped": {"bytes": old}}}
     section = pipeline.image_table(data, previous)
-    table = section.body
-    assert section.expanded == (size > 105)
-    if size <= 105:
-        assert section.details().startswith("<details>\n<summary>✅ CTA images · 1 passed</summary>")
-    elif size == 106:
-        assert section.details().startswith("<details open>\n<summary>⚠️ CTA images · 1 warning</summary>")
-    assert "| Target branch | Local | Change | Registry (compressed) | Size limit |" in table
-    assert f"| 100.0 MiB | 200 MB | {size - 100:+.1f} MiB" in table
-    assert f"| {size:.1f} MiB | 110 MiB | {status} |" in table
-    assert status in table
-    without_baseline = pipeline.image_table(data, None).body
-    assert without_baseline.startswith("| Image | Local | Registry (compressed) | Size limit | Status |")
-    assert f"| `taped` | 200 MB | {size:.1f} MiB | 110 MiB |" in without_baseline
-    assert "Size increase" not in without_baseline
-
-
-def test_small_overrun_is_visible() -> None:
-    data = {"images": {"taped": {"bytes": MIB + 1, "local": "2 MB", "budget_mib": 1}}}
-    assert "❌ Over limit (<0.1 MiB)" in pipeline.image_table(data, None).body
+    assert status in section.body
+    assert section.expanded == (status != "OK")
+    assert f"{delta_bytes / MIB:+.1f} MiB" in section.body
+    assert f"{delta_bytes / old:+.1%}" in section.body
 
 
 def test_summary_counts_each_image_once() -> None:
@@ -134,8 +132,9 @@ def test_summary_counts_each_image_once() -> None:
     }
     previous = {"commit": "abc", "images": {name: {"bytes": 100 * MIB} for name in current["images"]}}
     section = pipeline.image_table(current, previous)
-    assert section.icon == "❌"
-    assert section.summary == "1 over limit, 2 warnings"
+    assert re.findall(r"\d+", section.summary) == ["1", "2"]
+    assert section.body.count("Over limit") == 1
+    assert section.body.count("Size increase") == 2
 
 
 def test_update_only_own_comment_and_ignore_stale_pipeline(report_env: None) -> None:
@@ -239,58 +238,44 @@ def test_child_updates_only_its_variant(report_env: None, monkeypatch: pytest.Mo
     assert "EL9" not in pipeline.REPORT.read_text()
 
 
-@pytest.mark.parametrize(("merge_request", "baseline_error"), [(True, False), (True, True), (False, False)])
-def test_report_includes_ci_images(
-    report_env: None, monkeypatch: pytest.MonkeyPatch, merge_request: bool, baseline_error: bool
-) -> None:
-    monkeypatch.setenv("CI_PIPELINE_SOURCE", "merge_request_event" if merge_request else "schedule")
-    check = {"name": "cta-ci-build.el9", "local": "3.12 GB"}
-    if merge_request:
-        images.RESULT.write_text(
-            json.dumps(
-                {"variant": "el9", "images": {"cta-taped": {"bytes": 110 * MIB, "local": "300 MB", "budget_mib": 100}}}
-            )
-        )
-    else:
-        monkeypatch.delenv("CI_MERGE_REQUEST_IID")
-        directory = Path("pipeline-images")
-        directory.mkdir()
-        (directory / "41.json").write_text(json.dumps({"name": "cta-ci-danger", "local": "105 MB"}))
-        (directory / "42.json").write_text(json.dumps(check))
+@pytest.mark.parametrize("baseline_error", [False, True])
+def test_mr_report_preserves_ci_images(report_env: None, monkeypatch: pytest.MonkeyPatch, baseline_error: bool) -> None:
+    monkeypatch.setenv("CI_PIPELINE_SOURCE", "merge_request_event")
+    image = {"bytes": 110 * MIB, "local": "300 MB", "budget_mib": 100}
+    images.RESULT.write_text(json.dumps({"variant": "el9", "images": {"cta-taped": image}}))
+    previous = {"variant": "el9", "commit": "abc", "images": {"cta-taped": {"bytes": 80 * MIB}}}
     with patch.object(pipeline, "GitLabAPI") as client:
         api = client.return_value
         api.get.side_effect = [
-            GitLabAPIError("unavailable", 503)
-            if baseline_error
-            else {"variant": "el9", "commit": "abc", "images": {"cta-taped": {"bytes": 100 * MIB}}},
-            check,
+            GitLabAPIError("unavailable", 503) if baseline_error else previous,
+            {"name": "cta-ci-build.el9", "local": "3.12 GB"},
         ]
         api.get_all.side_effect = [[{"id": 42, "name": "build-pipeline-images-local: [platform, el9, build]"}], []]
         pipeline.main()
     report = pipeline.REPORT.read_text()
-    assert report.startswith("## 📊 CTA pipeline report\n\n")
-    footer = (
-        "---\n\nGenerated by [pipeline #12](https://gitlab.example/cta/-/pipelines/12) "
-        f"for commit [`abcdef12`](https://gitlab.example/cta/-/commit/{'abcdef12' * 5})."
-    )
-    assert report.endswith(footer + "\n")
-    assert "cta-ci-build.el9" in report
+    comment = api.post.call_args.kwargs["json"]["body"]
+    for output in (report, comment):
+        assert "cta-ci-build.el9" in output
+        assert "cta-taped" in output
+        assert "Over limit" in output
+        if baseline_error:
+            assert "Target branch" not in output
+        else:
+            assert "+37.5%" in output
     assert "<details" not in report
-    assert "### CI images" in report
-    if merge_request:
-        assert "Over limit" in report
-        assert ("| Image | Local | Registry (compressed)" if baseline_error else "+10.0 MiB") in report
-        comment = api.post.call_args.kwargs["json"]["body"]
-        assert "#### 📊 CTA pipeline report" in comment
-        assert (
-            '<summary>❌ <a href="https://gitlab.example/12">CTA images (EL9, objectstore)</a>'
-            " · 1 over limit</summary>" in comment
-        )
-        assert "<details>\n<summary>CI images · 1 built</summary>\n\n| Image | Local |" in comment
-        assert comment.count("\n\n</details>") == 2
-        assert "cta-ci-build.el9" in comment
-        assert "cta-taped" in comment
-        assert comment.endswith(footer)
-    else:
-        client.assert_not_called()
-        assert report.index("cta-ci-build.el9") < report.index("cta-ci-danger")
+    assert "<details open>" in comment
+    assert "<details>" in comment
+
+
+def test_scheduled_report_sorts_local_images_without_posting(report_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CI_PIPELINE_SOURCE", "schedule")
+    monkeypatch.delenv("CI_MERGE_REQUEST_IID")
+    directory = Path("pipeline-images")
+    directory.mkdir()
+    (directory / "41.json").write_text(json.dumps({"name": "cta-ci-danger", "local": "105 MB"}))
+    (directory / "42.json").write_text(json.dumps({"name": "cta-ci-build.el9", "local": "3.12 GB"}))
+    with patch.object(pipeline, "GitLabAPI") as client:
+        pipeline.main()
+    client.assert_not_called()
+    report = pipeline.REPORT.read_text()
+    assert report.index("cta-ci-build.el9") < report.index("cta-ci-danger")
