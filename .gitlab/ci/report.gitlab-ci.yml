@@ -66,14 +66,11 @@ report-pipeline:
   # Serialize issue updates, not the producers or the rest of the pipeline.
   resource_group: release-report-$CI_PIPELINE_ID
 
-.report-release-job:
+report-release:
   extends: .release-report
   needs:
     - job: $[[ matrix.REPORT_JOB ]]
       artifacts: false
-
-report-release:
-  extends: .report-release-job
   parallel:
     matrix:
       - REPORT_JOB: ["internal-release-cta"]
@@ -88,7 +85,10 @@ report-release:
         REPORT_DESCRIPTION: ["Stress tests"]
 
 report-stable-release:
-  extends: .report-release-job
+  extends: .release-report
+  needs:
+    - job: $[[ matrix.REPORT_JOB ]]
+      artifacts: false
   rules:
     - !reference [.rules, skip-prereleases]
     - !reference [.rules, always-on-release-tag]
@@ -100,9 +100,7 @@ report-stable-release:
         REPORT_DESCRIPTION: ["Public Python package publication"]
 
 report-images-private:
-  extends:
-    - .release-report
-    - .all-images
+  extends: .release-report
   needs:
     - job: publish-images-private
       artifacts: false
@@ -112,11 +110,10 @@ report-images-private:
   variables:
     REPORT_JOB: "publish-images-private: [${TARGET_NAME}]"
     REPORT_DESCRIPTION: "Private image publication"
+  parallel: !reference [.matrices, all-images]
 
 report-images-public:
-  extends:
-    - .release-report
-    - .all-images
+  extends: .release-report
   needs:
     - job: publish-images-public
       artifacts: false
@@ -130,3 +127,4 @@ report-images-public:
   variables:
     REPORT_JOB: "publish-images-public: [${TARGET_NAME}]"
     REPORT_DESCRIPTION: "Public image publication"
+  parallel: !reference [.matrices, all-images]

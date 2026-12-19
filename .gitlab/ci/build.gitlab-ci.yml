@@ -21,13 +21,6 @@ spec:
       type: boolean
 ---
 
-.build-rules:
-  # Match each path independently so mixed documentation and code changes still build (GitLab 19.2+).
-  on-mr-with-code-changes:
-    if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    changes:
-      regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
-
 build-cta:
   stage: build
   needs:
@@ -39,7 +32,7 @@ build-cta:
       optional: true
   rules:
     - !reference [.rules, skip-cta-build]
-    - !reference [.build-rules, on-mr-with-code-changes]
+    - !reference [.rules, on-mr-with-code-changes]
     - !reference [.rules, manual-on-mr]
     - when: on_success
   image: $IMAGE_BUILD
@@ -158,10 +151,10 @@ build-cta-pgsched:
     - if: '"$[[ inputs.scheduler-type ]]" == "pgsched"'
       when: never
     - !reference [.rules, skip-cta-build]
-    - !reference [.build-rules, on-mr-with-code-changes]
+    - !reference [.rules, on-mr-with-code-changes]
     - !reference [.rules, manual-on-mr]
     # Refresh the PostgreSQL compiler cache for new merge requests.
-    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - !reference [.rules, on-default-push]
   variables:
     BUILD_SCHEDULER: pgsched
     COMPILE_CHECK: "true"
@@ -213,7 +206,8 @@ build-rust-docs:
     - !reference [.rules, skip-docs]
     - !reference [.rules, on-tag]
     - !reference [.rules, on-web]
-    - !reference [.rules, on-mr-or-default-push]
+    - !reference [.rules, on-mr]
+    - !reference [.rules, on-default-push]
   image: $IMAGE_RUST
   variables:
     GIT_SUBMODULE_STRATEGY: "recursive"
@@ -236,7 +230,8 @@ build-docs:
     - !reference [.rules, skip-docs]
     - !reference [.rules, on-tag]
     - !reference [.rules, on-web]
-    - !reference [.rules, on-mr-or-default-push]
+    - !reference [.rules, on-mr]
+    - !reference [.rules, on-default-push]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: normal

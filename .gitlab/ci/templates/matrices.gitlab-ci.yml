@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # System tests, size checks and SBOMs only need the production images.
-.production-images:
-  parallel:
+.matrices:
+  production-images:
     matrix:
       - TARGET_NAME: &production-images
           - cta-taped
@@ -13,8 +13,7 @@
           - cta-workflow-api
           - cta-tools
 
-.all-images:
-  parallel:
+  all-images:
     matrix:
       - TARGET_NAME: *production-images
       - TARGET_NAME: [cta-debug]

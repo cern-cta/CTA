@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 enrich-sboms-cern-info:
-  extends: .production-images
   stage: sbom
   needs:
     - job: prepare-cta-version
@@ -52,9 +51,9 @@ enrich-sboms-cern-info:
     expire_in: 30 days
     paths:
       - sboms/${TARGET_NAME}.cdx.json
+  parallel: !reference [.matrices, production-images]
 
 score-sboms:
-  extends: .production-images
   stage: sbom
   needs:
     - job: check-merge-train-duplicate
@@ -105,3 +104,4 @@ score-sboms:
     reports:
       cyclonedx:
         - sboms/${TARGET_NAME}.cdx.json
+  parallel: !reference [.matrices, production-images]

@@ -152,9 +152,7 @@ public-release-cta-stable:
     - rm -f "$SOURCE_REGISTRY_AUTH_FILE" "$DEST_REGISTRY_AUTH_FILE"
 
 publish-images-private:
-  extends:
-    - .publish-image
-    - .all-images
+  extends: .publish-image
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -179,11 +177,10 @@ publish-images-private:
 
     DEST_REGISTRY_USERNAME: $DOCKER_RELEASE_LOGIN_USERNAME
     DEST_REGISTRY_PASSWORD: $DOCKER_RELEASE_LOGIN_PASSWORD
+  parallel: !reference [.matrices, all-images]
 
 publish-images-public:
-  extends:
-    - .publish-image
-    - .all-images
+  extends: .publish-image
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -221,6 +218,7 @@ publish-images-public:
         exit 1
       fi
     - !reference [.publish-image, before_script]
+  parallel: !reference [.matrices, all-images]
 
 # =========================================================================
 #  Publish Python packages

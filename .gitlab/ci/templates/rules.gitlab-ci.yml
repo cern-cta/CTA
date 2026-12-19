@@ -3,6 +3,8 @@
 
 spec:
   inputs:
+    analysis:
+      type: string
     pipeline-type:
       type: string
     platform:
@@ -52,13 +54,49 @@ spec:
   on-web:
     if: '$CI_PIPELINE_SOURCE == "web"'
 
-  on-mr-or-default-push:
-    if: '$CI_PIPELINE_SOURCE == "merge_request_event" || ($CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH)'
+  on-default-push: &on-default-push
+    if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+  skip-default-push:
+    <<: *on-default-push
+    when: never
+
+  on-mr:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
 
   manual-on-mr:
     if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     when: manual
     allow_failure: true
+
+  manual-on-mr-or-branch:
+    if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH'
+    when: manual
+    allow_failure: true
+
+  # Platform and test selection
+  skip-debian:
+    if: '"$[[ inputs.platform ]]" == "debian13"'
+    when: never
+
+  skip-non-debian:
+    if: '"$[[ inputs.platform ]]" != "debian13"'
+    when: never
+
+  # The default runner lacks the ptrace capabilities required by LeakSanitizer.
+  allow-asan-failure:
+    if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
+    allow_failure: true
+
+  # Valgrind uses an uninstrumented build, so its system tests can run automatically.
+  manual-with-sanitizers:
+    if: &with-sanitizers '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
+    when: manual
+    allow_failure: true
+
+  skip-with-sanitizers:
+    if: *with-sanitizers
+    when: never
 
   # Releases and manual jobs
   skip-oracle:
@@ -97,6 +135,12 @@ spec:
     allow_failure: true
 
   # Change-based checks
+  # Match each path independently so mixed documentation and code changes still build (GitLab 19.2+).
+  on-mr-with-code-changes:
+    if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    changes:
+      regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
+
   on-tag-or-default-branch:
     if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 

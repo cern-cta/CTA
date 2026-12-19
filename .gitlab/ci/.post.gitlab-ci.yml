@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Stop outstanding MR work early when project validation or the core unit tests fail.
+# We don't want to rely on `workflow:auto_cancel` as this can cause devs to miss useful information.
+# For example, a formatting failure should not prevent a dev from receiving feedback from the build.
+# However, there are still some jobs that should stop the entire pipeline early to save some runner minutes.
 cancel-on-failure:
   stage: .post
   needs:

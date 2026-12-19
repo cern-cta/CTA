@@ -49,23 +49,9 @@ spec:
       dnf -y --nogpgcheck install cta-tests cta-tests-debuginfo cta-catalogue-utils
     fi
 
-.test-rules:
-  skip-debian:
-    if: '"$[[ inputs.platform ]]" == "debian13"'
-    when: never
-
-  skip-non-debian:
-    if: '"$[[ inputs.platform ]]" != "debian13"'
-    when: never
-
-  # The default runner lacks the ptrace capabilities required by LeakSanitizer.
-  allow-asan-failure:
-    if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
-    allow_failure: true
-
 .cpp-test:
   rules:
-    - !reference [.test-rules, allow-asan-failure]
+    - !reference [.rules, allow-asan-failure]
     - when: on_success
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -150,10 +136,9 @@ test-cta-valgrind:
       optional: true
     - job: build-cta
   rules:
-    - !reference [.test-rules, skip-debian]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, skip-tags]
-    - if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
-      when: never
+    - !reference [.rules, skip-with-sanitizers]
     - if: '"$[[ inputs.analysis ]]" == "valgrind"'
     - !reference [.rules, optional-manual]
   image: $IMAGE_TEST
@@ -205,7 +190,7 @@ unit-test-oracle:
   rules:
     - if: '"$[[ inputs.catalogue-type ]]" != "oracle"'
       when: never
-    - !reference [.test-rules, allow-asan-failure]
+    - !reference [.rules, allow-asan-failure]
     - when: on_success
   image: $IMAGE_TEST
   variables:
@@ -238,7 +223,7 @@ test-cta-rpm-install:
       optional: true
     - job: build-cta
   rules:
-    - !reference [.test-rules, skip-debian]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, on-tag-or-default-branch]
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: !reference [.changes, rpm-installation]
@@ -291,7 +276,7 @@ test-cta-debian-install:
     - job: build-cta
       artifacts: true
   rules:
-    - !reference [.test-rules, skip-non-debian]
+    - !reference [.rules, skip-non-debian]
     - when: on_success
   image: $IMAGE_TEST
   variables:
@@ -325,7 +310,7 @@ test-cta-debian-compliance:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.test-rules, skip-non-debian]
+    - !reference [.rules, skip-non-debian]
     - when: on_success
   image: $IMAGE_LINTIAN
   variables:

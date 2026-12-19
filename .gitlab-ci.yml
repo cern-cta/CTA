@@ -339,6 +339,7 @@ include:
   - local: .gitlab/ci/templates/changes.gitlab-ci.yml
   - local: .gitlab/ci/templates/rules.gitlab-ci.yml
     inputs:
+      analysis: $[[ inputs.analysis ]]
       pipeline-type: $[[ inputs.pipeline-type ]]
       platform: $[[ inputs.platform ]]
       catalogue-type: $[[ inputs.catalogue-type ]]
@@ -426,7 +427,6 @@ include:
       scheduler-type: $[[ inputs.scheduler-type ]]
       catalogue-type: $[[ inputs.catalogue-type ]]
       custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
-      analysis: $[[ inputs.analysis ]]
       admin-api-authentication: $[[ inputs.admin-api-authentication ]]
       workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
       enable-dcache-tests: $[[ inputs.enable-dcache-tests ]]

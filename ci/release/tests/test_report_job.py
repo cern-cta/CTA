@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
-from ci.checks.check_gitlab_ci_key_order import GitLabLoader
+from ci.checks.check_gitlab_ci_before_script_guard import GitLabLoader, Reference
 from ci.release.report_job import ReleaseConfig, main, publish_report, render_job
 
 
@@ -130,10 +130,9 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
     ci = Path(__file__).resolve().parents[3] / ".gitlab/ci"
     (reports,) = yaml.load_all((ci / "report.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     _, release = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
-    assert reports[".report-release-job"]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False}]
     jobs = []
     for name in ("report-release", "report-stable-release"):
-        assert reports[name]["extends"] == ".report-release-job"
+        assert reports[name]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False}]
         jobs.extend(job for row in reports[name]["parallel"]["matrix"] for job in row["REPORT_JOB"])
     assert len(jobs) == len(set(jobs))
 
@@ -141,8 +140,7 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
     for destination in ("private", "public"):
         publisher = f"publish-images-{destination}"
         reporter = reports[f"report-images-{destination}"]
-        assert ".all-images" in release[publisher]["extends"]
-        assert ".all-images" in reporter["extends"]
+        assert release[publisher]["parallel"] == reporter["parallel"] == Reference(".matrices", "all-images")
         assert reporter["needs"] == [
             {
                 "job": publisher,
