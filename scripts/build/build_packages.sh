@@ -383,8 +383,8 @@ install_build_dependencies() {
       # Older versions can remain in the output directory with incompatible dependency pins.
       local source_package="$package_dir/cta_${cta_version}.dsc"
       [[ -f "$source_package" ]] || die "Debian source package $source_package does not exist."
-      apt-get -o Acquire::Retries=3 update
-      apt-get -o Acquire::Retries=3 build-dep -y --no-install-recommends "$source_package"
+      apt-get update
+      apt-get build-dep -y --no-install-recommends "$source_package"
       ;;
     *) die "No dependency installer is implemented for package format $package_format." ;;
   esac

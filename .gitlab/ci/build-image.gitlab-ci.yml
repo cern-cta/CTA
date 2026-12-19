@@ -172,7 +172,6 @@ spec:
           --sbom-output "$SBOM_RAW_PATH"
         )
       fi
-    # Buildah retries registry transfers itself. Package downloads inside RUN can still fail.
     - buildah bud "${BUILDAH_ARGS[@]}" .
     - check_oracle_packages_for_public_image "$IMAGE_REF"
     - buildah push "${IMAGE_REF}"
