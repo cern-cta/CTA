@@ -87,6 +87,13 @@ For publication jobs and release validation, follow [Release Procedure](../../..
 
 Open the failed job and read its log to identify the failing command or test.
 
+For Kubernetes system tests and stress tests, select **Retry job with modified values** to change diagnostics for the next run.
+For a manual job, select the job name to edit inputs before starting it.
+
+- Enable `verbose_pytest` for detailed pytest output (`-vv`).
+- Enable `collect_pod_logs` on a Kubernetes system test to collect pod logs even if the MR job succeeds.
+- For `stress-test`, see [Retaining an instance](../stress-tests.md#run-a-stress-test) before enabling `keep_namespace`.
+
 ### Reports, logs, and artifacts
 
 When jobs publish test or code-quality reports, use GitLab’s pipeline and MR report views to find individual failures and diagnostics, then open the relevant job log for context.

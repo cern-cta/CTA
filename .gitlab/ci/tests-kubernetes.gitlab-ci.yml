@@ -50,10 +50,15 @@ spec:
       CTA_ARGS+=(--cta-values presets/cta/tests/opportunistic-batching.yaml)
     fi
   - IMAGE_TAG="${CUSTOM_CTA_IMAGE_TAG:-${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}}"
+  - |
+    if [[ "${{ job.inputs.verbose_pytest }}" == "true" ]]; then
+      EXTRA_PYTEST_ARGS+=" -vv"
+    fi
   # Export all variables here so that it is clear which ones are available
   - export SCHEDULER_CONFIG CATALOGUE_CONFIG IMAGE_TAG EXTRA_SPAWN_ARGS
 
 .kubernetes-test:
+  timeout: 1 hour
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -70,7 +75,19 @@ spec:
   rules:
     - !reference [.rules, manual-with-sanitizers]
     - when: on_success
+  inputs:
+    verbose_pytest: &verbose-pytest
+      type: boolean
+      default: false
+      description: "Run pytest with -vv for detailed test output."
+    collect_pod_logs:
+      type: boolean
+      default: false
+      description: "Collect pod logs even when a merge request test succeeds."
   variables:
+    # Leave five minutes after cleanup for artifact uploads.
+    RUNNER_SCRIPT_TIMEOUT: 45m
+    RUNNER_AFTER_SCRIPT_TIMEOUT: 10m
     CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"
     TEST_REPORT_FILE: "${CI_PROJECT_DIR}/report.xml"
     METRICS_FILE: "${CI_PROJECT_DIR}/metrics.txt"
@@ -137,11 +154,10 @@ spec:
     # This also gets called if the job is cancelled to ensure we properly clean up after ourselves
     - cd ci/orchestration/
     - delete_start=$(date +%s)
-    # Successful MR jobs do not need diagnostic logs; failures and cancelled jobs still collect them.
-    # Skipped for increased pipeline speed
+    # Skip pod logs on successful MR jobs unless requested.
     - |
       delete_args=(--namespace "${NAMESPACE}")
-      if [[ -z "${CI_MERGE_REQUEST_ID}" || "${CI_JOB_STATUS}" != "success" ]]; then
+      if [[ -z "${CI_MERGE_REQUEST_ID}" || "${CI_JOB_STATUS}" != "success" || "${{ job.inputs.collect_pod_logs }}" == "true" ]]; then
         delete_args+=(--collect-logs "${TEST_LOG_DIR}/pods")
       fi
       ./delete_instance.sh "${delete_args[@]}"
@@ -318,7 +334,15 @@ stress-test:
       when: manual
     - !reference [.rules, on-tag-in-default-pipeline]
     - !reference [.rules, optional-manual]
+  inputs:
+    verbose_pytest: *verbose-pytest
+    keep_namespace:
+      type: boolean
+      default: $[[ inputs.keep-stress-test-namespace ]]
+      description: "Keep the stress namespace for debugging. Remove it before the next stress run."
   variables:
+    RUNNER_SCRIPT_TIMEOUT: 11h40m
+    RUNNER_AFTER_SCRIPT_TIMEOUT: 15m
     CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
@@ -375,8 +399,16 @@ stress-test:
         2>&1 \
         | tee "${CI_PROJECT_DIR}/test_logs/${NAMESPACE}/pytest.log"
   after_script:
+    # Link the test time range even if the namespace is retained. Annotation failures must not block cleanup.
     - |
-      if $[[ inputs.keep-stress-test-namespace ]]; then
+      dashboard="https://monit-grafana.cern.ch/d/cew9yi19uk074d/cta-ci-stress-test?orgId=165"
+      start_ms=$(date -d "$CI_JOB_STARTED_AT" +%s%3N) &&
+        jq -n --arg title "CTA stress dashboard ($NAMESPACE)" \
+          --arg url "${dashboard}&from=${start_ms}&to=$(date +%s%3N)" \
+          '{monitoring: [{external_link: {label: $title, url: $url}}]}' > stress-dashboard.json ||
+        echo "Could not generate the stress dashboard link."
+    - |
+      if [[ "${{ job.inputs.keep_namespace }}" == "true" ]]; then
         echo "Skipping deletion of stress test namespace ${NAMESPACE}"
         exit 0
       fi
@@ -395,3 +427,5 @@ stress-test:
     expire_in: 30 days
     paths:
       - test_logs
+    reports:
+      annotations: stress-dashboard.json
