@@ -11,7 +11,7 @@
     - uv sync --locked --only-group source-checks
 
 lint-cpp:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -56,7 +56,7 @@ lint-cpp:
       codequality: cppcheck.json
 
 lint-bash:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -89,7 +89,7 @@ lint-bash:
       codequality: shellcheck.json
 
 lint-python:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -129,7 +129,7 @@ lint-python:
       - ruff.json
 
 lint-python-types:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -146,7 +146,7 @@ lint-python-types:
     - uv run --no-sync pyright --pythonpath .venv/bin/python .
 
 lint-rust:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -199,7 +199,7 @@ lint-rust:
 
 lint-rust-deny:
   allow_failure: true
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -225,7 +225,7 @@ lint-rust-deny:
     - cargo deny --config .cargo/deny.toml check
 
 lint-rust-machete:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -251,7 +251,7 @@ lint-rust-machete:
 # =========================================================================
 
 lint-helm:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -275,7 +275,7 @@ lint-helm:
       - artifacts/helm-lint/
 
 lint-renovate:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -293,7 +293,7 @@ lint-renovate:
     - renovate --platform=local --dry-run=extract --require-config=required | node ci/renovate/check-extraction.mjs
 
 lint-yaml:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -320,7 +320,7 @@ lint-yaml:
     - uv run --no-sync yamllint .
 
 lint-dockerfile:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -345,7 +345,7 @@ lint-dockerfile:
 # =========================================================================
 
 lint-licenses:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -363,7 +363,7 @@ lint-licenses:
     - uv run --no-sync reuse lint
 
 lint-secrets:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -387,7 +387,7 @@ lint-secrets:
 # Use YAML anchors for diff paths because GitLab hides MR links when artifacts:paths uses CI variables.
 # Print the diff in after_script so we can still see it when the job fails.
 .format-report:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -508,7 +508,7 @@ format-rust:
 # =========================================================================
 
 validate-catalogue-schema-version:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -525,7 +525,7 @@ validate-catalogue-schema-version:
     - ./ci/checks/check_catalogue_schema_version.sh ${CATALOGUE_SCHEMA_CHECK_PARAMS}
 
 validate-project-json:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -537,7 +537,7 @@ validate-project-json:
     - uv run --locked --only-group scripts python scripts/project-json/validate_project_json.py
 
 validate-python-lock:
-  stage: 🧹 lint
+  stage: lint
   needs:
     - job: check-merge-train-duplicate
       optional: true

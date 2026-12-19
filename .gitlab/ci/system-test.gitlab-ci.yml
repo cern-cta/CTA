@@ -200,13 +200,13 @@ spec:
 
 test-client:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   variables:
     PYTESTS: "tests/tape_rest_api_test.py tests/client_test.py"
 
 test-client-gfal2:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   # Mostly guards EOS/GFAL behaviour, so MR pipelines run it only when the EOS deployment or this suite changes.
   rules:
     - !reference [.rules, manual-with-sanitizers]
@@ -218,13 +218,13 @@ test-client-gfal2:
 
 test-repack:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   variables:
     PYTESTS: "tests/repack_test.py"
 
 test-cta-tools:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   rules:
     # Keep tools outside dependency-regression pipelines.
     - !reference [.rules, skip-non-default-pipelines]
@@ -244,7 +244,7 @@ test-cta-tools:
 # Set enable-dcache-tests to run dCache automatically. With sanitizers all four tests are manual.
 test-catalogue-schema-update:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
@@ -277,7 +277,7 @@ test-catalogue-schema-update:
 
 test-lifecycle:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
@@ -290,7 +290,7 @@ test-lifecycle:
 
 test-external-tape-formats:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
@@ -302,7 +302,7 @@ test-external-tape-formats:
 
 test-dcache:
   extends: .kubernetes-test
-  stage: 🔬 system-test
+  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
@@ -321,7 +321,7 @@ stress-test:
   allow_failure: true
   interruptible: false
   timeout: 12 hours
-  stage: 🔬 system-test
+  stage: system-test
   needs:
     - job: prepare-cta-version
       artifacts: true

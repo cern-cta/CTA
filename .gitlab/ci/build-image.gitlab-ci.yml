@@ -64,7 +64,7 @@ spec:
 
 build-cta-images:
   extends: .buildah-authenticated
-  stage: 🐳 build-image
+  stage: build-image
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -154,7 +154,7 @@ build-cta-images:
 # =========================================================================
 
 .pipeline-image:
-  stage: 🐳 build-image
+  stage: build-image
   script:
     - name="cta-ci-$IMAGE_KIND"
     - suffix="${PLATFORM:+.$PLATFORM}"
@@ -254,7 +254,7 @@ build-pipeline-images:
 # =========================================================================
 
 check-image-sizes:
-  stage: 🐳 build-image
+  stage: build-image
   needs:
     # Depending on the entire matrix would skip this job when cta-debug is manual.
     - job: build-cta-images

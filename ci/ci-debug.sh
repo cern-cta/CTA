@@ -423,7 +423,7 @@ download_artifacts() {
       jq -r \
         --arg job "${job_name}" '
           .[]
-          | select(.stage=="system-test" or .stage=="🔬 system-test")
+          | select(.stage=="system-test")
           | select(.name==$job)
           | .id
         ' <<< "${jobs}"
@@ -434,7 +434,7 @@ download_artifacts() {
     ids="$(
       jq -r '
         .[]
-        | select(.stage=="system-test" or .stage=="🔬 system-test")
+        | select(.stage=="system-test")
         | select(.status=="failed")
         | .id
       ' <<< "${jobs}"

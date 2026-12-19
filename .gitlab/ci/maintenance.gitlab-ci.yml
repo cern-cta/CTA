@@ -9,7 +9,7 @@ spec:
 
 .renovate:
   interruptible: false
-  stage: 🔧 maintenance
+  stage: maintenance
   image: $IMAGE_RENOVATE
   variables:
     GIT_SUBMODULE_STRATEGY: "none"

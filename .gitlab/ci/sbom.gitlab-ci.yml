@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 enrich-sboms-cern-info:
-  stage: 📋 sbom
+  stage: sbom
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -52,7 +52,7 @@ enrich-sboms-cern-info:
   parallel: !reference [.matrices, production-cta-images]
 
 score-sboms:
-  stage: 📋 sbom
+  stage: sbom
   needs:
     - job: check-merge-train-duplicate
       optional: true

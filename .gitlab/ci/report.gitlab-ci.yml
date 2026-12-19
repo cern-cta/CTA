@@ -6,7 +6,7 @@
 # =========================================================================
 
 danger-review:
-  stage: 📊 report
+  stage: report
   needs: []
   rules:
     - !reference [.rules, always-on-merge-request]
@@ -25,7 +25,7 @@ danger-review:
 
 report-pipeline:
   allow_failure: true
-  stage: 📊 report
+  stage: report
   needs:
     # The local matrix contains only changed images and can be absent.
     - job: build-pipeline-images-local
@@ -63,7 +63,7 @@ report-pipeline:
 
 .release-report:
   allow_failure: true
-  stage: 📊 report
+  stage: report
   rules:
     - !reference [.rules, always-on-release-tag]
   image: $IMAGE_PYTHON

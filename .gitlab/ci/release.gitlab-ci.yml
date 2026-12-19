@@ -12,7 +12,7 @@ spec:
 # =========================================================================
 
 publish-rpms-internal:
-  stage: 📦 release
+  stage: release
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -32,7 +32,7 @@ publish-rpms-internal:
   resource_group: cta-rpm-publication
 
 .publish-rpms-public:
-  stage: 📦 release
+  stage: release
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -104,7 +104,7 @@ publish-rpms-public-stable:
 # =========================================================================
 
 .publish-image:
-  stage: 📦 release
+  stage: release
   image:
     name: $IMAGE_DOCKER_IMAGE_BUILDER
     entrypoint: [""]
@@ -221,7 +221,7 @@ publish-images-public:
 # =========================================================================
 
 .publish-python:
-  stage: 📦 release
+  stage: release
   image:
     name: $IMAGE_PYTHON
     entrypoint: ["/usr/bin/env"]
