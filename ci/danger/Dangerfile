@@ -49,11 +49,6 @@ elsif desc_section.strip.length < 40
   warn("**Short Description**\n\nThe content under `Description` appears too brief. Please provide a more complete summary of the changes.")
 end
 
-unless gitlab.mr_body.match?(/(Closes|Fixes|Resolves) #\d+/)
-  warn("**No Issue Reference Found**\n\nConsider linking this MR to a related issue using `Closes #1234` or similar.")
-end
-
-
 # --- Label checks ---
 
 labels = gitlab.mr_json["labels"] || []
@@ -69,15 +64,15 @@ if other_labels.empty?
   warn("**No Scoping Labels Found**\n\nAdd at least one additional label to indicate the affected component or context.")
 end
 
-if !labels.include?("changelog: required")
+changed_files = git.added_files + git.modified_files + git.deleted_files
+changelog_candidate = changed_files.any? { |path| path.start_with?("packaging/", "docker/", "app/", "lib/", "tools/") }
+
+if changelog_candidate && !labels.include?("changelog: required")
   message("**Changelog Label Missing**\n\nIf this MR requires a changelog entry, please add the `changelog: required` label.")
 end
 
 
 # --- Documentation check ---
-
-# Include additions and deletions so documentation moves and removals count too.
-changed_files = git.added_files + git.modified_files + git.deleted_files
 
 if labels.include?("needs documentation") && !changed_files.any? { |path| path.start_with?("docs/") }
   fail("**Documentation Changes Required**\n\nThis merge request has the `needs documentation` label. Please update the documentation under `docs/` before merging.")
@@ -87,7 +82,7 @@ end
 # --- MR size check ---
 
 if git.lines_of_code > 500
-  warn("**Large Merge Request**\n\nThis merge request includes over 500 changed lines (#{git.lines_of_code}). Consider splitting it into smaller MRs to improve reviewability.")
+  warn("**Large MR** (#{git.lines_of_code} changed lines). Consider splitting it.")
 end
 
 # --- Assignee check ---
@@ -123,8 +118,6 @@ markdown <<~MSG
   ## 🤖 This merge request was automatically reviewed by [Danger](https://danger.systems/ruby/)
 
   Danger helps enforce project standards by performing various automated checks on the merge request.
-  Please address all messages before merging.
-  If any warning is intentional, acknowledge it by replying to this comment.
 
   🔁 Retry [the `danger-review` job](#{danger_review_job_url}) if needed to refresh these results.
 

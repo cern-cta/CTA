@@ -175,7 +175,7 @@ variables:
 
   # Pipeline images
   # Updated by the weekly UPDATE_PIPELINE_IMAGES pipeline after every image has been built successfully
-  PIPELINE_IMAGE_VERSION: "2026-12-15-16754822"
+  PIPELINE_IMAGE_VERSION: "2026-12-19-16806786"
   DOCKER_IMAGE_PROXY: "registry.cern.ch"
   # Platform-specific images are tagged with the platform name to allow for multiple platforms to be built and tested in parallel
   IMAGE_BUILD: "gitlab-registry.cern.ch/cta/public_registry/container_registry/cta-ci-build:${PIPELINE_IMAGE_VERSION}.$[[ inputs.platform ]]"
@@ -335,7 +335,8 @@ workflow:
 # - The conditional file include below? The conditional includes are useful for skipping entire stages at once
 # - The rules: section of the job
 include:
-  # Select backend defaults without short-circuiting the shared workflow rules.
+  # Choose the scheduler and Oracle settings here because GitLab stops at the first matching workflow rule.
+  # A Debian rule there could skip the rules that configure caching and test reports.
   # Image-update pipelines have no scheduler input and do not need backend defaults.
   - local: .gitlab/ci/templates/backend-defaults.gitlab-ci.yml
     rules:
@@ -402,9 +403,7 @@ include:
       compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
   - local: .gitlab/ci/build-image.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
-        when: never
-      - when: always
+      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
     inputs:
       platform: $[[ inputs.platform ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
@@ -454,7 +453,7 @@ include:
       - if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
   - local: .gitlab/ci/report.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
         when: never
       - if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
         when: never

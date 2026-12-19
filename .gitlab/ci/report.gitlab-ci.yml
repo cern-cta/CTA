@@ -21,6 +21,38 @@ danger-review:
   script:
     - danger --verbose --dangerfile=ci/danger/Dangerfile --fail-on-errors=true
 
+report-pipeline:
+  allow_failure: true
+  stage: report
+  needs:
+    # The local matrix contains only changed images and can be absent.
+    - job: build-pipeline-images-local
+      artifacts: true
+      optional: true
+    - job: check-image-sizes
+      artifacts: true
+      optional: true
+    - job: build-pipeline-images
+      artifacts: true
+      optional: true
+  rules:
+    - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
+    - if: '$CUSTOM_CTA_IMAGE_TAG == "" && $CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: always
+    - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_IID && $CTA_REPORT_PARENT_ID'
+      when: always
+  image: $IMAGE_PYTHON
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
+  script:
+    - python3 -m ci.report.pipeline
+  resource_group: pipeline-report-$CI_MERGE_REQUEST_IID
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - pipeline-report.md
+
 report-release:
   allow_failure: true
   stage: report

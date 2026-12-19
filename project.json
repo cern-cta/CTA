@@ -250,7 +250,6 @@
         "libkrb5-dev": "",
         "libtirpc-dev": "",
         "pandoc": "",
-        "libclang-dev": "",
         "zlib1g-dev": "",
         "opentelemetry-cpp-dev": "= 1:1.30.0-2.debian13"
       }

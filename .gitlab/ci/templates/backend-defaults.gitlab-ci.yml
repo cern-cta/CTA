@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Set the default scheduler and Oracle support for CI jobs.
+# For Debian 13, .gitlab-ci.yml selects the PostgreSQL scheduler and disables Oracle.
+# Jobs that start child pipelines can override these defaults.
+
 spec:
   inputs:
     scheduler-type:
@@ -9,7 +13,6 @@ spec:
     enable-oracle-support:
       type: boolean
 ---
-# Child variants can still forward their effective backend settings as pipeline variables.
 variables:
   SCHEDULER_TYPE: "$[[ inputs.scheduler-type ]]"
   ENABLE_ORACLE_SUPPORT: "$[[ inputs.enable-oracle-support ]]"

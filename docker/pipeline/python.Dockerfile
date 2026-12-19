@@ -5,8 +5,8 @@ FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4
 
 # OS packages intentionally receive repository fixes on image rebuild.
 # hadolint ignore=DL3041
-RUN dnf install -y epel-release dnf-plugins-core && \
-    dnf install -y git curl jq python3 bat graphviz && \
+RUN dnf install -y --nodocs epel-release && \
+    dnf install -y --nodocs git-core curl jq bat graphviz && \
     dnf clean all --enablerepo=\*
 
 # Put the pinned Python first on PATH without replacing /usr/bin/python3, which OS tools use.

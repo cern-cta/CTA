@@ -3,6 +3,10 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Run only on a dedicated CI cluster before deploying the next test instance.
+# This deletes every namespace except default and kube-*, regardless of age or ownership.
+# Ensures that we start with a clean slate even if the cleanup of a previous run failed.
+
 set -euo pipefail
 
 IFS=$'\n\t'

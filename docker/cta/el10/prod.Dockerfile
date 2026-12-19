@@ -100,8 +100,6 @@ RUN --mount=type=cache,target=/var/cache/dnf,sharing=locked \
 
 # Bind-mounted RPM changes do not reliably invalidate Podman RUN caches.
 # Copy their checksums after OS installation to preserve that layer across RPM rebuilds.
-
-# hadolint ignore=DL3022
 COPY --from=repo-builder /rpms/.rpm-hash /tmp/cta-rpm-hash
 
 # =========================================================================

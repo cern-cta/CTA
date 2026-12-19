@@ -131,7 +131,7 @@ add_library (ctardbmswrapperunittests SHARED
 set_property(TARGET ctardbmswrapperunittests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET ctardbmswrapperunittests PROPERTY   VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries (ctardbmswrapperunittests ctardbmspostgres)
+target_link_libraries (ctardbmswrapperunittests ctardbmspostgres ctardbmssqlite)
 
 if(CTA_WITH_ORACLE)
   target_link_libraries (ctardbmswrapperunittests ctardbmsocci)

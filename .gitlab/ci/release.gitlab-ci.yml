@@ -188,6 +188,8 @@ publish-images-private:
       artifacts: true
     - job: internal-release-cta
       optional: true # Present on tags; branch publication does not publish RPMs.
+    - job: check-image-sizes
+      artifacts: false
     - job: build-cta-images
       artifacts: false
       parallel:
@@ -220,6 +222,8 @@ publish-images-public:
       artifacts: true
     - job: public-release-cta-stable
       artifacts: true
+    - job: check-image-sizes
+      artifacts: false
     - job: build-cta-images
       artifacts: false
       parallel:

@@ -3,7 +3,8 @@
   "name": "CTA (el10)",
   "build": {
     "dockerfile": "../docker/cta/el10/build.Dockerfile",
-    "context": ".."
+    "context": "..",
+    "args": { "WITH_CLANG_TOOLS": "1" }
   },
   "workspaceMount": "source=${localWorkspaceFolder},target=/shared/CTA,type=bind,z",
   "workspaceFolder": "/shared/CTA",

@@ -2,9 +2,11 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Source this file before building or publishing the docs.
+# It installs the Python dependencies pinned in this checkout's uv.lock.
+
 set -euo pipefail
 
-# Always use the checkout's lockfile, including on older pipeline images.
 export UV_PROJECT_ENVIRONMENT="$CI_PROJECT_DIR/.venv"
 uv sync --locked --only-group docs
 export PATH="$UV_PROJECT_ENVIRONMENT/bin:$PATH"

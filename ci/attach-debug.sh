@@ -3,6 +3,9 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+# Start an ephemeral container in an existing pod to inspect logs and core dumps
+# even when the application container keeps crashing.
+
 set -euo pipefail
 
 usage() {
