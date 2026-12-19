@@ -144,11 +144,8 @@ build-cta-images:
       - image-metrics/
       - sboms/raw/*.cdx.json
   cache:
-    # Reuse downloads across pipelines without tying the cache to rebuilt CTA RPMs.
-    key: "image-packages-$[[ inputs.platform ]]-${TARGET_NAME}-${CI_COMMIT_REF_SLUG}"
-    fallback_keys:
-      - "image-packages-$[[ inputs.platform ]]-${TARGET_NAME}-${CI_DEFAULT_BRANCH}"
-    policy: pull-push
+    key: "image-packages-$[[ inputs.platform ]]-${TARGET_NAME}-${CI_DEFAULT_BRANCH}"
+    policy: $OS_PACKAGE_CACHE_POLICY
     paths:
       # Cache package mounts only, not temporary images or the overlay storage database.
       - .buildah-tmp/buildah-cache-*/

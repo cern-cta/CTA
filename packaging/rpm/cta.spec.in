@@ -36,6 +36,9 @@
 # Disable compression of debuginfo, because this takes a huge amount of time
 %define _find_debuginfo_dwz_opts %{nil}
 
+# Let GDB build its symbol index on demand to reduce RPM build time.
+%undefine _include_gdb_index
+
 # Use zstd for compression instead of gzip, which is incredibly slow.
 %global _binary_payload w3.zstdio
 %global _source_payload w3.zstdio
