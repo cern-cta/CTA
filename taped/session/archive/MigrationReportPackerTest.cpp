@@ -589,7 +589,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedAc
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // 3 failed jobs — well below c_failedJobsBatchMax, so no mid-session flush
+  // 3 failed jobs — well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -625,7 +625,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedBa
   mrp.startThreads();
 
   // Send 601 failed jobs: the 600th triggers an immediate mid-session flush,
-  // leaving 1 job accumulated. 600 matches c_failedJobsBatchMax in MigrationReportPacker.
+  // leaving 1 job accumulated. 600 matches FAILED_JOBS_BATCH_MAX in MigrationReportPacker.
   for (int i = 0; i < 601; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -729,7 +729,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // 3 skipped jobs — below c_failedJobsBatchMax, so no mid-session flush.
+  // 3 skipped jobs — below FAILED_JOBS_BATCH_MAX, so no mid-session flush.
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
     auto& raw = static_cast<MockArchiveJobWithPrepare&>(*job);
@@ -760,7 +760,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
   ASSERT_EQ(1, tam.completes);
 }
 
-// Verify that once m_failedArchiveJobs reaches c_failedJobsBatchMax the packer
+// Verify that once m_failedArchiveJobs reaches FAILED_JOBS_BATCH_MAX the packer
 // triggers an immediate mid-session failTransferBatch flush, keeping the
 // accumulator bounded.  Uses skipped jobs as the source of failures.
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSkippedJobBatchMaxFlush) {
@@ -772,7 +772,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // Send c_failedJobsBatchMax + 1 = 601 skipped jobs: the 600th triggers an
+  // Send FAILED_JOBS_BATCH_MAX + 1 = 601 skipped jobs: the 600th triggers an
   // immediate mid-session flush (leaving 1 job in the accumulator).
   for (int i = 0; i < 601; i++) {
     auto* raw = new MockArchiveJobWithPrepare(&tam, *m_catalogue);
