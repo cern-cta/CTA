@@ -1,8 +1,8 @@
 {
-  "cta-taped": 200,
-  "cta-rmcd": 150,
-  "cta-maintd": 180,
-  "cta-admin-api": 180,
-  "cta-workflow-api": 180,
-  "cta-tools": 350
+  "cta-taped": 250,
+  "cta-rmcd": 250,
+  "cta-maintd": 250,
+  "cta-admin-api": 250,
+  "cta-workflow-api": 250,
+  "cta-tools": 300
 }
