@@ -96,7 +96,6 @@ spec:
 
 .build-cta-image:
   extends: .build-image
-  retry: !reference [.retry-transient-failure, retry]
   stage: build:image
   needs:
     - job: prepare-cta-version
@@ -174,8 +173,7 @@ spec:
         )
       fi
     # Buildah retries registry transfers itself. Package downloads inside RUN can still fail.
-    - source "$CI_PROJECT_DIR/scripts/lib/transfer_status.sh"
-    - with_transfer_status buildah bud "${BUILDAH_ARGS[@]}" .
+    - buildah bud --retry 3 "${BUILDAH_ARGS[@]}" .
     - check_oracle_packages_for_public_image "$IMAGE_REF"
     - buildah push "${IMAGE_REF}"
     # Make finding the image ref through the GitLab API nice and easy

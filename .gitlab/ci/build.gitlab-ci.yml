@@ -20,7 +20,6 @@ spec:
       type: boolean
 ---
 build-cta:
-  retry: !reference [.retry-transient-failure, retry]
   stage: build
   needs:
     - job: prepare-cta-version
@@ -60,15 +59,7 @@ build-cta:
   before_script:
     - !reference [.merge-train-guard, before_script]
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
-    - source scripts/lib/transfer_status.sh
-    - |
-      # Retry just the tag fetch before starting the build.
-      with_transfer_status git -C "$CTA_PROTO_PATH" fetch --tags || {
-        status=$?
-        if (( status != 75 )); then exit "$status"; fi
-        sleep 2
-        git -C "$CTA_PROTO_PATH" fetch --tags
-      }
+    - git -C "$CTA_PROTO_PATH" fetch --tags
     - CTA_PROTO_VERSION=$(git -C "$CTA_PROTO_PATH" --git-dir=.git describe --tags --always)
     - |
       if [[ "$ENABLE_SCCACHE" == "true" ]]; then
@@ -138,9 +129,9 @@ build-cta:
       paths:
         - .dnf_cache/
     - &sccache
-      key: &primary-sccache-key "sccache-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
+      key: &current-branch-sccache-key "sccache-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
       fallback_keys:
-        - &main-sccache-key "sccache-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
+        - &default-branch-sccache-key "sccache-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
       policy: $BUILD_CACHE_POLICY
       paths:
         - .sccache/
@@ -194,8 +185,8 @@ build-cta-pgsched:
       <<: *sccache
       key: "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
       fallback_keys:
-        - *primary-sccache-key
-        - *main-sccache-key
+        - *current-branch-sccache-key
+        - *default-branch-sccache-key
     - <<: *cargo-cache
       policy: pull
 
@@ -277,9 +268,12 @@ build-docs:
 
 build-python:
   extends: .python-workspace
-  # Every CTA image needs the wheels. Use stage ordering here to wait for all required lint checks
-  # without adding dependencies on unplayed manual checks or delaying native compilation.
   stage: build
+  needs:
+    - job: prepare-cta-version
+      artifacts: true
+    - job: check-merge-train-duplicate
+      optional: true
   rules:
     - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
       when: never

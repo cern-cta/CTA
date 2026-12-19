@@ -267,7 +267,14 @@ variables:
 default:
   image: $IMAGE_PYTHON
   interruptible: true
-  retry: !reference [.retry-infrastructure, retry]
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
+      - runner_configuration_error
+      - runner_external_dependency_failure
+      - runner_interrupted
+      - api_failure
   before_script:
     - !reference [.merge-train-guard, before_script]
 

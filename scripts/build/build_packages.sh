@@ -6,7 +6,6 @@
 set -e
 
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/log_utils.sh"
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/transfer_status.sh"
 
 # Match CI runtime behaviour for tests executed during packaging; allow explicit overrides.
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-print_stacktrace=1}"
@@ -368,7 +367,7 @@ install_rpm_build_dependencies() {
 
   local dnf_cache_dir="${DNF_CACHE_DIR:-/var/cache/dnf}"
   mkdir -p "$dnf_cache_dir"
-  with_transfer_status dnf builddep --nogpgcheck -y \
+  dnf builddep --nogpgcheck -y \
     --setopt="cachedir=${dnf_cache_dir}" \
     --setopt=keepcache=1 \
     --setopt=max_parallel_downloads=8 \
@@ -384,8 +383,8 @@ install_build_dependencies() {
       # Older versions can remain in the output directory with incompatible dependency pins.
       local source_package="$package_dir/cta_${cta_version}.dsc"
       [[ -f "$source_package" ]] || die "Debian source package $source_package does not exist."
-      with_transfer_status apt-get update
-      with_transfer_status apt-get build-dep -y --no-install-recommends "$source_package"
+      apt-get -o Acquire::Retries=3 update
+      apt-get -o Acquire::Retries=3 build-dep -y --no-install-recommends "$source_package"
       ;;
     *) die "No dependency installer is implemented for package format $package_format." ;;
   esac
