@@ -3,7 +3,8 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/lib/log_utils.sh"
+script_dir=$(dirname "${BASH_SOURCE[0]}")
+source "$script_dir/../../scripts/lib/log_utils.sh"
 
 errors=0
 
@@ -83,6 +84,16 @@ if systemctl is-enabled --quiet mhvtl.target; then
   log_success "SUCCESS: mhvtl.target is enabled"
 else
   log_error "ERROR: mhvtl.target is not enabled. Make sure mhvtl is installed and running"
+  errors=$((errors + 1))
+fi
+
+echo
+log_task "Checking that a tape library is discoverable"
+if libraries=$("$script_dir/../utils/tape/list_libraries_on_host.sh") &&
+   jq -e '.[0].device | length > 0' <<< "$libraries" >/dev/null; then
+  log_success "SUCCESS: Found a tape library"
+else
+  log_error "ERROR: No usable tape library found. Check mhvtl.target and SCSI device access on this runner."
   errors=$((errors + 1))
 fi
 
