@@ -122,10 +122,9 @@ build-cta:
 
   cache:
     - &dnf-cache
-      key: "dnf-cache-$[[ inputs.platform ]]-${CACHE_BRANCH}"
-      fallback_keys:
-        - "dnf-cache-$[[ inputs.platform ]]-${CI_DEFAULT_BRANCH}"
-      policy: $PACKAGE_CACHE_POLICY
+      # Only default-branch builds refresh the shared dependency cache.
+      key: "dnf-cache-$[[ inputs.platform ]]-${CI_DEFAULT_BRANCH}"
+      policy: $DNF_CACHE_POLICY
       paths:
         - .dnf_cache/
     - &sccache
@@ -139,7 +138,7 @@ build-cta:
       key: "cargo-$[[ inputs.platform ]]-${CACHE_BRANCH}"
       fallback_keys:
         - "cargo-$[[ inputs.platform ]]-${CI_DEFAULT_BRANCH}"
-      policy: $PACKAGE_CACHE_POLICY
+      policy: $CARGO_CACHE_POLICY
       paths:
         - .cargo/registry/index/
         - .cargo/registry/cache/
