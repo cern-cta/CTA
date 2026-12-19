@@ -9,6 +9,12 @@
     - ".gitlab/ci/templates/changes.gitlab-ci.yml"
     - ".gitlab/ci/templates/rules.gitlab-ci.yml"
 
+  pipeline-validation:
+    - ".gitlab-ci.yml"
+    - ".gitlab/ci/**/*.yml"
+    - "ci/checks/check_gitlab_ci_pipelines.py"
+    - "ci/release/src/gitlab_api.py"
+
   source-check-dependencies:
     - ".python-version"
     - "pyproject.toml"

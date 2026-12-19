@@ -303,11 +303,7 @@ lint-pipelines:
   rules:
     # CI Lint needs an API token which may be unavailable in forks.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_API_TOKEN'
-      changes:
-        - .gitlab-ci.yml
-        - .gitlab/ci/**/*.yml
-        - ci/checks/check_gitlab_ci_pipelines.py
-        - ci/release/src/gitlab_api.py
+      changes: !reference [.changes, pipeline-validation]
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
   script:
