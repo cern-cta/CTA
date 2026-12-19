@@ -208,7 +208,7 @@ variables:
   ENABLE_SCCACHE: "false"
   BUILD_CACHE_POLICY: "pull"
   # Download caches can be reused even when compiler caches are rebuilt on main.
-  DNF_CACHE_POLICY: "pull"
+  OS_PACKAGE_CACHE_POLICY: "pull"
   CARGO_CACHE_POLICY: "pull"
 
   # Registry publishing configuration and credentials
@@ -316,7 +316,7 @@ workflow:
       variables:
         ENABLE_SCCACHE: "true"
         BUILD_CACHE_POLICY: "push" # Ensure clean build and we only rebuild the cache for push events to prevent other pipeline types from screwing with it
-        DNF_CACHE_POLICY: "pull-push"
+        OS_PACKAGE_CACHE_POLICY: "pull-push"
         CARGO_CACHE_POLICY: "pull-push"
         CACHE_BRANCH: "$CI_COMMIT_BRANCH"
         ENABLE_SBOM_GENERATION: "true"

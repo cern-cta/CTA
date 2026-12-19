@@ -104,6 +104,7 @@ build-cta:
         ${BUILD_OPTIONS}
   after_script:
     - if [[ "$ENABLE_SCCACHE" == "true" ]]; then sccache --stop-server; fi
+  tags: [cpu-intensive]
   artifacts:
     expire_in: 30 days
     paths:
@@ -124,7 +125,7 @@ build-cta:
     - &dnf-cache
       # Only default-branch builds refresh the shared dependency cache.
       key: "dnf-cache-$[[ inputs.platform ]]-${CI_DEFAULT_BRANCH}"
-      policy: $DNF_CACHE_POLICY
+      policy: $OS_PACKAGE_CACHE_POLICY
       paths:
         - .dnf_cache/
     - &sccache
@@ -171,6 +172,7 @@ build-cta-pgsched:
     - CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "$CTA_VERSION_BASE" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
     - export CTA_IMAGE_TAG CTA_PACKAGE_VERSION
     - !reference [build-cta, before_script]
+  tags: []
   # Disable artifacts
   artifacts:
     paths: []

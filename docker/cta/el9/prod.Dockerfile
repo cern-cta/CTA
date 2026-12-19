@@ -211,9 +211,6 @@ RUN uv venv --managed-python --python "$(cat /tmp/cta-python/.python-version)" /
     uv pip check --python /opt/cta/venv/bin/python
 
 FROM base AS cta-tools
-COPY --from=python-builder /opt/cta /opt/cta
-ENV PATH="/opt/cta/venv/bin:${PATH}"
-
 COPY --from=grpc-health-probe /grpc-health-probe /usr/local/bin/grpc-health-probe
 
 ARG ENABLE_INTERNAL_REPOS
@@ -224,6 +221,10 @@ RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     --mount=type=cache,target=/var/cache/yum,id=yum-cta-tools \
     /usr/local/bin/build-service.sh "cta-admin cta-catalogue-utils cta-scheduler-utils cta-tools-rs \
       cta-smc cta-tape-label krb5-workstation bc systemd-libs mt-st sg3_utils"
+
+# Let package installation run in parallel with the Python build.
+COPY --from=python-builder /opt/cta /opt/cta
+ENV PATH="/opt/cta/venv/bin:${PATH}"
 
 RUN cat <<'EOF' >> /etc/bashrc
 

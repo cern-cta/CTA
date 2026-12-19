@@ -134,13 +134,15 @@ RUN uv venv --managed-python --python "$(cat /tmp/cta-python/.python-version)" /
     uv pip check --python /opt/cta/venv/bin/python
 
 FROM base AS cta-tools
-COPY --from=python-builder /opt/cta /opt/cta
-ENV PATH="/opt/cta/venv/bin:${PATH}"
 COPY --from=grpc-health-probe /grpc-health-probe /usr/local/bin/grpc-health-probe
 RUN --mount=type=bind,from=repo-builder,source=/packages,target=/mnt/packages \
     --mount=type=cache,target=/var/cache/apt,sharing=locked,id=apt-debian13-tools \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked,id=apt-lists-debian13-tools \
     /usr/local/bin/build-service.sh cta-tools krb5-user bc libudev1 mt-st sg3-utils
+
+# Let package installation run in parallel with the Python build.
+COPY --from=python-builder /opt/cta /opt/cta
+ENV PATH="/opt/cta/venv/bin:${PATH}"
 
 CMD ["/bin/bash"]
 
