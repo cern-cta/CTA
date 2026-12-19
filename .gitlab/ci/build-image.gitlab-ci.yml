@@ -173,7 +173,7 @@ spec:
         )
       fi
     # Buildah retries registry transfers itself. Package downloads inside RUN can still fail.
-    - buildah bud --retry 3 "${BUILDAH_ARGS[@]}" .
+    - buildah bud "${BUILDAH_ARGS[@]}" .
     - check_oracle_packages_for_public_image "$IMAGE_REF"
     - buildah push "${IMAGE_REF}"
     # Make finding the image ref through the GitLab API nice and easy
