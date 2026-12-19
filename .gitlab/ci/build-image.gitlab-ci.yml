@@ -23,7 +23,6 @@ spec:
     REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/docker/registries.conf"
   before_script:
     - !reference [.merge-train-guard, before_script]
-    - source ci/utils/buildah.sh
     # Configure storage. See https://gitlab.cern.ch/gitlabci-examples/build_docker_image/-/blob/fce98393aab8f3ffca3b8449036ccb02275c8a46/.gitlab-ci.yml#L19
     - mkdir -p "${CONTAINER_STORAGE}" ~/.config/containers
     - |
@@ -41,13 +40,11 @@ spec:
       EOF
     - cp ~/.config/containers/storage.conf /etc/containers/storage.conf || true
 
-.build-image:
+.buildah-authenticated:
   extends: .buildah
   variables:
     DEST_REGISTRY_PASSWORD: ""
     DEST_REGISTRY_USERNAME: ""
-    # If necessary, add additional whitelisted private registries for images containing Oracle packages, separated by spaces.
-    ORACLE_PACKAGE_REGISTRY_WHITELIST: ""
   before_script:
     - !reference [.buildah, before_script]
     - |
@@ -66,7 +63,7 @@ spec:
 # =========================================================================
 
 build-cta-images:
-  extends: .build-image
+  extends: .buildah-authenticated
   stage: build:image
   needs:
     - job: prepare-cta-version
@@ -76,13 +73,11 @@ build-cta-images:
     - job: build-python
       artifacts: true
     - job: build-cta
-      optional: true  # The job is not included in UPDATE_PIPELINE_IMAGES pipelines.
+      artifacts: true
     - job: modify-project-json
       optional: true
   rules:
-    - if: '$CUSTOM_CTA_IMAGE_TAG != ""'
-      when: never
-    - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
+    - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
       when: never
     # Build the large debug image on demand in merge requests.
     - if: '$TARGET_NAME == "cta-debug" && $CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -90,8 +85,7 @@ build-cta-images:
       allow_failure: true
     - when: on_success
   variables:
-    DOCKERFILE: docker/cta/$[[ inputs.platform ]]/prod.Dockerfile
-    EXTRA_BUILD_ARGS: ""
+    PLATFORM: "$[[ inputs.platform ]]"
     # Keep package cache mounts inside the project so GitLab can preserve them.
     BUILDAH_TMPDIR: "${CI_PROJECT_DIR}/.buildah-tmp"
     SBOM_RAW_PATH: ${CI_PROJECT_DIR}/sboms/raw/${TARGET_NAME}.cdx.json
@@ -103,53 +97,45 @@ build-cta-images:
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
     - IMAGE_REF="${DOCKER_IMAGE_REGISTRY}/${DOCKER_PIPELINE_REGISTRY_PREFIX}/${TARGET_NAME}:${CTA_IMAGE_TAG}"
     - echo "Building ${TARGET_NAME}"
-    - cd "$(dirname "${DOCKERFILE}")"
-    - DOCKERFILE_NAME="$(basename "${DOCKERFILE}")"
+    - cd "docker/cta/$PLATFORM" || exit 1
     - |
-      case "$[[ inputs.platform ]]" in
+      case "$PLATFORM" in
         el9|el10) PACKAGE_DIRECTORY="RPM/RPMS/x86_64" ;;
         debian13) PACKAGE_DIRECTORY="DEB" ;;
         *)
-          echo "No binary package directory is configured for platform '$[[ inputs.platform ]]'"
+          echo "No binary package directory is configured for platform '$PLATFORM'"
           exit 1
           ;;
       esac
-    - PACKAGE_CONTEXT="${CI_PROJECT_DIR}/build/$[[ inputs.platform ]]/${PACKAGE_DIRECTORY}"
-    - PYTHON_CONTEXT="${CI_PROJECT_DIR}/build/python"
     - |
-      BUILDAH_ARGS=(
-        --jobs=4
-        --target "${TARGET_NAME}"
-        --file "${DOCKERFILE_NAME}"
-        --tag "${IMAGE_REF}"
-        --build-context rpm_repos="${CI_PROJECT_DIR}/packaging/rpm/repos"
-        --build-context package_context="${PACKAGE_CONTEXT}"
-        --build-context python_context="${PYTHON_CONTEXT}"
-        --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]"
-        --build-arg ENABLE_ORACLE_SUPPORT="${ENABLE_ORACLE_SUPPORT}"
-        --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=false
-      )
-    - |
-      if [[ -n "$EXTRA_BUILD_ARGS" ]]; then
-        BUILDAH_ARGS+=($EXTRA_BUILD_ARGS)
-      fi
-    - |
+      SBOM_ARGS=()
       if [[ "$ENABLE_SBOM_GENERATION" == "true" && "$TARGET_NAME" != "cta-debug" ]]; then
         mkdir -p "$(dirname "$SBOM_RAW_PATH")"
-        BUILDAH_ARGS+=(
+        SBOM_ARGS=(
           --sbom-scanner-image "$IMAGE_TRIVY"
           --sbom-scanner-command 'trivy filesystem --pkg-types os,library --format cyclonedx --disable-telemetry --output {OUTPUT} {ROOTFS}'
           --sbom-merge-strategy merge-cyclonedx-by-component-name-and-version
           --sbom-output "$SBOM_RAW_PATH"
         )
       fi
-    - buildah bud "${BUILDAH_ARGS[@]}" .
-    - check_oracle_packages_for_public_image "$IMAGE_REF"
+    - |
+      buildah bud \
+        --jobs=4 \
+        --target "$TARGET_NAME" \
+        --file prod.Dockerfile \
+        --tag "$IMAGE_REF" \
+        --build-context rpm_repos="$CI_PROJECT_DIR/packaging/rpm/repos" \
+        --build-context package_context="$CI_PROJECT_DIR/build/$PLATFORM/$PACKAGE_DIRECTORY" \
+        --build-context python_context="$CI_PROJECT_DIR/build/python" \
+        --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]" \
+        --build-arg ENABLE_ORACLE_SUPPORT="$ENABLE_ORACLE_SUPPORT" \
+        --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=false \
+        "${SBOM_ARGS[@]}" .
     - metrics="${CI_PROJECT_DIR}/image-metrics"
     - mkdir -p "$metrics"
     - buildah images --format '{{.Size}}' "$IMAGE_REF" | tee "$metrics/$TARGET_NAME.size"
     - buildah push --digestfile "$metrics/$TARGET_NAME.digest" "$IMAGE_REF"
-    # Make finding the image ref through the GitLab API nice and easy
+    # Expose the image reference through the GitLab artifacts API.
     - printf '%s\n' "$IMAGE_REF" > "${CI_PROJECT_DIR}/image-ref.txt"
   artifacts:
     expire_in: 30 days
@@ -210,17 +196,31 @@ check-image-sizes:
 
 .pipeline-image:
   stage: build:image
+  script:
+    - name="cta-ci-$IMAGE_KIND"
+    - suffix="${PLATFORM:+.$PLATFORM}"
+    - |
+      if [[ -n "${PLATFORM:-}" ]]; then
+        dockerfile="docker/cta/$PLATFORM/$IMAGE_KIND.Dockerfile"
+      else
+        dockerfile="docker/pipeline/$IMAGE_KIND.Dockerfile"
+      fi
+    - image_ref="localhost/$name:check$suffix"
+    - buildah bud --file "$dockerfile" --tag "$image_ref" "$CI_PROJECT_DIR"
+    - size="$(buildah images --format '{{.Size}}' "$image_ref")"
+    - echo "$name$suffix $size"
+    - mkdir -p pipeline-images
+    - |
+      printf '{"name":"%s","local":"%s"}\n' "$name$suffix" "$size" > "pipeline-images/$CI_JOB_ID.json"
   artifacts:
     expire_in: 30 days
     paths:
       - pipeline-images/
   parallel:
     matrix:
-      - IMAGE_SCOPE: "shared"
-        IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
+      - IMAGE_KIND: ["python", "rust", "source-checks", "repository-publish", "lintian", "danger"]
       # Add one platform entry and its docker/cta/<platform>/{build,test}.Dockerfiles per supported platform.
-      - IMAGE_SCOPE: "platform"
-        PLATFORM: ["el9", "el10", "debian13"]
+      - PLATFORM: ["el9", "el10", "debian13"]
         IMAGE_KIND: ["build", "test"]
 
 build-pipeline-images-local:
@@ -239,10 +239,10 @@ build-pipeline-images-local:
     - changes:
         - .dockerignore
         - docker/registries.conf
-    - if: '$IMAGE_SCOPE == "shared"'
+    - if: '$PLATFORM == null || $PLATFORM == ""'
       changes:
         - docker/pipeline/$IMAGE_KIND.Dockerfile
-    - if: '$IMAGE_SCOPE == "platform"'
+    - if: '$PLATFORM'
       changes:
         - docker/cta/$PLATFORM/$IMAGE_KIND.Dockerfile
     - if: '$IMAGE_KIND == "python" || $IMAGE_KIND == "source-checks"'
@@ -262,11 +262,9 @@ build-pipeline-images-local:
       - GIT_DEPTH
       - GET_SOURCES_ATTEMPTS
       - FF_TIMESTAMPS
-  script:
-    - build_pipeline_image local
 
 build-pipeline-images:
-  extends: [.build-image, .pipeline-image]
+  extends: [.buildah-authenticated, .pipeline-image]
   needs:
     - job: check-merge-train-duplicate
       optional: true
@@ -278,4 +276,33 @@ build-pipeline-images:
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
   script:
-    - build_pipeline_image publish
+    - !reference [.pipeline-image, script]
+    - tag="${NEW_PIPELINE_IMAGE_VERSION:?Missing pipeline image version}$suffix"
+    - destination="$DOCKER_IMAGE_REGISTRY/$DOCKER_PUBLIC_REGISTRY_PREFIX/container_registry/$name:$tag"
+    - |
+      if [[ "$destination" != gitlab-registry.cern.ch/cta/public_registry/container_registry/cta-ci-*:* ]]; then
+        echo "Refusing to push pipeline image to unexpected destination: $destination" >&2
+        exit 1
+      fi
+    # Check platform images for Oracle packages before publication.
+    # The subshell runs the cleanup trap as soon as the inspection finishes.
+    - |
+      (
+        set -e
+        case "${PLATFORM:-}" in
+          "") exit 0 ;;
+          el*) query=(rpm -qa) ;;
+          debian*) query=(dpkg-query -W) ;;
+          *) echo "Unknown package manager for $PLATFORM" >&2; exit 1 ;;
+        esac
+
+        container="$(buildah from "$image_ref")"
+        trap 'buildah rm "$container" || exit 1' EXIT
+        packages="$(buildah run "$container" -- "${query[@]}")"
+        if matches="$(grep -Ei 'oracle|occi' <<< "$packages")"; then
+          echo "Refusing to publish an image containing Oracle-related packages:" >&2
+          echo "$matches" >&2
+          exit 1
+        fi
+      )
+    - buildah push "$image_ref" "docker://$destination"
