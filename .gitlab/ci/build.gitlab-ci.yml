@@ -152,11 +152,8 @@ build-cta-pgsched:
   rules:
     - if: '"$[[ inputs.platform ]]" == "debian13"' # Debian is pgsched by default
       when: never
-    - if: $CI_COMMIT_TAG
-      when: never
-    # Prevent too many duplicate pipelines. Only in merge requests do we want to double check that what we do doesn't break
-    # For the main branch, we'll rely on the nightly pipelines
-    - if: $CI_PIPELINE_SOURCE != "merge_request_event"
+    # Default-branch pushes seed the PostgreSQL compiler cache for new merge requests.
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event" && ($CI_PIPELINE_SOURCE != "push" || $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH)'
       when: never
     - !reference [build-cta, rules]
   variables:
@@ -172,6 +169,7 @@ build-cta-pgsched:
     - CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "$CTA_VERSION_BASE" "$[[ inputs.platform ]]" "$SCHEDULER_TYPE" "$ENABLE_ORACLE_SUPPORT")
     - export CTA_IMAGE_TAG CTA_PACKAGE_VERSION
     - !reference [build-cta, before_script]
+  # This compile check is off the critical path, so leave CPU-intensive runners for the primary build.
   tags: []
   # Disable artifacts
   artifacts:
@@ -181,11 +179,11 @@ build-cta-pgsched:
   cache:
     - <<: *dnf-cache
       policy: pull
-    # Seed a cold branch from shared compiler results, then publish PostgreSQL objects separately.
     - &pgsched-sccache
       <<: *sccache
       key: "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
       fallback_keys:
+        - "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
         - *current-branch-sccache-key
         - *default-branch-sccache-key
     - <<: *cargo-cache

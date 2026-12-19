@@ -206,7 +206,7 @@ def test_new_parent_resets_all_sections_even_when_child_finishes_first(report_en
 def report_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("CI_PIPELINE_ID", "12")
-    monkeypatch.setenv("CI_PIPELINE_URL", "https://gitlab.example/12")
+    monkeypatch.setenv("CI_PIPELINE_URL", "https://gitlab.example/cta/-/pipelines/12")
     monkeypatch.setenv("CI_PROJECT_URL", "https://gitlab.example/cta")
     monkeypatch.setenv("CI_COMMIT_SHA", "abcdef12" * 5)
     monkeypatch.setenv("CI_COMMIT_SHORT_SHA", "abcdef12")
@@ -232,7 +232,7 @@ def test_child_updates_only_its_variant(report_env: None, monkeypatch: pytest.Mo
         pipeline.main()
     api.get_all.assert_called_once_with("merge_requests/2/notes")
     comment = api.put.call_args.kwargs["json"]["body"]
-    assert '<a href="https://gitlab.example/12">CTA images (Debian13, pgall)</a>' in comment
+    assert '<a href="https://gitlab.example/cta/-/pipelines/12">Child pipeline #12</a>' in comment
     assert comment.index("EL9") < comment.index("Debian13") < comment.index("shared images")
     assert "[pipeline #10](https://gitlab.example/cta/-/pipelines/10)" in comment
     assert "[pipeline #12](https://gitlab.example/cta/-/pipelines/12)" in pipeline.REPORT.read_text()
@@ -276,6 +276,7 @@ def test_mr_report_preserves_ci_images(
                 f"`{branch}` (compressed) | Change | Size limit | Status |" in output
             )
             assert "| `cta-taped` | 300 MB | 110.0 MiB | 80.0 MiB | +30.0 MiB (+37.5%) | 100 MiB |" in output
+    assert comment.count("https://gitlab.example/cta/-/pipelines/12") == 1
     assert "<details" not in report
     assert "<details open>" in comment
     assert "<details>" in comment

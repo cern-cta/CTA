@@ -40,10 +40,11 @@ class Section:
     icon: str = ""
     expanded: bool = False
 
-    def details(self, url: str = "") -> str:
+    def details(self, child_id: int | None = None) -> str:
         opening = "<details open>" if self.expanded else "<details>"
-        title = f'<a href="{url}">{self.title}</a>' if url else self.title
-        summary = f"{title} · {self.summary} {self.icon}".rstrip()
+        summary = f"{self.title} · {self.summary} {self.icon}".rstrip()
+        if child_id is not None:
+            summary += f' · <a href="{os.environ["CI_PIPELINE_URL"]}">Child pipeline #{child_id}</a>'
         return f"{opening}\n<summary>{summary}</summary>\n\n{self.body}\n\n</details>"
 
 
@@ -134,7 +135,9 @@ def publish(api: GitLabAPI, iid: str, parent_id: int, pipeline_id: int, sections
         (n for n in api.get_all(endpoint) if n["author"]["id"] == author and n["body"].startswith(MARKER)), None
     )
     existing = note["body"] if note else ""
-    updates = {key: s.details(os.environ["CI_PIPELINE_URL"] if key != "ci" else "") for key, s in sections.items()}
+    # The footer already links to the parent pipeline.
+    child_id = pipeline_id if pipeline_id != parent_id else None
+    updates = {key: s.details(child_id) for key, s in sections.items()}
     comment = merge_comment(existing, parent_id, pipeline_id, updates)
     if comment == existing:
         return
