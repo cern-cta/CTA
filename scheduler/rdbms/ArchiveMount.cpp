@@ -241,7 +241,13 @@ void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDat
     // Refresh the dead-mount heartbeat in THIS transaction (reusing its connection, and self-throttled
     // server-side by updateMountQueueLastFetch()'s 5s ON CONFLICT guard): a reporting-only mount must
     // stay discoverable, and opening a second transaction here could self-block a small pool.
-    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
+    postgres::updateMountQueueLastFetch(
+      txn,
+      mountInfo.mountId,
+      true /* isActive */,
+      m_isRepack,
+      true /* isArchive */,
+      false /* recordTelemetry: this transaction's own statement owns its telemetry */);
     txn.setRowCountForTelemetry(totalRows);
     txn.commit();
     // After processing, return the job object to the job pool for re-use
@@ -292,7 +298,13 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
       .log(log::INFO, "In ArchiveMount::updateRepackJobSuccess(): Finished DB report for job list provided.");
     // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
     // throttle); see setJobBatchTransferred().
-    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
+    postgres::updateMountQueueLastFetch(
+      txn,
+      mountInfo.mountId,
+      true /* isActive */,
+      m_isRepack,
+      true /* isArchive */,
+      false /* recordTelemetry: this transaction's own statement owns its telemetry */);
     txn.commit();
     // After processing, return the job object to the job pool for re-use
     recycleTransferredJobs(jobsBatch, lc);
@@ -336,20 +348,18 @@ void ArchiveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Archive
   cta::schedulerdb::Transaction txn(m_connPool, lc);
   try {
     uint64_t totalRows = 0;
-    if (!exceedUser.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failTransferBatchExceedRetries(txn, exceedUser, false);
-    }
-    if (!exceedRepack.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failTransferBatchExceedRetries(txn, exceedRepack, true);
-    }
-    if (!requeueUser.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueUser, false);
-    }
-    if (!requeueRepack.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueRepack, true);
-    }
+    totalRows += postgres::ArchiveJobQueueRow::failTransferBatchExceedRetries(txn, exceedUser, false);
+    totalRows += postgres::ArchiveJobQueueRow::failTransferBatchExceedRetries(txn, exceedRepack, true);
+    totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueUser, false);
+    totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueRepack, true);
     // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
-    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
+    postgres::updateMountQueueLastFetch(
+      txn,
+      mountInfo.mountId,
+      true /* isActive */,
+      m_isRepack,
+      true /* isArchive */,
+      false /* recordTelemetry: this transaction's own statement owns its telemetry */);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbFailTransferBatchArchive);
     txn.setRowCountForTelemetry(totalRows);
     txn.commit();
@@ -436,20 +446,18 @@ void ArchiveMount::failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJo
   cta::schedulerdb::Transaction txn(m_connPool, lc);
   try {
     uint64_t totalRows = 0;
-    if (!exceedUser.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failReportBatchExceedRetries(txn, exceedUser, false);
-    }
-    if (!exceedRepack.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failReportBatchExceedRetries(txn, exceedRepack, true);
-    }
-    if (!requeueUser.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueUser, false);
-    }
-    if (!requeueRepack.empty()) {
-      totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueRepack, true);
-    }
+    totalRows += postgres::ArchiveJobQueueRow::failReportBatchExceedRetries(txn, exceedUser, false);
+    totalRows += postgres::ArchiveJobQueueRow::failReportBatchExceedRetries(txn, exceedRepack, true);
+    totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueUser, false);
+    totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueRepack, true);
     // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
-    postgres::updateMountQueueLastFetch(txn, mountInfo.mountId, true /* isActive */, m_isRepack, true /* isArchive */);
+    postgres::updateMountQueueLastFetch(
+      txn,
+      mountInfo.mountId,
+      true /* isActive */,
+      m_isRepack,
+      true /* isArchive */,
+      false /* recordTelemetry: this transaction's own statement owns its telemetry */);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbFailReportBatchArchive);
     txn.setRowCountForTelemetry(totalRows);
     txn.commit();

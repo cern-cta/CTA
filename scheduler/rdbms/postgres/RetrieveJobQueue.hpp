@@ -866,9 +866,9 @@ public:
    * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
    * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
    * MOUNT_ID records the within-mount-retry owner (retriesWithinMount > 0; set to 0 by
-   * prepareFailTransfer for new-mount cases) as bookkeeping for operators and the dead-mount
-   * pending cleanup. Claims never filter on it: retrieve claims go by VID, so the next mount of
-   * the tape picks up whatever a finished session left behind.
+   * prepareFailTransfer() for new-mount cases, which leaves MOUNT_ID NULL). A claim takes rows of
+   * its VID whose MOUNT_ID is NULL or is the claiming mount itself, so a row still pinned when a
+   * session ends is freed by the dead-mount pending cleanup before another mount can claim it.
    *
    * @param txn      Active transaction
    * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
