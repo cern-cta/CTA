@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 CERN
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Catch changes that silently stop Renovate from finding dependencies.
+// Check its dry-run output for at least one dependency per file matched by the
+// custom managers and for every digest-pinned IMAGE_ variable in .gitlab-ci.yml.
+
 import { globSync, readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 

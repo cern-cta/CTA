@@ -402,9 +402,7 @@ include:
       compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
   - local: .gitlab/ci/build-image.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
-        when: never
-      - when: always
+      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
     inputs:
       platform: $[[ inputs.platform ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
