@@ -16,6 +16,10 @@ Other images can be built manually without blocking the pipeline.
 Only `UPDATE_PIPELINE_IMAGES` runs `publish-pipeline-images` to publish the complete set.
 Updating the pinned images is a separate [maintenance workflow](../../../contributing/maintainers/ci-maintenance.md#weekly-pipeline-image-updates).
 
+The MR report compares production image download sizes with the target branch when the build configurations match.
+Exceeding a budget in `ci/report/budgets.json` blocks image publication even when no comparison is available.
+If an increase is intentional, explain it and update the budget in the same MR.
+
 ## Choose and run a pipeline
 
 Merge requests and pushes to the default branch normally trigger validation automatically. To run a pipeline explicitly, open the [CTA pipelines page](https://gitlab.cern.ch/cta/CTA/-/pipelines), choose **New pipeline**, select the branch or tag, and set the inputs for the intended test.

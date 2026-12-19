@@ -13,14 +13,13 @@ spec:
 #  Image build / publish configuration
 # =========================================================================
 
-.cta-image-targets: &cta-image-targets
+.production-image-targets: &production-image-targets
   - cta-taped
   - cta-rmcd
   - cta-maintd
   - cta-admin-api
   - cta-workflow-api
   - cta-tools
-  - cta-debug
 
 .buildah:
   image:
@@ -180,13 +179,17 @@ spec:
       fi
     - buildah bud "${BUILDAH_ARGS[@]}" .
     - check_oracle_packages_for_public_image "$IMAGE_REF"
-    - buildah push "${IMAGE_REF}"
+    - metrics="${CI_PROJECT_DIR}/image-metrics"
+    - mkdir -p "$metrics"
+    - buildah images --format '{{.Size}}' "$IMAGE_REF" | tee "$metrics/$TARGET_NAME.size"
+    - buildah push --digestfile "$metrics/$TARGET_NAME.digest" "$IMAGE_REF"
     # Make finding the image ref through the GitLab API nice and easy
     - printf '%s\n' "$IMAGE_REF" > "${CI_PROJECT_DIR}/image-ref.txt"
   artifacts:
     expire_in: 30 days
     paths:
       - image-ref.txt
+      - image-metrics/
       - sboms/raw/*.cdx.json
   cache:
     # Reuse downloads across pipelines without tying the cache to rebuilt CTA RPMs.
@@ -202,7 +205,34 @@ build-cta-images:
   extends: .build-cta-image
   parallel:
     matrix:
-      - TARGET_NAME: *cta-image-targets
+      - TARGET_NAME: *production-image-targets
+      - TARGET_NAME: [cta-debug]
+
+check-image-sizes:
+  stage: build:image
+  needs:
+    # Depending on the entire matrix would skip this job when cta-debug is manual.
+    - job: build-cta-images
+      artifacts: true
+      parallel:
+        matrix:
+          - TARGET_NAME: *production-image-targets
+    - job: check-merge-train-duplicate
+      optional: true
+  rules:
+    - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
+      when: never
+    - when: on_success
+  image: $IMAGE_PYTHON
+  variables:
+    GIT_SUBMODULE_STRATEGY: none
+  script:
+    - python3 -m ci.report.images
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - images.json
 
 # =========================================================================
 #  Build Pipeline Images
@@ -268,6 +298,15 @@ check-pipeline-images:
       IMAGE_NAME="cta-ci-${IMAGE_KIND}"
     - IMAGE_REF="localhost/${IMAGE_NAME}:check${TAG_SUFFIX}"
     - &build-pipeline-image buildah bud --file "$DOCKERFILE" --tag "$IMAGE_REF" "$CI_PROJECT_DIR"
+    - &record-pipeline-size |
+      mkdir -p pipeline-images
+      size="$(buildah images --format '{{.Size}}' "$IMAGE_REF")"
+      echo "$IMAGE_NAME$TAG_SUFFIX $size"
+      printf '{"name":"%s","local":"%s"}\n' "$IMAGE_NAME$TAG_SUFFIX" "$size" > "pipeline-images/$CI_JOB_ID.json"
+  artifacts: &pipeline-image-sizes
+    expire_in: 30 days
+    paths:
+      - pipeline-images/
   parallel: &pipeline-images
     matrix:
       - IMAGE_SCOPE: "shared"
@@ -305,4 +344,6 @@ publish-pipeline-images:
     - *build-pipeline-image
     - if [[ "$IMAGE_SCOPE" == "platform" ]]; then check_oracle_packages_for_public_image "$IMAGE_REF"; fi
     - buildah push "$IMAGE_REF"
+    - *record-pipeline-size
+  artifacts: *pipeline-image-sizes
   parallel: *pipeline-images
