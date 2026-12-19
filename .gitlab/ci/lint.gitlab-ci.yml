@@ -1,6 +1,11 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+.routine-lint:
+  rules:
+    - if: '$PIPELINE_TYPE != "DEFAULT" || ($CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH)'
+      when: never
+
 .source-checks:
   before_script:
     - !reference [.merge-train-guard, before_script]
@@ -12,8 +17,7 @@ lint-cpp:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -66,8 +70,7 @@ lint-bash:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -108,8 +111,7 @@ lint-python:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - !reference [.python-workspace, rules]
     - when: manual
       allow_failure: true
@@ -150,8 +152,7 @@ lint-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -206,6 +207,8 @@ lint-helm:
     - job: check-merge-train-duplicate
       optional: true
   rules:
+    - if: '$PIPELINE_TYPE == "UPDATE_DEPENDENCIES" || ($CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH)'
+      when: never
     - if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: on_success
     - changes:
@@ -237,8 +240,10 @@ deny-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    # Check for new advisories even when the lockfile hasn't changed.
+    - if: '$PIPELINE_TYPE == "UPDATE_DEPENDENCIES" && $CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: always
+    - !reference [.routine-lint, rules]
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       when: never
     - if: $CI_COMMIT_TAG
@@ -270,8 +275,7 @@ machete-rust:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -300,8 +304,7 @@ lint-yaml:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -335,8 +338,7 @@ lint-licenses:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - when: always
@@ -356,8 +358,7 @@ lint-secrets:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - when: always
@@ -377,8 +378,7 @@ lint-dockerfile:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -407,8 +407,7 @@ lint-dockerfile:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - when: always
@@ -447,8 +446,7 @@ format-cpp:
   extends:
     - .format-report
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -487,8 +485,7 @@ format-python:
   extends:
     - .format-report
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - !reference [.python-workspace, rules]
     - when: manual
       allow_failure: true
@@ -510,8 +507,7 @@ format-toml:
   extends:
     - .format-report
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -539,8 +535,7 @@ format-rust:
   extends:
     - .format-report
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - if: $CI_COMMIT_TAG
       when: always
     - changes:
@@ -568,8 +563,7 @@ type-check-python:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT"'
-      when: never
+    - !reference [.routine-lint, rules]
     - !reference [.python-workspace, rules]
     - when: manual
       allow_failure: true
@@ -608,6 +602,8 @@ validate-project-json:
     - job: modify-project-json
       optional: true
   rules:
+    - if: '$PIPELINE_TYPE == "UPDATE_DEPENDENCIES"'
+      when: never
     - when: on_success
   variables:
     GIT_SUBMODULE_STRATEGY: "none"

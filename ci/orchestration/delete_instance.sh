@@ -160,6 +160,27 @@ reclaim_released_pvs() {
   done
 }
 
+delete_namespace() (
+  local namespace="$1"
+
+  kubectl delete namespace "$namespace" --wait=false >/dev/null
+
+  # The namespace controller reports remaining resources and their finalizers in its condition messages.
+  # Keep the diagnostic watch independent of the deletion check in case the stream closes early.
+  kubectl get namespace "$namespace" --ignore-not-found --watch --output-watch-events -o json > >(
+    jq --unbuffered -c '{
+      event: .type,
+      phase: .object.status.phase,
+      finalizers: ((.object.spec.finalizers // []) + (.object.metadata.finalizers // [])),
+      conditions: [.object.status.conditions[]? | {type, status, lastTransitionTime, message}]
+    }'
+  ) &
+  local watcher=$!
+  trap 'kill "$watcher" 2>/dev/null || true; wait "$watcher" 2>/dev/null || true' EXIT
+
+  kubectl wait --for=delete "namespace/$namespace" --timeout=-1s
+)
+
 delete_instance() {
   local log_directory=""
   local wipe_pvs=true
@@ -227,7 +248,7 @@ delete_instance() {
   kubectl delete pvc --all -n "${namespace}" --timeout=60s >/dev/null \
     || log_warn "Persistent volume claims in namespace ${namespace} were not removed in time; continuing with namespace deletion."
   log_task "Deleting namespace..."
-  kubectl delete namespace "${namespace}" --wait=true >/dev/null
+  delete_namespace "$namespace"
 
   # Reclaim any PVs
   if [[ "$wipe_pvs" = true ]]; then
