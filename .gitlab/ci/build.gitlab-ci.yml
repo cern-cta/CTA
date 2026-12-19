@@ -45,7 +45,6 @@ build-cta:
   image: $IMAGE_BUILD
   variables:
     BUILD_SCHEDULER: "$[[ inputs.scheduler-type ]]"
-    CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
     CTA_PROTO_PATH: "lib/schemas/cta-proto"
     DNF_CACHE_DIR: "$CI_PROJECT_DIR/.dnf_cache"
     # Keep downloaded Rust dependencies inside the cacheable project directory.
@@ -104,7 +103,7 @@ build-cta:
         --cta-proto-version "${CTA_PROTO_VERSION}" \
         --scheduler-type "$BUILD_SCHEDULER" \
         --oracle-support "$CTA_BUILD_WITH_ORACLE" \
-        --cmake-build-type "${CMAKE_BUILD_TYPE}" \
+        --cmake-build-type "$[[ inputs.cmake-build-type ]]" \
         --jobs "$(nproc)" \
         --skip-unit-tests \
         "${build_options[@]}"
@@ -135,9 +134,9 @@ build-cta:
       paths:
         - .dnf_cache/
     - &sccache
-      key: "sccache-$[[ inputs.scheduler-type ]]-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
+      key: "sccache-$[[ inputs.scheduler-type ]]-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CACHE_BRANCH}"
       fallback_keys:
-        - "sccache-$[[ inputs.scheduler-type ]]-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
+        - "sccache-$[[ inputs.scheduler-type ]]-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CI_DEFAULT_BRANCH}"
       policy: $BUILD_CACHE_POLICY
       paths:
         - .sccache/
@@ -175,11 +174,11 @@ build-cta-pgsched:
     # Cache restoration precedes before_script. Prefer PostgreSQL builds, then reuse common objectstore objects.
     - &pgsched-sccache
       <<: *sccache
-      key: "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
+      key: "sccache-pgsched-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CACHE_BRANCH}"
       fallback_keys:
-        - "sccache-pgsched-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
-        - &objectstore-sccache-key "sccache-objectstore-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CACHE_BRANCH}"
-        - "sccache-objectstore-$[[ inputs.platform ]]-${CMAKE_BUILD_TYPE}-${CI_DEFAULT_BRANCH}"
+        - "sccache-pgsched-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CI_DEFAULT_BRANCH}"
+        - &objectstore-sccache-key "sccache-objectstore-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CACHE_BRANCH}"
+        - "sccache-objectstore-$[[ inputs.platform ]]-$[[ inputs.cmake-build-type ]]-${CI_DEFAULT_BRANCH}"
     - <<: *cargo-cache
       policy: pull
 
@@ -192,7 +191,6 @@ reset-sccache:
     - !reference [.rules, skip-image-update]
     - !reference [.rules, manual-on-mr]
   variables:
-    CMAKE_BUILD_TYPE: "$[[ inputs.cmake-build-type ]]"
     GIT_STRATEGY: none
     BUILD_CACHE_POLICY: push
     CACHE_BRANCH: "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"

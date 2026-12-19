@@ -9,6 +9,8 @@ spec:
       type: string
     catalogue-type:
       type: string
+    custom-cta-image-tag:
+      type: string
 ---
 
 # Each entry is one rule. Jobs list them in first-match order.
@@ -22,7 +24,7 @@ spec:
     if: '"$[[ inputs.pipeline-type ]]" == "REGR_AGAINST_CTA_BRANCH" || "$[[ inputs.pipeline-type ]]" == "REGR_AGAINST_CTA_VERSION"'
 
   skip-cta-build:
-    if: '$CTA_REGRESSION_IMAGE != "" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+    if: '"$[[ inputs.custom-cta-image-tag ]]" != "" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
     when: never
 
   skip-docs:

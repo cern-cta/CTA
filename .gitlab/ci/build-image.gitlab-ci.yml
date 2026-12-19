@@ -90,7 +90,6 @@ build-cta-images:
       allow_failure: true
     - when: on_success
   variables:
-    PLATFORM: "$[[ inputs.platform ]]"
     # Keep package cache mounts inside the project so GitLab can preserve them.
     BUILDAH_TMPDIR: "${CI_PROJECT_DIR}/.buildah-tmp"
     SBOM_RAW_PATH: ${CI_PROJECT_DIR}/sboms/raw/${TARGET_NAME}.cdx.json
@@ -102,13 +101,13 @@ build-cta-images:
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
     - IMAGE_REF="${DOCKER_IMAGE_REGISTRY}/${DOCKER_PIPELINE_REGISTRY_PREFIX}/${TARGET_NAME}:${CTA_IMAGE_TAG}"
     - echo "Building ${TARGET_NAME}"
-    - cd "docker/cta/$PLATFORM" || exit 1
+    - cd "docker/cta/$[[ inputs.platform ]]" || exit 1
     - |
-      case "$PLATFORM" in
+      case "$[[ inputs.platform ]]" in
         el9|el10) PACKAGE_DIRECTORY="RPM/RPMS/x86_64" ;;
         debian13) PACKAGE_DIRECTORY="DEB" ;;
         *)
-          echo "No binary package directory is configured for platform '$PLATFORM'"
+          echo "No binary package directory is configured for platform '$[[ inputs.platform ]]'"
           exit 1
           ;;
       esac
@@ -130,7 +129,7 @@ build-cta-images:
         --file prod.Dockerfile \
         --tag "$IMAGE_REF" \
         --build-context rpm_repos="$CI_PROJECT_DIR/packaging/rpm/repos" \
-        --build-context package_context="$CI_PROJECT_DIR/build/$PLATFORM/$PACKAGE_DIRECTORY" \
+        --build-context package_context="$CI_PROJECT_DIR/build/$[[ inputs.platform ]]/$PACKAGE_DIRECTORY" \
         --build-context python_context="$CI_PROJECT_DIR/build/python" \
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]" \
         --build-arg ENABLE_ORACLE_SUPPORT="$CTA_BUILD_WITH_ORACLE" \

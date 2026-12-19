@@ -36,9 +36,10 @@ report-pipeline:
       optional: true
   rules:
     - !reference [.rules, on-image-update]
-    - if: '$CTA_REGRESSION_IMAGE == "" && $CI_PIPELINE_SOURCE == "merge_request_event"'
-      when: always
     - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_IID && $CTA_REPORT_PARENT_ID'
+      when: always
+    - !reference [.rules, skip-cta-build]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: always
   image: $IMAGE_PYTHON
   variables:

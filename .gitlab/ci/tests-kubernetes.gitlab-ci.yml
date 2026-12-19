@@ -7,6 +7,8 @@ spec:
       type: string
     catalogue-type:
       type: string
+    custom-cta-image-tag:
+      type: string
     analysis:
       description: "C/C++ analysis mode: Valgrind or compiler sanitizers."
       type: string
@@ -81,6 +83,7 @@ spec:
     - !reference [.system-test-rules, manual-with-sanitizers]
     - when: on_success
   variables:
+    CTA_REGRESSION_IMAGE: "$[[ inputs.custom-cta-image-tag ]]"
     TEST_REPORT_FILE: "${CI_PROJECT_DIR}/report.xml"
     METRICS_FILE: "${CI_PROJECT_DIR}/metrics.txt"
     # Which tests to run
@@ -336,6 +339,7 @@ stress-test:
     - !reference [.rules, on-default-tag]
     - !reference [.rules, optional-manual]
   variables:
+    CTA_REGRESSION_IMAGE: "$[[ inputs.custom-cta-image-tag ]]"
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
     EXTRA_SPAWN_ARGS: ""

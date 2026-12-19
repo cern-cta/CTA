@@ -172,8 +172,6 @@ stages:
   - report
   - .post
 
-# User-facing settings are defined as inputs. Internal variables expose their effective values to included templates
-# when workflow rules may override the selected input.
 variables:
   # Scan Python workspace dependencies through uv.lock; pip-compile cannot resolve workspace sources.
   # Keep pip resolution for the standalone documentation requirements.
@@ -204,15 +202,15 @@ variables:
   IMAGE_SBOM_HELPER: "registry.cern.ch/code-scanners/sbom-helper:latest@sha256:7ea6f02ea26320ad1cf4dc48a0a2c58aae619a915654ba85b032c845f08af99d"
   IMAGE_SBOMQS: "${DOCKER_IMAGE_PROXY}/ghcr.io/interlynk-io/sbomqs@sha256:500d5eca9fe4ce3616fdfaed67d877d638b3d52d31ad30bcba6b6cfd4c435767"  # v2.0.11
 
-  # Use the same image tag for build selection and system tests.
-  CTA_REGRESSION_IMAGE: "$[[ inputs.custom-cta-image-tag ]]"
-
   PIPELINE_DESCRIPTION: >-
     $[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - Scheduler:$[[ inputs.scheduler-type ]] -
     Catalogue:$[[ inputs.catalogue-type ]] - Analysis:$[[ inputs.analysis ]]
 
-  # Build and runtime defaults
+  # Workflow rules can override a variable, but the input is fixed when the pipeline starts.
+  # They force SBOM generation for tags and for push and child pipelines on the default and release branches.
   ENABLE_SBOM_GENERATION: "$[[ inputs.enable-sbom-generation ]]"
+
+  # Build and runtime defaults
   ENABLE_SCCACHE: "false"
   BUILD_CACHE_POLICY: "pull"
   # Download caches can be reused even when compiler caches are rebuilt on main.
@@ -344,6 +342,7 @@ include:
       pipeline-type: $[[ inputs.pipeline-type ]]
       platform: $[[ inputs.platform ]]
       catalogue-type: $[[ inputs.catalogue-type ]]
+      custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
   - local: .gitlab/ci/.pre.gitlab-ci.yml
     rules:
       - &except-dependency-update
@@ -426,6 +425,7 @@ include:
     inputs:
       scheduler-type: $[[ inputs.scheduler-type ]]
       catalogue-type: $[[ inputs.catalogue-type ]]
+      custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
       analysis: $[[ inputs.analysis ]]
       admin-api-authentication: $[[ inputs.admin-api-authentication ]]
       workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
