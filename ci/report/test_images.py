@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import yaml
 
-from ci.checks.check_gitlab_ci_key_order import GitLabLoader
+from ci.checks.check_gitlab_ci_before_script_guard import GitLabLoader, Reference
 from ci.release.src.gitlab_api import GitLabAPIError
 from ci.report import images, pipeline
 from ci.report.images import MIB
@@ -18,15 +18,22 @@ BUILD = {"platform": "el9", "backend": "objectstore"}
 
 
 def test_gate_covers_production_matrix_and_publication() -> None:
-    build = Path(".gitlab/ci/build-image.gitlab-ci.yml")
-    _, jobs = yaml.load_all(build.read_text(), Loader=GitLabLoader)
-    targets = {name for row in jobs["build-cta-images"]["parallel"]["matrix"] for name in row["TARGET_NAME"]}
-    needs = {item["job"]: item for item in jobs["check-image-sizes"]["needs"]}
-    matrix = needs["build-cta-images"]["parallel"]["matrix"]
-    required = {name for row in matrix for name in row["TARGET_NAME"]}
-    assert targets - {"cta-debug"} == required == set(json.loads(images.BUDGETS.read_text()))
-    release = Path(".gitlab/ci/release.gitlab-ci.yml")
-    jobs = list(yaml.load_all(release.read_text(), Loader=GitLabLoader))[-1]
+    ci = Path(".gitlab/ci")
+    matrices = yaml.safe_load((ci / "templates/matrices.gitlab-ci.yml").read_text())[".matrices"]
+    _, build = yaml.load_all((ci / "build-image.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
+    assert build["build-cta-images"]["parallel"] == Reference(".matrices", "all-cta-images")
+    needs = {item["job"]: item for item in build["check-image-sizes"]["needs"]}
+    assert needs["build-cta-images"]["parallel"] == Reference(".matrices", "production-cta-images")
+
+    def targets(template: str) -> set[str]:
+        return {name for row in matrices[template]["matrix"] for name in row["TARGET_NAME"]}
+
+    assert (
+        targets("all-cta-images") - {"cta-debug"}
+        == targets("production-cta-images")
+        == set(json.loads(images.BUDGETS.read_text()))
+    )
+    _, jobs = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     for name in ("publish-images-private", "publish-images-public"):
         assert "check-image-sizes" in {item["job"] for item in jobs[name]["needs"] if not item.get("optional")}
 
@@ -38,7 +45,7 @@ def taped_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CI_COMMIT_SHORT_SHA", "abc")
     monkeypatch.setenv("PLATFORM", "el9")
     monkeypatch.setenv("SCHEDULER_TYPE", "objectstore")
-    monkeypatch.setenv("ENABLE_ORACLE_SUPPORT", "true")
+    monkeypatch.setenv("CATALOGUE_TYPE", "oracle")
     monkeypatch.setattr(images, "BUDGETS", Path("test.json"))
     images.BUDGETS.write_text('{"cta-taped": 2}')
     images.METRICS.mkdir()
@@ -98,7 +105,11 @@ def test_baseline_requires_matching_build(field: str, value: str) -> None:
 def test_report_collects_changed_pipeline_images() -> None:
     build = Path(".gitlab/ci/build-image.gitlab-ci.yml")
     _, jobs = yaml.load_all(build.read_text(), Loader=GitLabLoader)
-    automatic = jobs["build-pipeline-images-local"]["rules"]
+    _, templates = yaml.load_all((build.parent / "templates/rules.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
+    automatic = [
+        templates[rule.job][rule.key] if isinstance(rule, Reference) else rule
+        for rule in jobs["build-pipeline-images-local"]["rules"]
+    ]
     assert all(rule.get("when") == "never" or "changes" in rule for rule in automatic)
     assert all(rule.get("when") != "manual" for rule in automatic)
     report = Path(".gitlab/ci/report.gitlab-ci.yml")

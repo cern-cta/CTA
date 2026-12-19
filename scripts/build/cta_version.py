@@ -9,8 +9,8 @@ Hatch calls package_version() for PEP 440 metadata; archive metadata stays with 
 
 CLI examples (each prints one value):
     python3 scripts/build/cta_version.py major
-    python3 scripts/build/cta_version.py image v6.1.0.rc1 el9 pgsched true
-    python3 scripts/build/cta_version.py native v6.1.0.rc1 el9 pgsched true
+    python3 scripts/build/cta_version.py image v6.1.0.rc1 el9 pgsched oracle
+    python3 scripts/build/cta_version.py native v6.1.0.rc1 el9 pgsched oracle
 
 Image tags retain dots; native packages use ~dev/~rc and packaging revision 1.
 Backend suffixes belong to the revision; only RPMs also include the platform.
@@ -50,14 +50,21 @@ def validate_source(version: str) -> None:
         raise ValueError(f"Invalid CTA source version: {version}")
 
 
-def build_variant(scheduler: str, oracle: str) -> str:
-    """Resolve the backend label from validated build settings."""
-    oracle = oracle.lower()
-    if scheduler not in {"objectstore", "pgsched"} or oracle not in {"true", "on", "false", "off"}:
-        raise ValueError(f"Invalid scheduler/Oracle configuration: {scheduler}/{oracle}")
-    if oracle in {"true", "on"}:
-        return "pgsched" if scheduler == "pgsched" else ""
-    return "pgall" if scheduler == "pgsched" else "pgcat"
+# The original objectstore build with Oracle support has no suffix.
+BUILD_VARIANTS = {
+    ("objectstore", "oracle"): "",
+    ("objectstore", "postgres"): "pgcat",
+    ("pgsched", "oracle"): "pgsched",
+    ("pgsched", "postgres"): "pgall",
+}
+
+
+def build_variant(scheduler: str, catalogue: str) -> str:
+    """Return the backend suffix shared by image tags and native packages."""
+    try:
+        return BUILD_VARIANTS[scheduler, catalogue]
+    except KeyError as error:
+        raise ValueError(f"Invalid scheduler/catalogue configuration: {scheduler}/{catalogue}") from error
 
 
 def image_version(version: str, platform: str, variant: str) -> str:
@@ -131,7 +138,7 @@ def main() -> None:
         artifact.add_argument("version", help="neutral source version, with optional v prefix; no build suffixes")
         artifact.add_argument("platform", help="target platform, e.g. el9 or debian13")
         artifact.add_argument("scheduler", choices=["objectstore", "pgsched"])
-        artifact.add_argument("oracle", help="Oracle support: true/false or on/off (case-insensitive)")
+        artifact.add_argument("catalogue", choices=["oracle", "postgres"])
     args = parser.parse_args()
     try:
         if args.command == "major":
@@ -142,7 +149,7 @@ def main() -> None:
             validate_source(version)
             if not PLATFORM_RE.fullmatch(args.platform):
                 parser.error(f"Invalid CTA platform: {args.platform}")
-            variant = build_variant(args.scheduler, args.oracle)
+            variant = build_variant(args.scheduler, args.catalogue)
             formatter = image_version if args.command == "image" else native_version
             print(formatter(version, args.platform, variant))
         else:

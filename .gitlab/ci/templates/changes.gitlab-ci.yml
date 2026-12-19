@@ -1,0 +1,130 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+.changes:
+  # CI configuration and tooling
+  lint-config:
+    - ".gitlab-ci.yml"
+    - ".gitlab/ci/lint.gitlab-ci.yml"
+    - ".gitlab/ci/templates/changes.gitlab-ci.yml"
+    - ".gitlab/ci/templates/rules.gitlab-ci.yml"
+
+  source-check-dependencies:
+    - ".python-version"
+    - "pyproject.toml"
+    - "uv.lock"
+
+  # Source code and formatting
+  bash-sources:
+    - "**/*.sh"
+    - "**/*.sh.in"
+    - "**/*.bash-completion"
+    - "packaging/deb/*.postinst"
+
+  cpp-sources:
+    - "**/*.c"
+    - "**/*.h"
+    - "**/*.cc"
+    - "**/*.cpp"
+    - "**/*.cxx"
+    - "**/*.hh"
+    - "**/*.hpp"
+
+  cppcheck-config:
+    - "ci/checks/cppcheck-suppressions.txt"
+
+  clang-format-inputs:
+    - "**/*.json"
+    - ".clang-format"
+    - ".clang-format-ignore"
+
+  python-workspace:
+    - "**/*.py"
+    - "**/pyproject.toml"
+    - "**/pyrightconfig.json"
+    - "**/requirements.txt"
+    - "**/{ruff,.ruff}.toml"
+    - ".gitlab-ci.yml"
+    - ".gitlab/ci/**/*.gitlab-ci.yml"
+    - ".gitmodules"
+    - ".pre-commit-config.yaml"
+    - ".python-version"
+    - "LICENSES/GPL-3.0-or-later.txt"
+    - "docker/pipeline/**/*"
+    - "ci/docs/**/*"
+    - "scripts/project-json/schema.json"
+    - "lib/schemas/cta-proto"
+    - "lib/python/**/*"
+    - "lib/schemas/logging/**/*"
+    - "lib/cpp/cta-version/src/version.cpp.in"
+    - "project.json"
+    - "tools/{cta-cli,cta-udev}/**/*"
+    - "uv.lock"
+
+  rust-sources:
+    - "**/*.rs"
+
+  rust-manifests:
+    - &cargo-manifest "**/Cargo.toml"
+
+  rust-dependencies:
+    - *cargo-manifest
+    - "**/Cargo.lock"
+
+  rust-build-config:
+    - ".cargo/config.toml"
+    - "rust-toolchain.toml"
+
+  rust-format-config:
+    - "rustfmt.toml"
+    - "rust-toolchain.toml"
+
+  rust-test-config:
+    - ".cargo/nextest.toml"
+
+  rust-advisory-config:
+    - "**/deny.toml"
+
+  # Configuration and infrastructure
+  yaml-sources:
+    - ".yamllint"
+    - "**/*.yaml"
+    - "**/*.yml"
+    - "ci/checks/check_gitlab_ci_*.py"
+
+  toml-sources:
+    - "**/*.toml"
+
+  helm-charts:
+    - "ci/orchestration/helm/**/*"
+    - "ci/orchestration/presets/**/*"
+    - "ci/checks/check_charts.sh"
+    - "ci/utils/helm_utils.sh"
+
+  dockerfiles:
+    - "docker/**/*Dockerfile"
+
+  renovate-config:
+    - "renovate.json"
+    - "ci/renovate/check-extraction.mjs"
+    - ".devcontainer/devcontainer.json"
+    - "ci/orchestration/helm/{ci-infra,dcache}/**/*"
+    - "ci/orchestration/presets/infra/telemetry.yaml"
+    - "pyproject.toml"
+
+  # Packaging and integration tests
+  rpm-installation:
+    - "tools/cta-versionlock/**/*"
+    - "tools/cta-udev/**/*"
+    - "project.json"
+    - "packaging/**/*"
+    - "**/CMakeLists.txt"
+    - "cmake/**/*"
+    - "ci/checks/check_installed_layout.sh"
+    - ".gitlab/ci/tests.gitlab-ci.yml"
+
+  gfal2-integration:
+    - "project.json"
+    - "ci/orchestration/helm/eos/**/*"
+    - "ci/orchestration/presets/eos/**/*"
+    - "ci/system_tests/tests/client_gfal_test.py"

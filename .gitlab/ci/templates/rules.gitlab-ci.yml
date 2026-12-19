@@ -1,0 +1,186 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+spec:
+  inputs:
+    analysis:
+      type: string
+    pipeline-type:
+      type: string
+    platform:
+      type: string
+    catalogue-type:
+      type: string
+    custom-cta-image-tag:
+      type: string
+---
+
+# Each entry is one rule. Jobs list them in first-match order.
+.rules:
+  # Pipeline types
+  skip-non-default-pipelines:
+    if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT"'
+    when: never
+
+  on-regression-pipeline:
+    if: '"$[[ inputs.pipeline-type ]]" == "REGR_AGAINST_CTA_BRANCH" || "$[[ inputs.pipeline-type ]]" == "REGR_AGAINST_CTA_VERSION"'
+
+  on-pipeline-image-update:
+    if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+
+  skip-pipeline-image-update:
+    if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+    when: never
+
+  # Build selection
+  skip-cta-build:
+    if: '"$[[ inputs.custom-cta-image-tag ]]" != "" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+    when: never
+
+  skip-documentation-build:
+    if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT" || $CI_PIPELINE_SOURCE == "parent_pipeline"'
+    when: never
+
+  on-sbom-enabled:
+    if: '$ENABLE_SBOM_GENERATION == "true"'
+
+  # Platforms and catalogues
+  skip-debian:
+    if: '"$[[ inputs.platform ]]" == "debian13"'
+    when: never
+
+  skip-non-debian:
+    if: '"$[[ inputs.platform ]]" != "debian13"'
+    when: never
+
+  skip-oracle:
+    if: '"$[[ inputs.catalogue-type ]]" == "oracle"'
+    when: never
+
+  # Sanitizers
+  # Allow ASan jobs to fail until LeakSanitizer can use ptrace on the default runner.
+  allow-address-sanitizer-failure:
+    if: '"$[[ inputs.analysis ]]" == "address" || "$[[ inputs.analysis ]]" == "address,undefined"'
+    allow_failure: true
+
+  # Valgrind only runs during the unit tests, so we can still run the system tests automatically.
+  manual-with-sanitizers:
+    if: &with-sanitizers '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
+    when: manual
+    allow_failure: true
+
+  skip-with-sanitizers:
+    if: *with-sanitizers
+    when: never
+
+  # Tags and releases
+  skip-tags:
+    if: $CI_COMMIT_TAG
+    when: never
+
+  skip-prereleases:
+    if: '$CI_COMMIT_TAG =~ /\.(dev|rc)[1-9][0-9]*$/'
+    when: never
+
+  on-tag:
+    if: $CI_COMMIT_TAG
+
+  always-on-tag:
+    if: $CI_COMMIT_TAG
+    when: always
+
+  manual-on-tag:
+    if: $CI_COMMIT_TAG
+    when: manual
+    allow_failure: true
+
+  on-tag-in-default-pipeline:
+    if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+
+  always-on-release-tag:
+    if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT" && "$[[ inputs.platform ]]" != "debian13"'
+    when: always
+
+  # Branches
+  on-tag-or-default-branch:
+    if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+  always-on-default-branch:
+    if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    when: always
+
+  on-default-branch-push: &on-default-branch-push
+    if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+  skip-default-branch-push:
+    <<: *on-default-branch-push
+    when: never
+
+  # Merge requests
+  on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
+  always-on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    when: always
+
+  # If an MR only changes README.md, leave the build manual. If it also changes a .cpp file, build automatically.
+  # We exclude docs so we don't have to update this rule every time we add a new source directory.
+  # changes:regexp requires GitLab 19.2 or later.
+  on-merge-request-with-code-changes:
+    if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    changes:
+      regexp: '(?m)\A(?!docs/|ci/docs/|.*\.(?i:md|markdown)\z)'
+
+  manual-on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    when: manual
+    allow_failure: true
+
+  manual-on-merge-request-or-branch:
+    if: '$CI_MERGE_REQUEST_ID || $CI_COMMIT_BRANCH'
+    when: manual
+    allow_failure: true
+
+  # Scheduled and web pipelines
+  skip-scheduled-branches:
+    if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH'
+    when: never
+
+  on-schedule:
+    if: $CI_PIPELINE_SOURCE == "schedule"
+
+  on-web-pipeline:
+    if: '$CI_PIPELINE_SOURCE == "web"'
+
+  # File changes
+  on-python-changes:
+    changes: !reference [.changes, python-workspace]
+
+  always-on-cpp-sources:
+    changes: !reference [.changes, cpp-sources]
+    when: always
+
+  always-on-rust-sources:
+    changes: !reference [.changes, rust-sources]
+    when: always
+
+  always-on-rust-dependencies:
+    changes: !reference [.changes, rust-dependencies]
+    when: always
+
+  always-on-source-check-dependencies:
+    changes: !reference [.changes, source-check-dependencies]
+    when: always
+
+  on-lint-config-changes:
+    changes: !reference [.changes, lint-config]
+
+  always-on-lint-config-changes:
+    changes: !reference [.changes, lint-config]
+    when: always
+
+  # Fallback
+  optional-manual:
+    when: manual
+    allow_failure: true

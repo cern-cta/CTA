@@ -5,6 +5,10 @@ spec:
   inputs:
     platform:
       type: string
+    scheduler-type:
+      type: string
+    catalogue-type:
+      type: string
     enable-internal-repos:
       type: boolean
 ---
@@ -22,7 +26,7 @@ spec:
     GIT_SUBMODULE_STRATEGY: "none"
     REGISTRIES_CONFIG_PATH: "${CI_PROJECT_DIR}/docker/registries.conf"
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     # Configure storage. See https://gitlab.cern.ch/gitlabci-examples/build_docker_image/-/blob/fce98393aab8f3ffca3b8449036ccb02275c8a46/.gitlab-ci.yml#L19
     - mkdir -p "${CONTAINER_STORAGE}" ~/.config/containers
     - |
@@ -47,11 +51,7 @@ spec:
     DEST_REGISTRY_USERNAME: ""
   before_script:
     - !reference [.buildah, before_script]
-    - |
-      if [[ -z "$DEST_REGISTRY_USERNAME" || -z "$DEST_REGISTRY_PASSWORD" ]]; then
-        echo "Destination registry credentials are not configured"
-        exit 1
-      fi
+    - !reference [.scripts, check-destination-registry-credentials]
     - |
       echo "$DEST_REGISTRY_PASSWORD" | buildah login \
         -u "$DEST_REGISTRY_USERNAME" \
@@ -77,15 +77,13 @@ build-cta-images:
     - job: modify-project-json
       optional: true
   rules:
-    - if: '$CUSTOM_CTA_IMAGE_TAG != "" || $PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
-      when: never
+    - !reference [.rules, skip-cta-build]
     # Build the large debug image on demand in merge requests.
     - if: '$TARGET_NAME == "cta-debug" && $CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
       allow_failure: true
     - when: on_success
   variables:
-    PLATFORM: "$[[ inputs.platform ]]"
     # Keep package cache mounts inside the project so GitLab can preserve them.
     BUILDAH_TMPDIR: "${CI_PROJECT_DIR}/.buildah-tmp"
     SBOM_RAW_PATH: ${CI_PROJECT_DIR}/sboms/raw/${TARGET_NAME}.cdx.json
@@ -97,13 +95,13 @@ build-cta-images:
     - 'echo "CTA version: ${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}"'
     - IMAGE_REF="${DOCKER_IMAGE_REGISTRY}/${DOCKER_PIPELINE_REGISTRY_PREFIX}/${TARGET_NAME}:${CTA_IMAGE_TAG}"
     - echo "Building ${TARGET_NAME}"
-    - cd "docker/cta/$PLATFORM" || exit 1
+    - cd "docker/cta/$[[ inputs.platform ]]" || exit 1
     - |
-      case "$PLATFORM" in
+      case "$[[ inputs.platform ]]" in
         el9|el10) PACKAGE_DIRECTORY="RPM/RPMS/x86_64" ;;
         debian13) PACKAGE_DIRECTORY="DEB" ;;
         *)
-          echo "No binary package directory is configured for platform '$PLATFORM'"
+          echo "No binary package directory is configured for platform '$[[ inputs.platform ]]'"
           exit 1
           ;;
       esac
@@ -125,10 +123,10 @@ build-cta-images:
         --file prod.Dockerfile \
         --tag "$IMAGE_REF" \
         --build-context rpm_repos="$CI_PROJECT_DIR/packaging/rpm/repos" \
-        --build-context package_context="$CI_PROJECT_DIR/build/$PLATFORM/$PACKAGE_DIRECTORY" \
+        --build-context package_context="$CI_PROJECT_DIR/build/$[[ inputs.platform ]]/$PACKAGE_DIRECTORY" \
         --build-context python_context="$CI_PROJECT_DIR/build/python" \
         --build-arg ENABLE_INTERNAL_REPOS="$[[ inputs.enable-internal-repos ]]" \
-        --build-arg ENABLE_ORACLE_SUPPORT="$ENABLE_ORACLE_SUPPORT" \
+        --build-arg ENABLE_ORACLE_SUPPORT="$CTA_BUILD_WITH_ORACLE" \
         --build-arg SUPPRESS_BUILD_SERVICE_STDOUT=false \
         "${SBOM_ARGS[@]}" .
     - metrics="${CI_PROJECT_DIR}/image-metrics"
@@ -149,16 +147,7 @@ build-cta-images:
     paths:
       # Cache package mounts only, not temporary images or the overlay storage database.
       - .buildah-tmp/buildah-cache-*/
-  parallel:
-    matrix:
-      - TARGET_NAME: &production-image-targets
-          - cta-taped
-          - cta-rmcd
-          - cta-maintd
-          - cta-admin-api
-          - cta-workflow-api
-          - cta-tools
-      - TARGET_NAME: [cta-debug]
+  parallel: !reference [.matrices, all-cta-images]
 
 # =========================================================================
 #  Build Pipeline Images
@@ -199,7 +188,8 @@ build-pipeline-images-local:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$PIPELINE_TYPE != "DEFAULT" || $CI_PIPELINE_SOURCE != "merge_request_event"'
+    - !reference [.rules, skip-non-default-pipelines]
+    - if: '$CI_PIPELINE_SOURCE != "merge_request_event"'
       when: never
     - changes:
         - .dockerignore
@@ -221,12 +211,10 @@ build-pipeline-images-local:
 build-pipeline-images:
   extends: [.buildah-authenticated, .pipeline-image]
   needs:
-    - job: check-merge-train-duplicate
-      optional: true
     - job: generate-pipeline-images-tag
       artifacts: true
   rules:
-    - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES"'
+    - !reference [.rules, on-pipeline-image-update]
   variables:
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
@@ -271,17 +259,18 @@ check-image-sizes:
     # Depending on the entire matrix would skip this job when cta-debug is manual.
     - job: build-cta-images
       artifacts: true
-      parallel:
-        matrix:
-          - TARGET_NAME: *production-image-targets
+      parallel: !reference [.matrices, production-cta-images]
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: '$CUSTOM_CTA_IMAGE_TAG == "" && $PIPELINE_TYPE != "UPDATE_PIPELINE_IMAGES"'
+    - !reference [.rules, skip-cta-build]
+    - when: on_success
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
     PLATFORM: "$[[ inputs.platform ]]"
+    SCHEDULER_TYPE: "$[[ inputs.scheduler-type ]]"
+    CATALOGUE_TYPE: "$[[ inputs.catalogue-type ]]"
   script:
     - python3 -m ci.report.images
   artifacts:

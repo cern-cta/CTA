@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Ensure every explicit GitLab CI before_script includes the merge-train guard."""
+"""Check that the merge-train guard runs first in the default before_script and its overrides."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from typing import Any
 
 import yaml
 
-GUARD_JOB = ".merge-train-guard"
 # CI files are grouped by stage, as enforced by check_gitlab_ci_single_stage.py.
 # These stages are excluded from merge-train pipelines, so their jobs don't need the guard.
 MERGE_TRAIN_EXCLUDED_STAGES = {"release", "report", "trigger"}
@@ -22,6 +21,9 @@ MERGE_TRAIN_EXCLUDED_STAGES = {"release", "report", "trigger"}
 class Reference:
     job: str
     key: str
+
+
+GUARD = Reference(".scripts", "merge-train-guard")
 
 
 class GitLabLoader(yaml.SafeLoader):
@@ -55,7 +57,7 @@ def load_jobs(files: list[Path]) -> tuple[dict[str, dict[str, Any]], dict[str, P
     # Build one lookup across the root configuration and its includes, mirroring GitLab's merged configuration.
     jobs: dict[str, dict[str, Any]] = {}
     origins: dict[str, Path] = {}
-    ignored = {"default", "image", "include", "services", "spec", "stages", "variables", "workflow"}
+    ignored = {"image", "include", "services", "spec", "stages", "variables", "workflow"}
     for path in files:
         for document in yaml.load_all(path.read_text(), Loader=GitLabLoader):
             if not isinstance(document, dict):
@@ -67,22 +69,21 @@ def load_jobs(files: list[Path]) -> tuple[dict[str, dict[str, Any]], dict[str, P
     return jobs, origins
 
 
-def references_guard(job_name: str, jobs: dict[str, dict[str, Any]], visited: set[str]) -> bool:
-    # Follow before_script references transitively so guarded shared setup templates also satisfy the check.
-    if job_name == GUARD_JOB:
-        return True
-    if job_name in visited:
-        return False
-    visited.add(job_name)
-    before_script = jobs.get(job_name, {}).get("before_script", [])
-    if not isinstance(before_script, list):
-        return False
-    return any(
-        isinstance(command, Reference)
-        and command.key == "before_script"
-        and references_guard(command.job, jobs, visited)
-        for command in before_script
-    )
+def starts_with_guard(job_name: str, jobs: dict[str, dict[str, Any]]) -> bool:
+    # Follow shared setup templates until we reach the first command.
+    visited: set[str] = set()
+    while job_name not in visited:
+        visited.add(job_name)
+        commands = jobs.get(job_name, {}).get("before_script")
+        if not isinstance(commands, list) or not commands:
+            return False
+        first = commands[0]
+        if first == GUARD:
+            return True
+        if not isinstance(first, Reference) or first.key != "before_script":
+            return False
+        job_name = first.job
+    return False
 
 
 def stage_from_file(path: Path) -> str:
@@ -102,13 +103,18 @@ def main() -> int:
         print(f"ERROR: failed to parse GitLab CI: {error}", file=sys.stderr)
         return 2
 
+    # Check the root default even if the entire default section was removed.
+    for path in files:
+        if path.name == ".gitlab-ci.yml":
+            jobs.setdefault("default", {})
+            origins.setdefault("default", path)
+
     errors = [
-        f"{origins[name]}: job '{name}' defines before_script without referencing {GUARD_JOB}"
+        f"{origins[name]}: {name}.before_script must start with !reference [{GUARD.job}, {GUARD.key}]"
         for name, definition in jobs.items()
-        if name != GUARD_JOB
-        and "before_script" in definition
+        if (name == "default" or "before_script" in definition)
         and stage_from_file(origins[name]) not in MERGE_TRAIN_EXCLUDED_STAGES
-        and not references_guard(name, jobs, set())
+        and not starts_with_guard(name, jobs)
     ]
     if errors:
         print("\n".join(errors), file=sys.stderr)

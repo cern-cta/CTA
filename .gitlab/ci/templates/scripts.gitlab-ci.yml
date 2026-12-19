@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+.scripts:
+  # Skip duplicate merge-train jobs before setup starts.
+  # Jobs with their own before_script replace the default, so they must run this guard first.
+  merge-train-guard:
+    - |
+      if [[ "$MERGE_TRAIN_DUPLICATE" == "true" ]]; then
+        echo "Skipping duplicate merge-train workload."
+        exit 0
+      fi
+
+  check-destination-registry-credentials:
+    - |
+      if [[ -z "$DEST_REGISTRY_USERNAME" || -z "$DEST_REGISTRY_PASSWORD" ]]; then
+        echo "Destination registry credentials are not configured"
+        exit 1
+      fi

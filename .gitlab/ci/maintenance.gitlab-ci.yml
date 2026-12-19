@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2025 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+spec:
+  inputs:
+    pipeline-type:
+      type: string
+---
+
+.renovate:
+  interruptible: false
+  stage: maintenance
+  image: $IMAGE_RENOVATE
+  variables:
+    GIT_SUBMODULE_STRATEGY: "none"
+    LOG_LEVEL: "debug"
+    RENOVATE_PLATFORM: "gitlab"
+    RENOVATE_ENDPOINT: "$CI_API_V4_URL"
+    RENOVATE_TOKEN: "$CI_API_TOKEN"
+    GITHUB_COM_TOKEN: "$GITHUB_API_TOKEN"
+    # Scheduled runs use the schedule owner; manual runs use the triggering user.
+    RENOVATE_ASSIGNEES: "$GITLAB_USER_LOGIN"
+    RENOVATE_ONBOARDING: "false"
+    RENOVATE_EXIT_CODE_FOR_ERRORS: "true"
+  script:
+    - renovate "$CI_PROJECT_PATH"
+  resource_group: renovate
+
+update-dependencies:
+  extends: .renovate
+  needs: []
+  rules:
+    - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
+
+update-pipeline-image-version:
+  extends: .renovate
+  needs:
+    - job: generate-pipeline-images-tag
+      artifacts: true
+    - job: build-pipeline-images
+      artifacts: false
+  rules:
+    - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" && $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  variables:
+    RENOVATE_CONFIG_FILE: "$CI_PROJECT_DIR/ci/renovate/pipeline-images.cjs"

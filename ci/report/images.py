@@ -86,7 +86,7 @@ def main() -> int:
         failed = True
     build = {
         "platform": os.environ["PLATFORM"],
-        "backend": build_variant(os.environ["SCHEDULER_TYPE"], os.environ["ENABLE_ORACLE_SUPPORT"]) or "objectstore",
+        "backend": build_variant(os.environ["SCHEDULER_TYPE"], os.environ["CATALOGUE_TYPE"]) or "objectstore",
     }
     result = {"build": build, "commit": os.environ["CI_COMMIT_SHORT_SHA"], "images": images}
     RESULT.write_text(json.dumps(result, indent=2))

@@ -5,7 +5,8 @@ Follow these conventions when adding or changing CI jobs. For running pipelines 
 ## Configuration layout
 
 - Keep pipeline inputs, shared variables, workflow rules, and the stage list in `.gitlab-ci.yml`. Place job definitions in `.gitlab/ci/*.gitlab-ci.yml`.
-- Each job-definition file MUST contain jobs from only one stage. Its filename should describe that group. Reuse an existing stage when it fits the job's purpose.
+- Each stage MUST have a single job-definition file, and each file MUST contain jobs from only one stage.
+  Name the file after the stage or job group. Reuse an existing stage when it fits the job's purpose.
 - Job names MUST use lowercase alphanumeric characters and hyphens (`example-job`). Grouped or generated jobs may use separators such as colons, slashes, or spaces.
 - Group related jobs together, with shared templates before their specializations.
 - Job keys MUST follow the order enforced by `ci/checks/check_gitlab_ci_key_order.py`. Use a nearby job as a starting point; the checker reports the expected order when it finds a mismatch.
@@ -27,7 +28,7 @@ example-job:
     - job: check-merge-train-duplicate
       optional: true
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
     - ./ci/example-setup.sh
   script:
     - ./ci/example-check.sh
@@ -70,6 +71,6 @@ Run the repository's CI convention checks through [Pre-commit Hooks](../tools-an
 pre-commit run gitlab-ci --all-files
 ```
 
-This checks job key order, one stage per file, and preservation of the merge-train guard in explicit `before_script` definitions. The `lint-yaml` CI job runs these same checks alongside YAML linting. These checks do not validate every convention or the complete pipeline behaviour.
+This checks job key order, one file per stage and one stage per file, and preservation of the merge-train guard in explicit `before_script` definitions. The `lint-yaml` CI job runs these same checks alongside YAML linting. These checks do not validate every convention or the complete pipeline behaviour.
 
 For changes to job selection or dependencies, inspect the resulting pipeline for the relevant source and inputs. Confirm that intended jobs are included, dependencies are available, and required checks block on failure.

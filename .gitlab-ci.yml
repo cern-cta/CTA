@@ -12,12 +12,11 @@ spec:
       options:
         - "DEFAULT"
         - "REGR_AGAINST_CTA_BRANCH"
-        - "REGR_AGAINST_CTA_VERSION"
+        - "REGR_AGAINST_CTA_VERSION"  # EOS uses this alias for REGR_AGAINST_CTA_BRANCH.
         - "UPDATE_PIPELINE_IMAGES"
         - "UPDATE_DEPENDENCIES"
       default: "DEFAULT"
 
-    # REGR_AGAINST_CTA_VERSION is retained as a backwards-compatible alias for REGR_AGAINST_CTA_BRANCH.
     custom-cta-image-tag:
       description: |-
         Existing CTA image tag to test instead of building CTA from the selected ref.
@@ -29,7 +28,7 @@ spec:
         Leave empty to build the selected ref for the regression.
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_BRANCH" || $[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_VERSION"'
+        - if: &regression-pipeline '$[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_BRANCH" || $[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_VERSION"'
           default: ""
 
     custom-eos-image-tag:
@@ -42,7 +41,7 @@ spec:
         Leave empty to use the latest EOS release selected by CTA.
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_BRANCH" || $[[ inputs.pipeline-type ]] == "REGR_AGAINST_CTA_VERSION"'
+        - if: *regression-pipeline
           default: ""
 
     # =========================================================================
@@ -52,48 +51,54 @@ spec:
       description: "Platform to build, test, and release on."
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES"'
+        - if: '$[[ inputs.pipeline-type ]] == "DEFAULT"'
           options: ["el9", "el10", "debian13"]
+          default: "el9"
+        # Regression pipelines require Kubernetes system tests.
+        - if: *regression-pipeline
+          options: ["el9", "el10"]
           default: "el9"
 
     scheduler-type:
-      description: "Scheduler implementation to build and test."
+      description: "Scheduler backend to build and test."
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES"'
+        - if: &debian '$[[ inputs.platform ]] == "debian13"'
+          options: ["pgsched"]
+          default: "pgsched"
+        - if: &non-maintenance-pipeline '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES" && $[[ inputs.pipeline-type ]] != "UPDATE_DEPENDENCIES"'
           options: ["pgsched", "objectstore"]
           default: "objectstore"
+
+    catalogue-type:
+      description: "Catalogue backend to build and test. Selecting Oracle adds Oracle support and tests. You can still use the resulting RPMs to run CTA with PostgreSQL."
+      type: string
+      rules:
+        - if: *debian
+          options: ["postgres"]
+          default: "postgres"
+        - if: *non-maintenance-pipeline
+          options: ["oracle", "postgres"]
+          default: "oracle"
 
     compile-with-extra-telemetry:
       description: "Compile with telemetry instrumentation for stress test performance measurements."
       type: boolean
       default: false
 
-    enable-oracle-support:
-      description: "Enable Oracle support."
-      # Boolean values cannot be conditionally hidden yet. See https://gitlab.com/gitlab-org/gitlab/-/issues/587643
-      type: boolean
-      default: true
-
     analysis:
       description: "C/C++ analysis mode: Valgrind or compiler sanitizers."
       type: string
-      options:
-        [
-          "none",
-          "valgrind",
-          "address",
-          "undefined",
-          "address,undefined",
-          "thread",
-        ]
-      default: "none"
+      rules:
+        - if: *non-maintenance-pipeline
+          options: ["none", "valgrind", "address", "undefined", "address,undefined", "thread"]
+          default: "none"
 
     cmake-build-type:
       description: "CMake build type for pipelines that compile CTA packages."
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES"'
+        - if: *non-maintenance-pipeline
           options: ["Release", "Debug", "RelWithDebInfo", "MinSizeRel"]
           default: "RelWithDebInfo"
 
@@ -106,7 +111,7 @@ spec:
       description: "Build generator for pipelines that compile CTA packages."
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES"'
+        - if: *non-maintenance-pipeline
           options: ["Ninja", "Unix Makefiles"]
           default: "Ninja"
 
@@ -122,7 +127,7 @@ spec:
       description: "Admin API authentication used by CTA and EOS."
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES"'
+        - if: *non-maintenance-pipeline
           options: ["jwt", "kerberos"]
           default: "jwt"
 
@@ -130,7 +135,7 @@ spec:
       description: "Workflow API authentication used by CTA and EOS."
       type: string
       rules:
-        - if: '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES"'
+        - if: *non-maintenance-pipeline
           options: ["jwt", "mtls"]
           default: "jwt"
 
@@ -163,16 +168,11 @@ stages:
   - sbom
   - release
   - deploy
+  - maintenance
   - report
   - .post
 
-# User-facing settings are defined as inputs. Internal variables expose their effective values to included templates
-# when workflow rules may override the selected input.
 variables:
-  # Scan Python workspace dependencies through uv.lock; pip-compile cannot resolve workspace sources.
-  # Keep pip resolution for the standalone documentation requirements.
-  DS_PIP_MANIFEST_FILE_NAME_PATTERN: "requirements.txt"
-
   # Pipeline images
   # Updated by the weekly UPDATE_PIPELINE_IMAGES pipeline after every image has been built successfully
   PIPELINE_IMAGE_VERSION: "2026-12-19-16806786"
@@ -198,13 +198,15 @@ variables:
   IMAGE_SBOM_HELPER: "registry.cern.ch/code-scanners/sbom-helper:latest@sha256:7ea6f02ea26320ad1cf4dc48a0a2c58aae619a915654ba85b032c845f08af99d"
   IMAGE_SBOMQS: "${DOCKER_IMAGE_PROXY}/ghcr.io/interlynk-io/sbomqs@sha256:500d5eca9fe4ce3616fdfaed67d877d638b3d52d31ad30bcba6b6cfd4c435767"  # v2.0.11
 
-  # Should be removed as soon as EOS triggers the CTA pipeline with the new inputs instead of legacy variables.
-  PIPELINE_TYPE: "$[[ inputs.pipeline-type ]]"
-  CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"
-  CUSTOM_EOS_IMAGE_TAG: "$[[ inputs.custom-eos-image-tag ]]"
+  PIPELINE_DESCRIPTION: >-
+    $[[ inputs.platform ]] - $[[ inputs.pipeline-type ]] - Scheduler:$[[ inputs.scheduler-type ]] -
+    Catalogue:$[[ inputs.catalogue-type ]] - Analysis:$[[ inputs.analysis ]]
+
+  # Workflow rules can override a variable, but the input is fixed when the pipeline starts.
+  # They force SBOM generation for tags, release branches and push and child pipelines on the default branch.
+  ENABLE_SBOM_GENERATION: "$[[ inputs.enable-sbom-generation ]]"
 
   # Build and runtime defaults
-  ENABLE_SBOM_GENERATION: "$[[ inputs.enable-sbom-generation ]]"
   ENABLE_SCCACHE: "false"
   BUILD_CACHE_POLICY: "pull"
   # Download caches can be reused even when compiler caches are rebuilt on main.
@@ -253,17 +255,6 @@ variables:
   # Include stack traces in UBSan diagnostics; compiler flags make findings fatal.
   UBSAN_OPTIONS: "print_stacktrace=1"
   GTEST_COLOR: "yes"
-  GTEST_REPORT_FILE: "$CI_PROJECT_DIR/test_report.xml"
-  GTEST_OUTPUT: ""
-
-# Quick check that should run in every job so that we can easily skip a pipeline
-.merge-train-guard:
-  before_script:
-    - |
-      if [[ "$MERGE_TRAIN_DUPLICATE" == "true" ]]; then
-        echo "Skipping duplicate merge-train workload."
-        exit 0
-      fi
 
 default:
   image: $IMAGE_PYTHON
@@ -277,105 +268,116 @@ default:
       - runner_interrupted
       - api_failure
   before_script:
-    - !reference [.merge-train-guard, before_script]
+    - !reference [.scripts, merge-train-guard]
 
 workflow:
-  name: "$CI_PIPELINE_SOURCE - $CI_COMMIT_SHORT_SHA - $[[ inputs.platform ]] - $PIPELINE_TYPE - $SCHEDULER_TYPE - Oracle:$ENABLE_ORACLE_SUPPORT - Analysis:$[[ inputs.analysis ]]"
+  name: "$CI_PIPELINE_SOURCE - $CI_COMMIT_SHORT_SHA - $PIPELINE_DESCRIPTION"
   auto_cancel:
     on_new_commit: interruptible
   rules:
-    # Generated documentation is published by the release job itself.
+    # Skip the extra pipeline when the release job pushes the docs to gl-pages
     - if: '$CI_COMMIT_BRANCH == "gl-pages"'
       when: never
-    # Variant children forward their effective scheduler/Oracle configuration.
+    # UPDATE_DEPENDENCIES only runs on the default branch
+    - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
+      when: never
+    # Let Renovate and pipeline image builds finish even if someone pushes another commit
+    - if: &maintenance-pipeline '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
+      auto_cancel:
+        on_new_commit: none
+      variables:
+        PIPELINE_DESCRIPTION: "$[[ inputs.pipeline-type ]]"
+    # Don't interrupt tag pipelines
     - if: $CI_COMMIT_TAG
       auto_cancel:
         on_new_commit: none
       variables:
-        ENABLE_SBOM_GENERATION: "true"
-    # Allow scheduled, manual, and API-triggered maintenance pipelines.
-    - if: '$PIPELINE_TYPE == "UPDATE_PIPELINE_IMAGES" || $PIPELINE_TYPE == "UPDATE_DEPENDENCIES"'
-      auto_cancel:
-        on_new_commit: none
-    # Merge-request pipelines use a branch cache and publish test reports for comparison.
+        ENABLE_SBOM_GENERATION: "true" # always generate SBOMs for releases
+    # Let the MR pipeline and its child pipelines reuse the cache from earlier builds on the same branch
     - if: $CI_PIPELINE_SOURCE == "merge_request_event" || ($CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_ID)
-      changes:
-        compare_to: "refs/heads/$CI_DEFAULT_BRANCH"
-        paths:
-          - "**/*"
       variables:
         ENABLE_SCCACHE: "true"
         BUILD_CACHE_POLICY: "pull-push"
         CARGO_CACHE_POLICY: "pull-push"
         CACHE_BRANCH: "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
-        GTEST_OUTPUT: "xml:$GTEST_REPORT_FILE"
-    # Default-branch push pipelines provide the target-branch test-report baseline.
+    # Refresh the caches that merge requests use for each push to the default branch
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "parent_pipeline")
       auto_cancel:
         on_new_commit: none
       variables:
         ENABLE_SCCACHE: "true"
-        BUILD_CACHE_POLICY: "push" # Ensure clean build and we only rebuild the cache for push events to prevent other pipeline types from screwing with it
+        BUILD_CACHE_POLICY: "push" # Rebuild the compiler cache from scratch
         OS_PACKAGE_CACHE_POLICY: "pull-push"
         CARGO_CACHE_POLICY: "pull-push"
         CACHE_BRANCH: "$CI_COMMIT_BRANCH"
         ENABLE_SBOM_GENERATION: "true"
-        GTEST_OUTPUT: "xml:$GTEST_REPORT_FILE"
-    # Maintenance commits need an exact-commit pipeline before RC/final tagging.
-    - if: '$CI_COMMIT_BRANCH =~ /^release\// && ($CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "parent_pipeline")'
+    # The release procedure checks that the commit has a successful pipeline before tagging it
+    # Start a pipeline when we push to a release branch so we can tag that commit
+    - if: '$CI_COMMIT_BRANCH =~ /^release\//'
       auto_cancel:
         on_new_commit: none
       variables:
         ENABLE_SBOM_GENERATION: "true"
-        GTEST_OUTPUT: "xml:$GTEST_REPORT_FILE"
+    # Don't auto-cancel pipelines on the default branch or pipelines started with a trigger token
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_PIPELINE_SOURCE == "trigger"
       auto_cancel:
         on_new_commit: none
-    # Other feature-branch pushes use merge-request pipelines instead.
+    # Skip pushes to feature branches so we do not run a second pipeline alongside the merge request pipeline
     - if: $CI_PIPELINE_SOURCE != "push"
 
-# Whether a job runs is controlled by two things:
-# - The conditional file include below? The conditional includes are useful for skipping entire stages at once
-# - The rules: section of the job
+# We can't define these in .gitlab/ci/templates/rules.gitlab-ci.yml because GitLab decides which files
+# to include before it reads the rules in those files.
+.include-rules:
+  default-pipeline: &default-pipeline
+    if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+
+  except-dependency-update-pipeline: &except-dependency-update-pipeline
+    if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
+
+  skip-child-pipeline: &skip-child-pipeline
+    if: '$CI_PIPELINE_SOURCE == "parent_pipeline"'
+    when: never
+
+  skip-merge-train: &skip-merge-train
+    if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
+    when: never
+
+  skip-debian: &skip-debian
+    if: '"$[[ inputs.platform ]]" == "debian13"'
+    when: never
+
+# Each stage has its own file. To skip the whole stage, add a rule to its include here.
+# To skip an individual job, add the rule to the job itself.
+# Pass each file the pipeline inputs it uses.
 include:
-  # Choose the scheduler and Oracle settings here because GitLab stops at the first matching workflow rule.
-  # A Debian rule there could skip the rules that configure caching and test reports.
-  # Image-update pipelines have no scheduler input and do not need backend defaults.
-  - local: .gitlab/ci/templates/backend-defaults.gitlab-ci.yml
-    rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
-        when: never
-      - if: '"$[[ inputs.platform ]]" == "debian13"'
+  - local: .gitlab/ci/templates/scripts.gitlab-ci.yml
+  - local: .gitlab/ci/templates/matrices.gitlab-ci.yml
+  - local: .gitlab/ci/templates/changes.gitlab-ci.yml
+  - local: .gitlab/ci/templates/rules.gitlab-ci.yml
     inputs:
-      scheduler-type: pgsched
-      enable-oracle-support: false
-  - local: .gitlab/ci/templates/backend-defaults.gitlab-ci.yml
-    rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
-        when: never
-      - if: '"$[[ inputs.platform ]]" != "debian13"'
-    inputs:
-      scheduler-type: $[[ inputs.scheduler-type ]]
-      enable-oracle-support: $[[ inputs.enable-oracle-support ]]
-  - local: .gitlab/ci/templates/common.gitlab-ci.yml
+      analysis: $[[ inputs.analysis ]]
+      pipeline-type: $[[ inputs.pipeline-type ]]
+      platform: $[[ inputs.platform ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
+      custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
   - local: .gitlab/ci/.pre.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
+      - *except-dependency-update-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
+      custom-eos-image-tag: $[[ inputs.custom-eos-image-tag ]]
   - local: .gitlab/ci/trigger.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+      - *skip-child-pipeline
+      - if: '"$[[ inputs.pipeline-type ]]" != "DEFAULT"'
         when: never
-      - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE != "parent_pipeline"'
-      - if: '"$[[ inputs.platform ]]" == "debian13"'
-        when: never
-      - if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
-        when: never
-      - when: always
+      - *skip-merge-train
+      # A top-level tag still needs the EL9 release variant when started on Debian.
+      - if: $CI_COMMIT_TAG
+      - if: '"$[[ inputs.platform ]]" != "debian13"'
     inputs:
-      pipeline-type: $[[ inputs.pipeline-type ]]
-      custom-eos-image-tag: $[[ inputs.custom-eos-image-tag ]]
       platform: $[[ inputs.platform ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       build-generator: $[[ inputs.build-generator ]]
@@ -383,22 +385,24 @@ include:
       analysis: $[[ inputs.analysis ]]
       enable-sbom-generation: $[[ inputs.enable-sbom-generation ]]
       scheduler-type: $[[ inputs.scheduler-type ]]
-      enable-oracle-support: $[[ inputs.enable-oracle-support ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
       admin-api-authentication: $[[ inputs.admin-api-authentication ]]
       workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
       enable-dcache-tests: $[[ inputs.enable-dcache-tests ]]
       keep-stress-test-namespace: $[[ inputs.keep-stress-test-namespace ]]
+      enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
   - local: .gitlab/ci/lint.gitlab-ci.yml
     rules:
-      - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "parent_pipeline"'
-        when: never
-      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_PIPELINE_IMAGES"'
+      - *skip-child-pipeline
+      - *default-pipeline
   - local: .gitlab/ci/build.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
+      - *except-dependency-update-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       build-generator: $[[ inputs.build-generator ]]
       cmake-build-type: $[[ inputs.cmake-build-type ]]
@@ -406,29 +410,31 @@ include:
       compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
   - local: .gitlab/ci/build-image.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_DEPENDENCIES"'
+      - *except-dependency-update-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
   - local: .gitlab/ci/tests.gitlab-ci.yml
     rules:
-      # Only run tests in the default pipeline
-      - if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+      - *default-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       enable-internal-repos: $[[ inputs.enable-internal-repos ]]
       analysis: $[[ inputs.analysis ]]
   - local: .gitlab/ci/tests-kubernetes.gitlab-ci.yml
     rules:
-      # Debian system tests await a redesign of catalogue-tool access.
-      - if: '"$[[ inputs.platform ]]" == "debian13"'
+      - if: *maintenance-pipeline
         when: never
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
-        when: never
-      - if: '"$[[ inputs.pipeline-type ]]" != "UPDATE_PIPELINE_IMAGES"'
+      # Enable Debian system tests once they can access the catalogue tools.
+      - *skip-debian
+      - when: always
     inputs:
+      scheduler-type: $[[ inputs.scheduler-type ]]
+      catalogue-type: $[[ inputs.catalogue-type ]]
       custom-cta-image-tag: $[[ inputs.custom-cta-image-tag ]]
-      analysis: $[[ inputs.analysis ]]
       admin-api-authentication: $[[ inputs.admin-api-authentication ]]
       workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
       enable-dcache-tests: $[[ inputs.enable-dcache-tests ]]
@@ -436,34 +442,29 @@ include:
       enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
   - local: .gitlab/ci/sbom.gitlab-ci.yml
     rules:
-      # SBOMs are only relevant in the default pipeline
-      - if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+      - *default-pipeline
   - local: .gitlab/ci/release.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.platform ]]" == "debian13"'
-        when: never
-      - if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
-        when: never
-      - if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT"'
+      - *skip-debian
+      - *skip-merge-train
+      - *default-pipeline
     inputs:
       platform: $[[ inputs.platform ]]
   - local: .gitlab/ci/deploy.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.platform ]]" == "debian13"'
-        when: never
-      - if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
-        when: never
-      - if: '"$[[ inputs.pipeline-type ]]" == "DEFAULT" || "$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
+      - *skip-debian
+      - *skip-merge-train
+      - *skip-child-pipeline
+      - *default-pipeline
+  - local: .gitlab/ci/maintenance.gitlab-ci.yml
+    rules:
+      - if: *maintenance-pipeline
+    inputs:
+      pipeline-type: $[[ inputs.pipeline-type ]]
   - local: .gitlab/ci/report.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES"'
-        when: never
-      - if: '$CI_MERGE_REQUEST_EVENT_TYPE == "merge_train"'
-        when: never
-      # Reporting is selected by pipeline source rather than pipeline type, so keep it available to regressions.
-      - when: always
+      - *skip-merge-train
+      - *except-dependency-update-pipeline
   - local: .gitlab/ci/.post.gitlab-ci.yml
     rules:
-      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_DEPENDENCIES" || "$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
-        when: never
-      - when: always
+      - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && "$[[ inputs.pipeline-type ]]" == "DEFAULT"'

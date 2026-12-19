@@ -4,7 +4,7 @@ Use this guide to choose a pipeline, interpret its results, and investigate fail
 
 ## Pipeline design
 
-Each pipeline has a defined purpose and a selected configuration: platform, scheduler, Oracle support, and other inputs. Additional configurations can run as separate child pipelines using the same CI definition with different inputs. This keeps each variant's results and build artifacts identifiable and lets developers request additional coverage when needed.
+Each pipeline has a defined purpose and a selected configuration: platform, scheduler, catalogue and other inputs. Additional configurations can run as separate child pipelines using the same CI definition with different inputs. This keeps each variant's results and build artifacts identifiable and lets developers request additional coverage when needed.
 
 Pipeline types select the workflow, such as normal validation, dependency regression testing, or pipeline-image updates. They are distinct from build variants: a PostgreSQL scheduler child pipeline can still use the `DEFAULT` type.
 
@@ -33,7 +33,7 @@ Ordinary feature-branch pushes do not create push pipelines. Use the branch’s 
 | `DEFAULT` | Validate the selected revision with the configured builds and tests. |
 | `REGR_AGAINST_CTA_BRANCH` | Test a dependency combination, either building CTA from the selected revision or using an existing CTA image. |
 | `REGR_AGAINST_CTA_VERSION` | Compatibility alias for `REGR_AGAINST_CTA_BRANCH`; use the latter for new runs. |
-| `UPDATE_DEPENDENCIES` | Propose upstream dependency updates using Renovate. |
+| `UPDATE_DEPENDENCIES` | Run Renovate on the default branch to propose upstream dependency updates. |
 | `UPDATE_PIPELINE_IMAGES` | Rebuild the images used to execute CI jobs and propose updated image tags. See [CI Maintenance](../../../contributing/maintainers/ci-maintenance.md#weekly-pipeline-image-updates). |
 
 For a regression pipeline, the main inputs are:
@@ -41,11 +41,13 @@ For a regression pipeline, the main inputs are:
 - `custom-cta-image-tag`: use an existing CTA image instead of building the selected Git revision. Leave empty to build that revision.
 - `custom-eos-image-tag`: select the EOS image to test.
 
-Debian 13 automatically selects the PostgreSQL scheduler and catalogue.
-Debian Kubernetes system tests are currently skipped, including in regression pipelines, pending a redesign of catalogue-tool access.
+Use `scheduler-type` and `catalogue-type` to select the backends for system tests.
+Choosing `oracle` adds Oracle catalogue support and Oracle unit tests while keeping PostgreSQL support and unit tests.
+Debian 13 requires `scheduler-type: pgsched` and `catalogue-type: postgres` and selects both automatically.
+Regression pipelines require Kubernetes system tests, which currently run only on EL9 and EL10.
 Automatic EOS selection uses an EL9 image independently of the CTA platform; an explicit EOS image tag is used unchanged.
 
-Use the input descriptions in the pipeline form for supported formats and defaults. Select compatible scheduler and Oracle settings for the chosen images. The selected Git revision still determines the pipeline configuration and test code.
+Use the input descriptions in the pipeline form for supported formats and defaults. Select compatible scheduler and catalogue settings for the chosen images. The selected Git revision still determines the pipeline configuration and test code.
 
 [Scheduled pipelines](https://gitlab.cern.ch/cta/CTA/-/pipeline_schedules) provide additional periodic coverage; investigate their failures even when the MR pipeline passed. Schedule administration and pinned CI-image updates are covered in [CI Maintenance](../../../contributing/maintainers/ci-maintenance.md).
 
