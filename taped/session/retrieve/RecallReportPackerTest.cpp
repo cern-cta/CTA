@@ -269,7 +269,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedAccumula
   cta::tape::daemon::RecallReportPacker rrp(&retrieveMount, lc, rrpTracker);
   rrp.startThreads();
 
-  // 3 failed jobs — well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
+  // 3 failed jobs, well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::RetrieveJob> job(new MockRetrieveJobWithPrepare(retrieveMount));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -331,7 +331,7 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
   cta::tape::daemon::RecallReportPacker rrp(&retrieveMount, lc, rrpTracker);
   rrp.startThreads();
 
-  // 3 failures — below FAILED_JOBS_BATCH_MAX (600), so no batch-size flush mid-session
+  // 3 failures, below FAILED_JOBS_BATCH_MAX (600), so no batch-size flush mid-session
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::RetrieveJob> job(new MockRetrieveJobWithPrepare(retrieveMount));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -364,11 +364,10 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
 
 // --- Real (unmocked) RetrieveMount batch-wrapper coverage ---
 //
-// All the pgsched tests above exercise RecallReportPacker's accumulation logic through
-// MockRetrieveMountWithBatch, which overrides cta::RetrieveMount::failTransferBatch() directly, so
-// so the real unwrap-and-delegate body of that method (scheduler/RetrieveMount.cpp) never
-// actually runs under test. The test below constructs a real cta::RetrieveMount wrapping a
-// minimal fake SchedulerDatabase::RetrieveMount to close that gap.
+// The pgsched tests above go through MockRetrieveMountWithBatch, which overrides
+// cta::RetrieveMount::failTransferBatch() itself, so the real unwrap-and-delegate body in
+// scheduler/RetrieveMount.cpp never runs. The tests below wrap a minimal fake
+// SchedulerDatabase::RetrieveMount in a real cta::RetrieveMount to cover it.
 
 // Minimal SchedulerDatabase::RetrieveJob fake: records prepareFailTransfer() calls, nothing else.
 class FakeSchedDbRetrieveJob : public cta::SchedulerDatabase::RetrieveJob {

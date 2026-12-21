@@ -80,9 +80,9 @@ ArchiveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested, 
           tapeFile.fSeq = ++nbFilesCurrentlyOnTape;
           tapeFile.blockId = maxBlockId;
         }
-        // Create/refresh the dead-mount heartbeat in the SAME transaction as the dispatch. A crash
-        // between the move and a separate heartbeat write would otherwise leave active rows whose
-        // mount has no discovery record, so dead-mount cleanup could never find them.
+        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash between
+        // the move and a separate heartbeat write would leave active rows whose mount has no
+        // discovery record, which the dead-mount cleanup could never find.
         postgres::updateMountQueueLastFetch(txn,
                                             mountInfo.mountId,
                                             true /* isActive */,
@@ -238,9 +238,10 @@ void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDat
              "In ArchiveMount::setJobBatchTransferred(): Finished ArchiveJobQueueRow::updateJobStatus() for "
              "the job list provided.");
     }
-    // Refresh the dead-mount heartbeat in THIS transaction (reusing its connection, and self-throttled
-    // server-side by updateMountQueueLastFetch()'s 5s ON CONFLICT guard): a reporting-only mount must
-    // stay discoverable, and opening a second transaction here could self-block a small pool.
+    // Refresh the dead-mount heartbeat in this transaction, on its connection: a mount that only
+    // reports has to stay discoverable, and a second transaction here could exhaust a small pool.
+    // updateMountQueueLastFetch() throttles the write server-side with a 5 second ON CONFLICT
+    // guard.
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,
@@ -296,8 +297,7 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
       .add("updatedRows", nrows)
       .add("jobListSize", jobIDsList.size())
       .log(log::INFO, "In ArchiveMount::updateRepackJobSuccess(): Finished DB report for job list provided.");
-    // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
-    // throttle); see setJobBatchTransferred().
+    // Refresh the dead-mount heartbeat in this transaction; see setJobBatchTransferred().
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,

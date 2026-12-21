@@ -322,11 +322,11 @@ TEST_P(RelationalDBTest, archiveMultiCopySuccessParksThenFailingSiblingSweepsBot
   }
 }
 
-// ArchiveJobQueueRow::requeueJobBatch(), used by TapeWriteSingleThread::
-// requeueUnprocessedTasks() after a session-level abort, and by MigrationReportPacker::
-// ReportLastBatchError::execute(): must not resurrect a row a sibling has already collaterally
-// settled via failTransferBatchExceedRetries()'s ARCHIVE_REQUEST_ID-wide UPDATE Its STATUS guard rejects a requeue for a row
-// that is no longer at the active-transfer status the caller's stale in-memory job list assumed.
+// ArchiveJobQueueRow::requeueJobBatch() runs after a session-level abort, from
+// TapeWriteSingleThread::requeueUnprocessedTasks() and MigrationReportPacker::
+// ReportLastBatchError::execute(). It must not resurrect a row that a sibling already settled
+// through failTransferBatchExceedRetries()'s request-wide UPDATE, which is what its STATUS guard
+// is for: the caller's in-memory job list can be stale by then.
 TEST_P(RelationalDBTest, archiveMultiCopyCrashRequeueCannotResurrectACollaterallyFailedSibling) {
   using namespace cta;
 
@@ -677,11 +677,11 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
     ASSERT_EQ(1u, rset.columnUint64("CNT"));
   }
 
-  // Copy B's EOS report keeps failing until its report-retry budget (0) is immediately exceeded:
-  // the sibling (copy A) is already gone by now. prepareFailReport() is called first, exactly as
-  // Scheduler::reportArchiveJobsBatch() does before failArchiveJobBatchReport() in production: it
-  // records the report failure in REPORT_FAILURE_LOG, so the row carries a real log by the time
-  // the batch write runs (a freshly fetched row's REPORT_FAILURE_LOG is the schema default '').
+  // Copy B's EOS report fails with a report-retry budget of 0, so it is out of retries at once,
+  // and its sibling A is already gone. prepareFailReport() runs first, as
+  // Scheduler::reportArchiveJobsBatch() does before failArchiveJobBatchReport(), so the row
+  // carries a real REPORT_FAILURE_LOG by the time the batch write runs instead of the schema
+  // default ''.
   reportBatch.back()->prepareFailReport("simulated EOS report failure for copy B");
   std::vector<SchedulerDatabase::ArchiveJob*> batchB {reportBatch.back().get()};
   db.failArchiveJobBatchReport(batchB, lc);
@@ -705,11 +705,11 @@ TEST_P(RelationalDBTest, archiveMultiCopyReportExceedRetriesDoesNotParkOnceGroup
 // second ArchiveJob for an already-settled JOB_ID, and ArchiveRdbJob can only be built from a
 // fetched row, which getNextJobBatch() will no longer return once the status has moved on.
 
-// failReportBatchExceedRetries()'s group-wide UPDATE expands to every sibling, so it must lock the
-// group in the canonical (ARCHIVE_REQUEST_ID, JOB_ID) order or deadlock against a concurrent
-// settlement holding the lower JOB_ID. Connection 1 holds the HIGHER sibling; once the worker
-// blocks there, a NOWAIT probe of the LOWER one must fail, proving the worker already took it.
-// Sorting the caller's list cannot give this: the expansion locks rows that are not in the input.
+// failReportBatchExceedRetries()'s UPDATE expands to every sibling, so it has to lock the group
+// in the canonical (ARCHIVE_REQUEST_ID, JOB_ID) order or deadlock against a concurrent settlement
+// holding the lower JOB_ID. Connection 1 holds the higher sibling; once the worker blocks on it,
+// a NOWAIT probe of the lower one must fail, which proves the worker took that one first. Sorting
+// the caller's list cannot achieve this: the expansion locks rows the input never named.
 TEST_P(RelationalDBTest, archiveReportExceedRetriesLocksTheGroupInCanonicalOrder) {
   using namespace cta;
 

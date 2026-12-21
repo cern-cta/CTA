@@ -256,8 +256,8 @@ private:
 #ifdef CTA_PGSCHED
   static constexpr size_t FAILED_JOBS_BATCH_MAX = 600;
 
-  // Accumulator for prepareFailTransfer()'d jobs. Worker-thread only (no lock needed);
-  // WorkerThread::run()'s exit path flushes it on every way out of the main loop.
+  // Jobs already prepared by prepareFailTransfer(), waiting for their batch. Worker thread only,
+  // so no lock; WorkerThread::run() flushes it on every way out of the main loop.
   std::vector<std::unique_ptr<cta::ArchiveJob>> m_failedArchiveJobs;
 
   void flushFailedJobs(cta::log::LogContext& lc);

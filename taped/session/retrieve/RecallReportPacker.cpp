@@ -67,9 +67,9 @@ RecallReportPacker::RecallReportPacker(cta::RetrieveMount* retrieveMount,
 RecallReportPacker::~RecallReportPacker() {
   cta::threading::MutexLocker ml(m_producterProtection);
 #ifdef CTA_PGSCHED
-  // Anything still accumulated here was lost: the caller must waitThread() before destruction,
-  // and WorkerThread::run()'s exit path flushes m_failedRetrieveJobs before returning. Logged
-  // only: flushing from here would need the join this destructor must not do.
+  // Anything still here is lost: the caller waits for the thread before destroying this, and
+  // WorkerThread::run() flushes m_failedRetrieveJobs on its way out. Only logged, because flushing
+  // would need the join a destructor must not do.
   try {
     if (!m_failedRetrieveJobs.empty()) {
       cta::log::ScopedParamContainer(m_lc)
@@ -372,9 +372,9 @@ void RecallReportPacker::WorkerThread::run() {
   }
 
 #ifdef CTA_PGSCHED
-  // Exit-path flush: a no-op after a normal end-of-session (both end-of-session reports already
-  // flush), but covers any exit that skips them, still on the worker thread with m_retrieveMount
-  // valid, so the accumulator is not silently dropped.
+  // Does nothing after a normal end of session, since both end-of-session reports flush, but it
+  // covers every exit that skips them. Still on the worker thread, with m_retrieveMount alive, so
+  // the accumulator is not dropped in silence.
   try {
     m_parent.flushFailedJobs(m_parent.m_lc);
   } catch (...) {
@@ -383,9 +383,8 @@ void RecallReportPacker::WorkerThread::run() {
                       "failed jobs will be rescued by GC.");
   }
 
-  // No pin release here, unlike MigrationReportPacker: a retrieve requeue records its mount only
-  // as bookkeeping, and claims are governed by the VID, so the next mount of this tape picks up
-  // whatever the flush above requeued.
+  // Nothing to hand over, unlike MigrationReportPacker: a retrieve requeue leaves MOUNT_ID empty,
+  // so the next mount of this VID claims the row straight away.
 #endif
 
   // Drain the fifo in case we got an exception
@@ -449,8 +448,8 @@ bool RecallReportPacker::completionHasDiagnostics() {
 void RecallReportPacker::fullCheckAndFinishAsyncExecute() {
   m_retrieveMount->setJobBatchTransferred(m_successfulRetrieveJobs, m_lc);
 #ifdef CTA_PGSCHED
-  // Piggyback: flush accumulated failed jobs whenever successes flush. Failures arriving after
-  // the last success flush are held until the (guaranteed) end-of-session flush.
+  // Flush the accumulated failures whenever successes flush. Any that arrive later wait for the
+  // end-of-session flush.
   flushFailedJobs(m_lc);
 #endif
 }

@@ -213,8 +213,8 @@ void cta::ArchiveMount::failTransferBatch(std::vector<std::unique_ptr<cta::Archi
 }
 
 namespace {
-// Drains the queue, applies prepare() to each job and hands the raw pointers to submit().
-// Ownership stays alive in a local vector for the duration of the call.
+// Drains the queue, calls prepare() on each job and hands the raw pointers to submit(). The jobs
+// are kept alive in a local vector for the duration of the call.
 template<typename PrepareFn, typename SubmitFn>
 void drainAndSubmitFailedJobs(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
                               PrepareFn prepare,
@@ -375,11 +375,11 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // Reporting to client will be queued if needed and done in another process.
     uint64_t njobs = validatedSuccessfulDBArchiveJobs.size();
 #ifdef CTA_PGSCHED
-    // The catalogue write above succeeded; only this scheduler-DB bookkeeping write can still
-    // fail. Retry it in place to ride out a transient DB blip; the delays stay short because the
-    // report worker waits while the session still publishes Unmounting under
-    // mounts.unmount_timeout_secs, and giving up costs bookkeeping, never the file (docs: pgsched
-    // failure-handling.md, "Retrying the write before falling back").
+    // The catalogue write above succeeded, so only this scheduler-DB bookkeeping write can still
+    // fail, and the usual cause is a transient database problem: retry it in place. The delays
+    // stay short because the report worker only waits while the session publishes Unmounting,
+    // bounded by mounts.unmount_timeout_secs, and giving up costs bookkeeping rather than the
+    // file (docs: pgsched failure-handling.md, "Retrying the write before falling back").
     //
     // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
     cta::utils::retryWithBackoff(

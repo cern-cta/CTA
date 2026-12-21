@@ -342,7 +342,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerFailure) 
   ASSERT_NE(std::string::npos, temp.find(error_msg));
   ASSERT_EQ(1, tam.completes);
 #ifndef CTA_PGSCHED
-  // In pgsched mode, transferFailed() is never called — the packer
+  // In pgsched mode, transferFailed() is never called: the packer
   // accumulates jobs and delegates to failTransferBatch() instead.
   ASSERT_EQ(1, job3failures);
 #endif
@@ -589,7 +589,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedAc
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // 3 failed jobs — well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
+  // 3 failed jobs, well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
     const cta::exception::Exception ex("failure " + std::to_string(i));
@@ -656,7 +656,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedEn
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // 3 failed jobs, no reportFlush at all — failures must be flushed by reportEndOfSession.
+  // 3 failed jobs and no reportFlush at all, so reportEndOfSession has to flush them.
   // This verifies the guarantee: even if the tape drive never produces a flush event
   // (e.g. the session aborts before any tape block is committed), failures are not lost.
   for (int i = 0; i < 3; i++) {
@@ -686,7 +686,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSu
   mrp.startThreads();
 
   // Realistic scenario: 3 successful jobs and 3 failed jobs are all reported before the tape
-  // block flush. In pgsched mode, individual file failures are soft — the session continues and
+  // block flush. In pgsched mode, a file failure is soft: the session continues and
   // the successful jobs must still be committed to the catalogue alongside the failure batch.
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
@@ -729,7 +729,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // 3 skipped jobs — below FAILED_JOBS_BATCH_MAX, so no mid-session flush.
+  // 3 skipped jobs, below FAILED_JOBS_BATCH_MAX, so no mid-session flush.
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
     auto& raw = static_cast<MockArchiveJobWithPrepare&>(*job);
@@ -808,7 +808,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // Queue a completed job, then flush — reportJobsBatchTransferred will throw.
+  // Queue a completed job, then flush: reportJobsBatchTransferred will throw.
   std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
   mrp.reportCompletedJob(std::move(job), lc);
 
@@ -908,7 +908,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
   const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
   mrp.reportFailedJob(std::move(failedJob), ex, lc, failure);
 
-  // One pending successful job — reportJobsBatchTransferred will throw for it,
+  // One pending successful job, for which reportJobsBatchTransferred will throw,
   // but the exception must be absorbed in the error-recovery path.
   std::unique_ptr<cta::ArchiveJob> successJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
   mrp.reportCompletedJob(std::move(successJob), lc);
@@ -933,11 +933,10 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
 
 // --- Real (unmocked) ArchiveMount batch-wrapper coverage ---
 //
-// All the pgsched tests above exercise MigrationReportPacker's accumulation logic through mocks
-// (MockArchiveMountWithBatch) that override cta::ArchiveMount::failTransferBatch()/
-// failReportBatch() directly, which means the real unwrap-and-delegate bodies of those methods
-// (scheduler/ArchiveMount.cpp) never actually run under test. The tests below construct a real
-// cta::ArchiveMount wrapping a minimal fake SchedulerDatabase::ArchiveMount to close that gap.
+// The pgsched tests above go through MockArchiveMountWithBatch, which overrides
+// cta::ArchiveMount::failTransferBatch() and failReportBatch() itself, so the real
+// unwrap-and-delegate bodies in scheduler/ArchiveMount.cpp never run. The tests below wrap a
+// minimal fake SchedulerDatabase::ArchiveMount in a real cta::ArchiveMount to cover them.
 
 // Minimal SchedulerDatabase::ArchiveJob fake: records prepareFailTransfer()/prepareFailReport()
 // calls (count and the failure reason passed), nothing else.
@@ -972,12 +971,11 @@ public:
   bool releaseToPool() override { return false; }
 };
 
-// Minimal SchedulerDatabase::ArchiveMount fake: records exactly what failTransferBatch()/
-// failReportBatch() receive: call count, the raw pointers in order, and a per-job snapshot of
-// the prepare counters/reason taken AT CALL TIME. The snapshot is what tests must assert against:
-// cta::ArchiveMount's queue overloads own their jobs and destroy them on return, so a test's own
-// raw pointers into those jobs dangle by assertion time (the pointer VALUES may still be compared
-// for identity, but never dereferenced).
+// Minimal SchedulerDatabase::ArchiveMount fake. It records what failTransferBatch() and
+// failReportBatch() receive: the call count, the raw pointers in order, and a snapshot of each
+// job's prepare counters and reason taken at call time. Assert against the snapshot: the queue
+// overloads of cta::ArchiveMount own their jobs and destroy them on return, so a test's own
+// pointers into them dangle by assertion time and may only be compared, never dereferenced.
 class FakeSchedDbArchiveMount : public cta::SchedulerDatabase::ArchiveMount {
 public:
   struct JobSnapshot {

@@ -81,9 +81,9 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
           retVector.emplace_back(std::move(job));
           retVector.back()->initialize(queuedJobs, m_isRepack);
         }
-        // Create/refresh the dead-mount heartbeat in the SAME transaction as the dispatch. A crash
-        // between the move and a separate heartbeat write would otherwise leave active rows whose
-        // mount has no discovery record, so dead-mount cleanup could never find them.
+        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash between
+        // the move and a separate heartbeat write would leave active rows whose mount has no
+        // discovery record, which the dead-mount cleanup could never find.
         postgres::updateMountQueueLastFetch(txn,
                                             mountInfo.mountId,
                                             true /* isActive */,
@@ -212,11 +212,11 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
       uint64_t nrows = schedulerdb::postgres::RetrieveJobQueueRow::updateJobStatus(txn, newStatus, jobIDs, m_isRepack);
 
       if (nrows != jobIDs.size()) {
-        // Some jobs can legitimately be gone by now (cancelled or deleted, e.g. by a repack
-        // cancellation whose cascade removed the queue rows), so the mismatch is logged and
-        // otherwise ignored: the rows that WERE updated are genuine successes and must still
-        // commit below. An early return here would hand the whole batch to ~Transaction()'s
-        // rollback, un-reporting every success in it and leaving the rows to the dead-mount GC.
+        // Some jobs are legitimately gone by now, cancelled or deleted, for instance by a repack
+        // cancellation whose cascade removed the queue rows, so the mismatch is only logged. The
+        // rows that did update are genuine successes and still have to commit: returning early
+        // would roll the whole batch back, un-reporting them and leaving them to the dead-mount
+        // collector.
         log::ScopedParamContainer(lc)
           .add("updatedRows", nrows)
           .add("jobListSize", jobIDs.size())
@@ -225,8 +225,8 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
                "In RetrieveMount::updateRetrieveJobStatusWrapper(): Failed to update all jobs to target status. "
                "Could be due to previous job cancellation.");
       }
-      // Refresh the dead-mount heartbeat in THIS transaction (reused connection, server-side 5s
-      // throttle) so a reporting-only mount stays discoverable; see ArchiveMount's equivalent.
+      // Refresh the dead-mount heartbeat in this transaction, so a mount that only reports stays
+      // discoverable; see ArchiveMount's equivalent.
       postgres::updateMountQueueLastFetch(
         txn,
         mountInfo.mountId,

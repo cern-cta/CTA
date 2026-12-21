@@ -680,9 +680,9 @@ TEST_P(SchedulerDatabaseTest, popAndRequeueArchiveRequests) {
   //failing the jobs should requeue them
   for (auto& aj : ajb) {
 #ifdef CTA_PGSCHED
-    // Under pgsched, failTransfer() is a throwing stub (production code never calls it - see
-    // ArchiveRdbJob::failTransfer()); the live equivalent is prepareFailTransfer() +
-    // ArchiveMount::failTransferBatch(), exactly as MigrationReportPacker uses.
+    // Under pgsched, failTransfer() is a throwing stub that production code never calls (see
+    // ArchiveRdbJob::failTransfer()). The live equivalent is prepareFailTransfer() plus
+    // ArchiveMount::failTransferBatch(), the pair MigrationReportPacker uses.
     aj->prepareFailTransfer("test");
     std::vector<cta::SchedulerDatabase::ArchiveJob*> failBatch {aj.get()};
     am->failTransferBatch(failBatch, lc);

@@ -433,9 +433,9 @@ void RelationalDB::failArchiveJobBatchReport(std::vector<SchedulerDatabase::Arch
     return;
   }
 
-  // Archive jobs reaching this point were fetched by getNextArchiveJobsToReportBatch(), which
-  // only ever returns user jobs (repack reporting never goes through disk/EOS reporting), no
-  // isRepack bucketing needed here, unlike ArchiveMount::failReportBatch().
+  // No isRepack split either, unlike ArchiveMount::failReportBatch():
+  // getNextArchiveJobsToReportBatch() returns user jobs only, since repack never reports to a
+  // disk system.
   std::vector<schedulerdb::postgres::ArchiveJobQueueRow*> exceed, requeue;
   for (auto* dbJob : batch) {
     auto* rdbJob = dynamic_cast<schedulerdb::ArchiveRdbJob*>(dbJob);
@@ -470,13 +470,10 @@ void RelationalDB::failArchiveJobBatchReport(std::vector<SchedulerDatabase::Arch
   }
 }
 
-// Never reaches a repack job: the only feed for this batch is
-// Scheduler::reportRetrieveJobsBatch(), via RelationalDB::getNextRetrieveJobsToReportBatch(),
-// which selects only RJS_ToReportToUser{Success,Failure} and constructs every RetrieveRdbJob
-// with isRepack=false unconditionally. Repack retrieve failures are tracked separately, by
-// RelationalDB::getNextFailedRetrieveRepackReportBatch(): aggregate FILE_COUNT/FILE_BYTES
-// counters there, not per-job FAILURE_LOG text, so this function's duplication fix above does
-// not apply to repack at all. No isRepack split here on purpose; see the two functions above.
+// No isRepack split, because no repack job reaches this batch: its only feed is
+// getNextRetrieveJobsToReportBatch(), which selects RJS_ToReportToUser{Success,Failure} and builds
+// every job with isRepack=false. A repack retrieve failure is counted instead, in
+// getNextFailedRetrieveRepackReportBatch()'s FILE_COUNT/FILE_BYTES totals.
 void RelationalDB::failRetrieveJobBatchReport(std::vector<SchedulerDatabase::RetrieveJob*>& batch,
                                               log::LogContext& lc) {
   if (batch.empty()) {

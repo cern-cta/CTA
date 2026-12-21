@@ -2425,11 +2425,11 @@ TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
 
   disk::DiskReporterFactory factory;
 
-  // First report attempt: both jobs' disk reporter fails to launch. reportArchiveJobsBatch()
-  // must not propagate the failure, and - since totalReportRetries=1 is under the default
-  // maxReportRetries=2 (schedulerdb::ArchiveRequest::REPORT_RETRIES) - both jobs must come back
-  // requeued for another report attempt, not yet in the failed queue. This is the "under budget"
-  // bucket of ArchiveJobQueueRow::failReportBatchRequeue().
+  // First report attempt: both jobs' disk reporter fails to launch. reportArchiveJobsBatch() must
+  // not propagate the failure, and with totalReportRetries=1 under the default maxReportRetries=2
+  // (schedulerdb::ArchiveRequest::REPORT_RETRIES) both jobs must come back requeued for another
+  // attempt rather than land in the failed queue. That is the "under budget" bucket of
+  // ArchiveJobQueueRow::failReportBatchRequeue().
   {
     auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
     ASSERT_EQ(2u, jobsToReport.size());
@@ -2437,15 +2437,15 @@ TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
     utils::Timer t;
     EXPECT_NO_THROW(scheduler.reportArchiveJobsBatch(jobsToReport, factory, timings, t, lc));
   }
-  // Not failed yet. The requeue itself is proven by the second attempt's fetch below - a fetch
-  // here would FLAG the jobs (IS_REPORTING = TRUE) and discard them, starving that second fetch.
+  // Not failed yet. The second attempt's fetch below is what proves the requeue: fetching here
+  // would flag the jobs (IS_REPORTING = TRUE) and discard them, starving that fetch.
   ASSERT_EQ(0u, scheduler.getArchiveJobsFailedSummary(lc).totalFiles);
 
   // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
   // "under budget" requeue; then totalReportRetries reaches 2 == maxReportRetries for both jobs
-  // within the SAME batched call - the "exceeded" bucket of
-  // ArchiveJobQueueRow::failReportBatchExceedRetries() - moving both to ARCHIVE_FAILED_QUEUE
-  // together, confirming the batch call (not per-job reportFailed()) handled them.
+  // within one batched call, the "exceeded" bucket of
+  // ArchiveJobQueueRow::failReportBatchExceedRetries(), which moves both to ARCHIVE_FAILED_QUEUE
+  // together and so confirms the batch call handled them rather than per-job reportFailed().
   {
     auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
     ASSERT_EQ(2u, jobsToReport.size());
@@ -2459,8 +2459,8 @@ TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
 
 // Retrieve-side mirror of archive_report_failure_batch_pgsched above: exercises
 // Scheduler::reportRetrieveJobsBatch()'s pgsched failure-accumulation path
-// (prepareFailReport() + one batched failRetrieveJobBatchReport() call), which - like the
-// archive side - no other test reaches.
+// (prepareFailReport() plus one batched failRetrieveJobBatchReport() call), which, like the
+// archive side, no other test reaches.
 TEST_P(SchedulerTest, retrieve_report_failure_batch_pgsched) {
   using namespace cta;
 
@@ -2616,8 +2616,8 @@ TEST_P(SchedulerTest, retrieve_report_failure_batch_pgsched) {
     retrieveMount->setJobBatchTransferred(jobQueue, lc);
   }
 
-  // First report attempt: both jobs' disk reporter fails to launch - requeued, not yet failed
-  // ("under budget" bucket, totalReportRetries=1 < default maxReportRetries=2).
+  // First report attempt: both jobs' disk reporter fails to launch, so they are requeued rather
+  // than failed (the "under budget" bucket, totalReportRetries=1 < default maxReportRetries=2).
   {
     auto jobsToReport = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
     ASSERT_EQ(2u, jobsToReport.size());
@@ -2625,13 +2625,13 @@ TEST_P(SchedulerTest, retrieve_report_failure_batch_pgsched) {
     utils::Timer t;
     EXPECT_NO_THROW(scheduler.reportRetrieveJobsBatch(jobsToReport, factory, timings, t, lc));
   }
-  // Not failed yet. The requeue itself is proven by the second attempt's fetch below - a fetch
-  // here would FLAG the jobs (IS_REPORTING = TRUE) and discard them, starving that second fetch.
+  // Not failed yet. The second attempt's fetch below is what proves the requeue: fetching here
+  // would flag the jobs (IS_REPORTING = TRUE) and discard them, starving that fetch.
   ASSERT_EQ(0u, scheduler.getNextRetrieveJobsFailedBatch(10, lc).size());
 
   // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
   // "under budget" requeue; then totalReportRetries reaches 2 == maxReportRetries for both jobs
-  // within the SAME batched call - the "exceeded" bucket - moving both to the failed queue
+  // within one batched call, the "exceeded" bucket, which moves both to the failed queue
   // together.
   {
     auto jobsToReport = scheduler.getNextRetrieveJobsToReportBatch(10, lc);

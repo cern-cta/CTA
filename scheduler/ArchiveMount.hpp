@@ -171,10 +171,10 @@ public:
 
   /**
    * Batch-fail reporting for the DB-level jobs handed back by reportJobsBatchTransferred() on
-   * FailedReportMoveToQueue, once retryWithBackoff() has exhausted its in-place retries: the
-   * tape write and catalogue update succeeded, only the scheduler-DB bookkeeping write failed.
-   * Calls prepareFailReport() on each, then the DB-level failReportBatch(), which buckets on
-   * isRepack / report-retry budget (see failure-handling.md, Note 1). Drains the queue.
+   * FailedReportMoveToQueue, once retryWithBackoff() has spent its in-place retries: the tape
+   * write and the catalogue update succeeded, only the scheduler-DB bookkeeping write failed.
+   * Calls prepareFailReport() on each, then the DB-level failReportBatch(), which sorts them by
+   * isRepack and report-retry budget (see failure-handling.md, note 1). Drains the queue.
    */
   void failReportBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
                        const std::string& failureReason,

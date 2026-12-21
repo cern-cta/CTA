@@ -865,10 +865,10 @@ public:
   /**
    * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
    * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
-   * MOUNT_ID records the within-mount-retry owner (retriesWithinMount > 0; set to 0 by
-   * prepareFailTransfer() for new-mount cases, which leaves MOUNT_ID NULL). A claim takes rows of
-   * its VID whose MOUNT_ID is NULL or is the claiming mount itself, so a row still pinned when a
-   * session ends is freed by the dead-mount pending cleanup before another mount can claim it.
+   * MOUNT_ID records the within-mount-retry owner (retriesWithinMount > 0; prepareFailTransfer()
+   * sets it to 0 when the job moves to a new mount, which leaves MOUNT_ID NULL). A claim takes
+   * rows of its VID whose MOUNT_ID is NULL or is the claiming mount itself, so a row still pinned
+   * when the session reports is freed by releaseSameMountRequeues().
    *
    * @param txn      Active transaction
    * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
@@ -880,7 +880,7 @@ public:
 
   // failReportBatchRequeue: batch UPDATE for jobs where report retries are not exhausted.
   // Resets IS_REPORTING=FALSE, updates TOTAL_REPORT_RETRIES and REPORT_FAILURE_LOG.
-  // No table move — job stays in RETRIEVE_ACTIVE_QUEUE for retry.
+  // No table move: the job stays in RETRIEVE_ACTIVE_QUEUE for the retry.
   // No isRepack parameter: this disk/EOS report-failure path never receives a repack job;
   // see RelationalDB::failRetrieveJobBatchReport()'s comment for why.
   static uint64_t failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
