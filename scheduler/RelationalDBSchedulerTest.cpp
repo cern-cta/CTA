@@ -21,6 +21,7 @@
 #include "common/utils/Base64.hpp"
 #include "common/utils/Timer.hpp"
 #include "scheduler/ArchiveMount.hpp"
+#include "scheduler/DiskReport.hpp"
 #include "scheduler/RetrieveMount.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
