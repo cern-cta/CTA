@@ -177,9 +177,6 @@ private:
   /// Require an open cartridge session for tape I/O and position queries.
   VirtualTapeSession& session();
 
-  /// Identify the HDR1 label used to throttle each file transfer.
-  static bool isFileHeader(const void* data, size_t count);
-
   /// Sleep for the remaining file interval; idle time does not accumulate throttle debt.
   static void throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last);
 

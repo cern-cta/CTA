@@ -68,6 +68,7 @@ cta-dev test stress
 ```
 
 The stress preset configures tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
+
 For the scale workload, deploy with all three overrides:
 
 ```bash
@@ -125,11 +126,17 @@ taped:
 
 PVC names use `<infrastructure-release>-virtual-tapes-<library>`, with the library name lowercased and underscores replaced by hyphens.
 Choose library names that remain unique after this conversion.
-Use either `taped.virtualLibraries` or `taped.drives`; `--taped-replicas` and `--one-logical-library` apply only to hardware discovery.
+Use either `taped.virtualLibraries` or `taped.drives`.
+The `create_instance.sh` options `--taped-replicas` and `--one-logical-library` apply only to hardware discovery.
 
-Use a fresh deployment and storage when changing the inventory or drive configuration: initialization requires empty library directories and completed Jobs do not rerun.
-Virtual tapes hold data in memory and save to the PVC on unload; a media type's `persistOnFlush` setting also saves on flush, at the cost of additional I/O.
-Deleting the namespace removes the PVCs; backing storage follows the StorageClass reclaim policy.
+Use a fresh deployment and new storage when you change the inventory or drive configuration.
+The initialisation Job fails if the library's configuration or contents directory already exists.
+
+Virtual drives keep tape data in memory and save changes to the PVC when they unload the tape.
+Set `persistOnFlush` on a media type to save changes on each flush as well.
+
+Deleting the namespace removes the PVCs.
+The reclaim policy of the storage class determines whether Kubernetes retains the backing storage.
 
 ## Service lifecycle tests
 
@@ -154,7 +161,6 @@ cta-dev test lifecycle
 ```
 
 The infrastructure preset provides enough tape capacity and storage for the restart datasets.
-CI selects it automatically for lifecycle tests.
 
 Restart tests require Kubernetes and interrupt services; run them without concurrent transfer tests.
 The SIGTERM check signals the daemon inside its pod and verifies a clean container restart, rather than pod deletion.

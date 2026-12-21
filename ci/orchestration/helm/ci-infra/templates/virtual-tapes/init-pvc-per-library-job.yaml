@@ -55,9 +55,9 @@ spec:
 
               echo "Setting up directory structure and config"
               mkdir -p "$config/tapes" "$contents/slots" "$contents/changer" "$contents/drives"
-              cp "/config/${LIBRARY}.toml" "$config/library.toml"
+              cp "/config/library-${LIBRARY}.toml" "$config/library.toml"
               cp /config/media-types.toml /data/config/media-types.toml
-              
+
               echo "Creating tapes"
               {{- range $library.tapes }}
               for index in $(seq 1 {{ int .count }}); do

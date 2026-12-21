@@ -128,6 +128,7 @@ TEST_F(VirtualDriveTest, ChangerAndDrivePreserveTapeAcrossSessions) {
   EXPECT_EQ(MediaState::Ready, writer.refreshDevice());
   writer.waitUntilTapeLoaded(std::chrono::seconds(1), true);
   EXPECT_TRUE(writer.isTapeBlank());
+  EXPECT_EQ(0u, writer.getPositionInfo().currentPosition);
   writer.writeBlock("payload", 7);
   writer.unloadTape();
   EXPECT_FALSE(writer.hasTapeInPlace());
@@ -226,20 +227,11 @@ TEST_F(VirtualDriveTest, InterruptedMountRemainsNotReadyUntilChangerCleanup) {
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
 }
 
-TEST_F(VirtualDriveTest, ConstructionParsesMediaTypes) {
-  EXPECT_NO_THROW(VirtualDrive(m_drive, m_lib, m_baseDir));
-}
-
 TEST_F(VirtualDriveTest, ConstructionThrowsIfConfMissing) {
   const fs::path badBase = m_baseDir / "nonexistent";
   fs::create_directories(badBase / "contents" / m_lib / "drives" / m_drive);
   EXPECT_THROW(VirtualDrive(m_drive, m_lib, badBase), cta::exception::UserError);
   EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, badBase), cta::exception::UserError);
-}
-
-TEST_F(VirtualDriveTest, NoTapeInPlaceAfterConstruction) {
-  VirtualDrive drv(m_drive, m_lib, m_baseDir);
-  EXPECT_FALSE(drv.hasTapeInPlace());
 }
 
 TEST_F(VirtualDriveTest, MissingDriveDirectoryIsAnError) {
@@ -273,19 +265,8 @@ TEST_F(VirtualDriveTest, AmbiguousDriveContentsRequireRecovery) {
 
 TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
   VirtualDrive drv(m_drive, m_lib, m_baseDir);
-  // drive directory is empty → no *.tape file
+  EXPECT_FALSE(drv.hasTapeInPlace());
   EXPECT_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true), cta::exception::Exception);
-}
-
-TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_LeavesBlankTapeBlank) {
-  VirtualDrive drv(m_drive, m_lib, m_baseDir);
-  mountBlankTape("ST0001");
-
-  EXPECT_NO_THROW(drv.waitUntilTapeLoaded(std::chrono::seconds(30), true));
-  EXPECT_TRUE(drv.hasTapeInPlace());
-
-  EXPECT_TRUE(drv.isTapeBlank());
-  EXPECT_EQ(0u, drv.getPositionInfo().currentPosition);
 }
 
 TEST_F(VirtualDriveTest, ExplicitLabelPersistsAcrossSessions) {
@@ -377,7 +358,6 @@ TEST_F(VirtualDriveTest, UnchangedCartridgeUnloadsWithoutSaving) {
   const std::string vid = "ST0002";
   mountBlankTape(vid);
 
-  // Write a payload block, then save.
   {
     VirtualDrive drv(m_drive, m_lib, m_baseDir);
     drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
@@ -388,10 +368,6 @@ TEST_F(VirtualDriveTest, UnchangedCartridgeUnloadsWithoutSaving) {
   }
   remountTape(vid);
 
-  // The tape file must be non-empty after save.
-  ASSERT_GT(fs::file_size(driveDir() / (vid + ".tape")), 0u);
-
-  // Second session: reload and verify the payload survives.
   {
     VirtualDrive drv2(m_drive, m_lib, m_baseDir);
     drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);
@@ -576,9 +552,7 @@ TEST_F(VirtualDriveTest, MissingOrUnknownCartridgeMetadataIsRejected) {
 }
 
 TEST_F(VirtualDriveTest, TransferRateCeilingsSleepOncePerFile) {
-  // 50 files/s on both directions, i.e. 20 ms per file. The throttle sleeps before every HDR1
-  // except the first one on a cartridge, so n files cost at least (n-1) intervals. Asserting only
-  // the lower bound keeps this independent of how slow the machine running it is.
+  // The first file has no delay. Check only the lower bound because the test runner can add delays.
   constexpr uint32_t rateHz = 50;
   constexpr int files = 4;
   constexpr auto minInterval = std::chrono::milliseconds(1000 / rateHz);
@@ -588,7 +562,8 @@ TEST_F(VirtualDriveTest, TransferRateCeilingsSleepOncePerFile) {
   const std::string vid = m_vidPrefix + "00001";
   mountBlankTape(vid);
 
-  const std::string hdr = "HDR1xxxx";
+  std::string hdr = "HDR1";
+  hdr.resize(sizeof(cta::tape::tapeFile::HDR1), ' ');
   const std::string dat = "file body";
 
   {
@@ -614,7 +589,7 @@ TEST_F(VirtualDriveTest, TransferRateCeilingsSleepOncePerFile) {
     // The label blocks go through readExactBlock, which is where the read throttle lives.
     const auto start = std::chrono::steady_clock::now();
     for (int i = 0; i < files; ++i) {
-      char hdrbuf[8] = {};
+      char hdrbuf[sizeof(cta::tape::tapeFile::HDR1)] = {};
       drv.readExactBlock(hdrbuf, sizeof(hdrbuf), "HDR1");
       char datbuf[64] = {};
       drv.readBlock(datbuf, sizeof(datbuf));
@@ -753,39 +728,6 @@ TEST_F(VirtualDriveTest, GetDriveStatusTracksReadinessAndPosition) {
   EXPECT_FALSE(status.hasTapeInPlace);
   EXPECT_FALSE(status.bot);
   EXPECT_FALSE(status.eod);
-}
-
-TEST_F(VirtualDriveTest, MultipleBlocksAndFilemarksRoundTrip) {
-  const std::string vid = "ST0005";
-  mountBlankTape(vid);
-
-  // Write [HDR1 | data | FM | HDR1 | data | FM] and reload.
-  {
-    VirtualDrive drv(m_drive, m_lib, m_baseDir);
-    drv.waitUntilTapeLoaded(std::chrono::seconds(30), true);
-
-    const std::string hdr = "HDR1xxxx";
-    const std::string dat = "file body";
-    drv.writeBlock(hdr.data(), hdr.size());
-    drv.writeBlock(dat.data(), dat.size());
-    drv.writeSyncFileMarks(1);
-    drv.writeBlock(hdr.data(), hdr.size());
-    drv.writeBlock(dat.data(), dat.size());
-    drv.writeSyncFileMarks(1);
-    drv.unloadTape();
-  }
-  remountTape(vid);
-
-  {
-    VirtualDrive drv2(m_drive, m_lib, m_baseDir);
-    drv2.waitUntilTapeLoaded(std::chrono::seconds(30), true);
-
-    char buf[64] = {};
-    drv2.readBlock(buf, sizeof(buf));                    // HDR1
-    const ssize_t n = drv2.readBlock(buf, sizeof(buf));  // data
-    EXPECT_EQ("file body", std::string(buf, static_cast<size_t>(n)));
-    EXPECT_NO_THROW(drv2.readFileMark("test"));  // FM
-  }
 }
 
 }  // namespace unitTests

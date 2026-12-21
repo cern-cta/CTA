@@ -91,16 +91,16 @@ if [[ ${USE_VIRTUAL_DRIVES:-false} != true ]]; then
     log_error "ERROR: mhvtl.target is not enabled. Make sure mhvtl is installed and running"
     errors=$((errors + 1))
   fi
-fi
 
-echo
-log_task "Checking that a tape library is discoverable"
-if libraries=$("$script_dir/../utils/tape/list_libraries_on_host.sh") &&
-   jq -e '.[0].device | length > 0' <<< "$libraries" >/dev/null; then
-  log_success "SUCCESS: Found a tape library"
-else
-  log_error "ERROR: No usable tape library found. Check mhvtl.target and SCSI device access on this runner."
-  errors=$((errors + 1))
+  echo
+  log_task "Checking that a tape library is discoverable"
+  if libraries=$("$script_dir/../utils/tape/list_libraries_on_host.sh") &&
+     jq -e '.[0].device | length > 0' <<< "$libraries" >/dev/null; then
+    log_success "SUCCESS: Found a tape library"
+  else
+    log_error "ERROR: No usable tape library found. Check mhvtl.target and SCSI device access on this runner."
+    errors=$((errors + 1))
+  fi
 fi
 
 if uv --version >/dev/null 2>&1; then

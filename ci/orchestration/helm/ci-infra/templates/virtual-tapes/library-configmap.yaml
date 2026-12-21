@@ -28,7 +28,7 @@ data:
     {{- end }}
   # One TOML file per library
 {{- range $libraryName, $library := $virtual.libraries }}
-  {{ $libraryName }}.toml: |
+  library-{{ $libraryName }}.toml: |
     [library]
     mount_duration_min_ms = {{ dig "mountDurationMinMs" 0 $library | int64 }}
     mount_duration_max_ms = {{ dig "mountDurationMaxMs" 0 $library | int64 }}

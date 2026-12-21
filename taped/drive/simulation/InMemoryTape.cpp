@@ -10,10 +10,6 @@
 
 #include <sstream>
 
-namespace {
-const char filemark[] = "";
-}
-
 namespace cta::tape::drive {
 
 InMemoryTape::InMemoryTape(uint64_t capacity) noexcept : m_capacity(capacity) {}
@@ -65,18 +61,14 @@ void InMemoryTape::spaceToEOM() {
 }
 
 void InMemoryTape::spaceFileMarksBackwards(size_t count) {
-  if (!count) {
-    return;
-  }
-  size_t countdown = count;
   auto position = m_currentPosition;
-  while (position > 0 && countdown > 0) {
+  while (position > 0 && count > 0) {
     --position;
     if (m_blocks[position].data.empty()) {
-      --countdown;
+      --count;
     }
   }
-  if (countdown) {
+  if (count) {
     throw cta::exception::Exception("InMemoryTape::spaceFileMarksBackwards: not enough file marks before position "
                                     + std::to_string(m_currentPosition));
   }
@@ -85,20 +77,17 @@ void InMemoryTape::spaceFileMarksBackwards(size_t count) {
 }
 
 void InMemoryTape::spaceFileMarksForward(size_t count) {
-  if (!count) {
-    return;
-  }
-  size_t countdown = count;
-  std::vector<std::string>::size_type i = 0;
-  for (i = m_currentPosition; i != m_blocks.size() && countdown != 0; i++) {
-    if (!m_blocks[i].data.compare(filemark)) {
-      countdown--;
+  auto position = m_currentPosition;
+  while (position < m_blocks.size() && count > 0) {
+    if (m_blocks[position].data.empty()) {
+      --count;
     }
+    ++position;
   }
-  if (countdown) {
+  if (count) {
     throw cta::exception::Errnum(EIO, "Failed InMemoryTape::spaceFileMarksForward");
   }
-  m_currentPosition = i;
+  m_currentPosition = position;
 }
 
 void InMemoryTape::writeSyncFileMarks(size_t count) {
@@ -107,7 +96,7 @@ void InMemoryTape::writeSyncFileMarks(size_t count) {
   }
   m_blocks.resize(m_currentPosition + count);
   for (size_t i = 0; i < count; ++i) {
-    m_blocks.at(m_currentPosition).data = filemark;
+    m_blocks.at(m_currentPosition).data.clear();
     m_blocks.at(m_currentPosition).remainingSpaceAfter = getRemainingSpace(m_currentPosition);
     m_currentPosition++;
   }
@@ -168,7 +157,7 @@ void InMemoryTape::readFileMark(const std::string& context) {
     throw cta::exception::Exception("InMemoryTape::readFileMark: position " + std::to_string(m_currentPosition)
                                     + " is beyond end of tape" + (context.empty() ? "" : " (" + context + ")"));
   }
-  if (m_blocks[m_currentPosition].data.compare(filemark)) {
+  if (!m_blocks[m_currentPosition].data.empty()) {
     throw cta::exception::Exception("Failed InMemoryTape::readFileMark: expected file mark at position "
                                     + std::to_string(m_currentPosition)
                                     + (context.empty() ? "" : " (" + context + ")"));

@@ -13,8 +13,8 @@
 #include <cryptopp/filters.h>
 #include <cryptopp/hex.h>
 #include <cryptopp/sha.h>
-#include <cstring>
 #include <fstream>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -156,9 +156,17 @@ std::map<std::string, uint32_t> VirtualDrive::getDriveStats() {
   };
 }
 
-bool VirtualDrive::isFileHeader(const void* data, size_t count) {
-  return count >= 4 && std::memcmp(data, "HDR1", 4) == 0;
+namespace {
+
+// A payload can also start with HDR1. Only ANSI label records are candidates for throttling.
+constexpr bool isFileHeader(std::string_view block) {
+  constexpr size_t kAnsiLabelSize = 80;
+  return block.size() == kAnsiLabelSize && block.starts_with("HDR1");
 }
+
+static_assert(!isFileHeader("HDR1xxxx"));
+
+}  // namespace
 
 void VirtualDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last) {
   if (rateHz == 0) {
@@ -177,7 +185,7 @@ void VirtualDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_poi
 void VirtualDrive::writeBlock(const void* data, size_t count) {
   auto& current = session();
   // One throttle per file: HDR1 is the first block the writer emits for a file.
-  if (isFileHeader(data, count)) {
+  if (isFileHeader({static_cast<const char*>(data), count})) {
     throttle(current.m_simulation.max_write_rate_hz, current.m_lastWriteTime);
   }
   current.m_tape.writeBlock(data, count);
@@ -206,9 +214,7 @@ void VirtualDrive::readExactBlock(void* data, size_t count, const std::string& c
   auto& current = session();
   current.m_tape.readExactBlock(data, count, ctx);
   current.m_bytesRead += count;
-  // One throttle per file, as on the write side. The content is only known once read, so the
-  // sleep follows the header instead of preceding it, which makes no difference to the rate.
-  if (isFileHeader(data, count)) {
+  if (isFileHeader({static_cast<const char*>(data), count})) {
     throttle(current.m_simulation.max_read_rate_hz, current.m_lastReadTime);
   }
 }
@@ -258,7 +264,7 @@ InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint6
   InMemoryTape tape(capacity);
   const auto fileSize = std::filesystem::file_size(tapePath);
   if (fileSize == 0) {
-    // Empty files represent blank tapes awaiting explicit labeling.
+    // Empty files represent blank tapes awaiting explicit labelling.
     return tape;
   }
 
