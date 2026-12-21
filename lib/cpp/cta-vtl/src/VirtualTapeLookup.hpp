@@ -9,7 +9,7 @@
 
 #include <filesystem>
 
-namespace cta::common::simulation {
+namespace cta::vtl {
 
 /// Return the single .tape path, or an empty path when the drive directory contains no cartridge.
 /// Throws on missing/inaccessible directories or multiple cartridges; callers own any required locking.
@@ -28,4 +28,4 @@ inline std::filesystem::path findMountedTape(const std::filesystem::path& driveD
   return tapePath;
 }
 
-}  // namespace cta::common::simulation
+}  // namespace cta::vtl

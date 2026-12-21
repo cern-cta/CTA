@@ -8,6 +8,7 @@ The related components are:
 | Path | Responsibility |
 | --- | --- |
 | `lib/cpp/cta-mediachanger-client/` | Tape-facing media-changer client library. |
+| `lib/cpp/cta-vtl/` | [Virtual media changer](../../../docs/content/dev/internals/components/virtual-tape-library.md) selected by the factory for `virtual://` drives. |
 | `app/cta-rmcd/` | Remote Media Changer Daemon. |
 | `tools/cta-smc/` | SCSI Media Changer command-line client for rmcd. |
 | `lib/cpp/cta-rmc/` | Common library functions shared by rmcd and smc. |

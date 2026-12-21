@@ -3,16 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger-client/simulation/VirtualMediaChanger.hpp"
+#include "vtl/VirtualMediaChanger.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
-#include "common/log/StringLogger.hpp"
-#include "common/simulation/VirtualLibraryConfig.hpp"
-#include "mediachanger-client/LibrarySlotParser.hpp"
-#include "mediachanger-client/MediaChangerFactory.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "tests/support/TempFile.hpp"
+#include "vtl/VirtualLibraryConfig.hpp"
 
 #include <chrono>
 #include <csignal>
@@ -66,31 +63,29 @@ protected:
 };
 
 TEST_F(VirtualMediaChangerTest, RejectsOccupiedDriveAndCleanupReleasesIt) {
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   std::ofstream(slotsDir() / "ST0001.tape");
   std::ofstream(slotsDir() / "ST0002.tape");
-  changer.mountTapeReadWrite("ST0001", slot);
+  changer.mountTape("ST0001");
   EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
-  EXPECT_THROW(changer.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
+  EXPECT_THROW(changer.mountTape("ST0002"), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0002.tape"));
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 
-  changer.dismountTape("", slot);
+  changer.dismountTape("");
   EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
   EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
-  changer.mountTapeReadWrite("ST0002", slot);
+  changer.mountTape("ST0002");
   EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
 }
 
 TEST_F(VirtualMediaChangerTest, DistinguishesInUseAndMissingVolumes) {
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   const auto expectFailure = [&](const std::string& message) {
     try {
-      changer.mountTapeReadOnly("ST0001", slot);
+      changer.mountTape("ST0001");
       FAIL() << "Expected mount to fail";
     } catch (const cta::exception::Exception& e) {
       EXPECT_NE(e.getMessageValue().find(message), std::string::npos);
@@ -104,19 +99,31 @@ TEST_F(VirtualMediaChangerTest, DistinguishesInUseAndMissingVolumes) {
   EXPECT_TRUE(fs::exists(layout.driveTapePath("other", "ST0001")));
 }
 
+TEST_F(VirtualMediaChangerTest, DismountPreservesBothCartridgesWhenSlotIsOccupied) {
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  std::ofstream(layout.slotTapePath("ST0001")) << "data";
+  changer.mountTape("ST0001");
+  std::ofstream(layout.slotTapePath("ST0001"));
+
+  EXPECT_THROW(changer.dismountTape("ST0001"), cta::exception::Exception);
+  EXPECT_EQ(fs::file_size(layout.slotTapePath("ST0001")), 0u);
+  EXPECT_EQ(fs::file_size(layout.driveTapePath(m_drive, "ST0001")), 4u);
+  EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
+}
+
 TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwritingOccupiedSlot) {
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   std::ofstream(layout.driveLockPath(m_drive));
   std::ofstream(layout.changerTapePath("ST0001")) << "data";
   std::ofstream(layout.slotTapePath("ST0001"));
 
-  EXPECT_THROW(changer.dismountTape("", slot), cta::exception::Exception);
+  EXPECT_THROW(changer.dismountTape(""), cta::exception::Exception);
   EXPECT_EQ(fs::file_size(layout.slotTapePath("ST0001")), 0u);
   fs::remove(layout.slotTapePath("ST0001"));
 
-  changer.dismountTape("", slot);
+  changer.dismountTape("");
   EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
   EXPECT_EQ(fs::file_size(layout.slotTapePath("ST0001")), 4u);
   EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
@@ -125,16 +132,15 @@ TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwri
 #ifndef CTA_VIRTUAL_CHANGER_MARKER_LOCK
 TEST_F(VirtualMediaChangerTest, CleanerCanRecoverAfterMountProcessIsKilled) {
   writeConfiguration(10000, 10000);
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   std::ofstream(layout.slotTapePath("ST0001"));
 
   // Fork without re-exec so the child uses the same temporary library as the cleaner.
   ::testing::GTEST_FLAG(death_test_style) = "fast";
   ASSERT_EXIT(
     {
-      cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-      auto mount = std::async(std::launch::async, [&] { changer.mountTapeReadWrite("ST0001", slot); });
+      cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+      auto mount = std::async(std::launch::async, [&] { changer.mountTape("ST0001"); });
       if (waitForTransport(layout.changerTapePath("ST0001"), mount)) {
         std::raise(SIGKILL);
       }
@@ -143,8 +149,8 @@ TEST_F(VirtualMediaChangerTest, CleanerCanRecoverAfterMountProcessIsKilled) {
     "");
 
   ASSERT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
-  cta::mediachanger::VirtualMediaChanger cleaner(m_drive, m_lib, m_baseDir);
-  cleaner.dismountTape("", slot);
+  cta::vtl::VirtualMediaChanger cleaner(m_drive, m_lib, m_baseDir);
+  cleaner.dismountTape("");
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0001")));
   EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
 }
@@ -152,19 +158,18 @@ TEST_F(VirtualMediaChangerTest, CleanerCanRecoverAfterMountProcessIsKilled) {
 
 TEST_F(VirtualMediaChangerTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
   writeConfiguration(1000, 1000);
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  cta::mediachanger::VirtualMediaChanger other("other", m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::vtl::VirtualMediaChanger other("other", m_lib, m_baseDir);
   std::ofstream(layout.slotTapePath("ST0001"));
   std::ofstream(layout.slotTapePath("ST0002"));
   std::ofstream(layout.driveLoadedPath(m_drive));
   const auto start = std::chrono::steady_clock::now();
-  auto mount = std::async(std::launch::async, [&] { changer.mountTapeReadWrite("ST0001", slot); });
+  auto mount = std::async(std::launch::async, [&] { changer.mountTape("ST0001"); });
   ASSERT_TRUE(waitForTransport(layout.changerTapePath("ST0001"), mount));
   EXPECT_FALSE(fs::exists(layout.driveLoadedPath(m_drive)));
   EXPECT_FALSE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
-  EXPECT_THROW(other.mountTapeReadWrite("ST0002", slot), cta::exception::Exception);
+  EXPECT_THROW(other.mountTape("ST0002"), cta::exception::Exception);
   mount.get();
   EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(1000));
   EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
@@ -174,54 +179,30 @@ TEST_F(VirtualMediaChangerTest, FixedMountDurationKeepsCartridgeAndLockInChanger
   EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
 }
 
-TEST_F(VirtualMediaChangerTest, FactoryCanSkipMountDelayAndRecoverInterruptedTransport) {
-  writeConfiguration(5000, 5000);
-  cta::log::StringLogger log("test", "test", cta::log::DEBUG);
-  const cta::common::dataStructures::DriveInfo driveInfo(m_drive,
-                                                         "localhost",
-                                                         m_lib,
-                                                         "virtual://" + m_baseDir.string(),
-                                                         "smc0");
-  auto changer =
-    cta::mediachanger::createMediaChanger(driveInfo, "localhost", 0, 1, 1, log, /*simulateMountDelay=*/false);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
-  const cta::common::simulation::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  std::ofstream(layout.changerTapePath("ST0001"));
-
-  const auto start = std::chrono::steady_clock::now();
-  changer->mountTapeReadWrite("ST0001", slot);
-  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));
-  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
-  EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
-  changer->dismountTape("ST0001", slot);
-  EXPECT_TRUE(fs::exists(slotsDir() / "ST0001.tape"));
-}
-
 TEST_F(VirtualMediaChangerTest, RejectsInvalidMountDuration) {
   std::ofstream conf(m_baseDir / "config" / m_lib / "library.toml");
   conf << "[library]\nmount_duration_min_ms = -1\n";
   conf.close();
-  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+  EXPECT_THROW(cta::vtl::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
 TEST_F(VirtualMediaChangerTest, RejectsReversedMountDurationRange) {
   writeConfiguration(20, 10);
-  EXPECT_THROW(cta::mediachanger::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+  EXPECT_THROW(cta::vtl::VirtualMediaChanger(m_drive, m_lib, m_baseDir), cta::exception::UserError);
 }
 
 TEST_F(VirtualMediaChangerTest, MountDurationRangeAllowsZeroMinimum) {
   writeConfiguration(0, 10);
-  cta::mediachanger::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
-  const auto slot = cta::mediachanger::LibrarySlotParser::parse("smc0");
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   std::ofstream(slotsDir() / "ST0001.tape");
-  EXPECT_NO_THROW(changer.mountTapeReadWrite("ST0001", slot));
+  EXPECT_NO_THROW(changer.mountTape("ST0001"));
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 }
 
 TEST_F(VirtualMediaChangerTest, ConfigurationDefaults) {
   const auto confPath = m_baseDir / "config" / m_lib / "library.toml";
   std::ofstream(confPath) << "[library]\n";
-  const auto config = cta::runtime::loadFromToml<cta::common::simulation::VirtualLibraryFileConfig>(confPath.string());
+  const auto config = cta::runtime::loadFromToml<cta::vtl::VirtualLibraryFileConfig>(confPath.string());
   EXPECT_EQ(0, config.library.mount_duration_min_ms);
   EXPECT_EQ(0, config.library.mount_duration_max_ms);
   EXPECT_EQ(30'000, config.library.changer_timeout_ms);

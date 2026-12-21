@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace cta::common::simulation {
+namespace cta::vtl {
 
 /// Simulation settings shared by all cartridges of a media type.
 struct VirtualMediaSimulationConfig {
@@ -119,4 +119,4 @@ struct VirtualLibraryFileConfig {
   }
 };
 
-}  // namespace cta::common::simulation
+}  // namespace cta::vtl

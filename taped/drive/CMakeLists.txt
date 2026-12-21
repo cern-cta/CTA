@@ -4,10 +4,9 @@
 
 add_library(ctatapeddrive
   DriveFactory.cpp
+  VirtualDriveAdapter.cpp
   DriveGeneric.cpp
-  simulation/FakeDrive.cpp
-  simulation/InMemoryTape.cpp
-  simulation/VirtualDrive.cpp
+  FakeDrive.cpp
   DriveCleaner.cpp
   DriveReservation.cpp
   EmptyDriveProbe.cpp
@@ -17,10 +16,8 @@ add_library(ctatapeddrive
 )
 # Cleanup records session state without depending on the session orchestration library.
 target_link_libraries(ctatapeddrive
-  PRIVATE nlohmann_json::nlohmann_json
+  PRIVATE nlohmann_json::nlohmann_json cta-vtl
   PUBLIC ctacommon
-  cryptopp
-  cta-runtime
   ctascsi
   ctacatalogue
   cta-mediachanger-client
@@ -44,8 +41,7 @@ target_link_libraries(cta-test-tape-drive-read-write
 
 add_library(ctatapeddriveunittests SHARED
   DriveTest.cpp
-  simulation/InMemoryTapeTest.cpp
-  simulation/VirtualDriveTest.cpp
+  VirtualDriveTest.cpp
   DriveMediaTest.cpp
   DriveCleanerTest.cpp
   EmptyDriveProbeTest.cpp
@@ -59,6 +55,7 @@ target_link_libraries(ctatapeddriveunittests PRIVATE
   cta-catalogue-test-support
   ctacatalogueinmemory
   cta-unit-test-helper
+  cta-vtl
   ctatapedsession
   ctatapedsystem
   ctatapeddrive

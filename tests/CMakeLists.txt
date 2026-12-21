@@ -18,6 +18,7 @@ set(CTA_UNIT_TEST_LIBS
   ctaprotobufunittests
   ctaexceptionunittests
   cta-mediachanger-client-unit-tests
+  cta-vtl-unit-tests
   ctamaintdunittests
   cta-grpc-server-unit-tests
   cta-service-resources-unit-tests

@@ -5,13 +5,13 @@
 
 #pragma once
 
+#include "common/utils/SmartFd.hpp"
 #include "common/utils/utils.hpp"
 #include "mediachanger-client/Constants.hpp"
 #include "mediachanger-client/MediaChangerProxy.hpp"
 #include "mediachanger-client/MessageHeader.hpp"
 #include "mediachanger-client/RmcMountMsgBody.hpp"
 #include "mediachanger-client/RmcUnmountMsgBody.hpp"
-#include "mediachanger-client/SmartFd.hpp"
 #include "mediachanger-client/io.hpp"
 
 #include <sys/types.h>

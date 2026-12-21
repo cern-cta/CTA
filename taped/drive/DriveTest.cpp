@@ -5,7 +5,7 @@
 
 #include "DriveGeneric.hpp"
 #include "DriveInterface.hpp"
-#include "simulation/FakeDrive.hpp"
+#include "FakeDrive.hpp"
 #include "taped/drive/DriveFactory.hpp"
 #include "taped/scsi/Device.hpp"
 #include "taped/system/Wrapper.hpp"

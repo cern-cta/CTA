@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "InMemoryTape.hpp"
+#include "vtl/InMemoryTape.hpp"
 
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
@@ -12,12 +12,24 @@
 
 namespace unitTests {
 
-using namespace cta::tape::drive;
+using namespace cta::vtl;
 
 TEST(InMemoryTape, BlankTapeOnConstruction) {
   InMemoryTape tape;
   EXPECT_TRUE(tape.isTapeBlank());
   EXPECT_TRUE(tape.isAtBOT());
+}
+
+TEST(InMemoryTape, LoadingShorterTapeRewindsToFirstBlock) {
+  InMemoryTape tape;
+  tape.writeFileMarks(2);
+  tape.loadBlocks({
+    {"A", 0}
+  });
+
+  char data = {};
+  ASSERT_EQ(tape.readBlock(&data, 1), 1);
+  EXPECT_EQ(data, 'A');
 }
 
 TEST(InMemoryTape, WriteReadRoundTrip) {
@@ -70,7 +82,7 @@ TEST(InMemoryTape, WriteFileMark_ThenReadFileMark) {
   InMemoryTape tape;
   const std::string d = "block1";
   tape.writeBlock(d.data(), d.size());
-  tape.writeSyncFileMarks(1);
+  tape.writeFileMarks(1);
   tape.rewind();
 
   char buf[16] = {};
@@ -91,7 +103,7 @@ TEST(InMemoryTape, RewindResetsPosition) {
   const std::string d = "data";
   tape.writeBlock(d.data(), d.size());
   tape.rewind();
-  EXPECT_EQ(0u, tape.getPositionInfo().currentPosition);
+  EXPECT_EQ(0u, tape.position());
   EXPECT_TRUE(tape.isAtBOT());
 }
 
@@ -139,7 +151,7 @@ TEST(InMemoryTape, PositionToLogicalObject) {
     tape.writeBlock(d.data(), d.size());
   }
   tape.positionToLogicalObject(2);
-  EXPECT_EQ(2u, tape.getPositionInfo().currentPosition);
+  EXPECT_EQ(2u, tape.position());
 }
 
 TEST(InMemoryTape, PositionToLogicalObject_ThrowsBeyondEnd) {
@@ -157,13 +169,13 @@ TEST(InMemoryTape, EndOfMediaPositionsAllowAppending) {
   tape.writeBlock("first", 5);
 
   tape.rewind();
-  tape.fastSpaceToEOM();
-  EXPECT_EQ(1u, tape.getPositionInfo().currentPosition);
+  tape.spaceToEOM();
+  EXPECT_EQ(1u, tape.position());
   tape.writeBlock("second", 6);
 
   tape.rewind();
   tape.spaceToEOM();
-  EXPECT_EQ(2u, tape.getPositionInfo().currentPosition);
+  EXPECT_EQ(2u, tape.position());
   tape.writeBlock("third", 5);
   EXPECT_TRUE(tape.isAtEOD());
 
@@ -199,20 +211,20 @@ TEST(InMemoryTape, SpaceFileMarksForward) {
   InMemoryTape tape;
   const std::string d = "data";
   tape.writeBlock(d.data(), d.size());  // pos 0
-  tape.writeSyncFileMarks(1);           // pos 1 (FM)
+  tape.writeFileMarks(1);               // pos 1 (FM)
   tape.writeBlock(d.data(), d.size());  // pos 2
-  tape.writeSyncFileMarks(1);           // pos 3 (FM)
+  tape.writeFileMarks(1);               // pos 3 (FM)
 
   tape.rewind();
   tape.spaceFileMarksForward(1);  // advances past first FM → pos 2
-  EXPECT_EQ(2u, tape.getPositionInfo().currentPosition);
+  EXPECT_EQ(2u, tape.position());
 }
 
 TEST(InMemoryTape, SpaceFileMarksBackwards) {
   InMemoryTape tape;
   const std::string d = "data";
   tape.writeBlock(d.data(), d.size());  // pos 0
-  tape.writeSyncFileMarks(1);           // pos 1 (FM)
+  tape.writeFileMarks(1);               // pos 1 (FM)
   tape.writeBlock(d.data(), d.size());  // pos 2
 
   // Position is at 3 (past last write); go back over 1 FM → land on FM at pos 1
@@ -226,26 +238,13 @@ TEST(InMemoryTape, BackwardSpacingCannotCrossBOT) {
   EXPECT_THROW(tape.spaceFileMarksBackwards(1), cta::exception::Exception);
   EXPECT_TRUE(tape.isAtBOT());
 
-  tape.writeSyncFileMarks(1);
+  tape.writeFileMarks(1);
   tape.writeBlock("data", 4);
   EXPECT_THROW(tape.spaceFileMarksBackwards(2), cta::exception::Exception);
-  EXPECT_EQ(2u, tape.getPositionInfo().currentPosition);
+  EXPECT_EQ(2u, tape.position());
   tape.spaceFileMarksBackwards(1);
   EXPECT_TRUE(tape.isAtBOT());
   EXPECT_NO_THROW(tape.readFileMark("file mark at BOT"));
-}
-
-TEST(InMemoryTape, WriteImmediateFileMarks_BehavesLikeSyncFileMarks) {
-  InMemoryTape tape;
-  const std::string d = "data";
-  tape.writeBlock(d.data(), d.size());
-  tape.writeImmediateFileMarks(1);
-  tape.writeBlock(d.data(), d.size());
-
-  tape.rewind();
-  char buf[16] = {};
-  tape.readBlock(buf, sizeof(buf));
-  EXPECT_NO_THROW(tape.readFileMark("test"));
 }
 
 }  // namespace unitTests

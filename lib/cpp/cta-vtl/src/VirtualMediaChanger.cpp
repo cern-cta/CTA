@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "mediachanger-client/simulation/VirtualMediaChanger.hpp"
+#include "vtl/VirtualMediaChanger.hpp"
 
+#include "VirtualTapeLookup.hpp"
 #include "common/exception/Exception.hpp"
-#include "common/simulation/VirtualLibraryConfig.hpp"
-#include "common/simulation/VirtualTapeLookup.hpp"
-#include "mediachanger-client/SmartFd.hpp"
+#include "common/utils/SmartFd.hpp"
 #include "runtime/config/ConfigLoader.hpp"
+#include "vtl/VirtualLibraryConfig.hpp"
 
 #include <cerrno>
 #include <chrono>
@@ -32,18 +32,23 @@ int createMarkerFile(const std::filesystem::path& path) {
   return 0;
 }
 
+// Check the destination under the robot lock before moving the cartridge.
+std::filesystem::path vacantSlot(const cta::vtl::VirtualLibraryLayout& layout, const std::filesystem::path& tape) {
+  const auto slot = layout.slotTapePath(tape.stem().string());
+  if (std::filesystem::exists(slot)) {
+    throw cta::exception::Exception("VirtualMediaChanger: cannot return " + tape.string() + ": occupied slot "
+                                    + slot.string());
+  }
+  return slot;
+}
+
 // With the robot locked, any cartridge still in transit belongs to an interrupted move.
-void recoverCartridge(const cta::common::simulation::VirtualLibraryLayout& layout) {
-  const auto tape = cta::common::simulation::findMountedTape(layout.changerDirectory());
+void recoverCartridge(const cta::vtl::VirtualLibraryLayout& layout) {
+  const auto tape = cta::vtl::findMountedTape(layout.changerDirectory());
   if (tape.empty()) {
     return;
   }
-  const auto slot = layout.slotTapePath(tape.stem().string());
-  if (std::filesystem::exists(slot)) {
-    throw cta::exception::Exception("VirtualMediaChanger: cannot recover " + tape.string() + ": occupied slot "
-                                    + slot.string());
-  }
-  std::filesystem::rename(tape, slot);
+  std::filesystem::rename(tape, vacantSlot(layout, tape));
 }
 
 /// Serialises cartridge moves within a virtual library.
@@ -51,7 +56,7 @@ void recoverCartridge(const cta::common::simulation::VirtualLibraryLayout& layou
 /// Releases the robot when the guard goes out of scope.
 class ChangerGuard {
 public:
-  ChangerGuard(const cta::common::simulation::VirtualLibraryLayout& layout, uint32_t timeoutMs)
+  ChangerGuard(const cta::vtl::VirtualLibraryLayout& layout, uint32_t timeoutMs)
       : ChangerGuard(layout.changerLockPath(), timeoutMs) {
     // Delegate lock acquisition so the destructor runs even if cartridge recovery throws.
     recoverCartridge(layout);
@@ -110,7 +115,7 @@ private:
 
 }  // namespace
 
-namespace cta::mediachanger {
+namespace cta::vtl {
 
 VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
                                          std::string logicalLibrary,
@@ -118,8 +123,7 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
                                          bool simulateMountDelay)
     : m_driveName(std::move(driveName)),
       m_layout(std::move(baseDir), std::move(logicalLibrary)) {
-  const auto config =
-    runtime::loadFromToml<common::simulation::VirtualLibraryFileConfig>(m_layout.configFile().string());
+  const auto config = runtime::loadFromToml<VirtualLibraryFileConfig>(m_layout.configFile().string());
   m_changerTimeoutMs = config.library.changer_timeout_ms;
   if (simulateMountDelay) {
     m_mountDurationMinMs = config.library.mount_duration_min_ms;
@@ -130,21 +134,13 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
   std::filesystem::create_directories(m_layout.changerDirectory());
 }
 
-void VirtualMediaChanger::mountTapeReadOnly(const std::string& vid, const LibrarySlot& /*slot*/) {
-  mountTape(vid);
-}
-
-void VirtualMediaChanger::mountTapeReadWrite(const std::string& vid, const LibrarySlot& /*slot*/) {
-  mountTape(vid);
-}
-
-void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot& /*slot*/) {
+void VirtualMediaChanger::dismountTape(const std::string& vid) {
   const ChangerGuard guard(m_layout, m_changerTimeoutMs);
 
   std::filesystem::path drivePath;
   if (vid.empty()) {
     // Cleanup without a known VID ejects the single cartridge present in the drive.
-    drivePath = common::simulation::findMountedTape(m_layout.driveDirectory(m_driveName));
+    drivePath = vtl::findMountedTape(m_layout.driveDirectory(m_driveName));
     if (drivePath.empty()) {
       std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
       std::filesystem::remove(m_layout.driveLockPath(m_driveName));
@@ -163,7 +159,7 @@ void VirtualMediaChanger::dismountTape(const std::string& vid, const LibrarySlot
 
   const auto actualVid = drivePath.stem().string();
   const auto changerTape = m_layout.changerTapePath(actualVid);
-  const auto slotPath = m_layout.slotTapePath(actualVid);
+  const auto slotPath = vacantSlot(m_layout, drivePath);
 
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
@@ -221,4 +217,4 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
   }
 }
 
-}  // namespace cta::mediachanger
+}  // namespace cta::vtl

@@ -24,7 +24,7 @@ class CtaRmcdHost(RemoteHost):
     def log_file_path(self) -> Path:
         return Path("/var") / "log" / "cta" / "cta-rmcd.log"
 
-    @property
+    @cached_property
     def library_device(self) -> str:
         return self.exec_with_output("printenv LIBRARY_DEVICE")
 

@@ -3,14 +3,14 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "InMemoryTape.hpp"
+#include "vtl/InMemoryTape.hpp"
 
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
 
 #include <sstream>
 
-namespace cta::tape::drive {
+namespace cta::vtl {
 
 InMemoryTape::InMemoryTape(uint64_t capacity) noexcept : m_capacity(capacity) {}
 
@@ -23,6 +23,7 @@ uint64_t InMemoryTape::getRemainingSpace(uint32_t pos) const {
 
 void InMemoryTape::loadBlocks(std::vector<Block> blocks) {
   m_blocks = std::move(blocks);
+  rewind();
 }
 
 void InMemoryTape::positionToLogicalObject(uint32_t blockId) {
@@ -30,26 +31,6 @@ void InMemoryTape::positionToLogicalObject(uint32_t blockId) {
     throw cta::exception::Exception("InMemoryTape: trying to position beyond the end of data");
   }
   m_currentPosition = blockId;
-}
-
-positionInfo InMemoryTape::getPositionInfo() {
-  positionInfo pos;
-  pos.currentPosition = m_currentPosition;
-  pos.dirtyBytesCount = 0;
-  pos.dirtyObjectsCount = 0;
-  pos.oldestDirtyObject = 0;
-  return pos;
-}
-
-physicalPositionInfo InMemoryTape::getPhysicalPositionInfo() {
-  physicalPositionInfo pos;
-  pos.lpos = 0;
-  pos.wrap = m_currentPosition;
-  return pos;
-}
-
-void InMemoryTape::fastSpaceToEOM() {
-  spaceToEOM();
 }
 
 void InMemoryTape::rewind() {
@@ -90,7 +71,7 @@ void InMemoryTape::spaceFileMarksForward(size_t count) {
   m_currentPosition = position;
 }
 
-void InMemoryTape::writeSyncFileMarks(size_t count) {
+void InMemoryTape::writeFileMarks(size_t count) {
   if (count == 0) {
     return;
   }
@@ -102,13 +83,9 @@ void InMemoryTape::writeSyncFileMarks(size_t count) {
   }
 }
 
-void InMemoryTape::writeImmediateFileMarks(size_t count) {
-  writeSyncFileMarks(count);
-}
-
 void InMemoryTape::writeBlock(const void* data, size_t count) {
   if (count > getRemainingSpace(m_currentPosition)) {
-    throw cta::exception::Errnum(ENOSPC, "Error in cta::tape::drive::InMemoryTape::writeBlock");
+    throw cta::exception::Errnum(ENOSPC, "Error in cta::vtl::InMemoryTape::writeBlock");
   }
   const uint64_t remainingSpaceAfterBlock = getRemainingSpace(m_currentPosition) - count;
   m_blocks.resize(m_currentPosition + 1);
@@ -139,8 +116,7 @@ void InMemoryTape::readExactBlock(void* data, size_t count, const std::string& c
   if (count != m_blocks[m_currentPosition].data.size()) {
     std::stringstream exc;
     exc << "Wrong block size in InMemoryTape::readExactBlock. Expected: " << count
-        << " Found: " << m_blocks[m_currentPosition].data.size() << " Position: " << m_currentPosition
-        << " String: " << m_blocks[m_currentPosition].data;
+        << " Found: " << m_blocks[m_currentPosition].data.size() << " Position: " << m_currentPosition;
     if (!context.empty()) {
       exc << " Context: " << context;
     }
@@ -177,4 +153,4 @@ bool InMemoryTape::isTapeBlank() {
   return m_blocks.empty();
 }
 
-}  // namespace cta::tape::drive
+}  // namespace cta::vtl

@@ -5,11 +5,11 @@
 
 #include "EncryptionControl.hpp"
 
+#include "FakeDrive.hpp"
 #include "catalogue/TapePool.hpp"
 #include "catalogue/testing/dummy/DummyCatalogue.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/exception/UserError.hpp"
-#include "simulation/FakeDrive.hpp"
 #include "tests/support/TempFile.hpp"
 
 #include <gmock/gmock.h>

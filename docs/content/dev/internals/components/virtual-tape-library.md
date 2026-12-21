@@ -8,6 +8,10 @@ It exercises scheduling and file transfers without emulating SCSI commands, encr
 Virtual drives do not require `cta-rmcd`.
 The daemons share a filesystem so that any drive in the library can mount a tape written by another drive.
 
+The standalone `cta-vtl` library in `lib/cpp/cta-vtl/` implements the virtual drive, in-memory tape and media changer.
+The drive factory in `taped/drive/` and the media changer factory in `lib/cpp/cta-mediachanger-client/` select adapters for devices configured with `virtual://`.
+The adapters translate between the hardware interfaces and the virtual library.
+
 For a deployment example, see [Virtual drives with `cta-dev`](../../guides/tools-and-environment/cta-dev.md#filesystem-backed-virtual-drives) and [Custom libraries and drives](../../guides/testing/system-tests.md#custom-libraries-and-drives).
 
 !!! info

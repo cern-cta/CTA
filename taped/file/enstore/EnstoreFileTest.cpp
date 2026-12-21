@@ -5,7 +5,7 @@
 
 #include "common/dataStructures/LabelFormat.hpp"
 #include "scheduler/RetrieveJob.hpp"
-#include "taped/drive/simulation/FakeDrive.hpp"
+#include "taped/drive/FakeDrive.hpp"
 #include "taped/file/CpioFileHeaderStructure.hpp"
 #include "taped/file/FileReader.hpp"
 #include "taped/file/FileReaderFactory.hpp"

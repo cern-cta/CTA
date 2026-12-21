@@ -8,6 +8,7 @@
 #include "RaoTypes.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/exception/Exception.hpp"
+#include "common/exception/MediaNotReady.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -21,7 +22,7 @@
 namespace cta::tape::drive {
 
 /// Media readiness could not be established; this alone does not imply an unusable drive after cleanup.
-CTA_GENERATE_EXCEPTION_CLASS(MediaNotReady);
+using exception::MediaNotReady;
 
 /// The selected drive does not support enterprise recommended access ordering.
 CTA_GENERATE_EXCEPTION_CLASS(DriveDoesNotSupportRAOException);
@@ -143,10 +144,6 @@ public:
 };
 
 /// @brief Common tape I/O and control contract for hardware drives and in-memory substitutes.
-///
-/// Implemented by DriveGeneric (real SCSI drives), FakeDrive (unit-test double with failure
-/// injection), and VirtualDrive (persistent virtual drive for stress/scale testing).
-/// VirtualDrive delegates tape I/O to an InMemoryTape member.
 ///
 /// Operations may throw on device, system-call or unsupported-feature errors.
 /// Callers must serialize operations on a drive and stop all users before destroying it.

@@ -18,6 +18,7 @@ usr/lib/*/libctardbmssqlite.so
 usr/lib/*/libctardbmswrapper.so
 usr/lib/*/libctardbroutines.so
 usr/lib/*/libcta-runtime.so
+usr/lib/*/libcta-vtl.so
 usr/lib/*/libctascheduler.so
 usr/lib/*/libctaschemachecker.so
 usr/lib/*/libctastatistics.so

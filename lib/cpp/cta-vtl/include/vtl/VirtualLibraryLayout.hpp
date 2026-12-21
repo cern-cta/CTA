@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace cta::common::simulation {
+namespace cta::vtl {
 
 /// Paths shared by virtual drives and media changers; constructing a layout performs no filesystem I/O.
 /// Library names, drive names and VIDs are expected to be single path components.
@@ -61,4 +61,4 @@ private:
   std::string m_logicalLibrary;
 };
 
-}  // namespace cta::common::simulation
+}  // namespace cta::vtl

@@ -8,9 +8,9 @@
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/InvalidArgument.hpp"
+#include "common/utils/SmartFd.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
-#include "mediachanger-client/SmartFd.hpp"
 
 #include <arpa/inet.h>
 #include <fcntl.h>

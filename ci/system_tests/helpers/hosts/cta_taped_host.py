@@ -20,7 +20,7 @@ class CtaTapedHost(RemoteHost):
     def log_file_path(self) -> Path:
         return Path("/var") / "log" / "cta" / "cta-taped.log"
 
-    @property
+    @cached_property
     def drive_name(self) -> str:
         return self.exec_with_output("printenv DRIVE_NAME")
 
@@ -28,15 +28,15 @@ class CtaTapedHost(RemoteHost):
     def process_name(self) -> str:
         return "taped"
 
-    @property
+    @cached_property
     def drive_device(self) -> str:
         return self.exec_with_output("printenv DRIVE_DEVICE")
 
-    @property
+    @cached_property
     def drive_control_path(self) -> str:
         return self.exec_with_output("printenv DRIVE_CONTROL_PATH")
 
-    @property
+    @cached_property
     def drive_index(self) -> int:
         control_path = self.drive_control_path
         index = control_path.removeprefix("smc")
@@ -44,7 +44,7 @@ class CtaTapedHost(RemoteHost):
             return int(index)
         raise RuntimeError(f"Could not determine drive index from DRIVE_CONTROL_PATH={control_path}")
 
-    @property
+    @cached_property
     def logical_library_name(self) -> str:
         return self.exec_with_output("printenv LOGICAL_LIBRARY_NAME")
 
@@ -59,12 +59,12 @@ class CtaTapedHost(RemoteHost):
 
     _VIRTUAL_DRIVE_SCHEME = "virtual://"
 
-    @property
+    @cached_property
     def is_virtual(self) -> bool:
         """True when this taped pod uses virtual drives (DriveDevice starts with "virtual://")."""
         return self.drive_device.startswith(self._VIRTUAL_DRIVE_SCHEME)
 
-    @property
+    @cached_property
     def virtual_library_root(self) -> Path:
         """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
         return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))

@@ -6,7 +6,7 @@
 #include "mediachanger-client/io.hpp"
 
 #include "common/exception/Errnum.hpp"
-#include "mediachanger-client/SmartFd.hpp"
+#include "common/utils/SmartFd.hpp"
 
 #include <fcntl.h>
 #include <gtest/gtest.h>

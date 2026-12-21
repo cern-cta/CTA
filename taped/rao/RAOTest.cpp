@@ -9,7 +9,7 @@
 #include "SLTFRAOAlgorithm.hpp"
 #include "common/log/StringLogger.hpp"
 #include "taped/drive/DriveInterface.hpp"
-#include "taped/drive/simulation/FakeDrive.hpp"
+#include "taped/drive/FakeDrive.hpp"
 
 #include <gtest/gtest.h>
 #include <map>
