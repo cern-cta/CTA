@@ -328,8 +328,6 @@ CREATE VIEW RETRIEVE_QUEUE_SUMMARY AS (SELECT
     MAX(START_TIME) AS YOUNGEST_JOB_START_TIME,
     MIN(MIN_RETRIEVE_REQUEST_AGE) AS RETRIEVE_MIN_REQUEST_AGE,
     MAX(LAST_UPDATE_TIME) AS LAST_JOB_UPDATE_TIME
-        /* No MOUNT_ID filter: the column records which mount requeued the row (ownership
-           bookkeeping), never whether a mount may claim it; retrieve claims go by VID. */
         FROM RETRIEVE_PENDING_QUEUE GROUP BY VID, MOUNT_POLICY, ACTIVITY, DISK_SYSTEM_NAME
     );
 

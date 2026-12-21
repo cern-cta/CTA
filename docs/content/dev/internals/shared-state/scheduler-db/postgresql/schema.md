@@ -101,6 +101,8 @@ The diagram shows typical table sizes (orange). The pending tables are by far th
 | Report could not be delivered after all report retries | FAILED table; operator tools can requeue it to PENDING. |
 | Drive or daemon died mid-session | Rows keep the dead `MOUNT_ID` until `cta-maintd` releases them; see [PostgreSQL Garbage Collection](garbage-collection.md). |
 
+`RETRIEVE_QUEUE_SUMMARY`, which decides whether a tape is worth mounting, counts every pending row of a VID and does not look at `MOUNT_ID`. A row requeued for a within-mount retry still keeps its `MOUNT_ID`, and leaving it out of the summary would hide a tape that has work waiting. The claim itself is what respects `MOUNT_ID`: it takes rows whose `MOUNT_ID` is `NULL` or its own.
+
 ## Repack request statistics
 
 Repack migrates files from one tape to another: to free library slots when denser media arrive, to make additional copies, or to reclaim space after files were deleted from the catalogue. `REPACK_REQUEST_TRACKING` holds the progress of each queued repack request, and `REPACK_REQUEST_DESTINATION_STATISTICS` the destination tapes its files are written to.
