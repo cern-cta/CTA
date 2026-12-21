@@ -324,7 +324,7 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
 
   // Repack only: lock the batch's rows in the canonical order. Every multi-row writer of this
   // table then locks in the same order. Repack cancellation keeps no such order. See
-  // cancelRepack() for the deadlock accepted there. The user version needs no lock. One mount
+  // cancelRepack(). The user version needs no lock. One mount
   // owns a user retrieve row, so two writers never share rows, and the other lockers use
   // SKIP LOCKED.
   if (isRepack && jobs.size() > 1) {
@@ -444,7 +444,7 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     // Lock in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order. The UPDATE below
     // locks in VALUES order. Every multi-row writer of this table must lock in the same order,
     // or two of them deadlock (40P01). Repack cancellation keeps no such order. See
-    // cancelRepack() for the deadlock accepted there.
+    // cancelRepack().
     std::string ids;
     for (const auto* row : jobs) {
       if (!ids.empty()) {

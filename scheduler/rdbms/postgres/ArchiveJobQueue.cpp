@@ -261,7 +261,7 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
 
   // Pre-lock the batch's rows in the canonical order. The DELETE below locks in plan order, which
   // can deadlock (40P01) against the other canonical-order lockers of this table. Repack
-  // cancellation keeps no such order. See cancelRepack() for the deadlock accepted there.
+  // cancellation keeps no such order. See cancelRepack().
   if (jobs.size() > 1) {
     std::string ids;
     for (const auto* row : jobs) {
@@ -410,7 +410,7 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     // Lock the batch's groups in the canonical order. The UPDATE below locks in VALUES order,
     // which can deadlock (40P01) against the settlement and rescue lockers. Lock every row, not
     // only the multi-copy ones: the order applies per table, not per group. Repack cancellation
-    // keeps no such order. See cancelRepack() for the deadlock accepted there.
+    // keeps no such order. See cancelRepack().
     std::set<std::pair<uint64_t, uint64_t>> groupKeys;
     for (const auto* row : jobs) {
       groupKeys.emplace(row->repackRequestId, row->archiveFileID);
