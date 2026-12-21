@@ -11,6 +11,7 @@
 #include "common/utils/Timer.hpp"
 #include "taped/scsi/CommandResult.hpp"
 #include "taped/scsi/Exception.hpp"
+#include "taped/scsi/Structures.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -196,11 +197,11 @@ drive::deviceInfo drive::DriveMHVTL::getDeviceInfo() {
   return devInfo;
 }
 
-SCSI::Structures::RAO::udsLimits drive::DriveMHVTL::getLimitUDS() {
+RaoLimits drive::DriveMHVTL::getLimitUDS() {
   throw drive::DriveDoesNotSupportRAOException("MHVTL does not support RAO Enterprise.");
 }
 
-void drive::DriveMHVTL::queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) {
+void drive::DriveMHVTL::queryRAO(std::list<RaoBlockRange>& files, int maxSupported) {
   //The query RAO method of MHVTL drive returns nothing
   //something could be implemented for testing...
 }
@@ -701,12 +702,12 @@ bool drive::DriveMHVTL::isEncryptionCapEnabled() {
   return false;
 }
 
-SCSI::Structures::RAO::udsLimits drive::DriveGeneric::getLimitUDS() {
+RaoLimits drive::DriveGeneric::getLimitUDS() {
   SCSI::Structures::LinuxSGIO_t sgh;
   SCSI::Structures::RAO::recieveRAO_t cdb;
   SCSI::Structures::senseData_t<127> senseBuff;
   SCSI::Structures::RAO::udsLimitsPage_t limitsSCSI;
-  SCSI::Structures::RAO::udsLimits lims;
+  RaoLimits lims;
 
   cdb.serviceAction = 0x1d;
   cdb.udsLimits = 1;
@@ -728,7 +729,7 @@ SCSI::Structures::RAO::udsLimits drive::DriveGeneric::getLimitUDS() {
   return lims;
 }
 
-void drive::DriveGeneric::generateRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) {
+void drive::DriveGeneric::generateRAO(std::list<RaoBlockRange>& files, int maxSupported) {
   SCSI::Structures::LinuxSGIO_t sgh;
   SCSI::Structures::RAO::generateRAO_t cdb;
   SCSI::Structures::senseData_t<127> senseBuff;
@@ -769,7 +770,7 @@ void drive::DriveGeneric::generateRAO(std::list<SCSI::Structures::RAO::blockLims
   SCSI::ExceptionLauncher(sgh, "SCSI error in DriveGeneric::requestRAO");
 }
 
-void drive::DriveGeneric::receiveRAO(std::list<SCSI::Structures::RAO::blockLims>& files) {
+void drive::DriveGeneric::receiveRAO(std::list<RaoBlockRange>& files) {
   SCSI::Structures::LinuxSGIO_t sgh;
   SCSI::Structures::RAO::recieveRAO_t cdb;
   SCSI::Structures::senseData_t<255> senseBuff;
@@ -803,7 +804,7 @@ void drive::DriveGeneric::receiveRAO(std::list<SCSI::Structures::RAO::blockLims>
   const int file_cnt = desc_list_len / sizeof(SCSI::Structures::RAO::udsDescriptor_t);
   const SCSI::Structures::RAO::udsDescriptor_t* ud = params->udsDescriptors;
   for (int f = 0; f < file_cnt; ++f, ++ud) {
-    SCSI::Structures::RAO::blockLims bl;
+    RaoBlockRange bl;
     // udsName and fseq are both 10 characters including terminating NULL
     memcpy(bl.fseq, ud->udsName, sizeof(bl.fseq));
     bl.begin = SCSI::Structures::toU64(ud->beginLogicalObjID);
@@ -812,7 +813,7 @@ void drive::DriveGeneric::receiveRAO(std::list<SCSI::Structures::RAO::blockLims>
   }
 }
 
-void drive::DriveGeneric::queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) {
+void drive::DriveGeneric::queryRAO(std::list<RaoBlockRange>& files, int maxSupported) {
   generateRAO(files, maxSupported);
   receiveRAO(files);
 }

@@ -7,6 +7,8 @@
 
 #include "taped/drive/DriveGeneric.hpp"
 #include "taped/drive/FakeDrive.hpp"
+#include "taped/scsi/Device.hpp"
+#include "taped/system/Wrapper.hpp"
 
 #include <fcntl.h>
 
@@ -46,6 +48,12 @@ std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::
   } else {
     throw cta::exception::Exception(std::string("Unsupported drive type: ") + di.product);
   }
+}
+
+std::unique_ptr<DriveInterface> createDrive(const common::dataStructures::DriveInfo& driveInfo) {
+  // Drives borrow the stateless wrapper for their entire lifetime.
+  static System::realWrapper wrapper;
+  return createDrive(driveInfo, wrapper);
 }
 
 std::unique_ptr<DriveInterface>

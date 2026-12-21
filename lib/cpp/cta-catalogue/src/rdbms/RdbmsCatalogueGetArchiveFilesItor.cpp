@@ -9,7 +9,6 @@
 #include "common/exception/Exception.hpp"
 #include "common/exception/LostDatabaseConnection.hpp"
 #include "common/exception/UserError.hpp"
-#include "common/log/LogContext.hpp"
 
 namespace cta::catalogue {
 
@@ -56,14 +55,11 @@ common::dataStructures::ArchiveFile populateArchiveFile(const rdbms::Rset& rset)
 //------------------------------------------------------------------------------
 // constructor
 //------------------------------------------------------------------------------
-RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(log::Logger& log,
-                                                                     rdbms::Conn&& conn,
+RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(rdbms::Conn&& conn,
                                                                      const TapeFileSearchCriteria& searchCriteria,
                                                                      const std::string& tempDiskFxidsTableName)
-    : m_log(log),
-      m_searchCriteria(searchCriteria),
-      m_conn(std::move(conn)),
-      m_archiveFileBuilder(log) {
+    : m_searchCriteria(searchCriteria),
+      m_conn(std::move(conn)) {
   std::string sql = R"SQL(
     SELECT
       ARCHIVE_FILE.ARCHIVE_FILE_ID AS ARCHIVE_FILE_ID,
@@ -176,10 +172,6 @@ RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(log::Logger
   }
 
   m_rset = m_stmt.executeQuery();
-  {
-    log::LogContext lc(m_log);
-    lc.log(log::INFO, "RdbmsCatalogueGetArchiveFilesItor - immediately after m_stmt.executeQuery()");
-  }
 
   m_rsetIsEmpty = !m_rset.next();
   if (m_rsetIsEmpty) {

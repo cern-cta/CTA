@@ -6,10 +6,8 @@
 #include "TapedApp.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/utils/utils.hpp"
-#include "rdbms/Login.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"
 
 #include <cerrno>
@@ -86,12 +84,7 @@ int TapedApp::run(const TapedConfig& config, cta::log::Logger& log) {
   telemetry::metrics::ScopedTapedStateMetrics stateMetrics;
 
   lc.log(log::INFO, "Initialising Catalogue");
-  const rdbms::Login catalogueLogin = rdbms::Login::parseFile(config.catalogue.config_file);
-  const uint64_t nbConns = 1;
-  const uint64_t nbArchiveFileListingConns = 1;
-  auto catalogueFactory =
-    catalogue::CatalogueFactoryFactory::create(log, catalogueLogin, nbConns, nbArchiveFileListingConns);
-  m_catalogue = catalogueFactory->create();
+  m_catalogue = catalogue::createCatalogue(config.catalogue.config_file, {}, log);
   lc.log(log::INFO, "Catalogue initialised successfully");
 
   m_schedulerContext = std::make_unique<SchedulerContext>(config, *m_catalogue, log);

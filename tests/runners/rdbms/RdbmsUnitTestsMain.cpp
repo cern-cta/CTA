@@ -4,7 +4,6 @@
  */
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "tools/cta-catalogue-schema-drop/src/DropSchemaCmd.hpp"
 #ifdef STDOUT_LOGGING
 #include "common/log/StdoutLogger.hpp"
@@ -65,19 +64,13 @@ int main(int argc, char** argv) {
     cta::log::DummyLogger dummyLogger("dummy", "dummy");
 #endif
     const auto login = cta::rdbms::Login::parseFile(g_cmdLineArgs.dbConfigPath);
-    const uint64_t nbConns = 1;
-    const uint64_t nbArchiveFileListingConns = 1;
-    const uint64_t maxTriesToConnect = 1;
-    cta::rdbms::ConnPool connPool(login, nbConns);
+    const cta::catalogue::CatalogueConnectionOptions options {.maxTriesToConnect = 1};
+    cta::rdbms::ConnPool connPool(login, options.connections);
     cta::rdbms::Conn conn = connPool.getConn();
     if (cta::catalogue::DropSchemaCmd::isProductionSet(conn)) {
       throw cta::exception::Exception("Cannot use a production database for testing.");
     }
-    auto catalogueFactory = cta::catalogue::CatalogueFactoryFactory::create(dummyLogger,
-                                                                            login,
-                                                                            nbConns,
-                                                                            nbArchiveFileListingConns,
-                                                                            maxTriesToConnect);
+    auto catalogueFactory = cta::catalogue::loadCatalogueFactory(login, options, dummyLogger);
     g_catalogueFactoryForUnitTests = catalogueFactory.get();
 
     const int ret = RUN_ALL_TESTS();

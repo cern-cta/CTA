@@ -169,8 +169,6 @@ public:
 }  // namespace
 
 TEST(cta_tape_daemon, DiskWriteTaskFailedBlock) {
-  using ::testing::_;
-
   cta::log::StringLogger log("dummy", "cta_tape_daemon_DiskWriteTaskFailedBlock", cta::log::DEBUG);
   cta::log::LogContext lc(log);
 

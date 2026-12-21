@@ -10,7 +10,6 @@
 #include "catalogue/CatalogueItor.hpp"
 #include "catalogue/TapeFileSearchCriteria.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
-#include "common/log/Logger.hpp"
 #include "rdbms/ConnPool.hpp"
 #include "rdbms/Rset.hpp"
 #include "rdbms/Stmt.hpp"
@@ -22,16 +21,8 @@ namespace cta::catalogue {
  */
 class RdbmsCatalogueGetArchiveFilesItor : public catalogue::ArchiveFileItor::Impl {
 public:
-  /**
-   * Constructor.
-   *
-   * @param log Object representing the API to the CTA logging system.
-   * @param conn The database connection.
-   * @param searchCriteria The search criteria to be used when listing archive
-   * files.
-   */
-  RdbmsCatalogueGetArchiveFilesItor(log::Logger& log,
-                                    rdbms::Conn&& conn,
+  /// Take ownership of the connection and list archive files matching the search criteria.
+  RdbmsCatalogueGetArchiveFilesItor(rdbms::Conn&& conn,
                                     const TapeFileSearchCriteria& searchCriteria,
                                     const std::string& tempDiskFxidsTableName);
 
@@ -51,11 +42,6 @@ public:
   common::dataStructures::ArchiveFile next() override;
 
 private:
-  /**
-   * Object representing the API to the CTA logging system.
-   */
-  log::Logger& m_log;
-
   /**
    * The search criteria to be used when listing archive files.
    */

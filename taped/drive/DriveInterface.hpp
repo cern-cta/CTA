@@ -5,20 +5,16 @@
 
 #pragma once
 
+#include "RaoTypes.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
-#include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
-#include "common/exception/TimeOut.hpp"
-#include "mtio_add.hpp"
-#include "taped/scsi/Device.hpp"
-#include "taped/scsi/Exception.hpp"
-#include "taped/scsi/Structures.hpp"
-#include "taped/system/Wrapper.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <list>
 #include <map>
 #include <string>
+#include <sys/types.h>
 #include <vector>
 
 /// Tape-drive abstractions and status types.
@@ -26,6 +22,9 @@ namespace cta::tape::drive {
 
 /// Media readiness could not be established; this alone does not imply an unusable drive after cleanup.
 CTA_GENERATE_EXCEPTION_CLASS(MediaNotReady);
+
+/// The selected drive does not support enterprise recommended access ordering.
+CTA_GENERATE_EXCEPTION_CLASS(DriveDoesNotSupportRAOException);
 
 /// Media state reported by a refreshed device.
 enum class MediaState {
@@ -341,17 +340,14 @@ public:
   virtual bool hasTapeInPlace() = 0;
 
   /// Query the maximum number and size of user data segments supported for recommended access order (RAO).
-  virtual SCSI::Structures::RAO::udsLimits getLimitUDS() = 0;
+  virtual RaoLimits getLimitUDS() = 0;
 
   /// @brief Replace the supplied file ranges with the drive-recommended access order.
   /// @param files File identifiers and logical block ranges, replaced with the returned ordering.
   /// @param maxSupported Maximum number of segments to submit, obtained from getLimitUDS().
-  virtual void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) = 0;
+  virtual void queryRAO(std::list<RaoBlockRange>& files, int maxSupported) = 0;
 
   cta::common::dataStructures::DriveInfo info;
 };
-
-/// Read the unit serial number through a borrowed open device descriptor and system wrapper.
-std::string getSerialNumber(const int& fd, System::virtualWrapper& sw);
 
 }  // namespace cta::tape::drive

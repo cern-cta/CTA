@@ -10,12 +10,12 @@ if(CTA_SANITIZERS MATCHES "(^|,)address(,|$)")
   target_compile_definitions(cta-tape-label PRIVATE CTA_TAPE_LABEL_ASAN)
 endif()
 
-target_link_libraries(cta-tape-label
+target_link_libraries(cta-tape-label PRIVATE
+  cta-runtime
   ctacommon
   ctatapedutils
   ctatapeddrive
   ctatapedfile
-  ctatapedsession
   cta-mediachanger-client
   ctacatalogue
   ctascsi)

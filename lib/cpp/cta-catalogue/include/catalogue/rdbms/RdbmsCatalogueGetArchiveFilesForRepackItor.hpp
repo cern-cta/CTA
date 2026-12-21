@@ -9,7 +9,6 @@
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueItor.hpp"
 #include "common/dataStructures/ArchiveFile.hpp"
-#include "common/log/Logger.hpp"
 #include "rdbms/ConnPool.hpp"
 #include "rdbms/Rset.hpp"
 #include "rdbms/Stmt.hpp"
@@ -22,18 +21,8 @@ namespace cta::catalogue {
  */
 class RdbmsCatalogueGetArchiveFilesForRepackItor : public catalogue::ArchiveFileItor::Impl {
 public:
-  /**
-   * Constructor.
-   *
-   * @param log Object representing the API to the CTA logging system.
-   * @param connPool The database connection pool.
-   * @param vid The volume identifier of the tape.
-   * @param startFSeq The file sequence number of the first file.  Please note
-   * that there might not be a file with this exact file sequence number.
-   * @return The specified files in tape file sequence order.
-   */
-  RdbmsCatalogueGetArchiveFilesForRepackItor(log::Logger& log,
-                                             rdbms::ConnPool& connPool,
+  /// List files in tape order starting at the first file with a sequence number at least startFSeq.
+  RdbmsCatalogueGetArchiveFilesForRepackItor(rdbms::ConnPool& connPool,
                                              const std::string& vid,
                                              const uint64_t startFSeq);
 
@@ -53,11 +42,6 @@ public:
   common::dataStructures::ArchiveFile next() override;
 
 private:
-  /**
-   * Object representing the API to the CTA logging system.
-   */
-  log::Logger& m_log;
-
   /**
    * True if the result set is empty.
    */

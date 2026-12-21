@@ -34,6 +34,7 @@
 #include "taped/file/FileWriter.hpp"
 #include "taped/file/LabelSession.hpp"
 #include "taped/file/WriteSession.hpp"
+#include "taped/scsi/Structures.hpp"
 #include "taped/session/VolumeInfo.hpp"
 #include "taped/system/Wrapper.hpp"
 #include "telemetry/metrics/TapedMetrics.hpp"

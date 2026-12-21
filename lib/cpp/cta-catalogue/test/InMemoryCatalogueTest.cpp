@@ -5,8 +5,11 @@
 
 #include "catalogue/InMemoryCatalogue.hpp"
 
+#include "catalogue/CatalogueFactory.hpp"
 #include "catalogue/rdbms/RdbmsSchemaCatalogue.hpp"
 #include "common/log/DummyLogger.hpp"
+#include "common/log/StringLogger.hpp"
+#include "tests/support/TempFile.hpp"
 
 #include <gtest/gtest.h>
 
@@ -22,6 +25,22 @@ protected:
     // nothing to do
   }
 };
+
+TEST(CatalogueFactoryTest, opensConfiguredCatalogueAndLogsConfigPath) {
+  TempFile config("in_memory\n", ".conf");
+  cta::log::StringLogger log("host", "CatalogueFactoryTest", cta::log::INFO);
+  auto catalogue = cta::catalogue::createCatalogue(config.path(), {.listingConnections = 0}, log);
+
+  catalogue->Schema()->ping();
+  EXPECT_NE(std::string::npos, log.getLog().find("DBTYPE_IN_MEMORY"));
+  EXPECT_NE(std::string::npos, log.getLog().find(config.path()));
+}
+
+TEST(CatalogueFactoryTest, reportsConnectionStringWithMaskedPasswordWithoutConnecting) {
+  TempFile config("postgresql:postgresql://user:secret@db.example.org/catalogue\n", ".conf");
+  EXPECT_EQ("postgresql:postgresql://user:******@db.example.org/catalogue",
+            cta::catalogue::getConnectionString(config.path()));
+}
 
 TEST_F(cta_catalogue_InMemoryCatalogue, createSameSchemaInTwoSeparateInMemoryDatabases) {
   using namespace cta;

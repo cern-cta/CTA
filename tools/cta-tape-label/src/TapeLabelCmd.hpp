@@ -7,7 +7,6 @@
 
 #include "catalogue/Catalogue.hpp"
 #include "common/CmdLineTool.hpp"
-#include "common/log/LogContext.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"
@@ -56,11 +55,6 @@ private:
    * Unique pointer to the catalogue interface;
    */
   std::unique_ptr<cta::catalogue::Catalogue> m_catalogue;
-
-  /**
-   * The system wrapper used to find the device and instantiate the drive object.
-   */
-  cta::tape::System::realWrapper m_sysWrapper;
 
   /**
    * The filename of the device file of the tape drive.

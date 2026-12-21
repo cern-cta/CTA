@@ -10,17 +10,17 @@ add_executable(cta-readtp
   src/TapeFseqRangeListSequence.cpp
   src/TapeFseqSequenceParser.cpp)
 
-target_link_libraries(cta-readtp
+target_link_libraries(cta-readtp PRIVATE
+  cta-runtime
   ctacommon
   ctatapedutils
   ctatapeddrive
   ctatapedfile
-  ctatapedsession
   ctascheduler
   ctadisk
   cta-mediachanger-client
   ctacatalogue
-  ctascsi)
+  ctatapedpayload)
 
 add_manpage(cta-readtp)
 

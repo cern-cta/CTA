@@ -60,7 +60,7 @@ add_library(ctainmemorycatalogueunittests SHARED
   InMemoryCatalogueTest.cpp
   InMemoryCatalogueInterfaceTests.cpp
 )
-target_link_libraries(ctainmemorycatalogueunittests PRIVATE ctadisk ctacatalogueinmemory)
+target_link_libraries(ctainmemorycatalogueunittests PRIVATE ctadisk ctacatalogueinmemory cta-unit-test-helper)
 
 add_library(ctadbconfigcatalogueunittests SHARED
   ${catalogue_interface_tests}

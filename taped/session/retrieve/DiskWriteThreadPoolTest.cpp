@@ -14,6 +14,7 @@
 #include "taped/session/archive/MigrationMemoryManager.hpp"
 #include "taped/session/pipeline/MemBlock.hpp"
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 namespace unitTests {
@@ -150,8 +151,6 @@ struct MockTaskInjector : public RecallTaskInjector {
 }  // namespace
 
 TEST(cta_tape_daemon, DiskWriteThreadPoolTest) {
-  using ::testing::_;
-
   cta::log::StringLogger log("dummy", "cta_tape_daemon_DiskWriteThreadPoolTest", cta::log::DEBUG);
   cta::log::LogContext lc(log);
 

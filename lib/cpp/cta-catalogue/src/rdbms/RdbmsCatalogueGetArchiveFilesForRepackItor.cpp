@@ -55,13 +55,10 @@ common::dataStructures::ArchiveFile populateArchiveFile(const rdbms::Rset& rset)
 //------------------------------------------------------------------------------
 // constructor
 //------------------------------------------------------------------------------
-RdbmsCatalogueGetArchiveFilesForRepackItor::RdbmsCatalogueGetArchiveFilesForRepackItor(log::Logger& log,
-                                                                                       rdbms::ConnPool& connPool,
+RdbmsCatalogueGetArchiveFilesForRepackItor::RdbmsCatalogueGetArchiveFilesForRepackItor(rdbms::ConnPool& connPool,
                                                                                        const std::string& vid,
                                                                                        const uint64_t startFSeq)
-    : m_log(log),
-      m_conn(connPool.getConn()),
-      m_archiveFileBuilder(log) {
+    : m_conn(connPool.getConn()) {
   const char* const sql = R"SQL(
     SELECT
       ARCHIVE_FILE.ARCHIVE_FILE_ID AS ARCHIVE_FILE_ID,

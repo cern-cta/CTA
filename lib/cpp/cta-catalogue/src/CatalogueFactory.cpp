@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "catalogue/CatalogueFactoryFactory.hpp"
-
 #include "catalogue/CatalogueFactory.hpp"
+
+#include "catalogue/Catalogue.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NoSupportedDB.hpp"
 #include "common/log/Logger.hpp"
@@ -16,14 +16,25 @@
 
 namespace cta::catalogue {
 
-//------------------------------------------------------------------------------
-// create
-//------------------------------------------------------------------------------
-std::unique_ptr<CatalogueFactory> CatalogueFactoryFactory::create(log::Logger& log,
-                                                                  const rdbms::Login& login,
-                                                                  const uint64_t nbConns,
-                                                                  const uint64_t nbArchiveFileListingConns,
-                                                                  const uint32_t maxTriesToConnect) {
+std::unique_ptr<Catalogue>
+createCatalogue(const std::string& configPath, const CatalogueConnectionOptions& options, log::Logger& log) {
+  const auto login = rdbms::Login::parseFile(configPath);
+  auto factory = loadCatalogueFactory(login, options, log);
+  auto catalogue = factory->create();
+  // Connection options can contain credentials, so identify the configuration by its path.
+  log(log::INFO,
+      "Opened catalogue",
+      {log::Param("catalogueDbType", rdbms::Login::dbTypeToString(login.dbType)),
+       log::Param("catalogueConfigFile", configPath)});
+  return catalogue;
+}
+
+std::string getConnectionString(const std::string& configPath) {
+  return rdbms::Login::parseFile(configPath).connectionString;
+}
+
+std::unique_ptr<CatalogueFactory>
+loadCatalogueFactory(const rdbms::Login& login, const CatalogueConnectionOptions& options, log::Logger& log) {
   static cta::plugin::Manager<
     cta::catalogue::CatalogueFactory,
     cta::plugin::Args<cta::log::Logger&, const uint64_t, const uint64_t, const uint32_t>,
@@ -48,7 +59,11 @@ std::unique_ptr<CatalogueFactory> CatalogueFactoryFactory::create(log::Logger& l
         pm.bootstrap("factory");
       }
       return pm.plugin("ctacatalogueinmemory")
-        .make("InMemoryCatalogueFactory", log, nbConns, nbArchiveFileListingConns, maxTriesToConnect);
+        .make("InMemoryCatalogueFactory",
+              log,
+              options.connections,
+              options.listingConnections,
+              options.maxTriesToConnect);
     case rdbms::Login::DBTYPE_ORACLE:
 #ifdef SUPPORT_OCCI
       pm.load("libctacatalogueocci.so." CTA_ABI_SOVERSION);
@@ -56,7 +71,12 @@ std::unique_ptr<CatalogueFactory> CatalogueFactoryFactory::create(log::Logger& l
         pm.bootstrap("factory");
       }
       return pm.plugin("ctacatalogueocci")
-        .make("OracleCatalogueFactory", log, login, nbConns, nbArchiveFileListingConns, maxTriesToConnect);
+        .make("OracleCatalogueFactory",
+              log,
+              login,
+              options.connections,
+              options.listingConnections,
+              options.maxTriesToConnect);
 #else
       throw exception::NoSupportedDB("Oracle Catalogue Schema is not supported. Compile CTA with Oracle support.");
 #endif
@@ -66,7 +86,12 @@ std::unique_ptr<CatalogueFactory> CatalogueFactoryFactory::create(log::Logger& l
         pm.bootstrap("factory");
       }
       return pm.plugin("ctacataloguepostgres")
-        .make("PostgresqlCatalogueFactory", log, login, nbConns, nbArchiveFileListingConns, maxTriesToConnect);
+        .make("PostgresqlCatalogueFactory",
+              log,
+              login,
+              options.connections,
+              options.listingConnections,
+              options.maxTriesToConnect);
     case rdbms::Login::DBTYPE_SQLITE:
       throw exception::Exception("Sqlite file based databases are not supported");
     case rdbms::Login::DBTYPE_NONE:

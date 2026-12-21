@@ -5,22 +5,15 @@
 
 #pragma once
 
-#include "mediachanger-client/LibrarySlot.hpp"
-
-#include <stdint.h>
 #include <string>
 
 namespace cta::mediachanger {
 
-/**
- * Abstract class defining the interface to a proxy object representing a
- * media changer daemon.
- */
+class LibrarySlot;
+
+/// Mount and dismount cartridges in a tape library.
 class MediaChangerProxy {
 public:
-  /**
-   * Destructor.
-   */
   virtual ~MediaChangerProxy() = 0;
 
   /**
