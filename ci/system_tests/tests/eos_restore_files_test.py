@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, EosClientHost, EosMgmHost
+from system_tests.helpers.hosts import CtaAdminApiHost, CtaToolsCliHost, EosClientHost, EosMgmHost
 from system_tests.helpers.hosts.disk.eos_constants import EOS_GRPC_PORT
 from system_tests.helpers.utils import lookup_tape_files
 from system_tests.helpers.utils.timeout import Timeout
@@ -49,7 +49,7 @@ class DeletedFile:
 class RestoreFilesTool:
     """Runs cta-eos-restore-files on a host with a fixed set of connection options."""
 
-    host: CtaCliHost
+    host: CtaToolsCliHost
     connection_options: str
 
     def _command(self, selection: str, subcommand: str) -> str:
@@ -86,9 +86,9 @@ def _wait_for_namespace_entry(
     raise TimeoutError(f"{path} did not reappear in the EOS namespace within {wait_timeout_secs} seconds")
 
 
-def _cta_cli_option(cta_cli: CtaCliHost, key: str) -> str:
+def _cta_cli_option(cta_tools_cli: CtaToolsCliHost, key: str) -> str:
     """Read a single option out of cta-cli.conf, so the test follows the deployment."""
-    value = cta_cli.exec_with_output(f"grep -E '^{key}[[:space:]]' /etc/cta/cta-cli.conf | awk '{{print $2}}'")
+    value = cta_tools_cli.exec_with_output(f"grep -E '^{key}[[:space:]]' /etc/cta/cta-cli.conf | awk '{{print $2}}'")
     assert value, f"{key} is not configured in /etc/cta/cta-cli.conf"
     return value
 
@@ -96,7 +96,7 @@ def _cta_cli_option(cta_cli: CtaCliHost, key: str) -> str:
 @pytest.fixture(scope="module")
 def restore_files_tool(
     cta_admin_api: CtaAdminApiHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_mgm: EosMgmHost,
     disk_instance_name: str,
 ) -> Iterator[RestoreFilesTool]:
@@ -110,13 +110,13 @@ def restore_files_tool(
     if "jwt" not in config["auth"]["enabled_methods"]:
         pytest.skip("cta-eos-restore-files requires JWT authentication enabled on the admin frontend")
 
-    cta_frontend_endpoint = _cta_cli_option(cta_cli, "cta.endpoint")
-    ca_cert_bundle = _cta_cli_option(cta_cli, "grpc.tls.chain_cert_path")
-    jwt_token_file = _cta_cli_option(cta_cli, "grpc.jwt_token_path")
+    cta_frontend_endpoint = _cta_cli_option(cta_tools_cli, "cta.endpoint")
+    ca_cert_bundle = _cta_cli_option(cta_tools_cli, "grpc.tls.chain_cert_path")
+    jwt_token_file = _cta_cli_option(cta_tools_cli, "grpc.jwt_token_path")
 
     # The pod IP is what the MGM sees as the gRPC peer, and /etc/hosts is the only
     # place that has it in the minimal cta-tools image
-    client_address = cta_cli.exec_with_output(
+    client_address = cta_tools_cli.exec_with_output(
         "grep -w \"$(cat /etc/hostname)\" /etc/hosts | awk '{print $1}' | head -1"
     )
     assert client_address, "Failed to determine the address of the cta-eos-restore-files host"
@@ -128,9 +128,9 @@ def restore_files_tool(
     eos_mgm.exec(f"eos -r 0 0 vid set map -grpc key:{grpc_key} vuid:{EOS_GRPC_UID} vgid:{EOS_GRPC_GID}")
     eos_mgm.exec(f"eos -r 0 0 vid add gateway {shlex.quote(client_address)} grpc")
     try:
-        cta_cli.exec(f"printf %s {shlex.quote(keytab_entry)} > {keytab_file} && chmod 600 {keytab_file}")
+        cta_tools_cli.exec(f"printf %s {shlex.quote(keytab_entry)} > {keytab_file} && chmod 600 {keytab_file}")
         yield RestoreFilesTool(
-            cta_cli,
+            cta_tools_cli,
             connection_options=(
                 f"--cta-frontend-endpoint https://{cta_frontend_endpoint}"
                 f" --jwt-token-file {jwt_token_file}"
@@ -139,7 +139,7 @@ def restore_files_tool(
             ),
         )
     finally:
-        cta_cli.exec(f"rm -f {keytab_file}", throw_on_failure=False)
+        cta_tools_cli.exec(f"rm -f {keytab_file}", throw_on_failure=False)
         eos_mgm.exec(f"eos -r 0 0 vid remove gateway {shlex.quote(client_address)} grpc", throw_on_failure=False)
         for mapping in ("uid", "gid"):
             # The rule name contains the quotes that eos itself prints in 'vid ls'
@@ -149,7 +149,7 @@ def restore_files_tool(
 
 def _archive_and_delete(
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     test_dir: Path,
     *,
@@ -161,7 +161,7 @@ def _archive_and_delete(
 
     # Drive state is shared between test modules and other tests leave drives down,
     # so the file would otherwise sit in the archive queue until the timeout expires
-    cta_cli.set_all_drives_up()
+    cta_tools_cli.set_all_drives_up()
 
     eos_client.exec(f"head -c 16384 /dev/urandom > {source_path}")
     try:
@@ -171,7 +171,7 @@ def _archive_and_delete(
     finally:
         eos_client.exec(f"rm -f {source_path}", throw_on_failure=False)
 
-    lookup = lookup_tape_files(eos_client, cta_cli, disk_instance_name, file_path, expected_copies=copies)
+    lookup = lookup_tape_files(eos_client, cta_tools_cli, disk_instance_name, file_path, expected_copies=copies)
     disk_file_id = lookup.disk_file_id
     tape_files = lookup.tape_files
 
@@ -194,7 +194,7 @@ def _archive_and_delete(
     # The frontend reports the deletion asynchronously, so wait for the recycle-bin entries
     with Timeout(30) as timeout:
         while not timeout.expired:
-            entries = json.loads(cta_cli.exec_with_output(f"cta-admin --json rtf ls --id {archive_file_id}"))
+            entries = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json rtf ls --id {archive_file_id}"))
             if len(entries) == copies:
                 return deleted
             time.sleep(1)
@@ -204,19 +204,19 @@ def _archive_and_delete(
 @pytest.fixture
 def deleted_file(
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     test_dir: Path,
 ) -> DeletedFile:
     """Archive a file, record its metadata and delete it into the recycle bin."""
-    (deleted,) = _archive_and_delete(eos_client, cta_cli, disk_instance_name, test_dir, copies=1)
+    (deleted,) = _archive_and_delete(eos_client, cta_tools_cli, disk_instance_name, test_dir, copies=1)
     return deleted
 
 
 @pytest.fixture
 def two_copy_dir(
     eos_mgm: EosMgmHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     cta_default_tape_pool: str,
     test_dir: Path,
 ) -> Iterator[Path]:
@@ -227,7 +227,7 @@ def two_copy_dir(
     directory = test_dir / f"two_copies_{suffix}"
     tapes = [
         tape
-        for tape in cta_cli.list_writable_tapes()
+        for tape in cta_tools_cli.list_writable_tapes()
         if tape["tapepool"] == cta_default_tape_pool and tape["state"] == "ACTIVE"
     ]
     # One tape stays in the default pool for the first copy
@@ -235,27 +235,27 @@ def two_copy_dir(
     vid = tapes[-1]["vid"]
 
     with ExitStack() as cleanup:
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin tapepool add --name {tape_pool} --vo vo --partialtapesnumber 0 "
             "--comment 'Temp pool: restore of a file with two copies'"
         )
-        cleanup.callback(cta_cli.exec, f"cta-admin tapepool rm --name {tape_pool}")
+        cleanup.callback(cta_tools_cli.exec, f"cta-admin tapepool rm --name {tape_pool}")
 
-        cta_cli.exec(f"cta-admin tape ch --vid {vid} --tapepool {tape_pool}")
-        cleanup.callback(cta_cli.exec, f"cta-admin tape ch --vid {vid} --tapepool {cta_default_tape_pool}")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {vid} --tapepool {tape_pool}")
+        cleanup.callback(cta_tools_cli.exec, f"cta-admin tape ch --vid {vid} --tapepool {cta_default_tape_pool}")
 
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin storageclass add --name {storage_class} --numberofcopies 2 --vo vo "
             "--comment 'Temp storage class: restore of a file with two copies'"
         )
         for copy_nb, copy_tape_pool in ((1, cta_default_tape_pool), (2, tape_pool)):
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin archiveroute add --storageclass {storage_class} --copynb {copy_nb} "
                 f"--tapepool {copy_tape_pool} --comment 'Temp route: restore of a file with two copies'"
             )
             # The routes must go before the temporary tape pool can be removed
             cleanup.callback(
-                cta_cli.exec,
+                cta_tools_cli.exec,
                 f"cta-admin archiveroute rm --storageclass {storage_class} --copynb {copy_nb} "
                 "--archiveroutetype DEFAULT",
             )
@@ -270,11 +270,11 @@ def two_copy_dir(
 def deleted_copies(
     two_copy_dir: Path,
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
 ) -> list[DeletedFile]:
     """Archive a file with two copies, on two tapes, and delete it into the recycle bin."""
-    return _archive_and_delete(eos_client, cta_cli, disk_instance_name, two_copy_dir, copies=2)
+    return _archive_and_delete(eos_client, cta_tools_cli, disk_instance_name, two_copy_dir, copies=2)
 
 
 def test_list_reports_the_deleted_file(
@@ -312,7 +312,7 @@ def test_restore_recreates_the_file_in_eos_and_cta(
     restore_files_tool: RestoreFilesTool,
     deleted_file: DeletedFile,
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
 ) -> None:
     """Restore must bring the file back into both the EOS namespace and the catalogue."""
@@ -327,7 +327,9 @@ def test_restore_recreates_the_file_in_eos_and_cta(
     assert file_info["xattr"]["sys.archive.file_id"] == str(deleted_file.archive_file_id)
 
     # The catalogue must point the tape file at the recreated namespace entry
-    tape_files = json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --id {deleted_file.archive_file_id}"))
+    tape_files = json.loads(
+        cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {deleted_file.archive_file_id}")
+    )
     assert len(tape_files) == 1, "Expected exactly one restored tape file"
     tape_file = tape_files[0]
     assert tape_file["df"]["diskId"] == restored_disk_file_id
@@ -348,14 +350,16 @@ def test_restore_recreates_the_file_in_eos_and_cta(
 
     # A restored file is no longer a deleted file
     assert restore_files_tool.list(selection) == []
-    assert json.loads(cta_cli.exec_with_output(f"cta-admin --json rtf ls --id {deleted_file.archive_file_id}")) == []
+    assert (
+        json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json rtf ls --id {deleted_file.archive_file_id}")) == []
+    )
 
 
 def test_restore_brings_back_every_copy(
     restore_files_tool: RestoreFilesTool,
     deleted_copies: list[DeletedFile],
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
 ) -> None:
     """Restore must bring back each copy of a file that has several.
@@ -374,7 +378,7 @@ def test_restore_brings_back_every_copy(
     restored_disk_file_id = str(int(file_info["fxid"], 16))
     assert file_info["xattr"]["sys.archive.file_id"] == str(archive_file_id)
 
-    tape_files = json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archive_file_id}"))
+    tape_files = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {archive_file_id}"))
     assert sorted((tape_file["tf"]["vid"], int(tape_file["tf"]["copyNb"])) for tape_file in tape_files) == sorted(
         (copy.vid, copy.copy_nb) for copy in deleted_copies
     )

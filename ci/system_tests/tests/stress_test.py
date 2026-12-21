@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from system_tests.helpers.hosts import CtaCliHost, EosClientHost, EosMgmHost
+from system_tests.helpers.hosts import CtaToolsCliHost, EosClientHost, EosMgmHost
 from system_tests.helpers.test_config import TestConfig
 from system_tests.helpers.test_env import TestEnv
 
@@ -78,10 +78,10 @@ def stress_params(test_config: TestConfig) -> StressParams:
 # =========================================================================
 
 
-def test_update_setup_for_max_powerrrr(env: TestEnv, cta_cli: CtaCliHost, eos_mgm: EosMgmHost) -> None:
+def test_update_setup_for_max_powerrrr(env: TestEnv, cta_tools_cli: CtaToolsCliHost, eos_mgm: EosMgmHost) -> None:
     num_drives: int = len(env.cta_taped)
-    cta_cli.exec(f"cta-admin vo ch --vo vo --writemaxdrives {num_drives} --readmaxdrives {num_drives}")
-    cta_cli.exec(
+    cta_tools_cli.exec(f"cta-admin vo ch --vo vo --writemaxdrives {num_drives} --readmaxdrives {num_drives}")
+    cta_tools_cli.exec(
         "cta-admin mp ch --name ctasystest --minarchiverequestage 100 --minretrieverequestage "
         '100 --comment "Longer min ages"'
     )
@@ -99,7 +99,7 @@ def test_update_setup_for_max_powerrrr(env: TestEnv, cta_cli: CtaCliHost, eos_mg
 
 @pytest.mark.asyncio
 async def test_generate_and_copy_files(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     stress_params: StressParams,
@@ -127,9 +127,9 @@ async def test_generate_and_copy_files(
     if stress_params.prequeue.enabled:
         # Put drives down first — we queue archive jobs and only put drives up
         # after enough files have been written, to avoid the drives outpacing the queueing
-        cta_cli.set_all_drives_down()
+        cta_tools_cli.set_all_drives_down()
     else:
-        cta_cli.set_all_drives_up()
+        cta_tools_cli.set_all_drives_up()
 
     for subdir in range(stress_params.num_dirs):
         eos_mgm.mkdir(test_dir / str(subdir))
@@ -185,11 +185,11 @@ async def test_generate_and_copy_files(
                         flush=True,
                     )
                     # do not wait for status to be UP as drives will immediately start TRANSFERING
-                    cta_cli.set_all_drives_up(wait=False)
+                    cta_tools_cli.set_all_drives_up(wait=False)
                     drives_up = True
                 elif time.time() - timer_start > stress_params.prequeue.timeout_to_put_drives_up_sec:
                     print("\tTimeout reached — putting drives UP", flush=True)
-                    cta_cli.set_all_drives_up(wait=False)
+                    cta_tools_cli.set_all_drives_up(wait=False)
                     drives_up = True
 
             sleep_time = (
@@ -208,7 +208,7 @@ async def test_generate_and_copy_files(
     # If archive finished before threshold was reached, still put drives up
     if stress_params.prequeue.enabled and not drives_up:
         print("\tDisregarding drive-up threshold as it is larger than total files — putting drives UP now")
-        cta_cli.set_all_drives_up(wait=False)
+        cta_tools_cli.set_all_drives_up(wait=False)
 
     timer_end = time.time()
 
@@ -267,7 +267,7 @@ def test_kinit_poweruser(eos_client: EosClientHost, krb5_realm: str) -> None:
 
 @pytest.mark.asyncio
 async def test_request_files_for_retrieve(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     stress_params: StressParams,
@@ -282,9 +282,9 @@ async def test_request_files_for_retrieve(
     await asyncio.sleep(60)
 
     if stress_params.prequeue.enabled:
-        cta_cli.set_all_drives_down()
+        cta_tools_cli.set_all_drives_down()
     else:
-        cta_cli.set_all_drives_up()
+        cta_tools_cli.set_all_drives_up()
 
     timer_start = time.time()
     retrieve_future = eos_client.retrieve_async(
@@ -323,11 +323,11 @@ async def test_request_files_for_retrieve(
                         ),
                         flush=True,
                     )
-                    cta_cli.set_all_drives_up(wait=False)
+                    cta_tools_cli.set_all_drives_up(wait=False)
                     drives_up = True
                 elif time.time() - timer_start > stress_params.prequeue.timeout_to_put_drives_up_sec:
                     print("\tTimeout reached — putting drives UP", flush=True)
-                    cta_cli.set_all_drives_up(wait=False)
+                    cta_tools_cli.set_all_drives_up(wait=False)
                     drives_up = True
 
             sleep_time = (
@@ -343,7 +343,7 @@ async def test_request_files_for_retrieve(
 
     if stress_params.prequeue.enabled and not drives_up:
         print("\tDisregarding drive-up threshold — putting drives UP now")
-        cta_cli.set_all_drives_up(wait=False)
+        cta_tools_cli.set_all_drives_up(wait=False)
 
     timer_end = time.time()
 

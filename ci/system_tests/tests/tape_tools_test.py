@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from system_tests.helpers.error_expectations import ErrorExpectations
-from system_tests.helpers.hosts import CtaCliHost, CtaRmcdHost, CtaTapedHost, EosClientHost
+from system_tests.helpers.hosts import CtaRmcdHost, CtaTapedHost, CtaToolsCliHost, EosClientHost
 from system_tests.helpers.utils import lookup_tape_files
 
 # =========================================================================
@@ -88,13 +88,13 @@ def assert_readtp_output(cta_taped: CtaTapedHost, tape_files: ReadtpTapeFiles, o
 
 def find_tape_files(
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     archived_files: list[ArchivedReadtpFile],
 ) -> list[dict[str, Any]]:
     tape_files = []
     for archived_file in archived_files:
-        lookup = lookup_tape_files(eos_client, cta_cli, disk_instance_name, archived_file.path, expected_copies=1)
+        lookup = lookup_tape_files(eos_client, cta_tools_cli, disk_instance_name, archived_file.path, expected_copies=1)
         tape_files.append(lookup.tape_files[0]["tf"])
     return tape_files
 
@@ -125,11 +125,11 @@ def describe_readtp_tape_files(
 def readtp_tape_files(
     eos_client: EosClientHost,
     disk_instance_name: str,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     cta_taped: CtaTapedHost,
     test_dir: Path,
 ) -> Iterator[ReadtpTapeFiles]:
-    cta_cli.set_all_drives_down()
+    cta_tools_cli.set_all_drives_down()
     try:
         archived_files: list[ArchivedReadtpFile] = []
         # Queue files for archival
@@ -142,17 +142,17 @@ def readtp_tape_files(
             eos_client.exec(f"rm {shlex.quote(str(source_path))}")
             archived_files.append(ArchivedReadtpFile(destination_path, content))
         # Put single drive up to let it consume everything to a single tape
-        cta_cli.set_drive_up(cta_taped.drive_name)
+        cta_tools_cli.set_drive_up(cta_taped.drive_name)
 
         for archived_file in archived_files:
             eos_client.wait_for_file_archival(disk_instance_name, archived_file.path)
-        cta_cli.wait_for_drives_to_stop_transferring()
+        cta_tools_cli.wait_for_drives_to_stop_transferring()
 
         # Set drives down so that readtp does not compete with taped for the underlying device
-        cta_cli.set_all_drives_down()
+        cta_tools_cli.set_all_drives_down()
 
         # Find the tf entries for the files we just archived
-        tape_files = find_tape_files(eos_client, cta_cli, disk_instance_name, archived_files)
+        tape_files = find_tape_files(eos_client, cta_tools_cli, disk_instance_name, archived_files)
 
         vids = {tape_file["vid"] for tape_file in tape_files}
         assert len(vids) == 1, "The files needed by cta-readtp must be archived on the same tape"
@@ -167,7 +167,7 @@ def readtp_tape_files(
         }
         yield ReadtpTapeFiles(vids.pop(), fseqs, contents)
     finally:
-        cta_cli.set_all_drives_up()
+        cta_tools_cli.set_all_drives_up()
 
 
 @pytest.fixture(scope="module")

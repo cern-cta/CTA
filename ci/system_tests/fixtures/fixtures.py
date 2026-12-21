@@ -15,10 +15,11 @@ from _pytest.fixtures import SubRequest
 from system_tests.helpers.error_expectations import ErrorExpectations
 from system_tests.helpers.hosts import (
     CtaAdminApiHost,
-    CtaCliHost,
     CtaMaintdHost,
     CtaRmcdHost,
     CtaTapedHost,
+    CtaToolsBackendHost,
+    CtaToolsCliHost,
     CtaWorkflowApiHost,
     DCacheClientHost,
     DCacheHost,
@@ -126,9 +127,11 @@ def krb5_realm(test_config: TestConfig) -> str:
 
 
 @pytest.fixture(scope="session")
-def postgres_scheduler_enabled(cta_cli: CtaCliHost) -> bool:
+def postgres_scheduler_enabled(cta_tools_cli: CtaToolsCliHost) -> bool:
     # Not very robust; something to improve in the future. Maybe with a label on the entire cluster
-    return json.loads(cta_cli.exec_with_output("cta-admin --json version"))[0]["schedulerBackendName"] == "postgres"
+    return (
+        json.loads(cta_tools_cli.exec_with_output("cta-admin --json version"))[0]["schedulerBackendName"] == "postgres"
+    )
 
 
 @pytest.fixture(scope="session")
@@ -201,7 +204,8 @@ def env(connection_config: Path | None, namespace: str | None, restart_expectati
         environment = TestEnv.from_config(connection_config)
     restart_expectations.start(
         [
-            *environment.cta_cli,
+            *environment.cta_tools_backend,
+            *environment.cta_tools_cli,
             *environment.cta_admin_api,
             *environment.cta_workflow_api,
             *environment.cta_taped,
@@ -273,6 +277,13 @@ def cta_maintd(env: TestEnv) -> CtaMaintdHost:
 
 
 @pytest.fixture(scope="session")
+def cta_tools_backend(env: TestEnv) -> CtaToolsBackendHost:
+    if not env.cta_tools_backend:
+        pytest.fail("Catalogue operations require a cta_tools_backend host with the catalogue tools installed")
+    return env.cta_tools_backend[0]
+
+
+@pytest.fixture(scope="session")
 def cta_admin_api(env: TestEnv) -> CtaAdminApiHost:
     return env.cta_admin_api[0]
 
@@ -290,8 +301,8 @@ def cta_workflow_api(env: TestEnv) -> CtaWorkflowApiHost:
 
 
 @pytest.fixture(scope="session")
-def cta_cli(env: TestEnv) -> CtaCliHost:
-    return env.cta_cli[0]
+def cta_tools_cli(env: TestEnv) -> CtaToolsCliHost:
+    return env.cta_tools_cli[0]
 
 
 @pytest.fixture(scope="session")

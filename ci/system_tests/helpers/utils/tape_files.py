@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from system_tests.helpers.hosts import CtaCliHost, EosClientHost
+    from system_tests.helpers.hosts import CtaToolsCliHost, EosClientHost
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ class TapeFileLookup:
 
 def lookup_tape_files(
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     file_path: Path,
     *,
@@ -34,7 +34,7 @@ def lookup_tape_files(
     file_info = json.loads(eos_client.file_info(disk_instance_name, file_path, json_output=True))
     fxid = file_info["fxid"]
     tape_files = json.loads(
-        cta_cli.exec_with_output(f"cta-admin --json tf ls --fxid {fxid} -i {shlex.quote(disk_instance_name)}")
+        cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --fxid {fxid} -i {shlex.quote(disk_instance_name)}")
     )
     if expected_copies is not None:
         assert len(tape_files) == expected_copies, (

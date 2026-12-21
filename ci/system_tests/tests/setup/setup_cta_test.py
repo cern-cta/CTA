@@ -4,7 +4,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
-from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, CtaRmcdHost, DiskInstanceHost
+from system_tests.helpers.hosts import CtaRmcdHost, CtaToolsBackendHost, CtaToolsCliHost, DiskInstanceHost
 from system_tests.helpers.test_env import TestEnv
 
 # =========================================================================
@@ -14,8 +14,8 @@ from system_tests.helpers.test_env import TestEnv
 
 # Should not be necessary once we rely only on JWT
 def test_kinit_cta_admin(env: TestEnv, krb5_realm: str) -> None:
-    for cta_cli in env.cta_cli:
-        cta_cli.exec(f"kinit -kt /root/ctaadmin1.keytab ctaadmin1@{krb5_realm}")
+    for cta_tools_cli in env.cta_tools_cli:
+        cta_tools_cli.exec(f"kinit -kt /root/ctaadmin1.keytab ctaadmin1@{krb5_realm}")
 
 
 # =========================================================================
@@ -23,24 +23,24 @@ def test_kinit_cta_admin(env: TestEnv, krb5_realm: str) -> None:
 # =========================================================================
 
 
-def test_verify_catalogue(cta_admin_api: CtaAdminApiHost) -> None:
-    cta_admin_api.exec("cta-catalogue-schema-verify /etc/cta/cta-catalogue.conf")
+def test_verify_catalogue(cta_tools_backend: CtaToolsBackendHost) -> None:
+    cta_tools_backend.verify_schema()
 
 
-def test_add_admins(cta_admin_api: CtaAdminApiHost, cta_cli: CtaCliHost) -> None:
-    cta_admin_api.exec(
+def test_add_admins(cta_tools_backend: CtaToolsBackendHost, cta_tools_cli: CtaToolsCliHost) -> None:
+    cta_tools_backend.exec(
         "cta-catalogue-admin-user-create /etc/cta/cta-catalogue.conf --username ctaadmin1 --comment ctaadmin1"
     )
     print("Adding user ctaadmin2 as CTA admin")
-    cta_cli.exec("cta-admin admin add --username ctaadmin2 --comment ctaadmin2")
+    cta_tools_cli.exec("cta-admin admin add --username ctaadmin2 --comment ctaadmin2")
 
 
-def test_version_info(cta_cli: CtaCliHost) -> None:
+def test_version_info(cta_tools_cli: CtaToolsCliHost) -> None:
     print("Versions:")
-    cta_cli.exec("cta-admin --json version | jq")
+    cta_tools_cli.exec("cta-admin --json version | jq")
 
 
-def test_add_media_types(cta_cli: CtaCliHost) -> None:
+def test_add_media_types(cta_tools_cli: CtaToolsCliHost) -> None:
     media_types = [
         ("3592JC7T", 7_000_000_000_000, 84, "3592JC", "IBM 3592JC cartridge formatted at 7 TB"),
         ("3592JD15T", 15_000_000_000_000, 85, "3592JD", "IBM 3592JD cartridge formatted at 15 TB"),
@@ -52,13 +52,13 @@ def test_add_media_types(cta_cli: CtaCliHost) -> None:
         ("LTO10S", 30_000_000_000_000, 98, "LTO-10", "LTO-10 standard cartridge formatted at 30 TB"),
     ]
     for name, capacity, density_code, cartridge, comment in media_types:
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin mediatype add --name {name} --capacity {capacity} "
             f"--primarydensitycode {density_code} --cartridge {cartridge} --comment '{comment}'"
         )
 
 
-def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_cli: CtaCliHost) -> None:
+def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_tools_cli: CtaToolsCliHost) -> None:
     logical_library_names_in_use = {taped.logical_library_name for taped in env.cta_taped}
     print("Using logical libraries:")
     for logical_library_name in logical_library_names_in_use:
@@ -71,12 +71,12 @@ def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_cli: CtaCliHo
     for logical_library_name in logical_library_names_in_use:
         comment = f"ctasystest logical library {logical_library_name} was registered in the catalogue"
         add_ll_cmd = f"cta-admin logicallibrary add   --name {logical_library_name}   --comment '{comment}'"
-        cta_cli.exec(add_ll_cmd)
+        cta_tools_cli.exec(add_ll_cmd)
 
 
 def test_configure_disk_instance_in_catalogue(
     disk_instance: DiskInstanceHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     cta_storage_class: str,
     cta_default_tape_pool: str,
 ) -> None:
@@ -115,12 +115,12 @@ def test_configure_disk_instance_in_catalogue(
         ),
     ]
     for command in commands:
-        cta_cli.exec(command)
+        cta_tools_cli.exec(command)
 
 
 def test_register_tapes_per_logical_library_in_catalogue(
     env: TestEnv,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     cta_default_tape_pool: str,
 ) -> None:
     logical_library_names = [taped.logical_library_name for taped in env.cta_taped]
@@ -132,7 +132,7 @@ def test_register_tapes_per_logical_library_in_catalogue(
 
     for index, tape in enumerate(tapes):
         logical_library = logical_library_names[index % len(logical_library_names)]
-        cta_cli.exec(
+        cta_tools_cli.exec(
             "cta-admin tape add "
             "--mediatype LTO8 "
             "--purchaseorder order "
@@ -171,6 +171,6 @@ def test_label_tapes(env: TestEnv) -> None:
             future.result()
 
 
-def test_set_all_drives_up(cta_cli: CtaCliHost) -> None:
-    assert cta_cli.exec_with_output("cta-admin --json drive ls") != "[]", "No drives found in CTA"
-    cta_cli.set_all_drives_up()
+def test_set_all_drives_up(cta_tools_cli: CtaToolsCliHost) -> None:
+    assert cta_tools_cli.exec_with_output("cta-admin --json drive ls") != "[]", "No drives found in CTA"
+    cta_tools_cli.set_all_drives_up()

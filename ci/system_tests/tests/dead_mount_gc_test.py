@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 
 from system_tests.helpers.hosts import (
-    CtaCliHost,
+    CtaToolsCliHost,
     EosClientHost,
     SchedulerPostgresHost,
 )
@@ -50,7 +50,7 @@ GC_POLL_SECS = 2
 
 @pytest.fixture(scope="module")
 def empty_tape_pool(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     postgres_scheduler_enabled: bool,
 ) -> Iterator[str]:
@@ -70,9 +70,9 @@ def empty_tape_pool(
     repack_vo_name = "deadmountgc_repack_vo"
     pool_name = "deadmountgc_empty_pool"
     with (
-        TempVirtualOrganization(cta_cli, repack_vo_name, disk_instance_name, extra_flags="--isrepackvo true"),
-        TempVirtualOrganization(cta_cli, vo_name, disk_instance_name),
-        TempTapePool(cta_cli, pool_name, vo_name),
+        TempVirtualOrganization(cta_tools_cli, repack_vo_name, disk_instance_name, extra_flags="--isrepackvo true"),
+        TempVirtualOrganization(cta_tools_cli, vo_name, disk_instance_name),
+        TempTapePool(cta_tools_cli, pool_name, vo_name),
     ):
         yield pool_name
 
@@ -90,7 +90,7 @@ class ArchivedFile:
 @pytest.fixture(scope="module")
 def archived_file(
     eos_client: EosClientHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     test_dir: Path,
     postgres_scheduler_enabled: bool,
@@ -98,11 +98,11 @@ def archived_file(
     """Archive one real file and record the identity the reconciliation checks against."""
     if not postgres_scheduler_enabled:
         pytest.skip("The dead-mount cleanup routines under test are specific to the postgres scheduler")
-    cta_cli.set_all_drives_up()
+    cta_tools_cli.set_all_drives_up()
     file_path = eos_client.generate_and_archive_file(
         disk_instance_name, test_dir / "dead_mount_gc", append_uid=True, wait_timeout_secs=120
     )
-    lookup = lookup_tape_files(eos_client, cta_cli, disk_instance_name, file_path, expected_copies=1)
+    lookup = lookup_tape_files(eos_client, cta_tools_cli, disk_instance_name, file_path, expected_copies=1)
     tape_file = lookup.tape_files[0]
     return ArchivedFile(
         archive_file_id=int(tape_file["af"]["archiveId"]),
@@ -120,7 +120,7 @@ def _count(scheduler_postgres: SchedulerPostgresHost, table: str, where: str) ->
 
 def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
     scheduler_postgres: SchedulerPostgresHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     archived_file: ArchivedFile,
     empty_tape_pool: str,
 ) -> None:
@@ -153,7 +153,7 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
         assert _count(scheduler_postgres, "ARCHIVE_FAILED_QUEUE", f"JOB_ID = {job_id}") == 0
         # And, the point of it all: still exactly one tape copy in the catalogue.
         tape_files = json.loads(
-            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+            cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
         )
         assert len(tape_files) == 1
     finally:
@@ -164,7 +164,7 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
 
 def test_dead_mount_archive_job_with_changed_disk_file_id_is_completed_not_requeued(
     scheduler_postgres: SchedulerPostgresHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     archived_file: ArchivedFile,
     empty_tape_pool: str,
 ) -> None:
@@ -201,7 +201,7 @@ def test_dead_mount_archive_job_with_changed_disk_file_id_is_completed_not_reque
         assert _count(scheduler_postgres, "ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
         assert _count(scheduler_postgres, "ARCHIVE_FAILED_QUEUE", f"JOB_ID = {job_id}") == 0
         tape_files = json.loads(
-            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+            cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
         )
         assert len(tape_files) == 1
     finally:
@@ -516,7 +516,7 @@ def test_dead_mount_repack_retrieve_job_is_requeued(
 
 def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
     scheduler_postgres: SchedulerPostgresHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     archived_file: ArchivedFile,
     empty_tape_pool: str,
 ) -> None:
@@ -563,7 +563,7 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
         # Never requeued for a second tape write, and the catalogue copy count is unchanged.
         assert _count(scheduler_postgres, "REPACK_ARCHIVE_PENDING_QUEUE", f"JOB_ID = {job_id}") == 0
         tape_files = json.loads(
-            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+            cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
         )
         assert len(tape_files) == 1
     finally:
@@ -574,7 +574,7 @@ def test_dead_mount_repack_archive_catalogued_copy_is_replayed(
 
 def test_dead_mount_repack_archive_copy_still_on_source_tape_is_requeued(
     scheduler_postgres: SchedulerPostgresHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     archived_file: ArchivedFile,
     empty_tape_pool: str,
 ) -> None:
@@ -620,7 +620,7 @@ def test_dead_mount_repack_archive_copy_still_on_source_tape_is_requeued(
         # count is unchanged (no second write was filed).
         assert _count(scheduler_postgres, "REPACK_ARCHIVE_ACTIVE_QUEUE", f"JOB_ID = {job_id}") == 0
         tape_files = json.loads(
-            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+            cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
         )
         assert len(tape_files) == 1
     finally:
@@ -633,7 +633,7 @@ def test_dead_mount_repack_archive_copy_still_on_source_tape_is_requeued(
 
 def test_dead_mount_repack_archive_copy_on_a_non_source_tape_is_completed(
     scheduler_postgres: SchedulerPostgresHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     archived_file: ArchivedFile,
     empty_tape_pool: str,
 ) -> None:
@@ -689,7 +689,7 @@ def test_dead_mount_repack_archive_copy_on_a_non_source_tape_is_completed(
             == 1
         )
         tape_files = json.loads(
-            cta_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
+            cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --id {archived_file.archive_file_id}")
         )
         assert len(tape_files) == 1
     finally:

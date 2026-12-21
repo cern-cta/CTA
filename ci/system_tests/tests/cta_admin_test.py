@@ -9,8 +9,8 @@ import pytest
 
 from system_tests.helpers.error_expectations import ErrorExpectations
 from system_tests.helpers.hosts import (
-    CtaCliHost,
     CtaTapedHost,
+    CtaToolsCliHost,
     DiskClientHost,
     DiskInstanceHost,
     SchedulerPostgresHost,
@@ -55,8 +55,8 @@ from system_tests.helpers.utils import (
 # =========================================================================
 
 
-def is_in_repacking_state(cta_cli: CtaCliHost, vid_to_check: str) -> bool:
-    ta_ls_out = cta_cli.exec_with_output(f"cta-admin --json ta ls -v {vid_to_check}")
+def is_in_repacking_state(cta_tools_cli: CtaToolsCliHost, vid_to_check: str) -> bool:
+    ta_ls_out = cta_tools_cli.exec_with_output(f"cta-admin --json ta ls -v {vid_to_check}")
     ta_ls_json = json.loads(ta_ls_out)
     if len(ta_ls_json) != 1:
         return False
@@ -72,8 +72,8 @@ def is_in_repacking_state(cta_cli: CtaCliHost, vid_to_check: str) -> bool:
 # =========================================================================
 
 
-def test_cta_admin_version(cta_cli: CtaCliHost) -> None:
-    out = cta_cli.exec_with_output("cta-admin --json v")
+def test_cta_admin_version(cta_tools_cli: CtaToolsCliHost) -> None:
+    out = cta_tools_cli.exec_with_output("cta-admin --json v")
     assert out.strip() != ""
 
 
@@ -82,41 +82,43 @@ def test_cta_admin_version(cta_cli: CtaCliHost) -> None:
 # =========================================================================
 
 
-def test_cta_admin_admin(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_admin(cta_tools_cli: CtaToolsCliHost) -> None:
     ad_name = "test_cta_admin_admin"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json ad ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json ad ls")
 
     # Create
-    cta_cli.exec(f"cta-admin ad add -u {ad_name} -m 'Create {ad_name}'")
+    cta_tools_cli.exec(f"cta-admin ad add -u {ad_name} -m 'Create {ad_name}'")
     try:
         # Read
-        ad_created = cta_cli.get_single_ls_item("ad ls", lambda x: x["user"] == ad_name)
+        ad_created = cta_tools_cli.get_single_ls_item("ad ls", lambda x: x["user"] == ad_name)
         assert ad_created["comment"] == f"Create {ad_name}"
 
         # Update
-        cta_cli.exec(f"cta-admin ad ch -u {ad_name} -m 'Update {ad_name}'")
-        ad_updated = cta_cli.get_single_ls_item("ad ls", lambda x: x["user"] == ad_name)
+        cta_tools_cli.exec(f"cta-admin ad ch -u {ad_name} -m 'Update {ad_name}'")
+        ad_updated = cta_tools_cli.get_single_ls_item("ad ls", lambda x: x["user"] == ad_name)
         assert_dict_equals(ad_updated, ad_created, ["lastModificationLog", "comment"])
         assert ad_updated["comment"] == f"Update {ad_name}"
 
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin ad rm -u {ad_name}")
+        cta_tools_cli.exec(f"cta-admin ad rm -u {ad_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json ad ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json ad ls")
 
 
-def test_cta_admin_virtual_organization(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_virtual_organization(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     vo_name = "test_cta_admin_virtual_organization_vo"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json vo ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json vo ls")
 
     # Create
-    cta_cli.exec(f"cta-admin vo add --vo '{vo_name}' --rmd 1 --wmd 1 --di '{disk_instance_name}' -m 'Create {vo_name}'")
+    cta_tools_cli.exec(
+        f"cta-admin vo add --vo '{vo_name}' --rmd 1 --wmd 1 --di '{disk_instance_name}' -m 'Create {vo_name}'"
+    )
     try:
         # Read
-        vo_created = cta_cli.get_single_ls_item("vo ls", lambda x: x["name"] == vo_name)
+        vo_created = cta_tools_cli.get_single_ls_item("vo ls", lambda x: x["name"] == vo_name)
         assert vo_created["comment"] == f"Create {vo_name}"
         assert int(vo_created["readMaxDrives"]) == 1
         assert int(vo_created["writeMaxDrives"]) == 1
@@ -124,8 +126,10 @@ def test_cta_admin_virtual_organization(cta_cli: CtaCliHost, disk_instance_name:
         assert vo_created["isRepackVo"] is False
 
         # Update
-        cta_cli.exec(f"cta-admin vo ch --vo '{vo_name}' --wmd 2 --mfs 100 --isrepackvo false -m 'Update {vo_name}'")
-        vo_updated = cta_cli.get_single_ls_item("vo ls", lambda x: x["name"] == vo_name)
+        cta_tools_cli.exec(
+            f"cta-admin vo ch --vo '{vo_name}' --wmd 2 --mfs 100 --isrepackvo false -m 'Update {vo_name}'"
+        )
+        vo_updated = cta_tools_cli.get_single_ls_item("vo ls", lambda x: x["name"] == vo_name)
         assert_dict_equals(
             vo_updated, vo_created, ["lastModificationLog", "writeMaxDrives", "maxFileSize", "isRepackVo", "comment"]
         )
@@ -135,9 +139,9 @@ def test_cta_admin_virtual_organization(cta_cli: CtaCliHost, disk_instance_name:
         assert int(vo_updated["maxFileSize"]) == 100
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin vo rm --vo '{vo_name}'")
+        cta_tools_cli.exec(f"cta-admin vo rm --vo '{vo_name}'")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json vo ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json vo ls")
 
 
 # =========================================================================
@@ -145,75 +149,75 @@ def test_cta_admin_virtual_organization(cta_cli: CtaCliHost, disk_instance_name:
 # =========================================================================
 
 
-def test_cta_admin_disk_instance(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_disk_instance(cta_tools_cli: CtaToolsCliHost) -> None:
     di_name = "test_cta_admin_disk_instance_di"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json di ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json di ls")
 
     # Create
-    cta_cli.exec(f"cta-admin di add -n {di_name} -m 'Create {di_name}'")
+    cta_tools_cli.exec(f"cta-admin di add -n {di_name} -m 'Create {di_name}'")
     try:
         # Read
-        di_created = cta_cli.get_single_ls_item("di ls", lambda x: x["name"] == di_name)
+        di_created = cta_tools_cli.get_single_ls_item("di ls", lambda x: x["name"] == di_name)
         assert di_created["comment"] == f"Create {di_name}"
 
         # Update
-        cta_cli.exec(f"cta-admin di ch -n {di_name} -m 'Update {di_name}'")
-        di_updated = cta_cli.get_single_ls_item("di ls", lambda x: x["name"] == di_name)
+        cta_tools_cli.exec(f"cta-admin di ch -n {di_name} -m 'Update {di_name}'")
+        di_updated = cta_tools_cli.get_single_ls_item("di ls", lambda x: x["name"] == di_name)
         assert_dict_equals(di_updated, di_created, ["lastModificationLog", "comment"])
         assert di_updated["comment"] == f"Update {di_name}"
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin di rm -n {di_name}")
+        cta_tools_cli.exec(f"cta-admin di rm -n {di_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json di ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json di ls")
 
 
-def test_cta_admin_disk_instance_space(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_disk_instance_space(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     dis_name = "test_cta_admin_disk_instance_space_dis"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json dis ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json dis ls")
 
     # Create
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin dis add -n {dis_name} --di {disk_instance_name} -i 10 -u eosSpace:default -m 'Create {dis_name}'"
     )
     try:
         # Read
-        dis_created = cta_cli.get_single_ls_item("dis ls", lambda x: x["name"] == dis_name)
+        dis_created = cta_tools_cli.get_single_ls_item("dis ls", lambda x: x["name"] == dis_name)
         assert dis_created["comment"] == f"Create {dis_name}"
         assert dis_created["diskInstance"] == disk_instance_name
         assert dis_created["freeSpaceQueryUrl"] == "eosSpace:default"
         assert int(dis_created["refreshInterval"]) == 10
 
         # Update
-        cta_cli.exec(f"cta-admin dis ch -n {dis_name} --di {disk_instance_name} -i 100 -m 'Update {dis_name}'")
-        dis_updated = cta_cli.get_single_ls_item("dis ls", lambda x: x["name"] == dis_name)
+        cta_tools_cli.exec(f"cta-admin dis ch -n {dis_name} --di {disk_instance_name} -i 100 -m 'Update {dis_name}'")
+        dis_updated = cta_tools_cli.get_single_ls_item("dis ls", lambda x: x["name"] == dis_name)
         assert_dict_equals(dis_updated, dis_created, ["lastModificationLog", "refreshInterval", "comment"])
         assert dis_updated["comment"] == f"Update {dis_name}"
         assert int(dis_updated["refreshInterval"]) == 100
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin dis rm -n {dis_name} --di {disk_instance_name}")
+        cta_tools_cli.exec(f"cta-admin dis rm -n {dis_name} --di {disk_instance_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json dis ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json dis ls")
 
 
-def test_cta_admin_disk_system(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_disk_system(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     ds_name = "test_cta_admin_disk_system_ds"
     dis_name = "test_cta_admin_disk_system_dis"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json ds ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json ds ls")
 
-    with TempDiskInstanceSpace(cta_cli, dis_name, disk_instance_name):
+    with TempDiskInstanceSpace(cta_tools_cli, dis_name, disk_instance_name):
         # Create
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin ds add -n {ds_name} --di {disk_instance_name} --dis {dis_name} "
             f"-r root://{disk_instance_name}//eos/ctaeos/cta/ -f 10000 -s 10 -m 'Create {ds_name}'"
         )
         try:
             # Read
-            ds_created = cta_cli.get_single_ls_item("ds ls", lambda x: x["name"] == ds_name)
+            ds_created = cta_tools_cli.get_single_ls_item("ds ls", lambda x: x["name"] == ds_name)
             assert ds_created["comment"] == f"Create {ds_name}"
             assert ds_created["diskInstance"] == disk_instance_name
             assert ds_created["diskInstanceSpace"] == dis_name
@@ -222,16 +226,16 @@ def test_cta_admin_disk_system(cta_cli: CtaCliHost, disk_instance_name: str) -> 
             assert int(ds_created["sleepTime"]) == 10
 
             # Update
-            cta_cli.exec(f"cta-admin ds ch -n {ds_name} -s 100 -m 'Update {ds_name}'")
-            ds_updated = cta_cli.get_single_ls_item("ds ls", lambda x: x["name"] == ds_name)
+            cta_tools_cli.exec(f"cta-admin ds ch -n {ds_name} -s 100 -m 'Update {ds_name}'")
+            ds_updated = cta_tools_cli.get_single_ls_item("ds ls", lambda x: x["name"] == ds_name)
             assert_dict_equals(ds_updated, ds_created, ["lastModificationLog", "sleepTime", "comment"])
             assert ds_updated["comment"] == f"Update {ds_name}"
             assert int(ds_updated["sleepTime"]) == 100
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin ds rm -n {ds_name}")
+            cta_tools_cli.exec(f"cta-admin ds rm -n {ds_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json ds ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json ds ls")
 
 
 # =========================================================================
@@ -239,23 +243,23 @@ def test_cta_admin_disk_system(cta_cli: CtaCliHost, disk_instance_name: str) -> 
 # =========================================================================
 
 
-def test_cta_admin_tape(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_tape(cta_tools_cli: CtaToolsCliHost) -> None:
     pl_name = "test_cta_admin_tape_pl1"
     ll_name = "test_cta_admin_tape_ll1"
     ta_vid = "ULT9999"
     tp_name = "ctasystest"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json ta ls --all")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json ta ls --all")
 
-    with TempPhysicalLibrary(cta_cli, pl_name), TempLogicalLibrary(cta_cli, ll_name, pl_name):
+    with TempPhysicalLibrary(cta_tools_cli, pl_name), TempLogicalLibrary(cta_tools_cli, ll_name, pl_name):
         # Create
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin ta add -v {ta_vid} --mt LTO8 --ve testvendor -l {ll_name} -t {tp_name} "
             f"-f true --purchaseorder order1 -m 'Create {ta_vid}'"
         )
         try:
             # Read
-            ta_created = cta_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
+            ta_created = cta_tools_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
             assert ta_created["mediaType"] == "LTO8"
             assert ta_created["vendor"] == "testvendor"
             assert ta_created["logicalLibrary"] == ll_name
@@ -274,16 +278,16 @@ def test_cta_admin_tape(cta_cli: CtaCliHost) -> None:
             assert int(ta_created["masterDataInBytes"]) == 0
 
             # Update Reclaim
-            cta_cli.exec(f"cta-admin ta reclaim -v {ta_vid}")
-            ta_updated1 = cta_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
+            cta_tools_cli.exec(f"cta-admin ta reclaim -v {ta_vid}")
+            ta_updated1 = cta_tools_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
             assert_dict_equals(ta_updated1, ta_created, ["dirty", "full", "lastModificationLog", "stateUpdateTime"])
             assert not ta_updated1["full"]
             assert not ta_updated1["dirty"]
 
             # Update State
-            cta_cli.exec(f"cta-admin ta ch -v {ta_vid} -s 'REPACKING' -r 'Update state change'")
-            wait_for_condition(lambda: is_in_repacking_state(cta_cli, ta_vid))
-            ta_updated2 = cta_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
+            cta_tools_cli.exec(f"cta-admin ta ch -v {ta_vid} -s 'REPACKING' -r 'Update state change'")
+            wait_for_condition(lambda: is_in_repacking_state(cta_tools_cli, ta_vid))
+            ta_updated2 = cta_tools_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
             assert_dict_equals(
                 ta_updated2,
                 ta_updated1,
@@ -292,28 +296,28 @@ def test_cta_admin_tape(cta_cli: CtaCliHost) -> None:
             assert ta_updated2["state"] == "REPACKING"
             assert ta_updated2["stateReason"] == "Update state change"
 
-            cta_cli.exec(f"cta-admin ta ch -v {ta_vid} --purchaseorder 'order2'")
-            ta_updated3 = cta_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
+            cta_tools_cli.exec(f"cta-admin ta ch -v {ta_vid} --purchaseorder 'order2'")
+            ta_updated3 = cta_tools_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == ta_vid)
             assert_dict_equals(ta_updated3, ta_updated2, ["purchaseOrder", "lastModificationLog"])
             assert ta_updated3["purchaseOrder"] == "order2"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin ta rm -v {ta_vid}")
+            cta_tools_cli.exec(f"cta-admin ta rm -v {ta_vid}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json ta ls --all")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json ta ls --all")
 
 
 def test_cta_admin_tape_file(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_client: DiskClientHost,
     disk_instance: DiskInstanceHost,
     disk_instance_name: str,
     test_dir: Path,
 ) -> None:
-    vids: list[str] = cta_cli.list_all_tape_vids()
+    vids: list[str] = cta_tools_cli.list_all_tape_vids()
     assert vids, "No tape VIDs available to test tape file commands."
 
-    ls_before = [cta_cli.exec_with_output(f"cta-admin --json tf ls -v {vid}") for vid in vids]
+    ls_before = [cta_tools_cli.exec_with_output(f"cta-admin --json tf ls -v {vid}") for vid in vids]
 
     # Archive one file
     test_file_path = test_dir / "cta_admin_tf_testfile"
@@ -325,46 +329,48 @@ def test_cta_admin_tape_file(
     file_info_out = disk_instance.exec_with_output(f"eos -j file info {test_file_path}")
     fxid = json.loads(file_info_out)["fxid"]
 
-    tf_ls_out = cta_cli.exec_with_output(f"cta-admin --json tf ls --fxid {fxid} -i ctaeos")
+    tf_ls_out = cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --fxid {fxid} -i ctaeos")
     tf_ls_json = json.loads(tf_ls_out)[0]
     vid = tf_ls_json["tf"]["vid"]
     archive_id = tf_ls_json["af"]["archiveId"]
 
     # Without --storageclassstats, statistics should be empty
-    tape_without_statistics_out = cta_cli.exec_with_output(f"cta-admin --json tape ls --vid {vid}")
+    tape_without_statistics_out = cta_tools_cli.exec_with_output(f"cta-admin --json tape ls --vid {vid}")
     tape_without_statistics = json.loads(tape_without_statistics_out)[0]
     assert not tape_without_statistics["storageClassStatistics"]
 
     # With --storageclassstats, statistics should be returned
-    tape_with_statistics_out = cta_cli.exec_with_output(f"cta-admin --json tape ls --vid {vid} --storageclassstats")
+    tape_with_statistics_out = cta_tools_cli.exec_with_output(
+        f"cta-admin --json tape ls --vid {vid} --storageclassstats"
+    )
     tape_with_statistics = json.loads(tape_with_statistics_out)[0]
     assert tape_with_statistics["storageClassStatistics"]
 
     # Removing should fail (single copy)
     with pytest.raises(RuntimeError):
         print("Expected failure after attempt to remove single copy:")
-        cta_cli.exec(f"cta-admin tf rm -v {vid} -i ctaeos -I {archive_id} -r Test")
+        cta_tools_cli.exec(f"cta-admin tf rm -v {vid} -i ctaeos -I {archive_id} -r Test")
 
     disk_client.delete_file(disk_instance_name, path=test_file_path)
 
-    wait_for_condition(lambda: not cta_cli.file_exists_in_cta(vid, archive_id))
+    wait_for_condition(lambda: not cta_tools_cli.file_exists_in_cta(vid, archive_id))
 
-    ls_after = [cta_cli.exec_with_output(f"cta-admin --json tf ls -v {vid}") for vid in vids]
+    ls_after = [cta_tools_cli.exec_with_output(f"cta-admin --json tf ls -v {vid}") for vid in vids]
     assert ls_before == ls_after
 
 
-def test_cta_admin_tape_pool(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_tape_pool(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     tp_name = "test_cta_admin_tape_pool_tp"
     vo_name = "test_cta_admin_tape_pool_vo"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json tp ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json tp ls")
 
-    with TempVirtualOrganization(cta_cli, vo_name, disk_instance_name):
+    with TempVirtualOrganization(cta_tools_cli, vo_name, disk_instance_name):
         # Create
-        cta_cli.exec(f"cta-admin tp add -n '{tp_name}' --vo {vo_name} -p 0 -m 'Create {tp_name}'")
+        cta_tools_cli.exec(f"cta-admin tp add -n '{tp_name}' --vo {vo_name} -p 0 -m 'Create {tp_name}'")
         try:
             # Read
-            tp_created = cta_cli.get_single_ls_item("tp ls", lambda x: x["name"] == tp_name)
+            tp_created = cta_tools_cli.get_single_ls_item("tp ls", lambda x: x["name"] == tp_name)
             assert tp_created["vo"] == vo_name
             assert int(tp_created["numTapes"]) == 0
             assert int(tp_created["numPartialTapes"]) == 0
@@ -375,20 +381,20 @@ def test_cta_admin_tape_pool(cta_cli: CtaCliHost, disk_instance_name: str) -> No
             assert tp_created["comment"] == f"Create {tp_name}"
 
             # Update
-            cta_cli.exec(f"cta-admin tp ch -n '{tp_name}' -k encrypt_key_name")
-            tp_updated = cta_cli.get_single_ls_item("tp ls", lambda x: x["name"] == tp_name)
+            cta_tools_cli.exec(f"cta-admin tp ch -n '{tp_name}' -k encrypt_key_name")
+            tp_updated = cta_tools_cli.get_single_ls_item("tp ls", lambda x: x["name"] == tp_name)
             assert_dict_equals(tp_updated, tp_created, ["modified", "encrypt", "encryptionKeyName"])
             assert tp_updated["encrypt"]
             assert tp_updated["encryptionKeyName"] == "encrypt_key_name"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin tp rm -n '{tp_name}'")
+            cta_tools_cli.exec(f"cta-admin tp rm -n '{tp_name}'")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json tp ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json tp ls")
 
 
 def test_cta_admin_drive(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     cta_taped: CtaTapedHost,
     restart_expectations: RestartExpectations,
     error_expectations: ErrorExpectations,
@@ -397,24 +403,24 @@ def test_cta_admin_drive(
     ll_name = "test_cta_admin_tape_ll1"
     dr_name = cta_taped.drive_name
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json dr ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json dr ls")
 
-    cta_cli.set_all_drives_down(wait=True)
+    cta_tools_cli.set_all_drives_down(wait=True)
 
-    with TempPhysicalLibrary(cta_cli, pl_name), TempLogicalLibrary(cta_cli, ll_name, pl_name):
+    with TempPhysicalLibrary(cta_tools_cli, pl_name), TempLogicalLibrary(cta_tools_cli, ll_name, pl_name):
         # No create, because drives auto-create on start
 
         # Update
-        cta_cli.exec(f"cta-admin dr up {dr_name} -r 'cta-admin systest up'")
+        cta_tools_cli.exec(f"cta-admin dr up {dr_name} -r 'cta-admin systest up'")
         # Taped applies the desired state asynchronously; compare snapshots after each transition completes.
-        cta_cli.wait_for_drive_status(dr_name, "UP")
-        dr_updated1 = cta_cli.get_single_ls_item("dr ls", lambda x: x["driveName"] == dr_name)
+        cta_tools_cli.wait_for_drive_status(dr_name, "UP")
+        dr_updated1 = cta_tools_cli.get_single_ls_item("dr ls", lambda x: x["driveName"] == dr_name)
         assert dr_updated1["reason"] == "cta-admin systest up"
         assert dr_updated1["desiredDriveState"] == "UP"
 
-        cta_cli.exec(f"cta-admin dr down {dr_name} -r 'cta-admin systest down'")
-        cta_cli.wait_for_drive_status(dr_name, "DOWN")
-        dr_updated2 = cta_cli.get_single_ls_item("dr ls", lambda x: x["driveName"] == dr_name)
+        cta_tools_cli.exec(f"cta-admin dr down {dr_name} -r 'cta-admin systest down'")
+        cta_tools_cli.wait_for_drive_status(dr_name, "DOWN")
+        dr_updated2 = cta_tools_cli.get_single_ls_item("dr ls", lambda x: x["driveName"] == dr_name)
         assert_dict_equals(
             dr_updated2,
             dr_updated1,
@@ -427,8 +433,8 @@ def test_cta_admin_drive(
         ), dr_updated2["reason"]
         assert dr_updated2["desiredDriveState"] == "DOWN"
 
-        cta_cli.exec(f"cta-admin dr ch {dr_name} -m 'Updated {dr_name}'")
-        dr_updated3 = cta_cli.get_single_ls_item("dr ls", lambda x: x["driveName"] == dr_name)
+        cta_tools_cli.exec(f"cta-admin dr ch {dr_name} -m 'Updated {dr_name}'")
+        dr_updated3 = cta_tools_cli.get_single_ls_item("dr ls", lambda x: x["driveName"] == dr_name)
         assert_dict_equals(dr_updated3, dr_updated2, ["driveStatusSince", "timeSinceLastUpdate", "comment"])
         assert dr_updated3["comment"] == f"Updated {dr_name}"
 
@@ -441,11 +447,11 @@ def test_cta_admin_drive(
             }
         )
         with restart_expectations.expect_container_restarts(cta_taped):
-            cta_cli.exec(f"cta-admin dr rm {dr_name}")
+            cta_tools_cli.exec(f"cta-admin dr rm {dr_name}")
 
-    cta_cli.set_all_drives_up(wait=True)
+    cta_tools_cli.set_all_drives_up(wait=True)
     # Since dr ls has things like "time since" in its output, we need to filter certain keys
-    ls_after = cta_cli.exec_with_output("cta-admin --json dr ls")
+    ls_after = cta_tools_cli.exec_with_output("cta-admin --json dr ls")
     ignore_keys = ["driveStatusSince", "timeSinceLastUpdate"]
     ls_before_filtered = [
         {k: v for k, v in dr_dict.items() if k not in ignore_keys} for dr_dict in json.loads(ls_before)
@@ -456,13 +462,13 @@ def test_cta_admin_drive(
     assert canonicalize(ls_before_filtered) == canonicalize(ls_after_filtered)
 
 
-def test_cta_admin_physical_library(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_physical_library(cta_tools_cli: CtaToolsCliHost) -> None:
     pl_name = "test_cta_admin_physical_library_pl1"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json pl ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json pl ls")
 
     # Create
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin pl add --name '{pl_name}' --manufacturer 'manA' --model 'modA' --location 'locA' "
         "--type 'typeA' --guiurl 'guicamUrlA' --webcamurl 'webcamUrlA' "
         "--nbphysicalcartridgeslots 4 --nbavailablecartridgeslots 3 "
@@ -470,7 +476,7 @@ def test_cta_admin_physical_library(cta_cli: CtaCliHost) -> None:
     )
     try:
         # Read
-        pl_created = cta_cli.get_single_ls_item("pl ls", lambda x: x["name"] == pl_name)
+        pl_created = cta_tools_cli.get_single_ls_item("pl ls", lambda x: x["name"] == pl_name)
         assert pl_created["manufacturer"] == "manA"
         assert pl_created["model"] == "modA"
         assert pl_created["location"] == "locA"
@@ -485,12 +491,12 @@ def test_cta_admin_physical_library(cta_cli: CtaCliHost) -> None:
         assert pl_created["disabledReason"] == ""
 
         # Update
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin pl ch --name '{pl_name}' --model 'modelB' --type 'typeB' --location 'locB' "
             "--guiurl 'guicamUrlB' --webcamurl 'webcamUrlB' --nbphysicalcartridgeslots 8 "
             f"--nbavailablecartridgeslots 6 --nbphysicaldriveslots 4 --comment 'Update {pl_name}'"
         )
-        pl_updated1 = cta_cli.get_single_ls_item("pl ls", lambda x: x["name"] == pl_name)
+        pl_updated1 = cta_tools_cli.get_single_ls_item("pl ls", lambda x: x["name"] == pl_name)
         assert_dict_equals(
             pl_updated1,
             pl_created,
@@ -520,7 +526,7 @@ def test_cta_admin_physical_library(cta_cli: CtaCliHost) -> None:
         # Duplicate add should fail
         with pytest.raises(RuntimeError):
             print("Expected failure after adding a duplicate physical library:")
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin pl add --name '{pl_name}' --manufacturer 'manA' --model 'modA' --location 'locA' "
                 "--type 'typeA' --guiurl 'urlA' --webcamurl 'urlA' "
                 "--nbphysicalcartridgeslots 4 --nbavailablecartridgeslots 3 "
@@ -528,38 +534,40 @@ def test_cta_admin_physical_library(cta_cli: CtaCliHost) -> None:
             )
 
         # Update
-        cta_cli.exec(f"cta-admin pl ch --name '{pl_name}' --disabled true --dr 'disabled_reason_provided'")
-        pl_updated2 = cta_cli.get_single_ls_item("pl ls", lambda x: x["name"] == pl_name)
+        cta_tools_cli.exec(f"cta-admin pl ch --name '{pl_name}' --disabled true --dr 'disabled_reason_provided'")
+        pl_updated2 = cta_tools_cli.get_single_ls_item("pl ls", lambda x: x["name"] == pl_name)
         assert_dict_equals(pl_updated2, pl_updated1, ["isDisabled", "disabledReason", "lastModificationLog"])
         assert pl_updated2["isDisabled"]
         assert pl_updated2["disabledReason"] == "disabled_reason_provided"
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin pl rm --name '{pl_name}'")
+        cta_tools_cli.exec(f"cta-admin pl rm --name '{pl_name}'")
 
-    ls_after = cta_cli.exec_with_output("cta-admin --json pl ls")
+    ls_after = cta_tools_cli.exec_with_output("cta-admin --json pl ls")
     assert ls_before == ls_after
 
 
-def test_cta_admin_logical_library(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_logical_library(cta_tools_cli: CtaToolsCliHost) -> None:
     pl1_name = "test_cta_admin_logical_library_pl1"
     pl2_name = "test_cta_admin_logical_library_pl2"
     ll_name = "test_cta_admin_logical_library_ll1"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json ll ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json ll ls")
 
-    with TempPhysicalLibrary(cta_cli, pl1_name), TempPhysicalLibrary(cta_cli, pl2_name):
+    with TempPhysicalLibrary(cta_tools_cli, pl1_name), TempPhysicalLibrary(cta_tools_cli, pl2_name):
         # Create
-        cta_cli.exec(f"cta-admin ll add -n '{ll_name}' -d false --pl {pl1_name} -m 'Create {ll_name}'")
+        cta_tools_cli.exec(f"cta-admin ll add -n '{ll_name}' -d false --pl {pl1_name} -m 'Create {ll_name}'")
         try:
             # Read
-            ll_created = cta_cli.get_single_ls_item("ll ls", lambda x: x["name"] == ll_name)
+            ll_created = cta_tools_cli.get_single_ls_item("ll ls", lambda x: x["name"] == ll_name)
             assert ll_created["physicalLibrary"] == pl1_name
             assert not ll_created["isDisabled"]
 
             # Update
-            cta_cli.exec(f"cta-admin ll ch -n '{ll_name}' -d true --pl {pl2_name} --dr 'disabled_reason_provided'")
-            ll_updated = cta_cli.get_single_ls_item("ll ls", lambda x: x["name"] == ll_name)
+            cta_tools_cli.exec(
+                f"cta-admin ll ch -n '{ll_name}' -d true --pl {pl2_name} --dr 'disabled_reason_provided'"
+            )
+            ll_updated = cta_tools_cli.get_single_ls_item("ll ls", lambda x: x["name"] == ll_name)
             assert_dict_equals(
                 ll_updated, ll_created, ["physicalLibrary", "isDisabled", "disabledReason", "lastModificationLog"]
             )
@@ -568,21 +576,21 @@ def test_cta_admin_logical_library(cta_cli: CtaCliHost) -> None:
             assert ll_updated["disabledReason"] == "disabled_reason_provided"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin ll rm -n {ll_name}")
+            cta_tools_cli.exec(f"cta-admin ll rm -n {ll_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json ll ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json ll ls")
 
 
-def test_cta_admin_media_type(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_media_type(cta_tools_cli: CtaToolsCliHost) -> None:
     mt_name = "test_cta_admin_media_type_mt"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json mt ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json mt ls")
 
     # Create
-    cta_cli.exec(f"cta-admin mt add -n '{mt_name}' -t 12345C -c 5000000000000 -p 50 -m 'Create {mt_name}'")
+    cta_tools_cli.exec(f"cta-admin mt add -n '{mt_name}' -t 12345C -c 5000000000000 -p 50 -m 'Create {mt_name}'")
     try:
         # Read
-        mt_created = cta_cli.get_single_ls_item("mt ls", lambda x: x["name"] == mt_name)
+        mt_created = cta_tools_cli.get_single_ls_item("mt ls", lambda x: x["name"] == mt_name)
         assert mt_created["cartridge"] == "12345C"
         assert int(mt_created["capacity"]) == 5000000000000
         assert int(mt_created["primaryDensityCode"]) == 50
@@ -593,27 +601,27 @@ def test_cta_admin_media_type(cta_cli: CtaCliHost) -> None:
         assert mt_created["comment"] == f"Create {mt_name}"
 
         # Update
-        cta_cli.exec(f"cta-admin mt ch -n '{mt_name}' -w 10 -m 'Update {mt_name}'")
-        mt_updated = cta_cli.get_single_ls_item("mt ls", lambda x: x["name"] == mt_name)
+        cta_tools_cli.exec(f"cta-admin mt ch -n '{mt_name}' -w 10 -m 'Update {mt_name}'")
+        mt_updated = cta_tools_cli.get_single_ls_item("mt ls", lambda x: x["name"] == mt_name)
         assert_dict_equals(mt_updated, mt_created, ["numberOfWraps", "comment", "lastModificationLog"])
         assert mt_updated["comment"] == f"Update {mt_name}"
         assert int(mt_updated["numberOfWraps"]) == 10
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin mt rm -n '{mt_name}'")
+        cta_tools_cli.exec(f"cta-admin mt rm -n '{mt_name}'")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json mt ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json mt ls")
 
 
 def test_cta_admin_recycle_tape_file_ls(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_client: DiskClientHost,
     disk_instance: DiskInstanceHost,
     disk_instance_name: str,
     test_dir: Path,
     cta_storage_class: str,
 ) -> None:
-    vids: list[str] = cta_cli.list_all_tape_vids()
+    vids: list[str] = cta_tools_cli.list_all_tape_vids()
     assert vids, "Need at least one VID for rtf ls test."
 
     # Archive one file
@@ -627,14 +635,14 @@ def test_cta_admin_recycle_tape_file_ls(
     file_info_json = json.loads(file_info_out)
     fxid = file_info_json["fxid"]
 
-    tf_created = cta_cli.get_single_ls_item(f"tf ls --fxid {fxid} -i {disk_instance_name}", lambda _x: True)
+    tf_created = cta_tools_cli.get_single_ls_item(f"tf ls --fxid {fxid} -i {disk_instance_name}", lambda _x: True)
     vid = tf_created["tf"]["vid"]
     archive_id = tf_created["af"]["archiveId"]
 
     # Delete the file
     disk_client.delete_file(disk_instance_name, path=test_file_path)
 
-    rtf_created = cta_cli.get_single_ls_item(f"rtf ls -v {vid}", lambda x: x["archiveFileId"] == archive_id)
+    rtf_created = cta_tools_cli.get_single_ls_item(f"rtf ls -v {vid}", lambda x: x["archiveFileId"] == archive_id)
     assert rtf_created["vid"] == vid
     assert rtf_created["diskFilePath"] == str(test_file_path)
     assert rtf_created["diskInstance"] == disk_instance_name
@@ -649,150 +657,154 @@ def test_cta_admin_recycle_tape_file_ls(
 # =========================================================================
 
 
-def test_cta_admin_activity_mount_rule(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_activity_mount_rule(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     requester_name = "test_cta_admin_activity_mount_rule_user"
     mp_name = "test_cta_admin_activity_mount_rule_mp"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json amr ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json amr ls")
 
-    with TempMountPolicy(cta_cli, mp_name):
+    with TempMountPolicy(cta_tools_cli, mp_name):
         # Create
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin amr add -i {disk_instance_name} -n {requester_name} --ar ^T1Reprocess "
             f"-u {mp_name} -m 'Create {requester_name}'"
         )
         try:
             # Read
-            amr_created = cta_cli.get_single_ls_item("amr ls", lambda x: x["activityMountRule"] == requester_name)
+            amr_created = cta_tools_cli.get_single_ls_item("amr ls", lambda x: x["activityMountRule"] == requester_name)
             assert amr_created["diskInstance"] == disk_instance_name
             assert amr_created["activityRegex"] == "^T1Reprocess"
             assert amr_created["mountPolicy"] == mp_name
             assert amr_created["comment"] == f"Create {requester_name}"
 
             # Update
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin amr ch -i {disk_instance_name} -n {requester_name} --ar ^T1Reprocess "
                 f"-m 'Update {requester_name}'"
             )
-            amr_updated = cta_cli.get_single_ls_item("amr ls", lambda x: x["activityMountRule"] == requester_name)
+            amr_updated = cta_tools_cli.get_single_ls_item("amr ls", lambda x: x["activityMountRule"] == requester_name)
             assert_dict_equals(amr_updated, amr_created, ["comment", "lastModificationLog"])
             assert amr_updated["comment"] == f"Update {requester_name}"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin amr rm -i {disk_instance_name} -n {requester_name} --ar ^T1Reprocess")
+            cta_tools_cli.exec(f"cta-admin amr rm -i {disk_instance_name} -n {requester_name} --ar ^T1Reprocess")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json amr ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json amr ls")
 
 
-def test_cta_admin_group_mount_rule(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_group_mount_rule(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     requester_name = "test_cta_admin_group_mount_rule_user"
     mp1_name = "test_cta_admin_group_mount_rule_mp1"
     mp2_name = "test_cta_admin_group_mount_rule_mp2"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json gmr ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json gmr ls")
 
-    with TempMountPolicy(cta_cli, mp1_name), TempMountPolicy(cta_cli, mp2_name):
+    with TempMountPolicy(cta_tools_cli, mp1_name), TempMountPolicy(cta_tools_cli, mp2_name):
         # Create
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin gmr add -i {disk_instance_name} -n {requester_name} -u {mp1_name} -m 'Create {requester_name}'"
         )
         try:
             # Read
-            gmr_created = cta_cli.get_single_ls_item("gmr ls", lambda x: x["groupMountRule"] == requester_name)
+            gmr_created = cta_tools_cli.get_single_ls_item("gmr ls", lambda x: x["groupMountRule"] == requester_name)
             assert gmr_created["diskInstance"] == disk_instance_name
             assert gmr_created["mountPolicy"] == mp1_name
             assert gmr_created["comment"] == f"Create {requester_name}"
 
             # Update
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin gmr ch -i {disk_instance_name} -n {requester_name} -u {mp2_name} "
                 f"-m 'Update {requester_name}'"
             )
-            gmr_updated = cta_cli.get_single_ls_item("gmr ls", lambda x: x["groupMountRule"] == requester_name)
+            gmr_updated = cta_tools_cli.get_single_ls_item("gmr ls", lambda x: x["groupMountRule"] == requester_name)
             assert_dict_equals(gmr_updated, gmr_created, ["mountPolicy", "comment", "lastModificationLog"])
             assert gmr_updated["mountPolicy"] == mp2_name
             assert gmr_updated["comment"] == f"Update {requester_name}"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin gmr rm -i {disk_instance_name} -n {requester_name}")
+            cta_tools_cli.exec(f"cta-admin gmr rm -i {disk_instance_name} -n {requester_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json gmr ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json gmr ls")
 
 
-def test_cta_admin_requester_mount_rule(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_requester_mount_rule(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     requester_name = "test_cta_admin_requester_mount_rule_user"
     mp1_name = "test_cta_admin_requester_mount_rule_mp1"
     mp2_name = "test_cta_admin_requester_mount_rule_mp2"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json rmr ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json rmr ls")
 
-    with TempMountPolicy(cta_cli, mp1_name), TempMountPolicy(cta_cli, mp2_name):
+    with TempMountPolicy(cta_tools_cli, mp1_name), TempMountPolicy(cta_tools_cli, mp2_name):
         # Create
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin rmr add -i {disk_instance_name} -n {requester_name} -u {mp1_name} -m 'Create {requester_name}'"
         )
         try:
             # Read
-            rmr_created = cta_cli.get_single_ls_item("rmr ls", lambda x: x["requesterMountRule"] == requester_name)
+            rmr_created = cta_tools_cli.get_single_ls_item(
+                "rmr ls", lambda x: x["requesterMountRule"] == requester_name
+            )
             assert rmr_created["diskInstance"] == disk_instance_name
             assert rmr_created["mountPolicy"] == mp1_name
             assert rmr_created["comment"] == f"Create {requester_name}"
 
             # Update
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin rmr ch -i {disk_instance_name} -n {requester_name} -u {mp2_name} "
                 f"-m 'Update {requester_name}'"
             )
-            rmr_updated = cta_cli.get_single_ls_item("rmr ls", lambda x: x["requesterMountRule"] == requester_name)
+            rmr_updated = cta_tools_cli.get_single_ls_item(
+                "rmr ls", lambda x: x["requesterMountRule"] == requester_name
+            )
             assert_dict_equals(rmr_updated, rmr_created, ["mountPolicy", "comment", "lastModificationLog"])
             assert rmr_updated["mountPolicy"] == mp2_name
             assert rmr_updated["comment"] == f"Update {requester_name}"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin rmr rm -i {disk_instance_name} -n {requester_name}")
+            cta_tools_cli.exec(f"cta-admin rmr rm -i {disk_instance_name} -n {requester_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json rmr ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json rmr ls")
 
 
-def test_cta_admin_archive_route(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_archive_route(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     vo_name = "test_cta_admin_archive_route_vo"
     sc_name = "test_cta_admin_archive_route_sc"
     tp1_name = "test_cta_admin_archive_route_tp1"
     tp2_name = "test_cta_admin_archive_route_tp2"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json ar ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json ar ls")
 
     with (
-        TempVirtualOrganization(cta_cli, vo_name, disk_instance_name),
-        TempStorageClass(cta_cli, sc_name, vo_name),
-        TempTapePool(cta_cli, tp1_name, vo_name),
-        TempTapePool(cta_cli, tp2_name, vo_name),
+        TempVirtualOrganization(cta_tools_cli, vo_name, disk_instance_name),
+        TempStorageClass(cta_tools_cli, sc_name, vo_name),
+        TempTapePool(cta_tools_cli, tp1_name, vo_name),
+        TempTapePool(cta_tools_cli, tp2_name, vo_name),
     ):
         # Create
-        cta_cli.exec(f"cta-admin ar add -s {sc_name} -c 2 --art DEFAULT -t {tp1_name} -m 'Create {sc_name}'")
+        cta_tools_cli.exec(f"cta-admin ar add -s {sc_name} -c 2 --art DEFAULT -t {tp1_name} -m 'Create {sc_name}'")
         try:
             # Read
-            ar_created = cta_cli.get_single_ls_item("ar ls", lambda x: x["storageClass"] == sc_name)
+            ar_created = cta_tools_cli.get_single_ls_item("ar ls", lambda x: x["storageClass"] == sc_name)
             assert ar_created["tapepool"] == tp1_name
             assert int(ar_created["copyNumber"]) == 2
             assert ar_created["archiveRouteType"] == "DEFAULT"
             assert ar_created["comment"] == f"Create {sc_name}"
 
             # Update
-            cta_cli.exec(f"cta-admin ar ch -s {sc_name} -c 2 --art DEFAULT -t {tp2_name} -m 'Update {sc_name}'")
-            ar_updated = cta_cli.get_single_ls_item("ar ls", lambda x: x["storageClass"] == sc_name)
+            cta_tools_cli.exec(f"cta-admin ar ch -s {sc_name} -c 2 --art DEFAULT -t {tp2_name} -m 'Update {sc_name}'")
+            ar_updated = cta_tools_cli.get_single_ls_item("ar ls", lambda x: x["storageClass"] == sc_name)
             assert_dict_equals(ar_updated, ar_created, ["tapepool", "comment", "lastModificationLog"])
             assert ar_updated["tapepool"] == tp2_name
             assert ar_updated["comment"] == f"Update {sc_name}"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin ar rm -s {sc_name} -c 2 --art DEFAULT")
+            cta_tools_cli.exec(f"cta-admin ar rm -s {sc_name} -c 2 --art DEFAULT")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json ar ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json ar ls")
 
 
 def test_cta_admin_tape_file_ch(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_client: DiskClientHost,
     disk_instance: DiskInstanceHost,
     disk_instance_name: str,
@@ -803,7 +815,7 @@ def test_cta_admin_tape_file_ch(
     target_sc = "test_cta_admin_tape_file_ch_sc"
     fxid_file = "/tmp/cta_admin_tf_fxids.txt"
 
-    source_sc_created = cta_cli.get_single_ls_item(
+    source_sc_created = cta_tools_cli.get_single_ls_item(
         "sc ls",
         lambda x: x["name"] == source_sc,
     )
@@ -813,7 +825,7 @@ def test_cta_admin_tape_file_ch(
     test_file_paths = []
     fxid_file_created = False
 
-    with TempStorageClass(cta_cli, target_sc, vo_name):
+    with TempStorageClass(cta_tools_cli, target_sc, vo_name):
         try:
             # Archive two files
             for index in range(2):
@@ -830,7 +842,7 @@ def test_cta_admin_tape_file_ch(
                 file_info_out = disk_instance.exec_with_output(f"eos -j file info {test_file_path}")
                 fxid = json.loads(file_info_out)["fxid"]
 
-                af_created = cta_cli.get_single_ls_item(
+                af_created = cta_tools_cli.get_single_ls_item(
                     f"tf ls --fxid {fxid} -i {disk_instance_name}",
                     lambda _x: True,
                 )
@@ -846,17 +858,17 @@ def test_cta_admin_tape_file_ch(
 
             # Write FXIDs to the file passed to --fxidfile
             fxids = " ".join(f"fid={archive_file['fxid']}" for archive_file in archive_files)
-            cta_cli.exec(f"printf '%s\\n' {fxids} > {fxid_file}")
+            cta_tools_cli.exec(f"printf '%s\\n' {fxids} > {fxid_file}")
             fxid_file_created = True
 
             # Update
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin tf ch --fxidfile {fxid_file} --instance {disk_instance_name} --storageclass {target_sc}"
             )
 
             # Read
             for archive_file in archive_files:
-                af_updated = cta_cli.get_single_ls_item(
+                af_updated = cta_tools_cli.get_single_ls_item(
                     f"tf ls --fxid {archive_file['fxid']} -i {disk_instance_name}",
                     lambda _x: True,
                 )
@@ -871,14 +883,14 @@ def test_cta_admin_tape_file_ch(
         finally:
             if fxid_file_created:
                 # Restore
-                cta_cli.exec(
+                cta_tools_cli.exec(
                     f"cta-admin tf ch --fxidfile {fxid_file} "
                     f"--instance {disk_instance_name} "
                     f"--storageclass {source_sc}",
                     throw_on_failure=False,
                 )
 
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"rm -f {fxid_file}",
                 throw_on_failure=False,
             )
@@ -891,16 +903,16 @@ def test_cta_admin_tape_file_ch(
                 )
 
 
-def test_cta_admin_mount_policy(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_mount_policy(cta_tools_cli: CtaToolsCliHost) -> None:
     mp_name = "test_cta_admin_mount_policy"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json mp ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json mp ls")
 
     # Create
-    cta_cli.exec(f"cta-admin mp add -n {mp_name} --ap 4 --aa 3 --rp 2 --ra 1 -m 'Create {mp_name}'")
+    cta_tools_cli.exec(f"cta-admin mp add -n {mp_name} --ap 4 --aa 3 --rp 2 --ra 1 -m 'Create {mp_name}'")
     try:
         # Read
-        mp_created = cta_cli.get_single_ls_item("mp ls", lambda x: x["name"] == mp_name)
+        mp_created = cta_tools_cli.get_single_ls_item("mp ls", lambda x: x["name"] == mp_name)
         assert int(mp_created["archivePriority"]) == 4
         assert int(mp_created["archiveMinRequestAge"]) == 3
         assert int(mp_created["retrievePriority"]) == 2
@@ -908,45 +920,45 @@ def test_cta_admin_mount_policy(cta_cli: CtaCliHost) -> None:
         assert mp_created["comment"] == f"Create {mp_name}"
 
         # Update
-        cta_cli.exec(f"cta-admin mp ch -n {mp_name} --ap 42 -m 'Update {mp_name}'")
-        mp_updated = cta_cli.get_single_ls_item("mp ls", lambda x: x["name"] == mp_name)
+        cta_tools_cli.exec(f"cta-admin mp ch -n {mp_name} --ap 42 -m 'Update {mp_name}'")
+        mp_updated = cta_tools_cli.get_single_ls_item("mp ls", lambda x: x["name"] == mp_name)
         assert_dict_equals(mp_updated, mp_created, ["archivePriority", "comment", "lastModificationLog"])
         assert int(mp_updated["archivePriority"]) == 42
         assert mp_updated["comment"] == f"Update {mp_name}"
     finally:
         # Delete
-        cta_cli.exec(f"cta-admin mp rm -n {mp_name}")
+        cta_tools_cli.exec(f"cta-admin mp rm -n {mp_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json mp ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json mp ls")
 
 
-def test_cta_admin_storage_class(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_storage_class(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     sc_name = "test_cta_admin_storage_class"
     vo_name = "test_cta_admin_storage_class_vo"
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json sc ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json sc ls")
 
-    with TempVirtualOrganization(cta_cli, vo_name, disk_instance_name):
+    with TempVirtualOrganization(cta_tools_cli, vo_name, disk_instance_name):
         # Create
-        cta_cli.exec(f"cta-admin sc add -n {sc_name} -c 1 --vo {vo_name} -m 'Create {sc_name}'")
+        cta_tools_cli.exec(f"cta-admin sc add -n {sc_name} -c 1 --vo {vo_name} -m 'Create {sc_name}'")
         try:
             # Read
-            sc_created = cta_cli.get_single_ls_item("sc ls", lambda x: x["name"] == sc_name)
+            sc_created = cta_tools_cli.get_single_ls_item("sc ls", lambda x: x["name"] == sc_name)
             assert int(sc_created["nbCopies"]) == 1
             assert sc_created["vo"] == vo_name
             assert sc_created["comment"] == f"Create {sc_name}"
 
             # Update
-            cta_cli.exec(f"cta-admin sc ch -n {sc_name} -c 2 -m 'Update {sc_name}'")
-            sc_updated = cta_cli.get_single_ls_item("sc ls", lambda x: x["name"] == sc_name)
+            cta_tools_cli.exec(f"cta-admin sc ch -n {sc_name} -c 2 -m 'Update {sc_name}'")
+            sc_updated = cta_tools_cli.get_single_ls_item("sc ls", lambda x: x["name"] == sc_name)
             assert_dict_equals(sc_updated, sc_created, ["nbCopies", "comment", "lastModificationLog"])
             assert int(sc_updated["nbCopies"]) == 2
             assert sc_updated["comment"] == f"Update {sc_name}"
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin sc rm -n {sc_name}")
+            cta_tools_cli.exec(f"cta-admin sc rm -n {sc_name}")
 
-    assert ls_before == cta_cli.exec_with_output("cta-admin --json sc ls")
+    assert ls_before == cta_tools_cli.exec_with_output("cta-admin --json sc ls")
 
 
 # =========================================================================
@@ -955,14 +967,14 @@ def test_cta_admin_storage_class(cta_cli: CtaCliHost, disk_instance_name: str) -
 
 
 def test_cta_admin_show_queue(
-    cta_cli: CtaCliHost, disk_client: DiskClientHost, disk_instance_name: str, test_dir: Path
+    cta_tools_cli: CtaToolsCliHost, disk_client: DiskClientHost, disk_instance_name: str, test_dir: Path
 ) -> None:
-    ls_before = cta_cli.exec_with_output("cta-admin --json sq")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json sq")
     # Ensure we didn't have anything in the queue at this point
     ls_before_json = json.loads(ls_before)
     assert len(ls_before_json) == 0, "There are still files left in the queue"
 
-    cta_cli.set_all_drives_down(wait=True)
+    cta_tools_cli.set_all_drives_down(wait=True)
 
     # Trigger an archive request
     file_path = test_dir / "cta_admin_sq_testfile"
@@ -971,7 +983,7 @@ def test_cta_admin_show_queue(
     )
 
     # Verify there is at least one ARCHIVE_FOR_USER entry
-    sq_out = cta_cli.exec_with_output("cta-admin --json sq")
+    sq_out = cta_tools_cli.exec_with_output("cta-admin --json sq")
     sq_json = json.loads(sq_out)
     assert len(sq_json) == 1
     assert sq_json[0]["mountType"] == "ARCHIVE_FOR_USER"
@@ -981,60 +993,60 @@ def test_cta_admin_show_queue(
     assert int(sq_json[0]["curBytes"]) == 0
 
     # Bring drives back up
-    cta_cli.set_all_drives_up(wait=True)
+    cta_tools_cli.set_all_drives_up(wait=True)
     # Wait for file to be archived
     disk_client.wait_for_file_archival(disk_instance_name, path=file_path)
 
     # sq has a bit of a delay
-    wait_for_condition(lambda: cta_cli.exec_with_output("cta-admin --json sq") == "[]")
+    wait_for_condition(lambda: cta_tools_cli.exec_with_output("cta-admin --json sq") == "[]")
 
-    ls_after = cta_cli.exec_with_output("cta-admin --json sq")
+    ls_after = cta_tools_cli.exec_with_output("cta-admin --json sq")
     assert ls_before == ls_after
 
     # Cleanup
     disk_client.delete_file(disk_instance_name, path=file_path)
 
 
-def test_cta_admin_repack(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
+def test_cta_admin_repack(cta_tools_cli: CtaToolsCliHost, disk_instance_name: str) -> None:
     vo_name = "vo_repack"
     pl_name = "test_cta_admin_repack_pl"
     ll_name = "test_cta_admin_repack_ll"
     tp_name = "test_cta_admin_repack_tp"
     vid = "REP1000"
-    ls_before = cta_cli.exec_with_output("cta-admin re ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin re ls")
 
     # Note that the goal is not to do an actual repack workflow (that is what the repack tests are for)
     # This is why the repack expand and repack reporting routines should be disabled for this to (reliably) pass
     with (
-        TempVirtualOrganization(cta_cli, vo_name, disk_instance_name, "--isrepackvo true"),
-        TempMountPolicy(cta_cli, "repack_ctasystest"),
-        TempPhysicalLibrary(cta_cli, pl_name),
-        TempLogicalLibrary(cta_cli, ll_name, pl_name),
-        TempTapePool(cta_cli, tp_name, vo_name),
-        TempTape(cta_cli, vid, ll_name, tp_name),
+        TempVirtualOrganization(cta_tools_cli, vo_name, disk_instance_name, "--isrepackvo true"),
+        TempMountPolicy(cta_tools_cli, "repack_ctasystest"),
+        TempPhysicalLibrary(cta_tools_cli, pl_name),
+        TempLogicalLibrary(cta_tools_cli, ll_name, pl_name),
+        TempTapePool(cta_tools_cli, tp_name, vo_name),
+        TempTape(cta_tools_cli, vid, ll_name, tp_name),
     ):
-        cta_cli.exec(f"cta-admin ta ch -v {vid} -f true")
-        ta_full = cta_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == vid)
+        cta_tools_cli.exec(f"cta-admin ta ch -v {vid} -f true")
+        ta_full = cta_tools_cli.get_single_ls_item("ta ls --all", lambda x: x["vid"] == vid)
         assert ta_full["full"]
         assert ta_full["state"] == "ACTIVE"
 
-        cta_cli.exec(f"cta-admin ta ch -v {vid} -s REPACKING -r 'Test repack'")
-        wait_for_condition(lambda: is_in_repacking_state(cta_cli, vid))
+        cta_tools_cli.exec(f"cta-admin ta ch -v {vid} -s REPACKING -r 'Test repack'")
+        wait_for_condition(lambda: is_in_repacking_state(cta_tools_cli, vid))
 
         # Create
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin re add -v {vid} -m -u repack_ctasystest -b root://{disk_instance_name}//eos/ctaeos/cta"
         )
         try:
             # Read
-            re_created = cta_cli.get_single_ls_item("re ls", lambda x: x["vid"] == vid)
+            re_created = cta_tools_cli.get_single_ls_item("re ls", lambda x: x["vid"] == vid)
             assert re_created["repackBufferUrl"] == f"root://{disk_instance_name}//eos/ctaeos/cta"
             assert re_created["tapepool"] == tp_name
         finally:
             # Delete
-            cta_cli.exec(f"cta-admin re rm -v {vid}")
+            cta_tools_cli.exec(f"cta-admin re rm -v {vid}")
 
-    ls_after = cta_cli.exec_with_output("cta-admin re ls")
+    ls_after = cta_tools_cli.exec_with_output("cta-admin re ls")
     assert ls_before == ls_after
 
 
@@ -1043,25 +1055,25 @@ def test_cta_admin_repack(cta_cli: CtaCliHost, disk_instance_name: str) -> None:
 # =========================================================================
 
 
-def test_cta_admin_failedrequest_ls_options(cta_cli: CtaCliHost) -> None:
+def test_cta_admin_failedrequest_ls_options(cta_tools_cli: CtaToolsCliHost) -> None:
     """Check the option validation and the shape of the listing, whatever is queued."""
-    fr_ls = json.loads(cta_cli.exec_with_output("cta-admin --json fr ls"))
+    fr_ls = json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls"))
 
     for item in fr_ls:
         assert item["requestType"] in ("ARCHIVE_REQUEST", "RETRIEVE_REQUEST")
 
     # --justarchive and --justretrieve restrict the listing to a single request type
-    for item in json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --justarchive")):
+    for item in json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --justarchive")):
         assert item["requestType"] == "ARCHIVE_REQUEST"
-    for item in json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --justretrieve")):
+    for item in json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --justretrieve")):
         assert item["requestType"] == "RETRIEVE_REQUEST"
 
     with pytest.raises(RuntimeError):
         print("Expected failure after combining --justarchive and --justretrieve:")
-        cta_cli.exec("cta-admin fr ls --justarchive --justretrieve")
+        cta_tools_cli.exec("cta-admin fr ls --justarchive --justretrieve")
 
     # The summary reports one line per request type plus the total
-    summary = json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --summary"))
+    summary = json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --summary"))
     assert len(summary) == 3
     assert summary[0]["requestType"] == "ARCHIVE_REQUEST"
     assert summary[1]["requestType"] == "RETRIEVE_REQUEST"
@@ -1074,25 +1086,27 @@ def test_cta_admin_failedrequest_ls_options(cta_cli: CtaCliHost) -> None:
     # answered with totals which do not match the filter
     with pytest.raises(RuntimeError):
         print("Expected failure after combining --summary and --tapepool:")
-        cta_cli.exec("cta-admin fr ls --summary --tapepool ctasystest")
+        cta_tools_cli.exec("cta-admin fr ls --summary --tapepool ctasystest")
     with pytest.raises(RuntimeError):
         print("Expected failure after combining --summary and --vid:")
-        cta_cli.exec("cta-admin fr ls --summary --vid V01001")
+        cta_tools_cli.exec("cta-admin fr ls --summary --vid V01001")
     with pytest.raises(RuntimeError):
         print("Expected failure after combining --summary and --log:")
-        cta_cli.exec("cta-admin fr ls --summary --log")
+        cta_tools_cli.exec("cta-admin fr ls --summary --log")
 
     # Listing the failed requests must not change them
-    assert json.loads(cta_cli.exec_with_output("cta-admin --json fr ls")) == fr_ls
+    assert json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls")) == fr_ls
 
 
-def test_cta_admin_failedrequest_rm_invalid_object_id(cta_cli: CtaCliHost, postgres_scheduler_enabled: bool) -> None:
+def test_cta_admin_failedrequest_rm_invalid_object_id(
+    cta_tools_cli: CtaToolsCliHost, postgres_scheduler_enabled: bool
+) -> None:
     if not postgres_scheduler_enabled:
         # The object store reports the object store address as the object ID, so the "<prefix>:<job id>"
         # format checked here, and its rejection, belong to the postgres scheduler only
         pytest.skip("The object ID format is specific to the postgres scheduler")
 
-    ls_before = cta_cli.exec_with_output("cta-admin --json fr ls")
+    ls_before = cta_tools_cli.exec_with_output("cta-admin --json fr ls")
 
     # An object ID naming no queue must be rejected rather than deleting something else
     invalid_ids = ["notanobjectid", "x:12345", "12345"]
@@ -1105,15 +1119,15 @@ def test_cta_admin_failedrequest_rm_invalid_object_id(cta_cli: CtaCliHost, postg
     for object_id in invalid_ids:
         with pytest.raises(RuntimeError) as error:
             print(f"Expected failure after removing a failed request with object ID '{object_id}':")
-            cta_cli.exec(f"cta-admin fr rm -o {object_id}")
+            cta_tools_cli.exec(f"cta-admin fr rm -o {object_id}")
         assert "failed with exit code 2" in str(error.value)
         assert f"Invalid failed request object ID: {object_id}" in str(error.value)
 
-    assert cta_cli.exec_with_output("cta-admin --json fr ls") == ls_before
+    assert cta_tools_cli.exec_with_output("cta-admin --json fr ls") == ls_before
 
 
 def test_cta_admin_failedrequest_with_failed_jobs(
-    cta_cli: CtaCliHost, scheduler_postgres: SchedulerPostgresHost, postgres_scheduler_enabled: bool
+    cta_tools_cli: CtaToolsCliHost, scheduler_postgres: SchedulerPostgresHost, postgres_scheduler_enabled: bool
 ) -> None:
     """Seed the four failed job queues and check the listing, the summary and the removal.
 
@@ -1133,8 +1147,8 @@ def test_cta_admin_failedrequest_with_failed_jobs(
     mount_policy = "test_fr_ls_mp"
     archive_file_id = 4200000001
 
-    ls_before = json.loads(cta_cli.exec_with_output("cta-admin --json fr ls"))
-    summary_before = json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --summary"))
+    ls_before = json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls"))
+    summary_before = json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --summary"))
 
     # Only the columns which are NOT NULL in the schema plus the ones the listing reports are set,
     # which leaves the optional ones null: a repack job has no requester or disk file, and a null
@@ -1179,7 +1193,7 @@ def test_cta_admin_failedrequest_with_failed_jobs(
         # ra:/rr: for the repack ones
         object_ids = {prefix: f"{prefix}:{job_id}" for prefix, job_id in job_ids.items()}
 
-        fr_ls = json.loads(cta_cli.exec_with_output("cta-admin --json fr ls"))
+        fr_ls = json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls"))
         assert len(fr_ls) == len(ls_before) + 4
         listed = {item["objectId"]: item for item in fr_ls}
         for prefix, object_id in object_ids.items():
@@ -1198,14 +1212,16 @@ def test_cta_admin_failedrequest_with_failed_jobs(
 
         # --justarchive / --justretrieve select both the user and the repack table of one type
         just_archive = {
-            item["objectId"] for item in json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --justarchive"))
+            item["objectId"]
+            for item in json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --justarchive"))
         }
         assert {object_ids["a"], object_ids["ra"]} <= just_archive
         assert object_ids["r"] not in just_archive
         assert object_ids["rr"] not in just_archive
 
         just_retrieve = {
-            item["objectId"] for item in json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --justretrieve"))
+            item["objectId"]
+            for item in json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --justretrieve"))
         }
         assert {object_ids["r"], object_ids["rr"]} <= just_retrieve
         assert object_ids["a"] not in just_retrieve
@@ -1214,21 +1230,24 @@ def test_cta_admin_failedrequest_with_failed_jobs(
         # --tapepool and --vid are applied to the user and the repack table alike
         by_tape_pool = {
             item["objectId"]
-            for item in json.loads(cta_cli.exec_with_output(f"cta-admin --json fr ls --tapepool {tape_pool}"))
+            for item in json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json fr ls --tapepool {tape_pool}"))
         }
         assert by_tape_pool == {object_ids["a"], object_ids["ra"]}
 
         by_vid = {
-            item["objectId"] for item in json.loads(cta_cli.exec_with_output(f"cta-admin --json fr ls --vid {vid}"))
+            item["objectId"]
+            for item in json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json fr ls --vid {vid}"))
         }
         assert by_vid == {object_ids["r"], object_ids["rr"]}
 
         # --log reports the failure logs of every job, the seeded ones included
-        with_logs = {item["objectId"] for item in json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --log"))}
+        with_logs = {
+            item["objectId"] for item in json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --log"))
+        }
         assert set(object_ids.values()) <= with_logs
 
         # The summary counts the user and the repack jobs together
-        summary = json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --summary"))
+        summary = json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --summary"))
         assert len(summary) == 3
         assert int(summary[0]["totalFiles"]) == int(summary_before[0]["totalFiles"]) + 2
         assert int(summary[0]["totalSize"]) == int(summary_before[0]["totalSize"]) + sizes["a"] + sizes["ra"]
@@ -1241,13 +1260,15 @@ def test_cta_admin_failedrequest_with_failed_jobs(
         # "ra:"/"rr:" were routed to the user tables, the repack rows would survive the removals
         # and the listing below would not match the one from before the test.
         for prefix, object_id in object_ids.items():
-            cta_cli.exec(f"cta-admin fr rm -o {object_id}")
-            remaining = {item["objectId"] for item in json.loads(cta_cli.exec_with_output("cta-admin --json fr ls"))}
+            cta_tools_cli.exec(f"cta-admin fr rm -o {object_id}")
+            remaining = {
+                item["objectId"] for item in json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls"))
+            }
             assert object_id not in remaining, f"{object_id} was not removed"
             job_ids.pop(prefix)
 
-        assert json.loads(cta_cli.exec_with_output("cta-admin --json fr ls")) == ls_before
-        assert json.loads(cta_cli.exec_with_output("cta-admin --json fr ls --summary")) == summary_before
+        assert json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls")) == ls_before
+        assert json.loads(cta_tools_cli.exec_with_output("cta-admin --json fr ls --summary")) == summary_before
     finally:
         # Whatever the assertions did, no seeded row may be left behind
         for prefix, job_id in job_ids.items():
@@ -1257,7 +1278,7 @@ def test_cta_admin_failedrequest_with_failed_jobs(
 
 
 def test_cta_admin_failedrequest_ls_error_reporting(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     scheduler_postgres: SchedulerPostgresHost,
     postgres_scheduler_enabled: bool,
     error_expectations: ErrorExpectations,
@@ -1292,7 +1313,7 @@ def test_cta_admin_failedrequest_ls_error_reporting(
     # streamed: --log and --summary are mutually exclusive. Delivered as a gRPC INVALID_ARGUMENT
     # status, so the client raises a cta::exception::UserError and exits 2.
     with pytest.raises(RuntimeError) as user_error:
-        cta_cli.exec("cta-admin fr ls --log --summary")
+        cta_tools_cli.exec("cta-admin fr ls --log --summary")
     assert "failed with exit code 2" in str(user_error.value)
     assert "--log and --summary are mutually exclusive" in str(user_error.value)
 
@@ -1311,7 +1332,7 @@ def test_cta_admin_failedrequest_ls_error_reporting(
         )
 
         with pytest.raises(RuntimeError) as db_error:
-            cta_cli.exec("cta-admin fr ls")
+            cta_tools_cli.exec("cta-admin fr ls")
         assert "failed with exit code 1" in str(db_error.value)
         assert "JOB_ID contains the value -1 which is not a valid unsigned integer" in str(db_error.value)
     finally:
@@ -1320,7 +1341,7 @@ def test_cta_admin_failedrequest_ls_error_reporting(
         scheduler_postgres.run_sql("DELETE FROM ARCHIVE_FAILED_QUEUE WHERE JOB_ID = -1")
 
     # The listing works normally again once the malformed row is gone
-    cta_cli.exec("cta-admin fr ls")
+    cta_tools_cli.exec("cta-admin fr ls")
 
 
 def test_allow_expected_errors(error_expectations: ErrorExpectations) -> None:

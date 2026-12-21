@@ -13,7 +13,7 @@ from typing import Any, Literal, overload
 import pytest
 from packaging.version import Version
 
-from system_tests.helpers.hosts import CtaCliHost, DiskClientHost, DiskInstanceHost, EosClientHost, EosMgmHost
+from system_tests.helpers.hosts import CtaToolsCliHost, DiskClientHost, DiskInstanceHost, EosClientHost, EosMgmHost
 from system_tests.helpers.utils import find_line
 
 # =========================================================================
@@ -371,7 +371,7 @@ def test_archive_file_and_track_archiveinfo(
     disk_client: DiskClientHost,
     disk_instance: DiskInstanceHost,
     disk_instance_name: str,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     test_dir: Path,
     rest_api_user_token: str,
     rest_api_poweruser_token: str,
@@ -387,7 +387,7 @@ def test_archive_file_and_track_archiveinfo(
         disk_client.exec(f'printf Dummy > "{temporary_file}"')
 
         # Prevent CTA from flushing the upload before archiveinfo can observe its initial DISK locality
-        cta_cli.set_all_drives_down()
+        cta_tools_cli.set_all_drives_down()
         print(f"Uploading {temporary_file} to {disk_instance.webdav_url}{file_path} while drives are down")
         upload_response = disk_client.http_request(
             f"{disk_instance.webdav_url}{file_path}",
@@ -405,7 +405,7 @@ def test_archive_file_and_track_archiveinfo(
         )
         assert archive_info["locality"] == "DISK"
         print("The uploaded file is on disk and has not yet been archived")
-        cta_cli.set_all_drives_up()
+        cta_tools_cli.set_all_drives_up()
 
         archived_file_info = disk_client.wait_for_archive_locality(
             rest_api_endpoint,
@@ -539,7 +539,7 @@ def test_stage_poll_and_release(
 def test_cancel_stage_request(
     disk_client: DiskClientHost,
     disk_instance: DiskInstanceHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     test_dir: Path,
     rest_api_poweruser_token: str,
     rest_api_certificate_options: str,
@@ -548,7 +548,7 @@ def test_cancel_stage_request(
     print(f"Submitting and cancelling a stage request for {file_path}")
     rest_api_endpoint = _get_rest_api_endpoint(disk_client, disk_instance)
     # Keep the request pending long enough to exercise cancellation deterministically
-    cta_cli.set_all_drives_down()
+    cta_tools_cli.set_all_drives_down()
     request_id = _stage_request(
         disk_client,
         rest_api_endpoint,
@@ -599,7 +599,7 @@ def test_cancel_stage_request(
         method="DELETE",
     )
     _assert_empty_response(delete_response, "Cancelled stage request deletion")
-    cta_cli.set_all_drives_up()
+    cta_tools_cli.set_all_drives_up()
 
     assert (
         _archive_info(
@@ -616,7 +616,7 @@ def test_cancel_stage_request(
 def test_delete_stage_request(
     disk_client: DiskClientHost,
     disk_instance: DiskInstanceHost,
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     test_dir: Path,
     rest_api_poweruser_token: str,
     rest_api_certificate_options: str,
@@ -625,7 +625,7 @@ def test_delete_stage_request(
     print(f"Submitting and deleting a stage request for {file_path}")
     rest_api_endpoint = _get_rest_api_endpoint(disk_client, disk_instance)
     # Keep the request active so DELETE exercises its best-effort cancellation
-    cta_cli.set_all_drives_down()
+    cta_tools_cli.set_all_drives_down()
     request_id = _stage_request(
         disk_client,
         rest_api_endpoint,
@@ -641,7 +641,7 @@ def test_delete_stage_request(
         method="DELETE",
     )
     _assert_empty_response(delete_response, "Active stage request deletion")
-    cta_cli.set_all_drives_up()
+    cta_tools_cli.set_all_drives_up()
 
     assert (
         _archive_info(
