@@ -2619,7 +2619,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       // mounts, and strand the jobs for good. Defer instead.
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR,
+        .log(log::ERROR,
              "In RelationalDB::handleInactiveMountActiveQueues(): failed to read orphaned archive jobs; deferring "
              "the batch to a later pass.");
       outcome.deferred = true;
@@ -2641,7 +2641,7 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       // batch to a later pass (a catalogue outage stalls every mount anyway).
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
-        .log(log::ERR,
+        .log(log::ERROR,
              "In RelationalDB::handleInactiveMountActiveQueues(): catalogue reconciliation failed; deferring the "
              "orphaned archive job batch to a later pass.");
       outcome.selected = candidates.size();

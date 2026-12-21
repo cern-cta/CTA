@@ -68,7 +68,7 @@ RunOutcome DeadMountArchiveRescue::run(log::LogContext& lc) {
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERR, "In DeadMountArchiveRescue::run(): failed to rescue orphaned archive jobs.");
+      .log(log::ERROR, "In DeadMountArchiveRescue::run(): failed to rescue orphaned archive jobs.");
     txn.abort();
     // Nothing committed on rollback: deferred keeps the heartbeat and leaves the page for next cycle.
     outcome.deferred = true;
