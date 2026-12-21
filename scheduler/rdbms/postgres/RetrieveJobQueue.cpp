@@ -345,13 +345,12 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     }
   }
 
-  // The requeued row keeps no MOUNT_ID, so that the next mount of its VID can claim it. A tape
-  // is in one drive at a time, so that mount is the only retrier. The batch goes to the database
-  // when the session reports, after this mount makes its last fetch. A MOUNT_ID here would make
-  // the row invisible to the next mount. RETRIES_WITHIN_MOUNT still counts the attempts on this
-  // tape, and starts the rotation to an alternate VID. The archive side keeps the mount in the
-  // row, because many mounts of one tape pool run together
-  // (ArchiveJobQueueRow::failTransferBatchRequeue()).
+  // The requeued row keeps no MOUNT_ID. A tape is in one drive at a time, so the next mount of
+  // that VID is the only retrier. The batch also goes to the database when the session reports,
+  // after the last fetch of this mount. A MOUNT_ID here would name a mount that has ended.
+  // RETRIES_WITHIN_MOUNT still counts the attempts on this tape, and starts the rotation
+  // to an alternate VID. The archive side keeps the mount in the row, because many mounts of one
+  // tape pool run together (ArchiveJobQueueRow::failTransferBatchRequeue()).
   std::string sql2 = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure,
                failure_log, vid, fseq, copy_nb, block_id) AS (

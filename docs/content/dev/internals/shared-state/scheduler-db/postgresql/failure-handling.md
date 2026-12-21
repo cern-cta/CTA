@@ -60,8 +60,8 @@ already holds a tape of that pool. That mount makes its last fetch before the se
 pins.
 
 A retrieve job keeps no `MOUNT_ID` when it returns to the queue. Its queue is one tape, and a
-tape is in one drive at a time. The next mount of that VID is therefore the only retrier, and a
-`MOUNT_ID` would make the row invisible to it. `RETRIES_WITHIN_MOUNT` still counts the attempts
+tape is in one drive at a time. The next mount of that VID is therefore the only retrier, and
+the column would name a mount that has ended. `RETRIES_WITHIN_MOUNT` still counts the attempts
 on this tape, and starts the move to the VID of an alternate copy.
 
 ## Batching failed report retries

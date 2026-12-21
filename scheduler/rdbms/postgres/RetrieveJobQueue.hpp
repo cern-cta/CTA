@@ -862,9 +862,9 @@ public:
 
   /// Moves the jobs from the active queue to the pending queue, to retry them after a failure.
   /// The VID, fSeq, copyNb and blockId of each row come from the memory state, after the
-  /// rotation. The requeued row keeps no MOUNT_ID. A claim takes the rows of its VID whose
-  /// MOUNT_ID is NULL or its own. The next mount of the tape is the only retrier, so a MOUNT_ID
-  /// here would make the row invisible. See the definition.
+  /// rotation. The requeued row keeps no MOUNT_ID. One tape is in one drive at a time, so the
+  /// next mount of that VID is the only retrier. A MOUNT_ID here would name a mount that has
+  /// ended. See the definition.
   ///
   /// @param txn      Active transaction
   /// @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
