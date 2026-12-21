@@ -31,41 +31,23 @@ public:
   explicit RetrieveRdbJob(rdbms::ConnPool& connPool);
   explicit RetrieveRdbJob(rdbms::ConnPool& connPool, const rdbms::Rset& rset, bool rowFromRepack);
 
-  /**
-   * Not supported under pgsched: RecallReportPacker never calls this; it accumulates failures
-   * via prepareFailTransfer() and flushes them through RetrieveMount::failTransferBatch()
-   * instead. Kept only because SchedulerDatabase::RetrieveJob declares it unconditionally (the
-   * objectstore backend's implementation is the real one). Throws
-   * cta::exception::NotImplementedException.
-   */
+  /// Declared by the base class, never called under pgsched: transfers fail in batches, through
+  /// prepareFailTransfer() and RetrieveMount::failTransferBatch(). Throws NotImplementedException.
   void failTransfer(const std::string& failureReason, log::LogContext& lc) override;
 
 #ifdef CTA_PGSCHED
-  /**
-   * Prepares the in-memory job state for batch failure reporting.
-   * Updates failure log and retry counts without touching the DB.
-   * Also rotates the VID to an alternate copy if within-mount retries are exhausted.
-   *
-   * @param failureReason  The reason of the failure as string
-   */
+  /// Records the failure in memory for the next failTransferBatch(): appends to the failure log,
+  /// bumps the retry counts, and moves to an alternate VID once this mount's retries are spent.
   void prepareFailTransfer(const std::string& failureReason) override;
 
-  /**
-   * Prepares the in-memory job state for batch report-failure handling.
-   * Updates reportFailureLogs and increments totalReportRetries without DB access.
-   *
-   * @param failureReason  The reason of the failure as string
-   */
+  /// Records the failure in memory for the next failRetrieveJobBatchReport(): appends to
+  /// reportFailureLogs and increments totalReportRetries.
   void prepareFailReport(const std::string& failureReason) override;
 #endif
 
-  /**
-   * Not supported under pgsched: RecallReportPacker never calls this; it accumulates report
-   * failures via prepareFailReport() and flushes them through
-   * RelationalDB::failRetrieveJobBatchReport() instead. Kept only because
-   * SchedulerDatabase::RetrieveJob declares it unconditionally (the objectstore backend's
-   * implementation is the real one). Throws cta::exception::NotImplementedException.
-   */
+  /// Declared by the base class, never called under pgsched: reports fail in batches, through
+  /// prepareFailReport() and RelationalDB::failRetrieveJobBatchReport(). Throws
+  /// NotImplementedException.
   void failReport(const std::string& failureReason, log::LogContext& lc) override;
 
   /**

@@ -33,37 +33,20 @@ public:
   // Constructor to create empty ArchiveJob object with a reference to the connection pool
   explicit ArchiveRdbJob(rdbms::ConnPool& connPool);
 
-  /**
-   * Not supported under pgsched: MigrationReportPacker/RecallReportPacker never call this;
-   * they accumulate failures via prepareFailTransfer() and flush them through
-   * ArchiveMount::failTransferBatch() instead. Kept only because SchedulerDatabase::ArchiveJob
-   * declares it unconditionally (the objectstore backend's implementation is the real one).
-   * Throws cta::exception::NotImplementedException.
-   */
+  /// Declared by the base class, never called under pgsched: transfers fail in batches, through
+  /// prepareFailTransfer() and ArchiveMount::failTransferBatch(). Throws NotImplementedException.
   void failTransfer(const std::string& failureReason, log::LogContext& lc) override;
 
-  /**
-   * Updates in-memory retry counters and failure log for a subsequent failTransferBatch()
-   * call. Called from ArchiveMount::failTransferBatch() on each job before the batch SQL
-   * runs, either for accumulated transfer failures or for jobs that failed catalogue
-   * update (FailedReportCatalogueUpdate).
-   */
+  /// Records the failure in memory for the next failTransferBatch(): appends to the failure log
+  /// and bumps the retry counts. Also used for jobs whose catalogue update failed.
   void prepareFailTransfer(const std::string& failureReason) override;
 
-  /**
-   * Same as prepareFailTransfer but for the report-failure path: increments
-   * totalReportRetries and appends to reportFailureLogs. Called from
-   * ArchiveMount::failReportBatch() on each job after FailedReportMoveToQueue is thrown.
-   */
+  /// Records the failure in memory for the next failReportBatch(): appends to reportFailureLogs
+  /// and increments totalReportRetries.
   void prepareFailReport(const std::string& failureReason) override;
 
-  /**
-   * Not supported under pgsched: MigrationReportPacker/RecallReportPacker never call this;
-   * they accumulate report failures via prepareFailReport() and flush them through
-   * ArchiveMount::failReportBatch() instead. Kept only because SchedulerDatabase::ArchiveJob
-   * declares it unconditionally (the objectstore backend's implementation is the real one).
-   * Throws cta::exception::NotImplementedException.
-   */
+  /// Declared by the base class, never called under pgsched: reports fail in batches, through
+  /// prepareFailReport() and ArchiveMount::failReportBatch(). Throws NotImplementedException.
   void failReport(const std::string& failureReason, log::LogContext& lc) override;
 
   /**
