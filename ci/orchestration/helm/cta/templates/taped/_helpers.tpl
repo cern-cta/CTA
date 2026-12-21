@@ -37,3 +37,40 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- end -}}
 {{- $drives | toYaml -}}
 {{- end -}}
+
+{{- define "cta.driveEnv" -}}
+- name: DRIVE_NAME
+  value: {{ .name | quote }}
+- name: LOGICAL_LIBRARY_NAME
+  value: {{ .logicalLibraryName | quote }}
+- name: DRIVE_DEVICE
+  value: {{ .device | quote }}
+- name: DRIVE_CONTROL_PATH
+  value: {{ .controlPath | quote }}
+{{- end -}}
+
+{{- define "cta.driveVolumeMounts" -}}
+{{- if .mountHostDev }}
+- name: host-dev
+  mountPath: /dev
+{{- end }}
+{{- if .existingClaim }}
+- name: virtual-library
+  mountPath: {{ include "cta.virtualLibraryMountPath" . }}
+{{- end }}
+{{- end -}}
+
+{{- define "cta.driveVolumes" -}}
+{{- if .mountHostDev }}
+# Mount the directory so reconnected devices remain visible.
+- name: host-dev
+  hostPath:
+    path: /dev
+    type: Directory
+{{- end }}
+{{- with .existingClaim }}
+- name: virtual-library
+  persistentVolumeClaim:
+    claimName: {{ . | quote }}
+{{- end }}
+{{- end -}}

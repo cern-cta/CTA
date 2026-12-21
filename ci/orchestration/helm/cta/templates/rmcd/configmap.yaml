@@ -39,7 +39,7 @@ data:
       port = {{ $config.healthServer.port }}
 
     [media_changer]
-      device = {{ $component.libraryDevice | quote }}
+      device = "${LIBRARY_DEVICE}"
 
     [rmc_server]
       port = {{ $config.rmcServer.port }}

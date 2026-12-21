@@ -53,6 +53,19 @@ cta-dev test client --teardown-first
 
 On a normal run, this moves teardown before setup; it does not add a second teardown at the end. Run `cta-dev test teardown` afterwards if you need final cleanup.
 
+## Tape device assignments
+
+The CI Helm chart passes each device assignment to the daemon through environment variables.
+The daemon expands these variables in its TOML configuration at startup.
+
+| Daemon | Environment variables |
+| --- | --- |
+| `cta-taped` | `DRIVE_NAME`, `DRIVE_DEVICE`, `DRIVE_CONTROL_PATH`, `LOGICAL_LIBRARY_NAME` |
+| `cta-rmcd` | `LIBRARY_DEVICE` |
+
+Use the `CtaTapedHost` and `CtaRmcdHost` properties to read the current assignment in system tests.
+A replacement pod can have the same name and a different device.
+
 ## Virtual drives for stress tests
 
 The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives by default.

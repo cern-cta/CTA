@@ -20,7 +20,7 @@ class CtaTapedHost(RemoteHost):
     def log_file_path(self) -> Path:
         return Path("/var") / "log" / "cta" / "cta-taped.log"
 
-    @cached_property
+    @property
     def drive_name(self) -> str:
         return self.exec_with_output("printenv DRIVE_NAME")
 
@@ -28,15 +28,15 @@ class CtaTapedHost(RemoteHost):
     def process_name(self) -> str:
         return "taped"
 
-    @cached_property
+    @property
     def drive_device(self) -> str:
         return self.exec_with_output("printenv DRIVE_DEVICE")
 
-    @cached_property
+    @property
     def drive_control_path(self) -> str:
         return self.exec_with_output("printenv DRIVE_CONTROL_PATH")
 
-    @cached_property
+    @property
     def drive_index(self) -> int:
         control_path = self.drive_control_path
         index = control_path.removeprefix("smc")
@@ -44,7 +44,7 @@ class CtaTapedHost(RemoteHost):
             return int(index)
         raise RuntimeError(f"Could not determine drive index from DRIVE_CONTROL_PATH={control_path}")
 
-    @cached_property
+    @property
     def logical_library_name(self) -> str:
         return self.exec_with_output("printenv LOGICAL_LIBRARY_NAME")
 
@@ -59,12 +59,12 @@ class CtaTapedHost(RemoteHost):
 
     _VIRTUAL_DRIVE_SCHEME = "virtual://"
 
-    @cached_property
+    @property
     def is_virtual(self) -> bool:
         """True when this taped pod uses virtual drives (DriveDevice starts with "virtual://")."""
         return self.drive_device.startswith(self._VIRTUAL_DRIVE_SCHEME)
 
-    @cached_property
+    @property
     def virtual_library_root(self) -> Path:
         """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
         return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))
@@ -77,8 +77,10 @@ class CtaTapedHost(RemoteHost):
 
     def read_virtual_tapes_in_slots(self) -> dict[str, str]:
         """Read slot inventory and media types in one remote call for clean-deployment setup."""
-        slots = self.virtual_library_root / "contents" / self.logical_library_name / "slots"
-        metadata = self.virtual_library_root / "config" / self.logical_library_name / "tapes"
+        root = self.virtual_library_root
+        library = self.logical_library_name
+        slots = root / "contents" / library / "slots"
+        metadata = root / "config" / library / "tapes"
         # Each cartridge's TOML becomes a table keyed by its provisioned alphanumeric VID.
         command = f"""set -eu
 cd {shlex.quote(str(slots))}

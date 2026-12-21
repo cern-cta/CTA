@@ -55,7 +55,6 @@ spec:
         securityContext:
           {{- include "common.securityContext" $securityContext | nindent 10 }}
         env:
-        # Expose the configured device to library administration tools and system tests.
         - name: LIBRARY_DEVICE
           value: {{ $component.libraryDevice | quote }}
         {{- include "cta.logEnv" $logClaim | nindent 8 }}
