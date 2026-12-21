@@ -960,7 +960,7 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     }
     sqlpart += piece;
   }
-  // Rules for the statements below. The header doc says what this function settles.
+  // Rules of the statements below.
   // - Lock the whole group in sorted order, with lockRepackGroupRows(), before a new statement
   //   reads the state of the group.
   // - Use COUNT(DISTINCT JOB_ID), so that one call with two siblings of one file cannot count
@@ -1278,8 +1278,7 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
 // The rows to move are named by JOB_ID so the DELETE is a plain primary-key join. Probing with
 // EXISTS instead would scan the whole active queue on every sweep.
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
-  // Rules for the statement below. The header doc says what it moves, and why it waits for
-  // every copy.
+  // Rules of the statement below.
   // - A single-copy group does not use the group logic.
   // - The statement finds the complete groups first, with no lock and no row limit. :LIMIT2
   //   then limits the number of complete groups that move. A complete group therefore never
@@ -1342,7 +1341,7 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
         GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
         HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
     ),
-    doomed AS (
+    jobs_to_move AS (
         SELECT JOB_ID FROM single_copy_candidates
         UNION ALL
         SELECT ls.JOB_ID
@@ -1352,8 +1351,8 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
     ),
     MOVED_ROWS AS (
         DELETE FROM REPACK_ARCHIVE_ACTIVE_QUEUE aq
-        USING doomed d
-        WHERE aq.JOB_ID = d.JOB_ID
+        USING jobs_to_move j
+        WHERE aq.JOB_ID = j.JOB_ID
         RETURNING aq.*
     )
     INSERT INTO REPACK_ARCHIVE_FAILED_QUEUE

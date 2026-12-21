@@ -1623,7 +1623,6 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
       timings.insertAndReset("deletedArchiveRepackJobs", t);
 
       if (!statUpdates.empty()) {
-        // report back to the REPACK_REQUEST_TRACKING table
         auto vidrset = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsProgress(txn, statUpdates);
         while (vidrset.next()) {
           // Get the repack request VID of the deleted files. The Scheduler deleted them from the
@@ -1683,13 +1682,10 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
     return ret;
   }
 
-  // ------------------------------------------
-  // marking the affected tapes dirty in the catalogue
-  // ------------------------------------------
-  // This is a best-effort step, as deleteDiskFiles() and the buffer rmdir() below are. The
-  // scheduler progress of this batch is already durable here, whatever happens next. A second
-  // run of this function does not repeat the dirty mark correctly, so the code logs a failure
-  // and leaves it to the operator.
+  // Mark the affected tapes dirty in the catalogue. This is a best-effort step, as
+  // deleteDiskFiles() and the buffer rmdir() below are. The scheduler progress of this batch is
+  // already durable here, whatever happens next. A second run of this function does not repeat
+  // the dirty mark correctly, so the code logs a failure and leaves it to the operator.
   for (const auto& vid : vidsToMarkDirty) {
     try {
       this->m_catalogue.Tape()->setTapeDirty(vid);
@@ -1703,9 +1699,6 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
     }
   }
 
-  // ------------------------------------------
-  // calling the deletion for the jobSrcUrls
-  // ------------------------------------------
   if (!deleteDiskFiles(jobSrcUrls, lc)) {
     lc.log(cta::log::WARNING,
            "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Failed to delete files from disk, the files "
@@ -1861,7 +1854,6 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
       const auto arBytesIt = summaryArBytesMap.find(reqId);
       arcnts.emplace_back(arCountIt == summaryArCountMap.end() ? 0 : arCountIt->second);
       arbytes.emplace_back(arBytesIt == summaryArBytesMap.end() ? 0 : arBytesIt->second);
-      // nrows affected = every row this batch moved, whichever bucket it landed in
       nrows += flcnts.back() + arcnts.back();
     }
     // The queue move and the counter update must commit together. No routine reads a row that
@@ -1933,9 +1925,6 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     txn.abort();
     return ret;
   }
-  // ------------------------------------------
-  // calling the deletion for the jobSrcUrls
-  // ------------------------------------------
   if (!deleteDiskFiles(jobSrcUrls, lc)) {
     lc.log(cta::log::WARNING,
            "In RelationalDB::getNextFailedArchiveRepackReportBatch(): Failed to delete files from disk.");

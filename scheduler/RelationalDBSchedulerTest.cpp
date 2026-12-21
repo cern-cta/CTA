@@ -2333,8 +2333,8 @@ TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
   }
 
   {
-    // Mount A pops the job and fails it once: the within-mount retry budget is not exhausted, so
-    // failTransferBatch() requeues the job for a retry. Mount A then ends without re-popping it.
+    // Mount A takes the job and fails it one time. The job still has within-mount retries, so
+    // failTransferBatch() returns it to the queue. Mount A then ends, and does not take it again.
     std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
     ASSERT_NE(nullptr, mount.get());
     ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount->getMountType());
@@ -2349,8 +2349,8 @@ TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
   }
 
   {
-    // The requeued retry is immediately visible to the mount scheduler and claimable by the next
-    // mount, with no end-of-session action from mount A.
+    // The mount scheduler sees the requeued job at once, and the next mount claims it. Mount A
+    // does nothing at the end of its session.
     std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
     ASSERT_NE(nullptr, mount.get());
     ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount->getMountType());

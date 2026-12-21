@@ -167,7 +167,7 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // The locks are taken by the query itself. This loop only consumes the result set.
+      // Locking happens in the query. This only drains the result set.
     }
   }
 
