@@ -6,7 +6,6 @@
 #include "PollDatabaseCmd.hpp"
 
 #include "PollDatabaseCmdLineArgs.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "rdbms/ConnPool.hpp"
 #include "rdbms/Login.hpp"
 

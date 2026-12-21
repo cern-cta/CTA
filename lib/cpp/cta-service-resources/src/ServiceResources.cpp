@@ -6,11 +6,9 @@
 #include "service-resources/ServiceResources.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/utils/utils.hpp"
-#include "rdbms/Login.hpp"
 
 namespace cta::service_resources {
 
@@ -34,14 +32,10 @@ ServiceResources::ServiceResources(const Params& params, log::Logger& log) : m_l
   log::LogContext lc(m_log);
   lc.log(log::INFO, "In ServiceResources::ServiceResources(): Initialising Catalogue");
 
-  // Initialise the Catalogue
-  const rdbms::Login catalogueLogin = rdbms::Login::parseFile(params.catalogueConfigFile);
-  auto catalogueFactory = catalogue::CatalogueFactoryFactory::create(m_log,
-                                                                     catalogueLogin,
-                                                                     params.connections.catalogueConns,
-                                                                     params.connections.archiveFileListingConns);
-  m_catalogue = catalogueFactory->create();
-  m_catalogueConnString = catalogueLogin.connectionString;
+  m_catalogue = catalogue::createCatalogue(params.catalogueConfigFile,
+                                           {.connections = params.connections.catalogueConns,
+                                            .listingConnections = params.connections.archiveFileListingConns},
+                                           m_log);
   try {
     m_catalogue->Schema()->ping();
   } catch (cta::exception::Exception& ex) {

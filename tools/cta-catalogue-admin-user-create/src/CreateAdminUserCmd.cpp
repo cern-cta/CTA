@@ -8,10 +8,8 @@
 #include "CreateAdminUserCmdLineArgs.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "common/dataStructures/SecurityIdentity.hpp"
 #include "common/log/DummyLogger.hpp"
-#include "rdbms/wrapper/ConnFactoryFactory.hpp"
 
 namespace cta::catalogue {
 
@@ -32,12 +30,8 @@ int CreateAdminUserCmd::exceptionThrowingMain(const int argc, char* const* const
     return 0;
   }
 
-  const rdbms::Login dbLogin = rdbms::Login::parseFile(cmdLineArgs.dbConfigPath);
-  const uint64_t nbDbConns = 1;
-  const uint64_t nbArchiveFileListingDbConns = 1;
   log::DummyLogger dummyLog("dummy", "dummy");
-  auto catalogueFactory = CatalogueFactoryFactory::create(dummyLog, dbLogin, nbDbConns, nbArchiveFileListingDbConns);
-  auto catalogue = catalogueFactory->create();
+  auto catalogue = createCatalogue(cmdLineArgs.dbConfigPath, {}, dummyLog);
   const common::dataStructures::SecurityIdentity adminRunningCommand(getUsername(), getHostname());
 
   catalogue->AdminUser()->createAdminUser(adminRunningCommand, cmdLineArgs.adminUsername, cmdLineArgs.comment);

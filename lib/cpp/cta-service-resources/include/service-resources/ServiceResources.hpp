@@ -90,9 +90,6 @@ public:
   /// @brief Log context bound to the logger
   log::LogContext getLogContext() const { return log::LogContext(m_log); }
 
-  /// @brief Connection string of the Catalogue
-  const std::string& getCatalogueConnString() const { return m_catalogueConnString; }
-
   /// @brief Catalogue shared by the services
   catalogue::Catalogue& getCatalogue() const { return *m_catalogue; }
 
@@ -125,8 +122,6 @@ private:
 
   /// Logger provided by the outer scope (not owned)
   log::Logger& m_log;
-  /// Connection string of the Catalogue
-  std::string m_catalogueConnString;
   /// Catalogue, created through the catalogue factory
   std::unique_ptr<catalogue::Catalogue> m_catalogue;
   /// Scheduler DB initialiser; must outlive m_schedDb

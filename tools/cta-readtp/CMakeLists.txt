@@ -14,12 +14,10 @@ add_executable(cta-readtp
 
 target_link_libraries(cta-readtp PRIVATE
   cta-runtime
-  ctardbms
   ctacommon
   ctatapedutils
   ctatapeddrive
   ctatapedfile
-  ctatapedsystem
   ctascheduler
   ctadisk
   cta-mediachanger-client

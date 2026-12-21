@@ -6,6 +6,7 @@
 #include "rpc/CtaRpcStreamImpl.hpp"
 
 #include "AdminCmdMode.hpp"
+#include "catalogue/CatalogueFactory.hpp"
 #include "commands/AdminCmdLogParams.hpp"
 #include "commands/stream/StreamFactory.hpp"
 #include "common/exception/Exception.hpp"
@@ -39,7 +40,7 @@ CtaRpcStreamImpl::CtaRpcStreamImpl(const cta::service_resources::ServiceResource
       m_scheduler(serviceResources.getScheduler()),
       m_instanceName(config.instance_name),
       m_schedDb(serviceResources.getSchedDb()),
-      m_catalogueConnString(serviceResources.getCatalogueConnString()),
+      m_catalogueConnString(catalogue::getConnectionString(config.catalogue.config_file)),
       m_missingFileCopiesMinAgeSecs(config.policies.tapes.missing_file_copies_min_age_secs),
       m_adminCommandMode(config.policies.admin_mode),
       m_authenticator(std::move(authenticator)) {}

@@ -9,14 +9,12 @@
 #include "TapeFseqRangeListSequence.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "common/CmdLineTool.hpp"
-#include "common/log/DummyLogger.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "disk/DiskFile.hpp"
 #include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 #include "taped/session/VolumeInfo.hpp"
-#include "taped/system/Wrapper.hpp"
 
 #include <memory>
 
@@ -40,16 +38,10 @@ public:
    * @param outStream Standard output stream
    * @param errStream Standard error stream
    * @param log The object representing the API of the CTA logging system
-   * @param mc Interface to the media changer
    */
-  ReadtpCmd(std::istream& inStream,
-            std::ostream& outStream,
-            std::ostream& errStream,
-            cta::log::StdoutLogger& log,
-            cta::log::DummyLogger& dummyLog)
+  ReadtpCmd(std::istream& inStream, std::ostream& outStream, std::ostream& errStream, cta::log::StdoutLogger& log)
       : CmdLineTool(inStream, outStream, errStream),
-        m_log(log),
-        m_dummyLog(dummyLog) {}
+        m_log(log) {}
 
   /**
    * Destructor
@@ -212,11 +204,6 @@ private:
   cta::log::StdoutLogger& m_log;
 
   /**
-   *Dummy logger for the catalogue
-   */
-  cta::log::DummyLogger& m_dummyLog;
-
-  /**
    * Hard coded path for the catalogue login configuration.
    */
   const std::string CATALOGUE_CONFIG_PATH = "/etc/cta/cta-catalogue.conf";
@@ -225,11 +212,6 @@ private:
    * Unique pointer to the catalogue interface;
    */
   std::unique_ptr<cta::catalogue::Catalogue> m_catalogue;
-
-  /**
-   * The system wrapper used to find the device and instantiate the drive object.
-   */
-  cta::tape::System::realWrapper m_sysWrapper;
 
   /**
    * The filename of the device file of the tape drive.

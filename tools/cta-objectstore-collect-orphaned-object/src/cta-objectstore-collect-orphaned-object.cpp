@@ -10,7 +10,6 @@
 
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "common/log/StringLogger.hpp"
 #include "common/utils/utils.hpp"
 #include "objectstore/Agent.hpp"
@@ -21,43 +20,34 @@
 #include "objectstore/GenericObject.hpp"
 #include "objectstore/RetrieveRequest.hpp"
 #include "objectstore/RootEntry.hpp"
-#include "rdbms/Login.hpp"
 
-#include <bits/unique_ptr.h>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 
 int main(int argc, char** argv) {
   try {
     std::unique_ptr<cta::objectstore::Backend> be;
-    std::unique_ptr<cta::catalogue::Catalogue> catalogue;
     cta::log::StringLogger sl(cta::utils::getShortHostname(), "cta-objectstore-collect-orphaned", cta::log::DEBUG);
     cta::log::LogContext lc(sl);
+    std::string catalogueConfigPath;
     std::string objectName;
     if (4 == argc) {
       be.reset(cta::objectstore::BackendFactory::createBackend(argv[1], sl).release());
-      const cta::rdbms::Login catalogueLogin = cta::rdbms::Login::parseFile(argv[2]);
-      const uint64_t nbConns = 1;
-      const uint64_t nbArchiveFileListingConns = 0;
-      auto catalogueFactory =
-        cta::catalogue::CatalogueFactoryFactory::create(sl, catalogueLogin, nbConns, nbArchiveFileListingConns);
-      catalogue = catalogueFactory->create();
+      catalogueConfigPath = argv[2];
       objectName = argv[3];
     } else if (2 == argc) {
       be = std::move(cta::objectstore::BackendFactory::createBackend(
         cta::utils::readSingleLineConfigFile("/etc/cta/cta-scheduler.conf"),
         sl));
-      const cta::rdbms::Login catalogueLogin = cta::rdbms::Login::parseFile("/etc/cta/cta-catalogue.conf");
-      const uint64_t nbConns = 1;
-      const uint64_t nbArchiveFileListingConns = 0;
-      auto catalogueFactory =
-        cta::catalogue::CatalogueFactoryFactory::create(sl, catalogueLogin, nbConns, nbArchiveFileListingConns);
-      catalogue = catalogueFactory->create();
+      catalogueConfigPath = "/etc/cta/cta-catalogue.conf";
       objectName = argv[1];
     } else {
       throw std::runtime_error(
         "Wrong number of arguments: expected 1 or 3: [objectstoreURL catalogueLoginFile] objectname");
     }
+    auto catalogue = cta::catalogue::createCatalogue(catalogueConfigPath, {.listingConnections = 0}, sl);
+
     // If the backend is a VFS, make sure we don't delete it on exit.
     // If not, nevermind.
     try {

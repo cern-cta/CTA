@@ -50,6 +50,12 @@ std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::
   }
 }
 
+std::unique_ptr<DriveInterface> createDrive(const common::dataStructures::DriveInfo& driveInfo) {
+  // Drives borrow the stateless wrapper for their entire lifetime.
+  static System::realWrapper wrapper;
+  return createDrive(driveInfo, wrapper);
+}
+
 std::unique_ptr<DriveInterface>
 createDrive(const common::dataStructures::DriveInfo& driveInfo, System::virtualWrapper& sw, std::string_view* stage) {
   const auto setStage = [stage](std::string_view value) {

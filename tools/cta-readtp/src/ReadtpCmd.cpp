@@ -9,17 +9,14 @@
 #include "TapeFseqRangeListSequence.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "catalogue/CatalogueItor.hpp"
 #include "catalogue/TapeSearchCriteria.hpp"
 #include "common/Constants.hpp"
 #include "common/exception/EncryptionException.hpp"
-#include "common/log/DummyLogger.hpp"
 #include "common/utils/utils.hpp"
 #include "disk/DiskFile.hpp"
 #include "mediachanger-client/LibrarySlotParser.hpp"
 #include "mediachanger-client/MediaChangerFactory.hpp"
-#include "rdbms/Login.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/TapedConfig.hpp"
@@ -130,20 +127,9 @@ void ReadtpCmd::readAndSetConfiguration(const std::string& userName, const Readt
   m_encryptionControl = std::make_unique<cta::tape::daemon::EncryptionControl>(useEncryption, encryptionKeyFile);
 
   // Configure catalogue
-  const cta::rdbms::Login catalogueLogin = cta::rdbms::Login::parseFile(CATALOGUE_CONFIG_PATH);
-  const uint64_t nbConns = 1;
-  const uint64_t nbArchiveFileListingConns = 1;
-
-  auto catalogueFactory =
-    cta::catalogue::CatalogueFactoryFactory::create(m_dummyLog,  // to supress catalogue output messages
-                                                    catalogueLogin,
-                                                    nbConns,
-                                                    nbArchiveFileListingConns);
-  m_catalogue = catalogueFactory->create();
+  m_catalogue = cta::catalogue::createCatalogue(CATALOGUE_CONFIG_PATH, {}, m_log);
 
   std::vector<cta::log::Param> params;
-  params.emplace_back("catalogueDbType", catalogueLogin.dbTypeToString(catalogueLogin.dbType));
-  params.emplace_back("connectionString", catalogueLogin.connectionString);
   params.emplace_back("devFilename", m_devFilename);
   params.emplace_back("rawLibrarySlot", m_rawLibrarySlot);
   params.emplace_back("logicalLibrary", m_logicalLibrary);
@@ -204,7 +190,7 @@ std::unique_ptr<cta::tape::drive::DriveInterface> ReadtpCmd::createDrive() {
                                                          m_logicalLibrary,
                                                          m_devFilename,
                                                          m_rawLibrarySlot);
-  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
+  return cta::tape::drive::createDrive(driveInfo);
 }
 
 //------------------------------------------------------------------------------

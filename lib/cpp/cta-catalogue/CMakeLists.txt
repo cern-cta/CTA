@@ -11,7 +11,7 @@ add_public_headers(cta-catalogue-headers)
 add_library(ctacatalogue SHARED
   src/ArchiveFileRow.cpp
   src/ArchiveFileRowWithoutTimestamps.cpp
-  src/CatalogueFactoryFactory.cpp
+  src/CatalogueFactory.cpp
   src/CmdLineTool.cpp
   src/rdbms/RdbmsAdminUserCatalogue.cpp
   src/rdbms/RdbmsArchiveFileCatalogue.cpp
@@ -86,7 +86,7 @@ target_link_libraries(ctacatalogue PUBLIC
 target_compile_definitions(ctacatalogue PRIVATE CTA_ABI_SOVERSION="${CTA_SOVERSION}")
 
 # Only plugin registration and version checks need recompiling when the build version changes.
-set_property(SOURCE src/CatalogueFactoryFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
+set_property(SOURCE src/CatalogueFactory.cpp APPEND PROPERTY COMPILE_DEFINITIONS VERSION_API="${CTA_VERSION}")
 
 add_subdirectory(src/rdbms/postgres)
 add_subdirectory(src/rdbms/sqlite)

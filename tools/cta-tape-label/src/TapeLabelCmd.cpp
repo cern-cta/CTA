@@ -8,13 +8,11 @@
 #include "TapeLabelCmdLineArgs.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "common/Constants.hpp"
 #include "common/process/ProcessCap.hpp"
 #include "common/utils/utils.hpp"
 #include "mediachanger-client/LibrarySlotParser.hpp"
 #include "mediachanger-client/MediaChangerFactory.hpp"
-#include "rdbms/Login.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 #include "taped/TapedConfig.hpp"
 #include "taped/TapedUtils.hpp"
@@ -413,16 +411,9 @@ void TapeLabelCmd::readAndSetConfiguration(const std::string& userName,
                                                m_log);
 
   // Configure catalogue
-  const cta::rdbms::Login catalogueLogin = cta::rdbms::Login::parseFile(CATALOGUE_CONFIG_PATH);
-  const uint64_t nbConns = 1;
-  const uint64_t nbArchiveFileListingConns = 0;
-  auto catalogueFactory =
-    cta::catalogue::CatalogueFactoryFactory::create(m_log, catalogueLogin, nbConns, nbArchiveFileListingConns);
-  m_catalogue = catalogueFactory->create();
+  m_catalogue = cta::catalogue::createCatalogue(CATALOGUE_CONFIG_PATH, {.listingConnections = 0}, m_log);
 
   std::vector<cta::log::Param> params;
-  params.emplace_back("catalogueDbType", catalogueLogin.dbTypeToString(catalogueLogin.dbType));
-  params.emplace_back("connectionString", catalogueLogin.connectionString);
   params.emplace_back("devFilename", m_devFilename);
   params.emplace_back("rawLibrarySlot", m_rawLibrarySlot);
   params.emplace_back("logicalLibrary", m_logicalLibrary);
@@ -461,7 +452,7 @@ std::unique_ptr<cta::tape::drive::DriveInterface> TapeLabelCmd::createDrive() {
                                                          m_logicalLibrary,
                                                          m_devFilename,
                                                          m_rawLibrarySlot);
-  return cta::tape::drive::createDrive(driveInfo, m_sysWrapper);
+  return cta::tape::drive::createDrive(driveInfo);
 }
 
 //------------------------------------------------------------------------------

@@ -6,7 +6,6 @@
 #include "MigrationReportPacker.hpp"
 
 #include "catalogue/CatalogueFactory.hpp"
-#include "catalogue/CatalogueFactoryFactory.hpp"
 #include "catalogue/CreateTapeAttributes.hpp"
 #include "catalogue/MediaType.hpp"
 #include "catalogue/TapeFileWritten.hpp"
@@ -42,11 +41,8 @@ protected:
     using namespace cta;
     using namespace cta::catalogue;
 
-    rdbms::Login catalogueLogin(rdbms::Login::DBTYPE_IN_MEMORY, "", "", "", "", 0, "");
-    const uint64_t nbConns = 1;
-    const uint64_t nbArchiveFileListingConns = 0;
-    auto catalogueFactory =
-      CatalogueFactoryFactory::create(m_dummyLog, catalogueLogin, nbConns, nbArchiveFileListingConns);
+    const auto login = rdbms::Login::parseString("in_memory");
+    auto catalogueFactory = loadCatalogueFactory(login, {.listingConnections = 0}, m_dummyLog);
     m_catalogue = catalogueFactory->create();
   }
 

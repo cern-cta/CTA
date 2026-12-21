@@ -12,12 +12,10 @@ endif()
 
 target_link_libraries(cta-tape-label PRIVATE
   cta-runtime
-  ctardbms
   ctacommon
   ctatapedutils
   ctatapeddrive
   ctatapedfile
-  ctatapedsystem
   cta-mediachanger-client
   ctacatalogue
   ctascsi)
