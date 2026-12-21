@@ -339,19 +339,12 @@ uint64_t RepackRequestTrackingRow::updateRRRetrieveCreationFailures(Transaction&
 
 // Sorted to match updateRepackRequestsProgress(), so the two take destination rows in one order.
 uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
-                                                               const std::vector<uint64_t>& reqIds,
-                                                               const std::vector<std::string>& vids,
-                                                               const std::vector<uint64_t>& archivedFiles,
-                                                               const std::vector<uint64_t>& archivedBytes) {
-  if (reqIds.empty()) {
+                                                               const std::vector<RepackDestinationStats>& stats) {
+  if (stats.empty()) {
     return 0;
   }
-  if (reqIds.size() != vids.size() || reqIds.size() != archivedFiles.size() || reqIds.size() != archivedBytes.size()) {
-    throw cta::exception::Exception(
-      "In RepackRequestTrackingRow::upsertDestinationStatistics(): Input vector size mismatch.");
-  }
   std::string sql = "WITH DEST_TABLE (REPACK_REQUEST_ID, VID, ARCHIVED_FILES, ARCHIVED_BYTES) AS (VALUES ";
-  for (size_t i = 0; i < reqIds.size(); ++i) {
+  for (size_t i = 0; i < stats.size(); ++i) {
     if (i > 0) {
       sql += ",";
     }
@@ -370,12 +363,13 @@ uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
         ARCHIVED_BYTES = REPACK_REQUEST_DESTINATION_STATISTICS.ARCHIVED_BYTES + EXCLUDED.ARCHIVED_BYTES
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
-  for (size_t i = 0; i < reqIds.size(); ++i) {
+  for (size_t i = 0; i < stats.size(); ++i) {
+    const auto& stat = stats[i];
     const std::string idx = std::to_string(i);
-    stmt.bindUint64(":REQID" + idx, reqIds[i]);
-    stmt.bindString(":DEST_VID" + idx, vids[i]);
-    stmt.bindUint64(":ARCH_FILES" + idx, archivedFiles[i]);
-    stmt.bindUint64(":ARCH_BYTES" + idx, archivedBytes[i]);
+    stmt.bindUint64(":REQID" + idx, stat.reqId);
+    stmt.bindString(":DEST_VID" + idx, stat.vid);
+    stmt.bindUint64(":ARCH_FILES" + idx, stat.archivedFiles);
+    stmt.bindUint64(":ARCH_BYTES" + idx, stat.archivedBytes);
   }
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRepackProgress);
   stmt.executeNonQuery();
@@ -385,38 +379,18 @@ uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
 // FOR NO KEY UPDATE, and not FOR UPDATE. It must not conflict with the FOR KEY SHARE locks
 // that inserts in the child tables take on this row, through their foreign keys.
 uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction& txn,
-                                                                    const std::vector<uint64_t>& reqIds,
-                                                                    const std::vector<uint64_t>& failedFiles,
-                                                                    const std::vector<uint64_t>& failedBytes,
-                                                                    const std::vector<uint64_t>& preventedArchiveReqs,
-                                                                    const std::vector<uint64_t>& archivedFiles,
-                                                                    const std::vector<uint64_t>& archivedBytes,
+                                                                    const std::vector<RepackRequestFailures>& updates,
                                                                     bool isRetrieve) {
-  if (reqIds.empty()) {
+  if (updates.empty()) {
     return 0;
   }
-  if (reqIds.size() != failedFiles.size() || reqIds.size() != failedBytes.size()) {
-    throw cta::exception::Exception(
-      "In RepackRequestTrackingRow::updateRepackRequestFailuresBatch(): Input vector size mismatch.");
-  }
   // FAILED_TO_CREATE_ARCHIVE_REQ counts destination copies, as TOTAL_FILES_TO_ARCHIVE does at
-  // expansion. failedFiles counts files. The retrieve caller must therefore give the count of
-  // copies, and the archive side never writes that counter.
-  if (isRetrieve ? (reqIds.size() != preventedArchiveReqs.size()) : !preventedArchiveReqs.empty()) {
-    throw cta::exception::Exception(
-      "In RepackRequestTrackingRow::updateRepackRequestFailuresBatch(): preventedArchiveReqs size mismatch.");
-  }
-  // Archived counts are optional: empty means this batch swept no already-successful sibling copy
-  // (and is always the case for isRetrieve). Anything else must line up with reqIds.
-  const bool hasArchived = !archivedFiles.empty() || !archivedBytes.empty();
-  if (hasArchived && (reqIds.size() != archivedFiles.size() || reqIds.size() != archivedBytes.size())) {
-    throw cta::exception::Exception(
-      "In RepackRequestTrackingRow::updateRepackRequestFailuresBatch(): Archived vector size mismatch.");
-  }
+  // expansion, while failedFiles counts files. The retrieve caller therefore fills
+  // preventedArchiveReqs, and the archive side never writes that counter.
   std::string sql = "WITH FAILURE_TABLE (REPACK_REQUEST_ID, FAILED_FILES, FAILED_BYTES, PREVENTED_ARCH_REQS, "
                     "ARCHIVED_FILES, ARCHIVED_BYTES) AS (VALUES ";
 
-  for (size_t i = 0; i < reqIds.size(); ++i) {
+  for (size_t i = 0; i < updates.size(); ++i) {
     if (i > 0) {
       sql += ",";
     }
@@ -540,19 +514,16 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
 
   auto stmt = txn.getConn().createStmt(sql);
 
-  // Bind each row's values
-  for (size_t i = 0; i < reqIds.size(); ++i) {
-    const auto& rId = reqIds[i];
-    const auto& ffl = failedFiles[i];
-    const auto& fb = failedBytes[i];
+  for (size_t i = 0; i < updates.size(); ++i) {
+    const auto& update = updates[i];
     const std::string idx = std::to_string(i);
 
-    stmt.bindUint64(":REQID" + idx, rId);
-    stmt.bindUint64(":FAILED_FILES" + idx, ffl);
-    stmt.bindUint64(":FAILED_BYTES" + idx, fb);
-    stmt.bindUint64(":PREVENTED_ARCH_REQS" + idx, isRetrieve ? preventedArchiveReqs[i] : 0);
-    stmt.bindUint64(":ARCHIVED_FILES" + idx, hasArchived ? archivedFiles[i] : 0);
-    stmt.bindUint64(":ARCHIVED_BYTES" + idx, hasArchived ? archivedBytes[i] : 0);
+    stmt.bindUint64(":REQID" + idx, update.reqId);
+    stmt.bindUint64(":FAILED_FILES" + idx, update.failedFiles);
+    stmt.bindUint64(":FAILED_BYTES" + idx, update.failedBytes);
+    stmt.bindUint64(":PREVENTED_ARCH_REQS" + idx, update.preventedArchiveReqs);
+    stmt.bindUint64(":ARCHIVED_FILES" + idx, update.archivedFiles);
+    stmt.bindUint64(":ARCHIVED_BYTES" + idx, update.archivedBytes);
   }
   stmt.bindString(":STATUS_RUNNING", to_string(cta::schedulerdb::RepackJobStatus::RRS_Running));
   stmt.bindString(":STATUS_STARTING", to_string(cta::schedulerdb::RepackJobStatus::RRS_Starting));

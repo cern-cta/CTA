@@ -25,6 +25,26 @@ struct RepackRequestProgress {
   uint64_t rearchiveBytes = 0;
 };
 
+/// One repack request's failure counts, for updateRepackRequestFailuresBatch(). A side uses the
+/// fields that apply to it: preventedArchiveReqs for retrieve, archived* for archive.
+struct RepackRequestFailures {
+  uint64_t reqId = 0;
+  uint64_t failedFiles = 0;
+  uint64_t failedBytes = 0;
+  uint64_t preventedArchiveReqs = 0;
+  uint64_t archivedFiles = 0;
+  uint64_t archivedBytes = 0;
+};
+
+/// The archived counts of one (repack request, destination tape) pair, for
+/// upsertDestinationStatistics().
+struct RepackDestinationStats {
+  uint64_t reqId = 0;
+  std::string vid;
+  uint64_t archivedFiles = 0;
+  uint64_t archivedBytes = 0;
+};
+
 struct RepackRequestTrackingRow {
   uint64_t repackReqId = 0;
   std::string vid;
@@ -507,40 +527,25 @@ struct RepackRequestTrackingRow {
   /// that the completeness calculation reads the final numbers one time
   /// (docs: pgsched repack-workflows.md, "Record progress").
   ///
-  /// The caller sorts the moved rows by STATUS and gives both counts. The side decides which
-  /// vectors apply. The archived* vectors are for archive, and preventedArchiveReqs is for
-  /// retrieve. Give an empty vector for the other side.
+  /// The caller sorts the moved rows by STATUS and fills both counts. The side decides which
+  /// fields apply: archived* for archive, preventedArchiveReqs for retrieve. The other fields
+  /// stay at 0.
   ///
-  /// @param reqIds               One entry per repack request in this batch
-  /// @param failedFiles          Per-request failed row count, same size as reqIds
-  /// @param failedBytes          Per-request failed byte count, same size as reqIds
-  /// @param preventedArchiveReqs Per-request count of archive jobs the failed recalls prevented,
-  ///                             same size as reqIds when isRetrieve, empty otherwise
-  /// @param archivedFiles        Per-request archived row count, empty or same size as reqIds
-  /// @param archivedBytes        Per-request archived byte count, empty or same size as reqIds
-  /// @param isRetrieve           Credit the retrieve-side counters instead of the archive-side ones
+  /// @param updates    One entry per repack request in this batch
+  /// @param isRetrieve Credit the retrieve-side counters instead of the archive-side ones
   static uint64_t updateRepackRequestFailuresBatch(Transaction& txn,
-                                                   const std::vector<uint64_t>& reqIds,
-                                                   const std::vector<uint64_t>& failedFiles,
-                                                   const std::vector<uint64_t>& failedBytes,
-                                                   const std::vector<uint64_t>& preventedArchiveReqs,
-                                                   const std::vector<uint64_t>& archivedFiles,
-                                                   const std::vector<uint64_t>& archivedBytes,
+                                                   const std::vector<RepackRequestFailures>& updates,
                                                    bool isRetrieve);
 
-  /// Credit per-destination-tape archived counts, one entry per (reqIds[i], vids[i]) pair, so the
-  /// per-tape breakdown agrees with the request-wide total that
-  /// updateRepackRequestFailuresBatch() credits.
+  /// Adds the archived counts of each destination tape, one entry per (request, tape) pair. The
+  /// counts for each tape then agree with the total of the request that
+  /// updateRepackRequestFailuresBatch() writes.
   ///
-  /// PRECONDITION: the caller's transaction already holds the requests' REPACK_REQUEST_TRACKING row
-  /// locks, which updateRepackRequestFailuresBatch() takes. The order is always tracking row before
-  /// destination rows. Reversing it deadlocks against a progress update holding the tracking row
-  /// and waiting on the same destination row.
-  static uint64_t upsertDestinationStatistics(Transaction& txn,
-                                              const std::vector<uint64_t>& reqIds,
-                                              const std::vector<std::string>& vids,
-                                              const std::vector<uint64_t>& archivedFiles,
-                                              const std::vector<uint64_t>& archivedBytes);
+  /// PRECONDITION: the transaction of the caller already holds the REPACK_REQUEST_TRACKING row
+  /// locks of those requests, which updateRepackRequestFailuresBatch() takes. The order is always
+  /// the tracking row before the destination rows. The opposite order deadlocks against a
+  /// progress update that holds the tracking row and waits for the same destination row.
+  static uint64_t upsertDestinationStatistics(Transaction& txn, const std::vector<RepackDestinationStats>& stats);
 };
 
 }  // namespace cta::schedulerdb::postgres
