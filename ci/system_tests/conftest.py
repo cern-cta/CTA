@@ -19,6 +19,7 @@ _canonical_items_key = pytest.StashKey[list[pytest.Item]]()
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Pytest hook that allows for adding custom commandline arguments."""
+    parser.addoption("--stress-config", type=Path, help="Path to a TOML file overriding stress parameters")
     parser.addoption("--namespace", action="store", help="Namespace for tests")
     parser.addoption(
         "--connection-config",

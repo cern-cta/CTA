@@ -3,7 +3,9 @@
 
 import asyncio
 import contextlib
+import re
 import time
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +39,8 @@ class StressParams:
     max_no_progress_intervals: int
     max_acceptable_loss_percent: float
     prequeue: PrequeueParams
+    eos_wfe_ntx: int = 1500
+    eos_wfe_interval_secs: int = 1
 
     def __post_init__(self) -> None:
         # 50k directories and 100k files are the limits eos find applies
@@ -50,27 +54,18 @@ class StressParams:
 
 
 @pytest.fixture(scope="module")
-def stress_params(test_config: TestConfig) -> StressParams:
-    stress_config = test_config["tests"]["stress"]
-    prequeue_config = stress_config["prequeue"]
-    return StressParams(
-        num_dirs=stress_config["num_dirs"],
-        num_files_per_dir=stress_config["num_files_per_dir"],
-        file_size=stress_config["file_size"],
-        io_threads=stress_config["io_threads"],
-        batch_size=stress_config["batch_size"],
-        check_copy_interval_sec=stress_config["check_copy_interval_sec"],
-        write_files_in_chunks=stress_config["write_files_in_chunks"],
-        check_archive_interval_sec=stress_config["check_archive_interval_sec"],
-        max_no_progress_intervals=stress_config["max_no_progress_intervals"],
-        max_acceptable_loss_percent=stress_config["max_acceptable_loss_percent"],
-        prequeue=PrequeueParams(
-            enabled=prequeue_config["enabled"],
-            num_files_to_put_drives_up=prequeue_config["num_files_to_put_drives_up"],
-            timeout_to_put_drives_up_sec=prequeue_config["timeout_to_put_drives_up_sec"],
-            check_interval_sec=prequeue_config["check_interval_sec"],
-        ),
-    )
+def stress_params(test_config: TestConfig, pytestconfig: pytest.Config) -> StressParams:
+    params = test_config["tests"]["stress"].copy()
+    prequeue = params.pop("prequeue").copy()
+
+    # Keep scheduler-specific prequeue defaults when a preset overrides individual fields.
+    if path := pytestconfig.getoption("--stress-config"):
+        with path.open("rb") as config_file:
+            overrides = tomllib.load(config_file)
+        prequeue.update(overrides.pop("prequeue", {}))
+        params.update(overrides)
+
+    return StressParams(prequeue=PrequeueParams(**prequeue), **params)
 
 
 # =========================================================================
@@ -78,7 +73,9 @@ def stress_params(test_config: TestConfig) -> StressParams:
 # =========================================================================
 
 
-def test_update_setup_for_max_powerrrr(env: TestEnv, cta_tools_cli: CtaToolsCliHost, eos_mgm: EosMgmHost) -> None:
+def test_update_setup_for_max_powerrrr(
+    stress_params: StressParams, env: TestEnv, cta_tools_cli: CtaToolsCliHost, eos_mgm: EosMgmHost
+) -> None:
     num_drives: int = len(env.cta_taped)
     cta_tools_cli.exec(f"cta-admin vo ch --vo vo --writemaxdrives {num_drives} --readmaxdrives {num_drives}")
     cta_tools_cli.exec(
@@ -87,14 +84,15 @@ def test_update_setup_for_max_powerrrr(env: TestEnv, cta_tools_cli: CtaToolsCliH
     )
     # Decrease the logging level
     eos_mgm.exec('eos debug warning "*"')
-    # Increase the number of EOS WFE  to 1500 and frequency to 1 sec (1.5 kHz)
-    eos_mgm.exec("eos space config default space.wfe.ntx=1500")
-    eos_mgm.exec("eos space config default space.wfe.interval=1")
-    # Get number of "booted" filesystems
-    result = eos_mgm.exec_with_output("eos fs ls | grep -c 'booted'")
-    count_fs = int(result.strip())
-    for i in range(1, count_fs + 1):
-        eos_mgm.exec(f"eos fs config {i} scaninterval=0")
+    eos_mgm.exec(f"eos space config default space.wfe.ntx={stress_params.eos_wfe_ntx}")
+    eos_mgm.exec(f"eos space config default space.wfe.interval={stress_params.eos_wfe_interval_secs}")
+
+    # Filesystem IDs can have gaps after an FST restarts.
+    filesystems = eos_mgm.exec_with_output("eos fs ls -m | grep -Fw 'stat.boot=booted'")
+    for line in filesystems.splitlines():
+        match = re.search(r"(?:^|\s)id=(\d+)\b", line)
+        assert match, f"Missing EOS filesystem ID in {line}"
+        eos_mgm.exec(f"eos fs config {match[1]} scaninterval=0")
 
 
 @pytest.mark.asyncio

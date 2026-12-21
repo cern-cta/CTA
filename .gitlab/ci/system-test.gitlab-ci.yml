@@ -395,8 +395,12 @@ stress-test:
     RUNNER_AFTER_SCRIPT_TIMEOUT: 15m
     CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"
     NUM_SCSI_DRIVES: "2"
-    VIRTUAL_TAPE_LIBRARY_VALUES: ""
-    VIRTUAL_DRIVE_VALUES: ""
+    # Optional overrides applied after the scheduler defaults, one path per variable.
+    STRESS_CTA_VALUES: ""
+    STRESS_EOS_VALUES: ""
+    STRESS_VIRTUAL_DRIVE_VALUES: ""
+    STRESS_VIRTUAL_LIBRARY_VALUES: ""
+    STRESS_TEST_CONFIG: ""
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
     EXTRA_SPAWN_ARGS: ""
@@ -407,21 +411,33 @@ stress-test:
     - *setup-k8s-test
   script:
     - |
-      STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml)
+      STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml --eos-values presets/eos/stress.yaml)
+      TEST_ARGS=()
       if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
         INFRA_ARGS=()
-        EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
+        TEST_ARGS+=(--test-config config/test_pgsched_params.toml)
         STRESS_ARGS+=(--cta-values presets/cta/tests/stress-postgres.yaml)
       fi
-    - |
+
+      if [[ -n "$STRESS_CTA_VALUES" ]]; then
+        STRESS_ARGS+=(--cta-values "$STRESS_CTA_VALUES")
+      fi
+      if [[ -n "$STRESS_EOS_VALUES" ]]; then
+        STRESS_ARGS+=(--eos-values "$STRESS_EOS_VALUES")
+      fi
+      if [[ -n "$STRESS_TEST_CONFIG" ]]; then
+        TEST_ARGS+=(--stress-config "$STRESS_TEST_CONFIG")
+      fi
+
+      # Keep the virtual inventory out of deployments that discover SCSI drives.
       if [[ "${{ job.inputs.use_virtual_drives }}" == "true" ]]; then
         INFRA_ARGS+=(--infra-values presets/infra/virtual-tapes-stress.yaml)
-        if [[ -n "$VIRTUAL_TAPE_LIBRARY_VALUES" ]]; then
-          INFRA_ARGS+=(--infra-values "$VIRTUAL_TAPE_LIBRARY_VALUES")
+        if [[ -n "$STRESS_VIRTUAL_LIBRARY_VALUES" ]]; then
+          INFRA_ARGS+=(--infra-values "$STRESS_VIRTUAL_LIBRARY_VALUES")
         fi
-        if [[ -n "$VIRTUAL_DRIVE_VALUES" ]]; then
-          STRESS_ARGS+=(--cta-values "$VIRTUAL_DRIVE_VALUES")
+        if [[ -n "$STRESS_VIRTUAL_DRIVE_VALUES" ]]; then
+          STRESS_ARGS+=(--cta-values "$STRESS_VIRTUAL_DRIVE_VALUES")
         fi
       else
         DRIVE_ARGS+=(--num-scsi-drives "$NUM_SCSI_DRIVES")
@@ -441,7 +457,6 @@ stress-test:
         --cta-values presets/cta/telemetry/cern-monit-ci.yaml \
         --copy-secret monit-it-sd-tab-ci-credentials \
         --cta-image-tag ${IMAGE_TAG} \
-        --eos-values presets/eos/stress.yaml \
         --cta-values "${CATALOGUE_CONFIG}" \
         --cta-values "${SCHEDULER_CONFIG}" \
         "${CTA_ARGS[@]}" "${STRESS_ARGS[@]}" \
@@ -453,7 +468,7 @@ stress-test:
     - mkdir -p "${CI_PROJECT_DIR}/test_logs/${NAMESPACE}"
     # GitLab can reorder separate stdout and stderr streams: https://gitlab.com/gitlab-org/gitlab/-/issues/440824
     - |
-      pytest tests/stress_test.py \
+      pytest tests/stress_test.py "${TEST_ARGS[@]}" \
         --namespace ${NAMESPACE} \
         --setup \
         --color=yes \
@@ -492,7 +507,7 @@ stress-test:
     reports:
       annotations: stress-dashboard.json
 
-# Exercise the same stress workload with more virtual drives, without separate tuning.
+# Apply scale tuning to both virtual and SCSI drives.
 stress-scale-test:
   extends: stress-test
   rules:
@@ -501,5 +516,8 @@ stress-scale-test:
   variables:
     NAMESPACE: stress-scale-${CI_JOB_ID}
     NUM_SCSI_DRIVES: "100"
-    VIRTUAL_TAPE_LIBRARY_VALUES: presets/infra/virtual-tapes-stress-scale.yaml
-    VIRTUAL_DRIVE_VALUES: presets/cta/tests/virtual-drives-scale.yaml
+    STRESS_CTA_VALUES: presets/cta/tests/stress-scale.yaml
+    STRESS_EOS_VALUES: presets/eos/stress-scale.yaml
+    STRESS_TEST_CONFIG: config/stress-scale.toml
+    STRESS_VIRTUAL_LIBRARY_VALUES: presets/infra/virtual-tapes-stress-scale.yaml
+    STRESS_VIRTUAL_DRIVE_VALUES: presets/cta/tests/virtual-drives-scale.yaml

@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Apply after the stress presets for runs with 100 drives.
+adminApi:
+  pod:
+    extraSpec:
+      # Try dotted service names directly to reduce DNS search-list queries.
+      dnsConfig: &dnsConfig
+        options:
+          - name: ndots
+            value: "1"
+  config:
+    catalogue:
+      numberOfConnections: 5
+
+workflowApi:
+  pod:
+    extraSpec:
+      dnsConfig: *dnsConfig
+  config:
+    catalogue:
+      numberOfConnections: 5
+
+taped:
+  pod:
+    extraSpec:
+      dnsConfig: *dnsConfig
+  config:
+    scheduler:
+      numberOfConnections: 2
+      tapeCacheMaxAgeSecs: 60
+      retrieveQueueCacheMaxAgeSecs: 5
+    transfers:
+      # Limit each drive to 16 MiB of buffers and one concurrent disk transfer.
+      bufferCount: 64
+      diskIoThreads: 1
+      archive:
+        fetchMaxBytes: 80000000000
+        fetchMaxFiles: 20000
+        flushMaxBytes: 80000000000
+        flushMaxFiles: 2000
+        underfill:
+          startThresholdPercent: 20
+          recoveryThresholdPercent: 40
+      retrieve:
+        fetchMaxBytes: 80000000000
+        fetchMaxFiles: 20000
+
+maintd:
+  pod:
+    extraSpec:
+      dnsConfig: *dnsConfig
+  routines:
+    # Pace completion reports to limit bursts of requests to EOS.
+    diskReportArchive: &diskReport
+      replicas: 2
+      config:
+        batchSize: 400
+        iterSleepMs: 100
+    diskReportRetrieve: *diskReport
+
+    # At 50 files/s a drive takes 400 seconds to process a full fetch.
+    userActiveQueueCleanup: &userCleanup
+      config:
+        sleepIntervalSecs: 60
+        batchSize: 50000
+        ageForCollectionSecs: 600
+    userPendingQueueCleanup: *userCleanup
+
+    # The stress workload only archives and retrieves user files.
+    repackExpand:
+      replicas: 0
+    repackReport:
+      replicas: 0
+    repackActiveQueueCleanup:
+      replicas: 0
+    repackPendingQueueCleanup:
+      replicas: 0
+
+cli:
+  pod:
+    extraSpec:
+      dnsConfig: *dnsConfig

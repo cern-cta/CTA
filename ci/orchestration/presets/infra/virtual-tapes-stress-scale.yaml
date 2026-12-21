@@ -3,36 +3,40 @@
 
 virtualTapeLibrary:
   enabled: true
-  # Apply after virtual-tapes-stress.yaml to scale the inventory without changing workload characteristics.
-  # Allow a queue of 25 drives at up to 30 seconds per robot mount.
+  mediaTypes:
+    SIM_TEST:
+      # VOL1 plus ten fetch batches of 20,000 files at 496 logical bytes each.
+      capacityBytes: 99200080
+      maxWriteRateHz: 250
+      maxReadRateHz: 250
   libraries:
     SIM_LIB_1:
-      mountDurationMinMs: 15000
-      mountDurationMaxMs: 30000
+      mountDurationMinMs: 5000
+      mountDurationMaxMs: 90000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S0
           count: 100
     SIM_LIB_2:
-      mountDurationMinMs: 15000
-      mountDurationMaxMs: 30000
+      mountDurationMinMs: 5000
+      mountDurationMaxMs: 90000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S1
           count: 100
     SIM_LIB_3:
-      mountDurationMinMs: 15000
-      mountDurationMaxMs: 30000
+      mountDurationMinMs: 5000
+      mountDurationMaxMs: 90000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S2
           count: 100
     SIM_LIB_4:
-      mountDurationMinMs: 15000
-      mountDurationMaxMs: 30000
+      mountDurationMinMs: 5000
+      mountDurationMaxMs: 90000
       changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST

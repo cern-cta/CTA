@@ -42,6 +42,8 @@ update_local_cta_chart_dependencies
 # Infrastructure also needs the pinned upstream telemetry charts.
 log_run helm dependency update helm/ci-infra
 
+log_run helm dependency update helm/eos --skip-refresh
+
 # dCache consumes the infrastructure database Secret through upstream template helpers.
 log_run helm dependency update helm/dcache
 
@@ -59,7 +61,11 @@ render cta cta-production --set image.tag=chart-check
 
 render cta cta-virtual-drives -f presets/cta/ci.yaml -f presets/cta/virtual-drives.yaml
 render cta cta-virtual-drives-scale -f presets/cta/ci.yaml \
-  -f presets/cta/virtual-drives.yaml -f presets/cta/tests/virtual-drives-scale.yaml
+  -f presets/cta/virtual-drives.yaml -f presets/cta/scheduler/postgres.yaml \
+  -f presets/cta/tests/stress.yaml -f presets/cta/tests/stress-postgres.yaml \
+  -f presets/cta/tests/stress-scale.yaml -f presets/cta/tests/virtual-drives-scale.yaml
+render eos eos-stress-scale --set-string server.global.tag=chart-check \
+  -f presets/eos/auth-jwt.yaml -f presets/eos/stress.yaml -f presets/eos/stress-scale.yaml
 
 # Render multiple tape drives for each scheduler backend.
 for backend in vfs postgres ceph; do
