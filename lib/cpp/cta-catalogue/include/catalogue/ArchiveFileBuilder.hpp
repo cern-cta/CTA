@@ -6,7 +6,6 @@
 #pragma once
 
 #include "common/dataStructures/ArchiveFile.hpp"
-#include "common/log/Logger.hpp"
 
 #include <memory>
 
@@ -20,13 +19,6 @@ namespace cta::catalogue {
 template<typename T>
 class ArchiveFileBuilder {
 public:
-  /**
-   * Constructor.
-   *
-   * @param log Object representing the API to the CTA logging system.
-   */
-  explicit ArchiveFileBuilder(log::Logger& log);
-
   /**
    * Appends the specified tape file to the ArchiveFile object currently
    * construction.
@@ -71,22 +63,11 @@ public:
 
 private:
   /**
-   * Object representing the API to the CTA logging system.
-   */
-  log::Logger& m_log;
-
-  /**
    * The Archivefile object currently under construction.
    */
   std::unique_ptr<T> m_archiveFile;
 
 };  // class ArchiveFileBuilder
-
-//------------------------------------------------------------------------------
-// constructor
-//------------------------------------------------------------------------------
-template<typename T>
-ArchiveFileBuilder<T>::ArchiveFileBuilder(log::Logger& log) : m_log(log) {}
 
 //------------------------------------------------------------------------------
 // append

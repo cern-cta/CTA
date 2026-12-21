@@ -55,13 +55,11 @@ common::dataStructures::ArchiveFile populateArchiveFile(const rdbms::Rset& rset)
 //------------------------------------------------------------------------------
 // constructor
 //------------------------------------------------------------------------------
-RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(log::Logger& log,
-                                                                     rdbms::Conn&& conn,
+RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(rdbms::Conn&& conn,
                                                                      const TapeFileSearchCriteria& searchCriteria,
                                                                      const std::string& tempDiskFxidsTableName)
     : m_searchCriteria(searchCriteria),
-      m_conn(std::move(conn)),
-      m_archiveFileBuilder(log) {
+      m_conn(std::move(conn)) {
   std::string sql = R"SQL(
     SELECT
       ARCHIVE_FILE.ARCHIVE_FILE_ID AS ARCHIVE_FILE_ID,

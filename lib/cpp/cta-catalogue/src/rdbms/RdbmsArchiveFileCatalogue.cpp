@@ -170,7 +170,7 @@ ArchiveFileItor RdbmsArchiveFileCatalogue::getArchiveFilesItor(const TapeFileSea
   const auto tempDiskFxidsTableName =
     m_rdbmsCatalogue->createAndPopulateTempTableFxid(conn, searchCriteria.diskFileIds);
   // Pass ownership of the connection to the Iterator object
-  auto impl = new RdbmsCatalogueGetArchiveFilesItor(m_log, std::move(conn), searchCriteria, tempDiskFxidsTableName);
+  auto impl = new RdbmsCatalogueGetArchiveFilesItor(std::move(conn), searchCriteria, tempDiskFxidsTableName);
   return ArchiveFileItor(impl);
 }
 
@@ -340,8 +340,7 @@ RdbmsArchiveFileCatalogue::getFilesForRepack(const std::string& vid,
 ArchiveFileItor RdbmsArchiveFileCatalogue::getArchiveFilesForRepackItor(const std::string& vid,
                                                                         const uint64_t startFSeq) const {
   auto impl =
-    std::make_unique<RdbmsCatalogueGetArchiveFilesForRepackItor>(m_log,
-                                                                 *(m_rdbmsCatalogue->m_archiveFileListingConnPool),
+    std::make_unique<RdbmsCatalogueGetArchiveFilesForRepackItor>(*(m_rdbmsCatalogue->m_archiveFileListingConnPool),
                                                                  vid,
                                                                  startFSeq);
   return ArchiveFileItor(impl.release());
@@ -667,8 +666,7 @@ ArchiveFileItor RdbmsArchiveFileCatalogue::getArchiveFilesItor(rdbms::Conn& conn
   const auto tempDiskFxidsTableName =
     m_rdbmsCatalogue->createAndPopulateTempTableFxid(archiveListingConn, searchCriteria.diskFileIds);
   // Pass ownership of the connection to the Iterator object
-  auto impl = std::make_unique<RdbmsCatalogueGetArchiveFilesItor>(m_log,
-                                                                  std::move(archiveListingConn),
+  auto impl = std::make_unique<RdbmsCatalogueGetArchiveFilesItor>(std::move(archiveListingConn),
                                                                   searchCriteria,
                                                                   tempDiskFxidsTableName);
   return ArchiveFileItor(impl.release());
