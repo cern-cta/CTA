@@ -324,6 +324,7 @@
           { "Tape Daemon" = "dev/internals/components/tape-daemon.md" },
           { "Maintenance Daemon" = "dev/internals/components/maintenance-daemon.md" },
           { "Media Changer Daemon" = "dev/internals/components/media-changer-daemon.md" },
+          { "Filesystem-backed Virtual Tape Library" = "dev/internals/components/virtual-tape-library.md" },
         ] },
         { "Shared State" = [
           { "Overview" = "dev/internals/shared-state/index.md" },

@@ -3,7 +3,9 @@
 [mhVTL](https://github.com/markh794/mhvtl) presents disk-backed virtual tape drives and libraries as SCSI devices. CTA uses it for development and CI when physical tape hardware is unavailable. It consists of a kernel module and userspace daemons running on the development host.
 
 !!! note "Kubernetes node requirements"
-    mhVTL is why a CTA CI instance cannot simply be deployed on any Kubernetes cluster. The nodes running the tape services need the mhVTL kernel module and userspace daemons installed on the host, and the virtual tape and changer devices must be accessible to the pods. Deploying the Helm charts alone does not provide this hardware emulation.
+    Install the mhVTL kernel module and daemons on each node that runs tape services with mhVTL.
+    Give the pods access to the tape and changer devices.
+    Alternatively, [deploy filesystem-backed virtual drives](cta-dev.md#filesystem-backed-virtual-drives) without host tape devices.
 
 ## Purpose and setup
 

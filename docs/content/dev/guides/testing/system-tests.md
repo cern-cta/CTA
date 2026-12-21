@@ -56,7 +56,6 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 ## Virtual drives for stress tests
 
 The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives by default.
-These exercise scheduling and file transfer without emulating SCSI, encryption or hardware failures.
 See [Choose tape drives](ci/pipelines.md#choose-tape-drives) to change the backend for a pipeline or a single job.
 
 To run the stress suite locally:
@@ -82,60 +81,43 @@ This provisions four libraries with 100 tapes and 25 tape daemons each.
 
 ### Custom libraries and drives
 
-Configure the tape inventory under `virtualTapeLibrary` in an `--infra-values` file.
-See `ci/orchestration/helm/ci-infra/values.yaml` for capacity, timing, throttling and storage settings.
-The cluster must provide ReadWriteMany storage when drives span nodes, or same-node placement for ReadWriteOnce storage.
+The `ci-infra` chart provisions the tapes and a PVC for each library.
+The `cta` chart starts the tape daemons and mounts the library's PVC in each pod.
 
-Define media types and reference them from each library's inventory:
+For example, to deploy `SIM_LIB_1` with 12 tapes and three drives, pass two files to `cta-dev deploy --virtual-drives`.
+
+In the `--infra-values` file, set the inventory using the default media type from [ci-infra/values.yaml](https://gitlab.cern.ch/cta/CTA/-/blob/main/ci/orchestration/helm/ci-infra/values.yaml).
 
 ```yaml
 virtualTapeLibrary:
-  mediaTypes:
-    SIM_TEST:
-      cartridge: GENERIC
-      capacityBytes: 1000000000
   libraries:
     SIM_LIB_1:
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: A
-          count: 100
-    SIM_LIB_2:
-      tapes:
-        - mediaType: SIM_TEST
-          vidPrefix: B
-          count: 100
+          count: 12
 ```
 
-Each inventory entry needs a globally unique prefix of one or two uppercase letters or digits and a count from 1 to 9,999.
-Overrides merge by library name; set unwanted entries to `null`, including the default `SIM_LIB_1` if replacing it.
-
-Set the daemon count and PVC for each library under `taped.virtualLibraries` in a `--cta-values` file:
+In the `--cta-values` file, use the same library name and specify its PVC under `taped.virtualLibraries` (see [cta/values.yaml](https://gitlab.cern.ch/cta/CTA/-/blob/main/ci/orchestration/helm/cta/values.yaml)).
 
 ```yaml
 taped:
   virtualLibraries:
     - name: SIM_LIB_1
-      replicas: 2
+      replicas: 3
       existingClaim: ci-virtual-tapes-sim-lib-1
-    - name: SIM_LIB_2
-      replicas: 2
-      existingClaim: ci-virtual-tapes-sim-lib-2
 ```
 
-PVC names use `<infrastructure-release>-virtual-tapes-<library>`, with the library name lowercased and underscores replaced by hyphens.
-Choose library names that remain unique after this conversion.
-Use either `taped.virtualLibraries` or `taped.drives`.
-The `create_instance.sh` options `--num-scsi-drives` and `--one-logical-library` apply only to SCSI drive discovery.
+PVC names follow the pattern `<infrastructure-release>-virtual-tapes-<library>`.
+The chart converts the library name to lowercase and replaces underscores with hyphens.
+
+With ReadWriteOnce storage, place all drives for a library on the same node.
+If drives span nodes, use ReadWriteMany storage and verify that the filesystem enforces `flock` across nodes.
+See [Filesystems without shared locking](../../internals/components/virtual-tape-library.md#filesystems-without-shared-locking) for the alternative build option.
 
 Use a fresh deployment and new storage when you change the inventory or drive configuration.
-The initialisation Job fails if the library's configuration or contents directory already exists.
-
-Virtual drives keep tape data in memory and save changes to the PVC when they unload the tape.
-Set `persistOnFlush` on a media type to save changes on each flush as well.
-
-Deleting the namespace removes the PVCs.
-The reclaim policy of the storage class determines whether Kubernetes retains the backing storage.
+The initialisation Job rejects existing library directories.
+Deleting the namespace removes the PVCs, but the storage class may retain the backing storage.
 
 ## Service lifecycle tests
 

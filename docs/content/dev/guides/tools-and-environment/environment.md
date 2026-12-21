@@ -24,7 +24,7 @@ For the roles of CTA components beyond the test environment, see [Components](..
 ## Host requirements and isolation
 
 For SCSI-backed tape services, nodes need physical tape devices or [mhVTL](virtual-tape-library.md), with tape and changer devices accessible to the pods.
-Alternatively, [filesystem-backed virtual drives](../testing/system-tests.md#virtual-drives-for-stress-tests) use Kubernetes storage without host tape devices.
+Alternatively, [filesystem-backed virtual drives](cta-dev.md#filesystem-backed-virtual-drives) use Kubernetes storage without host tape devices.
 
 A namespace separates Kubernetes resources, but it does not isolate shared tape hardware or external databases. Concurrent instances need separate drives and media, coordinated access to changers, and separate database schemas or accounts where the tests modify shared state.
 
