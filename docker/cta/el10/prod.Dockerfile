@@ -171,7 +171,7 @@ ARG ENABLE_ORACLE_SUPPORT
 RUN --mount=type=bind,from=repo-builder,source=/rpms,target=/mnt/rpms \
     --mount=type=cache,target=/var/cache/dnf,id=dnf-cta-admin-api \
     --mount=type=cache,target=/var/cache/yum,id=yum-cta-admin-api \
-    /usr/local/bin/build-service.sh "cta-admin-api krb5-workstation"
+    /usr/local/bin/build-service.sh "cta-admin-api"
 
 USER cta
 ENTRYPOINT ["/usr/bin/cta-admin-api"]
