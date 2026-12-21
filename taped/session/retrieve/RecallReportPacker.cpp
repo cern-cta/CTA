@@ -230,7 +230,7 @@ void RecallReportPacker::ReportError::execute(RecallReportPacker& reportPacker) 
   } catch (const cta::exception::Exception& ex) {
     cta::log::ScopedParamContainer params(reportPacker.m_lc);
     params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue()).add("fileId", fileId);
-    reportPacker.m_lc.log(cta::log::ERR, "In RecallReportPacker::ReportError::execute(): prepareFailTransfer threw.");
+    reportPacker.m_lc.log(cta::log::ERROR, "In RecallReportPacker::ReportError::execute(): prepareFailTransfer threw.");
   }
 #else
   try {
@@ -378,7 +378,7 @@ void RecallReportPacker::WorkerThread::run() {
   try {
     m_parent.flushFailedJobs(m_parent.m_lc);
   } catch (...) {
-    m_parent.m_lc.log(cta::log::ERR,
+    m_parent.m_lc.log(cta::log::ERROR,
                       "In RecallReportPacker::WorkerThread::run(): exit-path flushFailedJobs() threw; "
                       "failed jobs will be rescued by GC.");
   }
@@ -429,7 +429,7 @@ void RecallReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
     cta::log::ScopedParamContainer exParams(lc);
     exParams.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
     m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In RecallReportPacker::flushFailedJobs(): failTransferBatch threw; jobs will be rescued by GC.");
   }
   m_failedRetrieveJobs.clear();

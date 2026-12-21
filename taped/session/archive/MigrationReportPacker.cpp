@@ -335,7 +335,7 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
       reportPacker.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
       cta::log::ScopedParamContainer params(reportPacker.m_lc);
       params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
-      reportPacker.m_lc.log(cta::log::ERR,
+      reportPacker.m_lc.log(cta::log::ERROR,
                             "In MigrationReportPacker::ReportFlush::execute(): failed to report successful jobs; "
                             "proceeding to flush failed jobs.");
     }
@@ -520,7 +520,7 @@ void MigrationReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
     cta::log::ScopedParamContainer p(lc);
     p.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
     m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In MigrationReportPacker::flushFailedJobs(): failTransferBatch threw; jobs will be rescued by GC.");
     lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
@@ -625,7 +625,7 @@ void MigrationReportPacker::WorkerThread::run() {
   try {
     m_parent.flushFailedJobs(lc);
   } catch (...) {
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In MigrationReportPacker::WorkerThread::run(): exit-path flushFailedJobs() threw; failed "
            "jobs will be rescued by GC.");
   }
@@ -636,7 +636,7 @@ void MigrationReportPacker::WorkerThread::run() {
   try {
     m_parent.m_archiveMount->releaseSameMountRequeues(lc);
   } catch (...) {
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In MigrationReportPacker::WorkerThread::run(): exit-path releaseSameMountRequeues() threw; "
            "pins will be released by the dead-mount pending-queue cleanup.");
   }

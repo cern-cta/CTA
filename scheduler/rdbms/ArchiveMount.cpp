@@ -403,7 +403,7 @@ void ArchiveMount::releaseSameMountRequeues(log::LogContext& lc) {
     txn.abort();
     cta::log::ScopedParamContainer params(lc);
     params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::ERR,
+    lc.log(cta::log::ERROR,
            "In ArchiveMount::releaseSameMountRequeues(): failed to release pins; the dead-mount "
            "pending-queue cleanup will release them once this mount is classified dead.");
   }

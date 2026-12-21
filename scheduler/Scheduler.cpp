@@ -3212,7 +3212,7 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
     } catch (const cta::exception::Exception& ex) {
       cta::log::ScopedParamContainer params(lc);
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In Scheduler::reportArchiveJobsBatch(): failArchiveJobBatchReport threw; the jobs keep their report "
              "status and are "
              "recovered by the reporting cleanup routine.");
@@ -3395,7 +3395,7 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
     } catch (const cta::exception::Exception& ex) {
       cta::log::ScopedParamContainer params(lc);
       params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-      lc.log(log::ERR,
+      lc.log(log::ERROR,
              "In Scheduler::reportRetrieveJobsBatch(): failRetrieveJobBatchReport threw; the jobs keep their report "
              "status and are "
              "recovered by the reporting cleanup routine.");
