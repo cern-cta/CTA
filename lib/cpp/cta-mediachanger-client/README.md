@@ -1,14 +1,15 @@
 # Media Changer Client
 
 The `cta-mediachanger-client` library provides the media-changer interface used by `cta-taped`, `cta-readtp` and `cta-tape-label`.
-It contains remote and dummy/manual proxies, library-slot parsing, and the protocol and transport helpers used to request tape mounts and dismounts.
+The factory selects a remote or dummy/manual proxy, or the virtual media changer adapter for `virtual://` drives.
+The library also handles slot parsing and the protocol and transport for remote mount and dismount requests.
 
 The related components are:
 
 | Path | Responsibility |
 | --- | --- |
 | `lib/cpp/cta-mediachanger-client/` | Tape-facing media-changer client library. |
-| `lib/cpp/cta-vtl/` | [Virtual media changer](../../../docs/content/dev/internals/components/virtual-tape-library.md) selected by the factory for `virtual://` drives. |
+| [`lib/cpp/cta-vtl/`](../cta-vtl/README.md) | Virtual tape library with a drive, in-memory tape and media changer. |
 | `app/cta-rmcd/` | Remote Media Changer Daemon. |
 | `tools/cta-smc/` | SCSI Media Changer command-line client for rmcd. |
 | `lib/cpp/cta-rmc/` | Common library functions shared by rmcd and smc. |

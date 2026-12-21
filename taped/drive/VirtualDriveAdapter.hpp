@@ -10,7 +10,9 @@
 
 namespace cta::tape::drive {
 
-/// Map the virtual cartridge operations and counters to the tape drive contract.
+/// @brief Map virtual cartridge operations and counters to the tape drive contract.
+///
+/// See lib/cpp/cta-vtl/README.md for why the factories use adapters.
 class VirtualDriveAdapter final : public DriveInterface {
 public:
   VirtualDriveAdapter(const std::string& driveName, const std::string& library, const std::filesystem::path& baseDir)
@@ -142,6 +144,7 @@ private:
   vtl::VirtualDrive& loadedDrive();
 
   vtl::VirtualDrive m_drive;
+  // Snapshot at the last compression reset. Flush reports use the difference, while mount totals keep accumulating.
   vtl::VirtualDrive::Transfers m_reset;
   lbpToUse m_lbpToUse = lbpToUse::disabled;
 };

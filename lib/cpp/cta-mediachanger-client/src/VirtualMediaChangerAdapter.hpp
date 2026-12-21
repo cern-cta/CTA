@@ -11,7 +11,9 @@
 
 namespace cta::mediachanger {
 
-/// The virtual changer is bound to a drive at construction and mounts both access modes identically.
+/// @brief Bind the virtual changer to one drive and use the same mount operation for both access modes.
+///
+/// See lib/cpp/cta-vtl/README.md for why the factories use adapters.
 class VirtualMediaChangerAdapter final : public MediaChangerProxy {
 public:
   VirtualMediaChangerAdapter(const common::dataStructures::DriveInfo& drive, bool simulateMountDelay);
