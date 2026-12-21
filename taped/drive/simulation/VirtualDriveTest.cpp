@@ -260,7 +260,6 @@ TEST_F(VirtualDriveTest, AmbiguousDriveContentsRequireRecovery) {
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
   EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
-  EXPECT_FALSE(fs::exists(layout.changerLockPath()));
 }
 
 TEST_F(VirtualDriveTest, WaitUntilTapeLoaded_ThrowsIfNoTapeFile) {
