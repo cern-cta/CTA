@@ -23,7 +23,9 @@ Running `cta-dev test stress` locally does not automatically reproduce the dedic
 
 ## Stress configuration
 
-The stress environment reduces storage and logging overhead while providing enough concurrency to sustain the workload. Virtual tape media use memory-backed storage; see [cta-ci-node-setup](https://gitlab.cern.ch/cta/ci/cta-ci-node-setup#faster-mhvtl-performance) for host preparation.
+The stress environment reduces storage and logging overhead while providing enough concurrency to sustain the workload.
+Both stress jobs use [virtual drives](system-tests.md#virtual-drives-for-stress-tests) by default.
+For mhvtl host preparation, see [cta-ci-node-setup](https://gitlab.cern.ch/cta/ci/cta-ci-node-setup#faster-mhvtl-performance).
 
 The following overrides live under `ci/orchestration/presets/` and are applied on top of the normal deployment configuration:
 

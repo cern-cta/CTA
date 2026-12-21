@@ -55,9 +55,10 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 
 ## Virtual drives for stress tests
 
-The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives.
+The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives by default.
 These exercise scheduling and file transfer without emulating SCSI, encryption or hardware failures.
-Set `USE_VIRTUAL_DRIVES=false` and `NUM_HARDWARE_DRIVES` on the stress job to use hardware instead.
+See [Choose tape drives](ci/pipelines.md#choose-tape-drives) to change the backend for a pipeline or a single job.
+For stress tests with SCSI drives, `NUM_SCSI_DRIVES` sets the number of mhvtl or physical drives to use.
 
 To run the stress suite locally:
 
@@ -127,7 +128,7 @@ taped:
 PVC names use `<infrastructure-release>-virtual-tapes-<library>`, with the library name lowercased and underscores replaced by hyphens.
 Choose library names that remain unique after this conversion.
 Use either `taped.virtualLibraries` or `taped.drives`.
-The `create_instance.sh` options `--taped-replicas` and `--one-logical-library` apply only to hardware discovery.
+The `create_instance.sh` options `--num-scsi-drives` and `--one-logical-library` apply only to SCSI drive discovery.
 
 Use a fresh deployment and new storage when you change the inventory or drive configuration.
 The initialisation Job fails if the library's configuration or contents directory already exists.

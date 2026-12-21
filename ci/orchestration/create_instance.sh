@@ -41,9 +41,10 @@ Database initialization:
   Resets delete existing data and reinitialize the selected catalogue or scheduler.
 
 Tape configuration:
-      --one-logical-library              Use one logical library for all discovered hardware drives.
+      --one-logical-library              Use one logical library for all discovered SCSI drives.
       --virtual-drives                   Use filesystem-backed virtual drives instead of SCSI.
-      --taped-replicas <n>               Hardware tape daemons (default: 2); virtual counts use taped.virtualLibraries.
+      --num-scsi-drives <n>              Use exactly n SCSI drives (mhvtl or physical, default: 2).
+                                         Set virtual drive counts in taped.virtualLibraries.
 
 EOS:
       --eos-enabled <true|false>         Deploy EOS (default: true).
@@ -109,7 +110,7 @@ EOF
 
   local drives_json_args=(
     --library-device "$library_device"
-    --max-drives "$taped_replicas"
+    --max-drives "$num_scsi_drives"
   )
   if [[ "$one_logical_library" = true ]]; then
     drives_json_args+=(-l)
@@ -119,8 +120,8 @@ EOF
     die "Could not inspect drives for tape library '$library_device'."
   local available_drives
   available_drives=$(jq 'length' <<< "$drives_json")
-  (( available_drives == taped_replicas )) || \
-    die "Requested $taped_replicas tape daemons, but library '$library_device' has only $available_drives drives."
+  (( available_drives == num_scsi_drives )) || \
+    die "Requested $num_scsi_drives SCSI drives, but library '$library_device' has only $available_drives drives."
 
   echo "taped:" > "$taped_config"
   echo "  drives:" >> "$taped_config"
@@ -155,7 +156,7 @@ create_instance() {
   local_telemetry=false
   one_logical_library=false
   virtual_drives=false
-  taped_replicas=""
+  num_scsi_drives=""
 
   # Parse command line arguments
   while [[ "$#" -gt 0 ]]; do
@@ -224,8 +225,8 @@ create_instance() {
         shift ;;
       --one-logical-library) one_logical_library=true ;;
       --virtual-drives) virtual_drives=true ;;
-      --taped-replicas)
-        taped_replicas="$2"
+      --num-scsi-drives)
+        num_scsi_drives="$2"
         shift ;;
       *)
         die_usage "Unsupported argument: $1"
@@ -246,11 +247,11 @@ create_instance() {
   fi
 
   if [[ $virtual_drives == true ]]; then
-    [[ -z $taped_replicas ]] || die "Set virtual replica counts in taped.virtualLibraries through --cta-values"
+    [[ -z $num_scsi_drives ]] || die "--num-scsi-drives requires SCSI drives. Set virtual drive counts in taped.virtualLibraries through --cta-values"
     [[ $one_logical_library == false ]] || die "Configure virtual logical libraries through --infra-values and --cta-values"
   else
-    taped_replicas=${taped_replicas:-2}
-    [[ $taped_replicas =~ ^[1-9][0-9]*$ ]] || die "--taped-replicas must be a positive integer"
+    num_scsi_drives=${num_scsi_drives:-2}
+    [[ $num_scsi_drives =~ ^[1-9][0-9]*$ ]] || die "--num-scsi-drives must be a positive integer"
   fi
 
   # Explicit connection flags win over values overlays, regardless of argument order.

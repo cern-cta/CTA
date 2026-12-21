@@ -28,6 +28,8 @@ spec:
       type: string
     workflow-api-authentication:
       type: string
+    use-virtual-drives:
+      type: boolean
     enable-dcache-tests:
       type: boolean
     keep-stress-test-namespace:
@@ -68,6 +70,7 @@ spec:
           compile-with-extra-telemetry: $[[ inputs.compile-with-extra-telemetry ]]
           admin-api-authentication: $[[ inputs.admin-api-authentication ]]
           workflow-api-authentication: $[[ inputs.workflow-api-authentication ]]
+          use-virtual-drives: $[[ inputs.use-virtual-drives ]]
           enable-dcache-tests: $[[ inputs.enable-dcache-tests ]]
           keep-stress-test-namespace: $[[ inputs.keep-stress-test-namespace ]]
           enable-opportunistic-batching: $[[ inputs.enable-opportunistic-batching ]]
