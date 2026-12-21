@@ -149,7 +149,7 @@ void DeadMountArchiveRescue::revalidateConfirmedUnderLock(Transaction& txn) {
 }
 
 void DeadMountArchiveRescue::buildConfirmedBuckets() {
-  // Confirmed buckets built from the REVALIDATED jobs only.
+  // The confirmed groups hold the checked jobs only.
   for (const auto& candidate : m_candidates) {
     if (m_revalidatedConfirmed.count(candidate.jobId) == 0) {
       continue;

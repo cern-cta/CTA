@@ -109,7 +109,7 @@ void ArchiveJobQueueRow::lockOrphanArchiveGroupsForRescue(Transaction& txn, cons
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
   auto rset = stmt.executeQuery();
   while (rset.next()) {
-    // The locks are taken by the query itself. This loop only consumes the result set.
+    // Locking happens in the query. This only drains the result set.
   }
 }
 
@@ -137,7 +137,7 @@ void ArchiveJobQueueRow::lockOrphanRepackGroupsForRescue(Transaction& txn, const
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
   auto rset = stmt.executeQuery();
   while (rset.next()) {
-    // The locks are taken by the query itself. This loop only consumes the result set.
+    // Locking happens in the query. This only drains the result set.
   }
 }
 

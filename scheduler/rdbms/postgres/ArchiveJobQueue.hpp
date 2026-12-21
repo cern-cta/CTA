@@ -997,8 +997,8 @@ VALUES )SQL";
   /// Locks, in the canonical order, every row of every multi-copy group of the given JOB_IDs.
   /// The dead-mount rescue calls this before it writes to its requeue group or to its
   /// completion group. A requeued sibling and a replayed sibling of one group then never take
-  /// their locks in the opposite order to a live settlement, which would deadlock. The key of a
-  /// group is ARCHIVE_REQUEST_ID for a user multi-copy request, and (REPACK_REQUEST_ID,
+  /// their locks in the opposite order to a live settlement. That order would deadlock. The key
+  /// of a group is ARCHIVE_REQUEST_ID for a user multi-copy request, and (REPACK_REQUEST_ID,
   /// ARCHIVE_FILE_ID) for repack. These are the keys of lockArchiveRequestGroupRows() and
   /// lockRepackGroupRows().
   ///
