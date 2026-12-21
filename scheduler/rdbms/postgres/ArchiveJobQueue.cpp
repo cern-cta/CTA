@@ -960,20 +960,21 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     }
     sqlpart += piece;
   }
-  /* Rules for the statements below; what this settles is in the header doc.
-   * - lock the whole group, sorted (lockRepackGroupRows()), before reading completeness in a
-   *   fresh statement;
-   * - COUNT(DISTINCT JOB_ID), so one call carrying two siblings of one file cannot over-promote;
-   * - a target already at ReadyForDeletion is left alone: the group is finished, and touching it
-   *   would both undo that and contend with the maintd sweep that may already hold its rows;
-   * - the completeness test is "at least", not "exactly", so an unexpected extra row lets the
-   *   group finish instead of leaving it stuck forever.
-   */
+  // Rules for the statements below. The header doc says what this function settles.
+  // - Lock the whole group in sorted order, with lockRepackGroupRows(), before a new statement
+  //   reads the state of the group.
+  // - Use COUNT(DISTINCT JOB_ID), so that one call with two siblings of one file cannot count
+  //   one copy twice.
+  // - Do not touch a row that is already at ReadyForDeletion. That group is complete. A write
+  //   would undo the result, and would also compete with the maintd routine that can hold the
+  //   rows.
+  // - The test for a complete group is "at least", and not "exactly". An unexpected extra row
+  //   then lets the group finish, and does not block it for ever.
   uint64_t nrows = 0;
 
-  // Single-copy jobs: no sibling coordination needed, settle immediately. Already idempotent
-  // against a replay: re-applying the same STATUS to a row already at it, or matching zero rows
-  // once a row has moved on to ReadyForDeletion or beyond, is a no-op either way.
+  // A single-copy job has no sibling, so it settles at once. A second call is safe. It writes
+  // the same STATUS to a row that has it already, or it matches no row. In the second case the
+  // row is at ReadyForDeletion or later.
   {
     std::string sql = "UPDATE REPACK_ARCHIVE_ACTIVE_QUEUE SET STATUS = :STATUS::ARCHIVE_JOB_STATUS "
                       "WHERE JOB_ID IN ("
@@ -985,10 +986,10 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     nrows += stmt.getNbAffectedRows();
   }
 
-  // Multi-copy jobs: find which (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) groups this call touches.
-  // Excludes a target already at ReadyForDeletion: a replay of an already-completed group has
-  // nothing left to do, and must not even take this group's lock: the group may legitimately be
-  // owned right now by the maintd sweep that is about to delete it.
+  // For multi-copy jobs, find the (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) groups of this call. The
+  // query skips a row that is already at ReadyForDeletion. A second call for a complete group
+  // has no work, and must not take the lock of that group. The maintd routine that deletes the
+  // group can hold those rows.
   std::set<std::pair<uint64_t, uint64_t>> groupKeys;
   {
     std::string sql = "SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
@@ -1007,7 +1008,8 @@ uint64_t ArchiveJobQueueRow::updateRepackJobSuccess(Transaction& txn, const std:
     return nrows;
   }
 
-  // Lock every touched group's rows, in one round trip, before reading any completion state.
+  // Lock the rows of every group of this call, in one round trip, before the next statement
+  // reads the state of a group.
   lockRepackGroupRows(txn, groupKeys);
 
   std::string sql = R"SQL(
@@ -1273,18 +1275,17 @@ uint64_t ArchiveJobQueueRow::requeueJobBatch(Transaction& txn,
   return nrows;
 }
 
-// The rows to move are named by JOB_ID so the DELETE is a plain primary-key join; probing with
+// The rows to move are named by JOB_ID so the DELETE is a plain primary-key join. Probing with
 // EXISTS instead would scan the whole active queue on every sweep.
 rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
-  /* Rules for the statement below; what it moves, and why it waits for every copy, is in the
-   * header doc.
-   * - single-copy groups skip the group machinery entirely;
-   * - which groups are complete is worked out first, without locks or a row limit, so :LIMIT2
-   *   bounds only how many complete groups are moved and cannot leave a ready group behind an
-   *   incomplete one;
-   * - every lock is SKIP LOCKED, since two reporters each holding one copy of a file would
-   *   otherwise deadlock. Skipping can only postpone a move, never bring one forward.
-   */
+  // Rules for the statement below. The header doc says what it moves, and why it waits for
+  // every copy.
+  // - A single-copy group does not use the group logic.
+  // - The statement finds the complete groups first, with no lock and no row limit. :LIMIT2
+  //   then limits the number of complete groups that move. A complete group therefore never
+  //   waits behind an incomplete one.
+  // - Every lock uses SKIP LOCKED. Two reporters that each hold one copy of a file would
+  //   otherwise deadlock. A skipped row moves later, and never earlier.
   std::string sql = R"SQL(
     WITH single_copy_candidates AS (
         SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID
@@ -1360,10 +1361,10 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
         RETURNING REPACK_REQUEST_ID, SIZE_IN_BYTES, SRC_URL, STATUS, VID
   )SQL";
   auto stmt = txn.getConn().createStmt(sql);
-  // :LIMIT and :LIMIT2 are the same batch size, bound separately per this file's convention of
-  // one placeholder name per textual occurrence, and they bound two independent, unrelated things
-  // (single-copy rows moved directly vs. multi-copy groups locked after an unbounded eligibility
-  // pass), not one shared budget split between them.
+  // :LIMIT and :LIMIT2 hold the same batch size. They have two names, because the statement
+  // parser rejects a repeated :name. They also limit two different things. The first limits the
+  // single-copy rows that move directly. The second limits the multi-copy groups that the
+  // statement locks after it finds the complete groups. They are not one budget for both.
   stmt.bindUint64(":LIMIT", limit);
   stmt.bindUint64(":LIMIT2", limit);
   stmt.bindString(":STATUS_FAILURE", to_string(ArchiveJobStatus::AJS_ToReportToRepackForFailure));
@@ -1380,11 +1381,11 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
 rdbms::Rset ArchiveJobQueueRow::flagReportingJobsByStatus(Transaction& txn,
                                                           std::list<ArchiveJobStatus> statusList,
                                                           uint64_t limit) {
-  /* No completeness check here on purpose: a row only reaches ToReportToUserFor{Success,Failure}
-   * once its whole group has settled, which the write side guarantees (wait statuses, last
-   * settler promotes the group; docs: pgsched failure-handling.md, "Who fails together").
-   * Re-deriving completeness here would create a second, racing definition of it.
-   */
+  // This statement makes no test on the group. A row reaches ToReportToUserForSuccess or
+  // ToReportToUserForFailure only after its whole group settles. The write side gives that, with
+  // the wait statuses and with the last copy that promotes the group (docs: pgsched
+  // failure-handling.md, "Who fails together"). A second test here gives a second definition of
+  // a complete group.
   std::string sql = R"SQL(
       WITH candidates AS (
         SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE

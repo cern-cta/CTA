@@ -14,12 +14,13 @@
 namespace cta::schedulerdb::postgres {
 
 uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::string& vid) {
-  // Deleting the tracking row is the cancel: ON DELETE CASCADE removes the request's rows from the
-  // REPACK_* queue tables, in any state, a running request included. A live session's later
-  // statements then match nothing, which its caller tolerates. Buffer files are left in place.
+  // The deletion of the tracking row is the cancel. ON DELETE CASCADE removes the rows of the
+  // request from the REPACK_* queue tables, in every state, also for a request that runs. The
+  // later statements of a live session then match no row, and its caller accepts that. The
+  // buffer files stay on disk.
   //
-  // This takes no locks ahead of the cascade, so it can deadlock with a concurrent report sweep.
-  // That is accepted rather than prevented, because both sides recover
+  // This function takes no lock before the cascade, so it can deadlock with a report routine.
+  // The code accepts that deadlock, because both sides recover
   // (docs: pgsched repack-workflows.md, "Cancellation").
   const char* const sql = R"SQL(
     DELETE FROM REPACK_REQUEST_TRACKING
@@ -126,8 +127,8 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestWithExpansionStats(
  * FOR NO KEY UPDATE does not conflict with FOR KEY SHARE yet still conflicts with itself, so
  * concurrent counter updates stay serialized - and it is exactly the lock the following UPDATE
  * takes anyway, since only non-key columns are written. FOR UPDATE was stronger than needed.
- * Rows are sorted before locking so concurrent batches over overlapping requests take their
- * locks in the same order rather than deadlocking.
+ * The function sorts the rows before it locks them. Two batches with the same requests then
+ * take their locks in the same order, and do not deadlock.
  */
 rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& txn,
                                                                    const std::vector<RepackRequestProgress>& updates) {
@@ -136,13 +137,13 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
     return rset;
   }
 
-  // Lock the tracking rows first, sorted, in their own statement. This is the lock-order rule
-  // shared with the failure sweep (REPACK_REQUEST_TRACKING before
-  // REPACK_REQUEST_DESTINATION_STATISTICS): inside the combined statement below PostgreSQL gives
-  // NO ordering guarantee between the UPSERT_DEST data-modifying CTE and the tracking UPDATE, so
-  // without this pre-lock one transaction could take a destination row first while a concurrent
-  // sweep of the same request holds the tracking row and waits on that same destination row: an
-  // AB-BA deadlock PostgreSQL resolves by aborting one batch (40P01).
+  // Lock the tracking rows first, in sorted order, in their own statement. The failure sweep
+  // uses the same lock order: REPACK_REQUEST_TRACKING before
+  // REPACK_REQUEST_DESTINATION_STATISTICS. In the combined statement below, PostgreSQL gives no
+  // order between the UPSERT_DEST data-modifying CTE and the tracking UPDATE. Without this
+  // lock, one transaction can take a destination row while a sweep of the same request holds
+  // the tracking row. That sweep then waits for the destination row, and PostgreSQL ends one of
+  // the two batches (40P01).
   {
     std::set<uint64_t> reqIds;
     for (const auto& u : updates) {
@@ -166,7 +167,7 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // The locks are taken by the query itself; this loop only consumes the result set.
+      // The locks are taken by the query itself. This loop only consumes the result set.
     }
   }
 
@@ -382,8 +383,8 @@ uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
   return stmt.getNbAffectedRows();
 }
 
-// FOR NO KEY UPDATE, not FOR UPDATE: it must not conflict with the FOR KEY SHARE locks that
-// child-table inserts take on this row through their foreign keys.
+// FOR NO KEY UPDATE, and not FOR UPDATE. It must not conflict with the FOR KEY SHARE locks
+// that inserts in the child tables take on this row, through their foreign keys.
 uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction& txn,
                                                                     const std::vector<uint64_t>& reqIds,
                                                                     const std::vector<uint64_t>& failedFiles,
@@ -399,9 +400,9 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
     throw cta::exception::Exception(
       "In RepackRequestTrackingRow::updateRepackRequestFailuresBatch(): Input vector size mismatch.");
   }
-  // FAILED_TO_CREATE_ARCHIVE_REQ is per destination copy (TOTAL_FILES_TO_ARCHIVE is counted per
-  // copy at expansion), while failedFiles is per file, so the retrieve caller must supply the
-  // per-copy count explicitly, and the archive side never touches that counter.
+  // FAILED_TO_CREATE_ARCHIVE_REQ counts destination copies, as TOTAL_FILES_TO_ARCHIVE does at
+  // expansion. failedFiles counts files. The retrieve caller must therefore give the count of
+  // copies, and the archive side never writes that counter.
   if (isRetrieve ? (reqIds.size() != preventedArchiveReqs.size()) : !preventedArchiveReqs.empty()) {
     throw cta::exception::Exception(
       "In RepackRequestTrackingRow::updateRepackRequestFailuresBatch(): preventedArchiveReqs size mismatch.");
@@ -465,7 +466,7 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
 
     "trk.TOTAL_FILES_TO_RETRIEVE",
 
-    // Retrieve never archives anything; the archive side may have swept an already-successful
+    // Retrieve never archives anything. The archive side may have swept an already-successful
     // sibling copy along with the failed one, and the completeness test has to see both.
     isRetrieve ? "trk.ARCHIVED_FILES" : "trk.ARCHIVED_FILES + agg.ARCHIVED_FILES_INC",
 

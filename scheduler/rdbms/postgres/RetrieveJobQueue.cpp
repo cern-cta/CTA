@@ -1364,12 +1364,12 @@ uint64_t RetrieveJobQueueRow::moveJobBatchToFailedQueueTable(Transaction& txn,
 }
 
 rdbms::Rset RetrieveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
-  // PREVENTED_ARCHIVE_COPIES counts per destination copy, not per file: a failed recall prevents
-  // one archive job per REPACK_REARCHIVE_COPY_NBS entry, and TOTAL_FILES_TO_ARCHIVE was counted
-  // the same way at expansion (Scheduler::expandRepackRequest() increments it once per copyNb).
-  // Crediting FAILED_TO_CREATE_ARCHIVE_REQ with the per-file FILE_COUNT instead leaves a request
-  // with a failed multi-copy recall permanently short of TOTAL_FILES_TO_ARCHIVE, so it never
-  // completes.
+  // PREVENTED_ARCHIVE_COPIES counts destination copies, and not files. A failed recall stops
+  // one archive job for each entry of REPACK_REARCHIVE_COPY_NBS. The expansion counted
+  // TOTAL_FILES_TO_ARCHIVE in the same way, because Scheduler::expandRepackRequest() adds one
+  // for each copy number. A count of FAILED_TO_CREATE_ARCHIVE_REQ from the file count FILE_COUNT
+  // leaves a request with a failed multi-copy recall below TOTAL_FILES_TO_ARCHIVE. That request
+  // never completes.
   std::string sql = R"SQL(
     WITH MOVED_ROWS AS (
         DELETE FROM REPACK_RETRIEVE_ACTIVE_QUEUE

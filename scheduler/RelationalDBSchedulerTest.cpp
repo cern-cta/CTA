@@ -2211,9 +2211,9 @@ TEST_P(SchedulerTest, archive_and_retrieve_failure) {
 TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
   using namespace cta;
 
-  // A failure in a session's final batch is requeued after the mount's last fetch, so the retry
-  // must not depend on that mount: the requeue leaves MOUNT_ID unset, claims go by VID, and the
-  // next mount of the tape picks the job up immediately.
+  // A failure in the last batch of a session returns to the queue after the last fetch of the
+  // mount. The retry must therefore not depend on that mount. The requeue leaves MOUNT_ID empty,
+  // a claim selects on the VID, and the next mount of the tape takes the job at once.
   Scheduler& scheduler = getScheduler();
   auto& catalogue = getCatalogue();
 
@@ -2269,7 +2269,7 @@ TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
   catalogue.Tape()->tapeLabelled(s_vid, driveName);
 
   {
-    // Archive the file so it can be retrieved
+    // Archive the file, so that a retrieve can read it
     cta::common::dataStructures::DriveInfo driveInfo = {driveName, "myHost", s_libraryName, "dummydev", "dummyslot"};
     cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
       driveInfo,

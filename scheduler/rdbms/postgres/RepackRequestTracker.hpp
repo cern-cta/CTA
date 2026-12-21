@@ -502,25 +502,23 @@ struct RepackRequestTrackingRow {
                                                    const uint64_t failedBytesToRetrieve,
                                                    const uint64_t failedToCreateArchiveReq);
 
-  /**
-   * Credit a batch of repack requests with their failure counts, and on the archive side with the
-   * archived counts of the successful copies swept alongside them, in one statement so the
-   * completeness recomputation sees the final numbers once
-   * (docs: pgsched repack-workflows.md, "Record progress").
-   *
-   * The caller buckets the swept rows by STATUS and passes both counts. Which vectors apply depends
-   * on the side: archived* are archive-side only, preventedArchiveReqs retrieve-side only, and the
-   * unused ones must be empty.
-   *
-   * @param reqIds               One entry per repack request in this batch
-   * @param failedFiles          Per-request failed row count, same size as reqIds
-   * @param failedBytes          Per-request failed byte count, same size as reqIds
-   * @param preventedArchiveReqs Per-request count of archive jobs the failed recalls prevented,
-   *                             same size as reqIds when isRetrieve, empty otherwise
-   * @param archivedFiles        Per-request archived row count, empty or same size as reqIds
-   * @param archivedBytes        Per-request archived byte count, empty or same size as reqIds
-   * @param isRetrieve           Credit the retrieve-side counters instead of the archive-side ones
-   */
+  /// Adds the failure counts of a batch of repack requests. On the archive side it also adds the
+  /// archived counts of the successful copies that moved with them. One statement does both, so
+  /// that the completeness calculation reads the final numbers one time
+  /// (docs: pgsched repack-workflows.md, "Record progress").
+  ///
+  /// The caller sorts the moved rows by STATUS and gives both counts. The side decides which
+  /// vectors apply. The archived* vectors are for archive, and preventedArchiveReqs is for
+  /// retrieve. Give an empty vector for the other side.
+  ///
+  /// @param reqIds               One entry per repack request in this batch
+  /// @param failedFiles          Per-request failed row count, same size as reqIds
+  /// @param failedBytes          Per-request failed byte count, same size as reqIds
+  /// @param preventedArchiveReqs Per-request count of archive jobs the failed recalls prevented,
+  ///                             same size as reqIds when isRetrieve, empty otherwise
+  /// @param archivedFiles        Per-request archived row count, empty or same size as reqIds
+  /// @param archivedBytes        Per-request archived byte count, empty or same size as reqIds
+  /// @param isRetrieve           Credit the retrieve-side counters instead of the archive-side ones
   static uint64_t updateRepackRequestFailuresBatch(Transaction& txn,
                                                    const std::vector<uint64_t>& reqIds,
                                                    const std::vector<uint64_t>& failedFiles,
@@ -530,16 +528,14 @@ struct RepackRequestTrackingRow {
                                                    const std::vector<uint64_t>& archivedBytes,
                                                    bool isRetrieve);
 
-  /**
-   * Credit per-destination-tape archived counts, one entry per (reqIds[i], vids[i]) pair, so the
-   * per-tape breakdown agrees with the request-wide total that
-   * updateRepackRequestFailuresBatch() credits.
-   *
-   * PRECONDITION: the caller's transaction already holds the requests' REPACK_REQUEST_TRACKING row
-   * locks, which updateRepackRequestFailuresBatch() takes. The order is always tracking row before
-   * destination rows; reversing it deadlocks against a progress update holding the tracking row
-   * and waiting on the same destination row.
-   */
+  /// Credit per-destination-tape archived counts, one entry per (reqIds[i], vids[i]) pair, so the
+  /// per-tape breakdown agrees with the request-wide total that
+  /// updateRepackRequestFailuresBatch() credits.
+  ///
+  /// PRECONDITION: the caller's transaction already holds the requests' REPACK_REQUEST_TRACKING row
+  /// locks, which updateRepackRequestFailuresBatch() takes. The order is always tracking row before
+  /// destination rows. Reversing it deadlocks against a progress update holding the tracking row
+  /// and waiting on the same destination row.
   static uint64_t upsertDestinationStatistics(Transaction& txn,
                                               const std::vector<uint64_t>& reqIds,
                                               const std::vector<std::string>& vids,

@@ -14,10 +14,11 @@
 #include <thread>
 #include <utility>
 
-// The repack job lifecycle against the scheduler DB: the retrieve->archive transform and its
-// routing/accounting invariants, the archive transfer/report failure handling of repack groups
-// (single- and multi-copy), the success/failure report sweeps' crediting, and the per-request
-// scoping of failed groups. See
+// Tests for the life of a repack job in the scheduler database. They cover the change from a
+// retrieve job to an archive job, with its routing and accounting rules. They also cover the
+// transfer failures and the report failures of repack groups, for one copy and for several
+// copies. The last tests cover the counts that the success and failure routines write, and
+// the limit of a failed group to one request. See
 // docs/content/dev/internals/shared-state/scheduler-db/postgresql/repack-workflows.md.
 
 namespace unitTests {
@@ -29,8 +30,8 @@ TEST_P(RelationalDBTest, repackArchiveJobStartTimeIsResetWhenRetrieveJobIsTransf
   cta::log::LogContext lc(*logger);
   auto& db = getDb();
 
-  // The repack queue tables carry a foreign key on REPACK_REQUEST_ID, so the repack request has
-  // to exist before a repack retrieve job can be inserted below.
+  // The repack queue tables have a foreign key on REPACK_REQUEST_ID. The repack request must
+  // therefore exist before the insert of a repack retrieve job below.
   const std::string vid = "V10000";
   auto mountPolicy = makeMountPolicy(1000);
   cta::SchedulerDatabase::QueueRepackRequest repackRequest(
@@ -43,8 +44,8 @@ TEST_P(RelationalDBTest, repackArchiveJobStartTimeIsResetWhenRetrieveJobIsTransf
   repackRequest.m_creationLog = {"user", "host", 1000};
   db.queueRepack(repackRequest, lc);
 
-  // Retrieving a repack tape takes hours, so by the time its retrieve jobs are transformed into
-  // archive jobs they are already far older than any MIN_ARCHIVE_REQUEST_AGE.
+  // A repack tape needs hours for its retrieves. When the retrieve jobs become archive jobs,
+  // they are therefore much older than every MIN_ARCHIVE_REQUEST_AGE.
   const uint64_t now = static_cast<uint64_t>(cta::utils::getCurrentEpochTime());
   const uint64_t retrieveStartTime = now - 100000;
   constexpr uint64_t creationTime = 500;
@@ -132,26 +133,27 @@ TEST_P(RelationalDBTest, repackArchiveJobStartTimeIsResetWhenRetrieveJobIsTransf
   std::list<std::string> tapePools;
   while (rset.next()) {
     tapePools.emplace_back(rset.columnString("TAPE_POOL"));
-    // The age the mount decision sees has to be the age of the job in the archive queue: the
-    // ARCHIVE_QUEUE_SUMMARY/REPACK_ARCHIVE_QUEUE_SUMMARY views compare MIN(START_TIME) against
-    // MIN_ARCHIVE_REQUEST_AGE, so a START_TIME carried over from the retrieve job makes the
-    // archive job look old enough to mount the moment it is queued. The stamp has to be the one
-    // taken while the transformation ran: neither the retrieve job's own (far in the past) nor
-    // anything in the future. Postgres rounds the EXTRACT(EPOCH ...)::BIGINT cast rather than
-    // truncating it, so the upper bound allows for one second of rounding up.
+    // The mount decision must use the age of the job in the archive queue. The views
+    // ARCHIVE_QUEUE_SUMMARY and REPACK_ARCHIVE_QUEUE_SUMMARY compare MIN(START_TIME) with
+    // MIN_ARCHIVE_REQUEST_AGE. A START_TIME copied from the retrieve job therefore makes a new
+    // archive job old enough for a mount. The value is the time of the transformation. It is not
+    // the time of the retrieve job, which is far in the past, and it is not in the future.
+    // PostgreSQL rounds the EXTRACT(EPOCH ...)::BIGINT cast, so the upper limit here allows one
+    // second more.
     const uint64_t startTime = rset.columnUint64("START_TIME");
     ASSERT_GE(startTime, beforeTransform);
     ASSERT_LE(startTime, afterTransform + 1);
-    // CREATION_TIME is not part of the age check and keeps tracking the original request.
+    // CREATION_TIME is not part of the age test, and still holds the time of the first request.
     ASSERT_EQ(creationTime, rset.columnUint64("CREATION_TIME"));
   }
   // One archive job for the repacked copy (BASE_INSERT), one for the additional copy
   // (ALTERNATE_INSERT).
   ASSERT_EQ((std::list<std::string> {"tapePoolA", "tapePoolB"}), tapePools);
 
-  // MoveAndAddCopies: the recalled copy (1) IS itself a rearchive target, since it is being moved,
-  // so it must still be credited as retrieved. The counterpart of the AddCopiesOnly case, where the
-  // recalled copy is never a target: RETRIEVED_FILE_STATS has to credit both shapes.
+  // MoveAndAddCopies: the recalled copy, copy 1, is also a rearchive target, because the repack
+  // moves it. The counters must therefore count it as retrieved. This is the opposite of the
+  // AddCopiesOnly case, where the recalled copy is never a target. RETRIEVED_FILE_STATS must
+  // count both cases.
   {
     auto stmt2 = conn.createStmt("SELECT RETRIEVED_FILES FROM REPACK_REQUEST_TRACKING WHERE VID = :VID");
     stmt2.bindString(":VID", vid);
@@ -161,11 +163,11 @@ TEST_P(RelationalDBTest, repackArchiveJobStartTimeIsResetWhenRetrieveJobIsTransf
   }
 }
 
-// AddCopiesOnly rows never list their recalled copy in REPACK_REARCHIVE_COPY_NBS (read, not
-// rearchived), so BASE_INSERT fires for neither row below and BASE_INSERTED_COUNT is zero for the
-// whole batch. Retrieve progress must be counted from the rows themselves: subtracting the
-// never-mounted row from that zero underflows the unsigned count and fails the BIGINT bind with
-// "value out of range for type bigint".
+// An AddCopiesOnly row never lists its recalled copy in REPACK_REARCHIVE_COPY_NBS, because
+// the repack reads that copy and does not write it again. BASE_INSERT therefore runs for
+// neither row below, and BASE_INSERTED_COUNT is zero for the batch. The retrieve progress
+// must come from the rows. A subtraction from that zero gives a very large unsigned value,
+// and the BIGINT bind fails with "value out of range for type bigint".
 TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDoesNotOverflow) {
   using namespace cta;
 
@@ -199,13 +201,12 @@ TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDo
 
   {
     auto conn = db.getRelationalDB().getConn();
-    // Row 1: a genuinely retrieved file (MOUNT_ID set, as a real tape mount would leave it).
-    // Row 2: a user-provided file (MOUNT_ID NULL, pre-staged rather than recalled from tape) -
-    // the combination that underflows the count if row 2 is treated as retrieved.
-    // Two distinct placeholder names per shared value (:REPACK_REQUEST_ID/2, :STATUS/2,
-    // :STORAGE_CLASS/2, :VID/2): ParamNameToIdx rejects a repeated :name as a duplicate even
-    // across two different VALUES tuples of the same INSERT, so each textual occurrence needs its
-    // own name, not just a stylistic preference.
+    // Row 1 is a file that a tape mount retrieved, so it has a MOUNT_ID.
+    // Row 2 is a file that the user supplied, with MOUNT_ID NULL, which no mount read. With these
+    // two rows, a count that treats row 2 as retrieved gives a very large unsigned value.
+    // Each shared value needs two placeholder names, for example :REPACK_REQUEST_ID and
+    // :REPACK_REQUEST_ID2. The statement parser rejects a repeated :name, also between two VALUES
+    // tuples of one INSERT.
     auto stmt = conn.createStmt(R"SQL(
       INSERT INTO REPACK_RETRIEVE_ACTIVE_QUEUE (
         REPACK_REQUEST_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID,
@@ -244,7 +245,7 @@ TEST_P(RelationalDBTest, repackAddCopiesOnlyRetrieveProgressCountsCorrectlyAndDo
     ASSERT_FALSE(rset.next());
   }
   {
-    // Only the genuinely retrieved row (row 1) counts; the user-provided row 2 was never mounted,
+    // Only the genuinely retrieved row (row 1) counts. The user-provided row 2 was never mounted,
     // so it must leave this counter untouched rather than shift it in either direction.
     auto stmt = conn.createStmt("SELECT RETRIEVED_FILES FROM REPACK_REQUEST_TRACKING WHERE REPACK_REQUEST_ID = :ID");
     stmt.bindUint64(":ID", repackRequestId);
@@ -282,15 +283,16 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
   constexpr uint64_t archiveFileId = 990006;
   constexpr uint64_t sizeInBytes = 13000;
   {
-    // Insert the finished repack retrieve job directly, exactly as production's
-    // Scheduler::expandRepackRequest()/RetrieveRequest::insert() would have left it: copy 1 is
-    // the moved copy (retrieved from this VID), copy 2 is the added copy: both in
-    // REPACK_REARCHIVE_COPY_NBS, per the comment above.
+    // Insert the finished repack retrieve job directly, in the state that
+    // Scheduler::expandRepackRequest() and RetrieveRequest::insert() give it in production. Copy
+    // 1 is the copy that the repack moves, and the mount read it from this VID. Copy 2 is the new
+    // copy. REPACK_REARCHIVE_COPY_NBS holds both, as the comment above says.
     auto conn = db.getRelationalDB().getConn();
-    // Includes every column transformJobBatchToArchive() carries into the archive rows that
-    // ArchiveRdbJob::initialize() later reads with a NoOpt accessor (disk identity, report URLs,
-    // requester, DST_URL, CHECKSUMBLOB, retry limits): a NULL in any of them only surfaces when
-    // this test's own getNextJobBatch() initializes the transformed job.
+    // This list holds every column that transformJobBatchToArchive() writes into the archive
+    // rows and that ArchiveRdbJob::initialize() reads with a NoOpt accessor. These are the disk
+    // identity, the report URLs, the requester, DST_URL, CHECKSUMBLOB and the retry limits. A
+    // NULL in one of them appears only when getNextJobBatch() in this test initializes the new
+    // job.
     auto stmt = conn.createStmt(R"SQL(
       INSERT INTO REPACK_RETRIEVE_ACTIVE_QUEUE (
         REPACK_REQUEST_ID, RETRIEVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, ARCHIVE_FILE_ID,
@@ -365,13 +367,13 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
     mountMoved->failTransferBatch(failBatch, lc);
   }
 
-  // The added copy's transfer succeeds. Driving a real repack transfer success all the way
-  // through reportJobsBatchTransferred() would need a full tape session (see this file's other
-  // repack tests); calling prepareFailReport()+failReportBatch() directly on a freshly-fetched
-  // job simulates the same outcome via its recovery path instead: for repack, reportType is
-  // always NoReportRequired at this point (see ArchiveMount::failReportBatch()'s own comment), so
-  // this always resolves through updateRepackJobSuccess(), i.e. a success, regardless of the
-  // reason string.
+  // The transfer of the new copy succeeds. A real repack success through
+  // reportJobsBatchTransferred() needs a complete tape session, as the other repack tests in
+  // this file show. A direct call to prepareFailReport() and failReportBatch() on a job that
+  // the test just fetched gives the same result, through the recovery path. For repack,
+  // reportType is always NoReportRequired at this point (see the comment in
+  // ArchiveMount::failReportBatch()). The call therefore always goes through
+  // updateRepackJobSuccess(), which is a success, for every reason string.
   auto mountAdded = createRepackArchiveMount(db, lc, tapePoolAdded, "V-XFORM-ADDED-DST");
   auto jobsAdded = mountAdded->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobsAdded.size());
@@ -384,8 +386,8 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
   db.getNextFailedArchiveRepackReportBatch(lc);
 
   {
-    // Both copies end up in REPACK_ARCHIVE_FAILED_QUEUE together: the group's outcome is
-    // "failed" as a whole, correctly computed against the transform-produced REQUEST_JOB_COUNT=2.
+    // Both copies move to REPACK_ARCHIVE_FAILED_QUEUE together. The result of the group is a
+    // failure, from the REQUEST_JOB_COUNT=2 that the transformation wrote.
     auto conn = db.getRelationalDB().getConn();
     auto stmt =
       conn.createStmt("SELECT COUNT(*) AS C FROM REPACK_ARCHIVE_FAILED_QUEUE WHERE ARCHIVE_FILE_ID = :ARCHIVE_FILE_ID");
@@ -404,9 +406,9 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
     ASSERT_EQ(0u, rset.columnUint64("C"));
   }
   {
-    // Mixed-outcome accounting: the sweep buckets each swept row by its own STATUS, so the copy
-    // that reached tape is credited as archived (1 file) and only the failed one as failed -
-    // never both as failures, which would misreport a copy that is on tape as lost.
+    // A group with two results. The sweep sorts each row by its own STATUS. The copy that
+    // reached tape counts as archived, one file, and only the other copy counts as failed. Two
+    // failures would report a copy that is on tape as lost.
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt(R"SQL(
       SELECT ARCHIVED_FILES, ARCHIVED_BYTES, FAILED_TO_ARCHIVE_FILES, FAILED_TO_ARCHIVE_BYTES
@@ -421,9 +423,9 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
     ASSERT_EQ(sizeInBytes, rset.columnUint64("FAILED_TO_ARCHIVE_BYTES"));
   }
   {
-    // The per-tape breakdown must agree with the aggregate: the swept successful copy was written
-    // to the added-copy mount's destination tape, and the sweep credits that VID in
-    // REPACK_REQUEST_DESTINATION_STATISTICS exactly as the ordinary success path would have.
+    // The counts for each tape must agree with the total. The mount of the new copy wrote the
+    // successful copy to its destination tape. The sweep counts that VID in
+    // REPACK_REQUEST_DESTINATION_STATISTICS, as the success path does.
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt(R"SQL(
       SELECT VID, ARCHIVED_FILES, ARCHIVED_BYTES
@@ -439,15 +441,15 @@ TEST_P(RelationalDBTest, repackRetrieveToArchiveTransformProducesCorrectRequestJ
   }
 }
 
-// ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable() picks a single-copy failure
-// and a complete multi-copy group's failures straight off independent code paths (see that
-// function's own comment): a single-copy row moves the instant it is failed, with no join at
-// all, while a multi-copy group's eligibility is decided over every currently-failed multi-copy
-// row before :LIMIT is ever applied, so one group's completeness can never depend on another,
-// unrelated group's batch-window placement. This exercises all three outcomes in one call: a
-// failed single-copy job moves immediately; a failed multi-copy group whose sibling has ALSO
-// failed (complete) moves as a pair; a failed multi-copy group whose sibling is still mid-transfer
-// (incomplete) is left exactly where it is, neither lost nor moved early.
+// ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable() takes a single-copy
+// failure and the failures of a complete multi-copy group on two separate paths. See the
+// comment in that function. A single-copy row moves as soon as it fails, with no join. For a
+// multi-copy group, the statement reads every failed multi-copy row before it applies :LIMIT.
+// One group therefore never depends on the batch window of another group. This test covers
+// the three results in one call. A failed single-copy job moves at once. A failed multi-copy
+// group whose sibling also failed is complete and moves as a pair. A failed multi-copy group
+// whose sibling still transfers stays where it is, and the statement neither loses it nor
+// moves it early.
 TEST_P(RelationalDBTest, repackMoveFailedBatchHandlesSingleAndMultiCopyGroupsIndependently) {
   using namespace cta;
 
@@ -457,10 +459,10 @@ TEST_P(RelationalDBTest, repackMoveFailedBatchHandlesSingleAndMultiCopyGroupsInd
 
   const std::string vid = "V-MOVEFAILED";
   const std::string tapePool = "repackTapePoolMoveFailed";
-  // The incomplete group's second copy is queued to a tape pool no mount is ever created for in
-  // this test, so it is guaranteed to stay undispatched, rather than relying
-  // on moveJobsToDbActiveQueue()'s PRIORITY/ARCHIVE_FILE_ID ordering to leave the right row
-  // behind when dispatching a partial batch out of a single shared pool.
+  // The second copy of the incomplete group goes to a tape pool that this test never mounts.
+  // That row therefore stays in the pending queue. The test does not depend on the
+  // PRIORITY and ARCHIVE_FILE_ID order of moveJobsToDbActiveQueue() to leave the correct row
+  // in one shared pool.
   const std::string heldTapePool = "repackTapePoolMoveFailedHeld";
   auto mountPolicy = makeMountPolicy(1000);
   cta::SchedulerDatabase::QueueRepackRequest repackRequest(vid,
@@ -480,11 +482,11 @@ TEST_P(RelationalDBTest, repackMoveFailedBatchHandlesSingleAndMultiCopyGroupsInd
     auto conn = db.getRelationalDB().getConn();
     // Single-copy failure: REQUEST_JOB_COUNT = 1, no sibling at all.
     insertRepackArchivePendingJob(conn, repackRequestId, singleCopyFileId, tapePool, 1000, 0, 1, 0, 5, 1, 1);
-    // Complete multi-copy group: both copies will be dispatched and failed below.
+    // A complete multi-copy group. The test dispatches both copies below, and fails them.
     insertRepackArchivePendingJob(conn, repackRequestId, completeGroupFileId, tapePool, 1000, 0, 1, 0, 5, 1, 2);
     insertRepackArchivePendingJob(conn, repackRequestId, completeGroupFileId, tapePool, 1000, 0, 1, 0, 5, 2, 2);
-    // Incomplete multi-copy group: copy 1 will be dispatched and failed; copy 2 is queued to the
-    // held tape pool, never dispatched.
+    // An incomplete multi-copy group. The test dispatches copy 1 and fails it. Copy 2 goes to
+    // the tape pool that no mount reads.
     insertRepackArchivePendingJob(conn, repackRequestId, incompleteGroupFileId, tapePool, 1000, 0, 1, 0, 5, 1, 2);
     insertRepackArchivePendingJob(conn, repackRequestId, incompleteGroupFileId, heldTapePool, 1000, 0, 1, 0, 5, 2, 2);
   }
@@ -496,7 +498,7 @@ TEST_P(RelationalDBTest, repackMoveFailedBatchHandlesSingleAndMultiCopyGroupsInd
   ASSERT_EQ(4u, jobs.size());
 
   {
-    // The held pool's row is still sitting in REPACK_ARCHIVE_PENDING_QUEUE, untouched.
+    // The row of that pool stays in REPACK_ARCHIVE_PENDING_QUEUE, with no change.
     auto conn = db.getRelationalDB().getConn();
     auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM REPACK_ARCHIVE_PENDING_QUEUE");
     auto rset = stmt.executeQuery();
@@ -551,15 +553,14 @@ TEST_P(RelationalDBTest, repackMoveFailedBatchHandlesSingleAndMultiCopyGroupsInd
   }
 }
 
-// ArchiveJobQueueRow::updateRepackJobSuccess() must never demote a row that has already reached
-// ReadyForDeletion back to AJS_ToReportToRepackForSuccess. A caller can replay the same success
-// more than once: report recovery (failReportBatch()'s repack "exceed" branch, which always
-// calls this function, see that function's own comment) replaying a write whose first attempt
-// actually went through is exactly that scenario. Before the monotonicity guard, a replay would
-// find its own row via the plain JOB_ID match (no STATUS check), see its own group as
-// "incomplete" (the sibling's STATUS is also already ReadyForDeletion, not
-// AJS_ToReportToRepackForSuccess, so it would not be counted), and demote the row while its
-// sibling stayed at ReadyForDeletion: stranding the group.
+// ArchiveJobQueueRow::updateRepackJobSuccess() must never move a row from ReadyForDeletion
+// back to AJS_ToReportToRepackForSuccess. A caller can repeat the same success. The report
+// recovery does that: the repack branch of failReportBatch() always calls this function, and
+// the first write sometimes reached the database. Without the guard on the status, the second
+// call finds its own row by JOB_ID, with no test on the status. It then reads its group as
+// incomplete, because the sibling is also at ReadyForDeletion and not at
+// AJS_ToReportToRepackForSuccess. It moves its own row back, the sibling stays at
+// ReadyForDeletion, and the group stops there.
 TEST_P(RelationalDBTest, repackUpdateSuccessReplayDoesNotDemoteAlreadyReadyForDeletionSibling) {
   using namespace cta;
 
@@ -591,9 +592,9 @@ TEST_P(RelationalDBTest, repackUpdateSuccessReplayDoesNotDemoteAlreadyReadyForDe
   auto jobs = mount->getNextJobBatch(2, 1'000'000, lc);
   ASSERT_EQ(2u, jobs.size());
 
-  // Copy A's bookkeeping write "fails" (recovered via failReportBatch()'s repack branch, which
-  // always resolves through updateRepackJobSuccess(); see that function's own comment). The
-  // sibling hasn't settled yet, so A only parks.
+  // The bookkeeping write of copy A fails. The repack branch of failReportBatch() recovers it,
+  // and always calls updateRepackJobSuccess(). See the comment in that function. The sibling
+  // did not settle, so A parks.
   jobs.front()->prepareFailReport("simulated bookkeeping write recovery for copy A");
   std::vector<cta::SchedulerDatabase::ArchiveJob*> batchA {jobs.front().get()};
   mount->failReportBatch(batchA, lc);
@@ -614,10 +615,10 @@ TEST_P(RelationalDBTest, repackUpdateSuccessReplayDoesNotDemoteAlreadyReadyForDe
     ASSERT_EQ(2u, rset.columnUint64("C"));
   }
 
-  // Replay: copy A's recovery call fires again, with jobs.front() still a live job object
-  // (failReportBatch() does not recycle it, unlike setJobBatchTransferred()/
-  // setRepackJobBatchTransferred()), simulating a mount session retrying a write it believes
-  // never completed.
+  // The recovery call for copy A runs a second time. jobs.front() is a live job object,
+  // because failReportBatch() does not return it to the pool, unlike setJobBatchTransferred()
+  // and setRepackJobBatchTransferred(). This is a mount session that repeats a write after it
+  // sees no result.
   mount->failReportBatch(batchA, lc);
 
   // Both rows must still be exactly where the first settlement left them.
@@ -639,10 +640,10 @@ TEST_P(RelationalDBTest, repackUpdateSuccessReplayDoesNotDemoteAlreadyReadyForDe
   }
 }
 
-// Covers a repack transfer failing with retries left, so it is requeued rather than reported.
-// Also covers a repack catalogue-update failure: MigrationReportPacker.cpp routes that through
-// failTransfer() too (only FailedReportMoveToQueue reaches failReport(), see the
-// bookkeeping-recovery test below), so this one test exercises both scenarios.
+// A repack transfer fails and still has retries, so it returns to the queue and sends no
+// report. This test also covers a repack catalogue-update failure. MigrationReportPacker.cpp
+// sends that failure through failTransfer() as well. Only FailedReportMoveToQueue reaches
+// failReport(), as the recovery test below shows.
 TEST_P(RelationalDBTest, repackArchiveTransferFailureIsRequeuedBeforeExceedingRetries) {
   using namespace cta;
 
@@ -667,7 +668,7 @@ TEST_P(RelationalDBTest, repackArchiveTransferFailureIsRequeuedBeforeExceedingRe
   constexpr uint64_t sizeInBytes = 5000;
   {
     auto conn = db.getRelationalDB().getConn();
-    // One retry below its limit: this failure must be requeued, not reported as terminal.
+    // The job is one retry below its limit, so this failure returns it to the queue.
     insertRepackArchivePendingJob(conn,
                                   repackRequestId,
                                   archiveFileId,
@@ -714,8 +715,8 @@ TEST_P(RelationalDBTest, repackArchiveTransferFailureIsRequeuedBeforeExceedingRe
   ASSERT_EQ(0u, repackInfo.failedBytesToArchive);
 }
 
-// Covers: "repack transfer fails on its last retry": must be reported as a failure, moved to
-// REPACK_ARCHIVE_FAILED_QUEUE, and correctly accounted for on the repack request.
+// A repack transfer fails on its last retry. The job becomes a failure, moves to
+// REPACK_ARCHIVE_FAILED_QUEUE, and the counters of the repack request record it.
 TEST_P(RelationalDBTest, repackArchiveTransferFailureExceedsRetriesMovesToFailedQueueAndAccounts) {
   using namespace cta;
 
@@ -740,7 +741,7 @@ TEST_P(RelationalDBTest, repackArchiveTransferFailureExceedsRetriesMovesToFailed
   constexpr uint64_t sizeInBytes = 7000;
   {
     auto conn = db.getRelationalDB().getConn();
-    // Already on its last retry: this failure must be terminal.
+    // The job is on its last retry, so this failure is terminal.
     insertRepackArchivePendingJob(conn,
                                   repackRequestId,
                                   archiveFileId,
@@ -803,13 +804,14 @@ TEST_P(RelationalDBTest, repackArchiveTransferFailureExceedsRetriesMovesToFailed
   ASSERT_EQ(sizeInBytes, repackInfo.failedBytesToArchive);
 }
 
-// The terminal repack failure UPDATE must take its row locks in the canonical
-// (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order every other blocking locker of the table uses
-// (settlement group locks, cancellation's pre-lock): a batch locked in VALUES order could hold a
-// later-sorting row while waiting for an earlier one such a locker already holds (40P01).
-// Connection 1 holds the canonical-FIRST row and the batch is passed canonical-LAST-first: the
-// failure batch must block on the first row while holding NOTHING, so a NOWAIT probe of the
-// later-sorting row still succeeds. Under VALUES-order locking the batch would already hold it.
+// The UPDATE for a terminal repack failure must lock its rows in the canonical
+// (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order. Every other locker of this table uses
+// that order: the group locks of the settlement, and the lock of a cancellation. A batch that
+// locks in VALUES order can hold a later row and wait for an earlier row that another locker
+// holds (40P01). Connection 1 holds the first row in canonical order, and the test gives the
+// batch the last row first. The failure batch must therefore wait for the first row and hold
+// nothing, so a NOWAIT probe of the later row passes. With a lock in VALUES order, the batch
+// holds that row already.
 TEST_P(RelationalDBTest, repackTerminalFailureBatchLocksRowsInCanonicalOrder) {
   using namespace cta;
 
@@ -853,7 +855,8 @@ TEST_P(RelationalDBTest, repackTerminalFailureBatchLocksRowsInCanonicalOrder) {
   for (auto& job : jobs) {
     job->prepareFailTransfer("terminal transfer failure, lock-order test");
   }
-  // Batch order: canonical-SECOND first, so VALUES-order locking would grab it before waiting.
+  // The batch starts with the second row in canonical order. A lock in VALUES order takes that
+  // row before it waits.
   std::vector<cta::SchedulerDatabase::ArchiveJob*> failBatch;
   for (auto& job : jobs) {
     if (job->archiveFile.archiveFileID == secondFileId) {
@@ -912,8 +915,8 @@ TEST_P(RelationalDBTest, repackTerminalFailureBatchLocksRowsInCanonicalOrder) {
     }
   }
 
-  // While it waits on the canonical-first row it must hold NOTHING: the canonical-second row is
-  // still free. Under VALUES-order locking the batch would already hold it and this probe throws.
+  // While the batch waits for the first row in canonical order, it must hold nothing. The
+  // second row is free. With a lock in VALUES order, the batch holds it and this probe throws.
   bool secondRowStillFree = false;
   if (sawLockWait) {
     try {
@@ -948,9 +951,9 @@ TEST_P(RelationalDBTest, repackTerminalFailureBatchLocksRowsInCanonicalOrder) {
 }
 
 //------------------------------------------------------------------------------
-// Repack archive batch failure paths (the isRepack = true branches of
-// failTransferBatchExceedRetries() / failTransferBatchRequeue()) and the
-// transform's REQUEST_JOB_COUNT contract that every one of them depends on.
+// The failure paths of a repack archive batch: the isRepack branches of
+// failTransferBatchExceedRetries() and failTransferBatchRequeue(). These tests also cover the
+// REQUEST_JOB_COUNT that the transformation writes, which both paths use.
 //------------------------------------------------------------------------------
 
 // Counts rows of one file in REPACK_ARCHIVE_ACTIVE_QUEUE that are in the given status.
@@ -977,12 +980,13 @@ uint64_t countRowsForFile(cta::rdbms::Conn& conn, const std::string& table, uint
   return rset.columnUint64("C");
 }
 
-// Inserts a finished repack retrieve job straight into REPACK_RETRIEVE_ACTIVE_QUEUE: driving one
-// there through the scheduler would need a full tape session. retrievedCopyNb is the copy read off
-// the repack tape: RepackRequest::addSubrequestsAndUpdateStats() always resolves the active copy
-// number from the copy that lives on the repack VID (bestVid is only ever repackInfo.vid), so for a
-// Move repack this is also the "moved" copy. rearchiveCopyNbs / rearchiveTapePools are the
-// comma-separated columns Scheduler::expandRepackRequest() fills from copyNbsToRearchive.
+// Inserts a finished repack retrieve job into REPACK_RETRIEVE_ACTIVE_QUEUE. A job that
+// reaches that queue through the scheduler needs a complete tape session. retrievedCopyNb is
+// the copy that the mount read from the repack tape.
+// RepackRequest::addSubrequestsAndUpdateStats() always takes the active copy number from the
+// copy on the repack VID, because bestVid is always repackInfo.vid. For a Move repack that is
+// also the copy that moves. rearchiveCopyNbs and rearchiveTapePools are the comma-separated
+// columns that Scheduler::expandRepackRequest() fills from copyNbsToRearchive.
 void insertRepackRetrieveJobReadyForTransform(cta::rdbms::Conn& conn,
                                               uint64_t repackRequestId,
                                               uint64_t archiveFileId,
@@ -1005,7 +1009,7 @@ void insertRepackRetrieveJobReadyForTransform(cta::rdbms::Conn& conn,
     )
   )SQL");
   stmt.bindUint64(":REPACK_REQUEST_ID", repackRequestId);
-  // No uniqueness constraint on RETRIEVE_REQUEST_ID here; reusing archiveFileId keeps it simple and
+  // No uniqueness constraint on RETRIEVE_REQUEST_ID here. Reusing archiveFileId keeps it simple and
   // mirrors what the transform copies into ARCHIVE_REQUEST_ID for every copy of the file.
   stmt.bindUint64(":RETRIEVE_REQUEST_ID", archiveFileId);
   stmt.bindString(":STATUS", cta::to_string(cta::schedulerdb::RetrieveJobStatus::RJS_ToReportToRepackForSuccess));
@@ -1062,14 +1066,15 @@ TEST_P(RelationalDBTest, repackTransformMoveOnlyQueuesExactlyTheMovedCopy) {
   ASSERT_FALSE(rset.next());
 }
 
-// AddCopiesOnly: Scheduler::expandRepackRequest()'s moved-copy block is guarded on
-// (MoveAndAddCopies || MoveOnly), so copyNbsToRearchive holds only the MISSING copies and the
-// retrieved copy must not be re-archived, it is already on tape and totalFilesToArchive was never
-// incremented for it. Were BASE_INSERT to fire unconditionally, it would queue a second archive job
-// for that existing copy, leaving REQUEST_JOB_COUNT (1) one short of the two rows inserted. A
-// REQUEST_JOB_COUNT below the real group size makes every multi-copy completeness check
-// (updateRepackJobSuccess(), moveFailedRepackJobBatchToFailedQueueTable()) pass on the first copy to
-// settle, releasing the shared repack buffer file while the other copy is still being written.
+// AddCopiesOnly. The moved-copy block of Scheduler::expandRepackRequest() runs only for
+// MoveAndAddCopies and MoveOnly, so copyNbsToRearchive holds the copies that the file does
+// not have. The recalled copy must not go to tape again. It is already there, and
+// totalFilesToArchive does not count it. A BASE_INSERT without a condition would queue a
+// second archive job for that copy. REQUEST_JOB_COUNT would then be 1, one less than the two
+// rows of the insert. A REQUEST_JOB_COUNT below the size of the group makes every test on a
+// multi-copy group pass on the first copy that settles. updateRepackJobSuccess() and
+// moveFailedRepackJobBatchToFailedQueueTable() would then release the repack buffer file
+// while a drive still writes the other copy.
 TEST_P(RelationalDBTest, repackTransformAddCopiesOnlyQueuesOnlyTheMissingCopy) {
   using namespace cta;
 
@@ -1085,7 +1090,7 @@ TEST_P(RelationalDBTest, repackTransformAddCopiesOnlyQueuesOnlyTheMissingCopy) {
   constexpr uint64_t archiveFileId = 991002;
   {
     auto conn = db.getRelationalDB().getConn();
-    // Retrieved copy 1 already exists on tape; only copy 2 is missing and has to be archived.
+    // Copy 1 is on tape already. The file needs copy 2 only, so the repack archives that one.
     insertRepackRetrieveJobReadyForTransform(conn,
                                              repackRequestId,
                                              archiveFileId,
@@ -1111,10 +1116,10 @@ TEST_P(RelationalDBTest, repackTransformAddCopiesOnlyQueuesOnlyTheMissingCopy) {
   ASSERT_FALSE(rset.next());
 }
 
-// A repack copy that exhausts its retries must settle ALONE. Its sibling is still being written by
-// another drive, and for repack, unlike the user workflow, "every copy of the group has settled"
-// is what releases the shared repack buffer file, so settling that sibling early would delete the
-// source from under a live reader.
+// A repack copy with no more retries must settle alone. Another drive still writes its
+// sibling. For repack, unlike the user workflow, the release of the repack buffer file waits
+// for every copy of the group. An early settlement of the sibling therefore deletes the
+// source file while a drive reads it.
 TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesLeavesMidTransferSiblingAlone) {
   using namespace cta;
 
@@ -1152,7 +1157,7 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesLeavesMidTra
   auto jobs = mount->getNextJobBatch(2, 1'000'000, lc);
   ASSERT_EQ(2u, jobs.size());
 
-  // Fail exactly one copy; the other stays mid-transfer on this mount.
+  // Fail exactly one copy. The other stays mid-transfer on this mount.
   jobs.front()->prepareFailTransfer("simulated terminal transfer failure for one copy");
   std::vector<SchedulerDatabase::ArchiveJob*> batch = {jobs.front().get()};
   mount->failTransferBatch(batch, lc);
@@ -1163,15 +1168,15 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesLeavesMidTra
               countRepackArchiveActive(conn,
                                        archiveFileId,
                                        cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForFailure));
-    // The untouched sibling must still be transferring. Keying the UPDATE on ARCHIVE_REQUEST_ID
-    // (correct for a USER multi-copy request) would have settled it here too.
+    // The other sibling keeps its transfer status. An UPDATE on ARCHIVE_REQUEST_ID, which is
+    // correct for a user multi-copy request, settles it as well.
     ASSERT_EQ(
       1u,
       countRepackArchiveActive(conn, archiveFileId, cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack));
   }
 
-  // The group is incomplete, so the reporting routine must move nothing and credit no failure -
-  // moving would trigger deleteDiskFiles() on the buffer the live copy is still reading.
+  // The group is not complete, so the report routine moves no row and counts no failure. A
+  // move starts deleteDiskFiles() on the buffer file that the other copy reads.
   db.getNextFailedArchiveRepackReportBatch(lc);
   {
     auto conn = db.getRelationalDB().getConn();
@@ -1182,9 +1187,9 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesLeavesMidTra
   ASSERT_EQ(0u, repackInfo.failedFilesToArchive);
 }
 
-// Once every copy of the group has settled the whole group moves together, successes included, and
-// the request is credited one failure per copy: the accounting unit is the archive job, and
-// totalFilesToArchive counted one per copy too.
+// After every copy of the group settles, the whole group moves together, with the
+// successes. The request counts one failure for each copy. The unit of the counters is the
+// archive job, and totalFilesToArchive also counts one for each copy.
 TEST_P(RelationalDBTest, repackArchiveFailTransferBatchExceedRetriesMovesGroupOnceEveryCopySettles) {
   using namespace cta;
 
@@ -1334,11 +1339,11 @@ TEST_P(RelationalDBTest, repackArchiveFailTransferBatchRequeuesBeforeExceedingRe
   ASSERT_FALSE(rset.next());
 }
 
-// The same ARCHIVE_FILE_ID can be in two repack requests at once: two tapes each holding one of
-// its copies, both being repacked. Those rows are not siblings: each request has its own buffer
-// copy, its own completeness and its own statistics. Grouping on bare ARCHIVE_FILE_ID would count
-// request B's failed copy into request A's group, declare A complete, and sweep B's rows away with
-// it (and delete B's buffer) off the back of an unrelated repack's failure.
+// The same ARCHIVE_FILE_ID can belong to two repack requests at the same time, one for each
+// tape with a copy. Those rows are not siblings. Each request has its own buffer file, its
+// own group and its own statistics. A group on ARCHIVE_FILE_ID alone counts the failed copy
+// of request B in the group of request A. Request A then looks complete, and the sweep moves
+// the rows of request B and deletes its buffer file.
 TEST_P(RelationalDBTest, repackArchiveFailedGroupIsScopedToItsOwnRepackRequest) {
   using namespace cta;
 
@@ -1363,7 +1368,7 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupIsScopedToItsOwnRepackRequest) 
     auto conn = db.getRelationalDB().getConn();
     // Request A: single copy of the file, complete on its own once it fails.
     insertRepackArchivePendingJob(conn, repackRequestIdA, archiveFileId, tapePoolA, sizeInBytes, 0, 1, 0, 2, 1, 1);
-    // Request B: two copies of the SAME file. One will fail; the other is never dispatched, so B's
+    // Request B: two copies of the SAME file. One will fail. The other is never dispatched, so B's
     // group stays incomplete and must not move.
     insertRepackArchivePendingJob(conn, repackRequestIdB, archiveFileId, tapePoolB, sizeInBytes, 0, 1, 0, 2, 1, 2);
     insertRepackArchivePendingJob(conn, repackRequestIdB, archiveFileId, tapePoolC, sizeInBytes, 0, 1, 0, 2, 2, 2);
@@ -1393,7 +1398,7 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupIsScopedToItsOwnRepackRequest) 
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(repackRequestIdA, rset.columnUint64("REPACK_REQUEST_ID"));
     ASSERT_FALSE(rset.next());
-    // B's failed copy is still waiting for its sibling.
+    // The failed copy of B waits for its sibling.
     ASSERT_EQ(1u,
               countRepackArchiveActive(conn,
                                        archiveFileId,
@@ -1404,11 +1409,12 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupIsScopedToItsOwnRepackRequest) 
   ASSERT_EQ(0u, db.getRepackInfo(vidB).failedFilesToArchive);
 }
 
-// A swept group is not uniformly a failure: when one copy of a multi-copy file fails permanently
-// while its sibling reached tape and the catalogue, the sweep takes both rows, and each must be
-// credited to the counter that matches its own outcome. Crediting the surviving copy as a failure
-// keeps the totals balanced and still ends the request RRS_Failed, but reports a copy that IS on
-// tape as lost, so `cta-admin repack ls` under-reports archived files.
+// A group that the sweep moves is not always a failure in full. One copy of a multi-copy
+// file can fail for ever while its sibling reaches tape and the catalogue. The sweep takes
+// both rows, and each row goes to the counter of its own result. A count of the surviving
+// copy as a failure keeps the totals correct, and the request still ends at RRS_Failed. It
+// reports a copy on tape as lost, and `cta-admin repack ls` then shows too few archived
+// files.
 TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome) {
   using namespace cta;
 
@@ -1427,8 +1433,8 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome)
   constexpr uint64_t sizeInBytes = 8000;
   {
     auto conn = db.getRelationalDB().getConn();
-    // What expansion would have recorded for this one file: two archive copies (the balance
-    // assertion at the end checks the per-copy counters against exactly this total).
+    // The expansion records two archive copies for this file. The last assertion compares the
+    // counters of each copy with this total.
     auto stmt = conn.createStmt(R"SQL(
       UPDATE REPACK_REQUEST_TRACKING
       SET TOTAL_FILES_TO_ARCHIVE = 2, TOTAL_FILES_TO_RETRIEVE = 0, IS_EXPAND_FINISHED = TRUE
@@ -1436,7 +1442,8 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome)
     )SQL");
     stmt.bindUint64(":REQID", repackRequestId);
     stmt.executeNonQuery();
-    // Two copies of one file, one per destination pool, so each can be driven independently.
+    // Two copies of one file, one for each destination pool, so that the test drives them
+    // separately.
     insertRepackArchivePendingJob(conn,
                                   repackRequestId,
                                   archiveFileId,
@@ -1471,12 +1478,11 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome)
     mount->failTransferBatch(batch, lc);
   }
 
-  // Copy 2: reaches tape. Driving a real repack transfer success all the way through
-  // reportJobsBatchTransferred() would need a full tape session, so take failReportBatch()'s repack
-  // branch instead: for repack that branch IS updateRepackJobSuccess(), i.e. "recover the lost
-  // bookkeeping write", which is exactly the success transition (see
-  // ArchiveMount::failReportBatch()). The group is not all-success, so this copy settles at
-  // AJS_ToReportToRepackForSuccess rather than being promoted to ReadyForDeletion.
+  // Copy 2 reaches tape. A real repack success through reportJobsBatchTransferred() needs a
+  // complete tape session, so the test uses the repack branch of failReportBatch(). For repack
+  // that branch is updateRepackJobSuccess(), which recovers the lost bookkeeping write and is
+  // the success transition. See ArchiveMount::failReportBatch(). The group has a failure, so
+  // this copy stays at AJS_ToReportToRepackForSuccess and does not move to ReadyForDeletion.
   {
     auto mount = createRepackArchiveMount(db, lc, tapePoolOk, "V-REPACK-MIXED-DEST2");
     auto jobs = mount->getNextJobBatch(1, 1'000'000, lc);
@@ -1514,16 +1520,16 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome)
   ASSERT_EQ(sizeInBytes, repackInfo.failedBytesToArchive);
   ASSERT_EQ(1u, repackInfo.archivedFiles);
   ASSERT_EQ(sizeInBytes, repackInfo.archivedBytes);
-  // Totals still balance against totalFilesToArchive, so the request can still complete, and it
-  // still ends RRS_Failed because a failure was recorded at all: that, not the failure count, is
-  // what keeps the source tape from being reclaimed.
+  // The totals still agree with totalFilesToArchive, so the request can complete. It ends at
+  // RRS_Failed, because the counters hold a failure. The presence of a failure, and not its
+  // count, keeps the source tape in use.
   ASSERT_EQ(repackInfo.failedFilesToArchive + repackInfo.archivedFiles, repackInfo.totalFilesToArchive);
 }
 
-// Repack report failure through the batch path for a single-copy request: "report retries
-// exhausted" for repack means the bookkeeping WRITE failed, not that the job failed, so
-// failReportBatchExceedRetries() delegates to updateRepackJobSuccess() and the row must end up
-// ReadyForDeletion (a recovered success), never in the failed queue.
+// A repack report failure on the batch path, for a single-copy request. For repack, the end
+// of the report retries means that the bookkeeping write failed, and not the job.
+// failReportBatchExceedRetries() therefore calls updateRepackJobSuccess(). The row moves to
+// ReadyForDeletion as a recovered success, and never to the failed queue.
 TEST_P(RelationalDBTest, repackArchiveFailReportBatchSingleCopyRecoversAsSuccess) {
   using namespace cta;
 
@@ -1556,11 +1562,12 @@ TEST_P(RelationalDBTest, repackArchiveFailReportBatchSingleCopyRecoversAsSuccess
   ASSERT_EQ(1u, countRepackArchiveActive(conn, archiveFileId, cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion));
 }
 
-// Covers: repack transfer and catalogue update both succeed, but the write recording that in
-// the scheduler DB fails: failReportBatch() is only reachable once the catalogue write already
-// committed (ArchiveMount::reportJobsBatchTransferred()'s catalogue_updated gate). For repack,
-// failReportBatchExceedRetries() recovers the lost write via updateRepackJobSuccess() (row ends
-// up ReadyForDeletion) rather than mislabelling a success as a failure.
+// The repack transfer and the catalogue update succeed, and the write of that result to the
+// scheduler database fails. failReportBatch() runs only after the catalogue write commits,
+// through the catalogue_updated test in ArchiveMount::reportJobsBatchTransferred(). For
+// repack, failReportBatchExceedRetries() recovers the lost write with
+// updateRepackJobSuccess(), and the row moves to ReadyForDeletion. It does not record a
+// success as a failure.
 TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureRecoversAsSuccessAndAccounts) {
   using namespace cta;
 
@@ -1648,11 +1655,12 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureRecoversAsSuccessA
   ASSERT_EQ(sizeInBytes, repackInfo.archivedBytes);
 }
 
-// Covers the multi-copy case of the same bug: updateRepackJobSuccess() only moves ALL copies of
-// a REQUEST_JOB_COUNT > 1 request to ReadyForDeletion once every copy has reported success -
-// until then it marks just the reporting copy AJS_ToReportToRepackForSuccess. Recovering copy
-// 1's failure must not jump straight to ReadyForDeletion while copy 2 hasn't transferred yet,
-// or getNextSuccessfulArchiveRepackReportBatch() would delete the source file prematurely.
+// The multi-copy case of the same problem. updateRepackJobSuccess() moves every copy of a
+// request with REQUEST_JOB_COUNT > 1 to ReadyForDeletion only after all copies report a
+// success. Before that it writes AJS_ToReportToRepackForSuccess on the copy that reports. The
+// recovery of copy 1 must not move the row to ReadyForDeletion while copy 2 has no transfer
+// yet. getNextSuccessfulArchiveRepackReportBatch() would then delete the source file too
+// early.
 TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureRecoversMultiCopyCorrectly) {
   using namespace cta;
 
@@ -1738,14 +1746,14 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureRecoversMultiCopyC
     ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack), rset.columnString("STATUS"));
   }
   {
-    // Nothing credited or deleted yet: the request is still incomplete.
+    // The counters hold nothing, and no file is deleted. The request is not complete.
     const auto repackInfoMidway = db.getRepackInfo(vid);
     ASSERT_EQ(0u, repackInfoMidway.archivedFiles);
     ASSERT_EQ(0u, repackInfoMidway.archivedBytes);
   }
 
-  // Now copy 2 transfers, its catalogue update succeeds, and its scheduler-DB bookkeeping write
-  // fails too: this is the last copy, so the recovery must complete the whole request.
+  // Copy 2 now transfers, its catalogue update succeeds, and its bookkeeping write in the
+  // scheduler database also fails. This is the last copy, so the recovery completes the request.
   auto mountB = createRepackArchiveMount(db, lc, tapePoolB, "V-MULTICOPY-DESTB");
   auto jobsB = mountB->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobsB.size());
@@ -1790,11 +1798,11 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureRecoversMultiCopyC
   ASSERT_EQ(2 * sizeInBytes, repackInfo.archivedBytes);
 }
 
-// Pins the STATUS guard in updateRepackJobSuccess(): matching on a bare ARCHIVE_FILE_ID is not
-// enough. Unlike the test above, where copy 2 still sits in the PENDING table when copy 1 settles,
-// this dispatches BOTH copies into REPACK_ARCHIVE_ACTIVE_QUEUE first, so an unguarded settlement
-// of copy 1 would mark the still-transferring copy 2 AJS_ToReportToRepackForSuccess purely for
-// sharing its ARCHIVE_FILE_ID.
+// This test covers the test on STATUS in updateRepackJobSuccess(). A match on ARCHIVE_FILE_ID
+// alone is not enough. In the test above, copy 2 is in the pending table when copy 1 settles.
+// Here the test dispatches both copies into REPACK_ARCHIVE_ACTIVE_QUEUE first. Without the
+// test on STATUS, the settlement of copy 1 writes AJS_ToReportToRepackForSuccess on copy 2.
+// Copy 2 still transfers, and the two rows only share an ARCHIVE_FILE_ID.
 TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureDoesNotTouchInFlightSibling) {
   using namespace cta;
 
@@ -1844,8 +1852,9 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureDoesNotTouchInFlig
                                   /*requestJobCount=*/2);
   }
 
-  // Both copies dispatched into REPACK_ARCHIVE_ACTIVE_QUEUE before either settles: copy 2 is
-  // genuinely in flight, not merely queued, when copy 1's success is processed below.
+  // The test dispatches both copies into REPACK_ARCHIVE_ACTIVE_QUEUE before one of them
+  // settles. Copy 2 therefore transfers, and does not wait in a queue, when the code below
+  // handles the success of copy 1.
   auto mountA = createRepackArchiveMount(db, lc, tapePoolA, "V-INFLIGHT-DESTA");
   auto jobsA = mountA->getNextJobBatch(1, 1'000'000, lc);
   ASSERT_EQ(1u, jobsA.size());
@@ -1872,8 +1881,8 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureDoesNotTouchInFlig
     ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess),
               rset.columnString("STATUS"));
 
-    // Copy 2 must be untouched: still actively transferring, not jumped to success just because
-    // it shares copy 1's ARCHIVE_FILE_ID.
+    // Copy 2 keeps its status. It still transfers, and does not become a success because it
+    // shares the ARCHIVE_FILE_ID of copy 1.
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(2u, rset.columnUint64("COPY_NB"));
     ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack), rset.columnString("STATUS"));
@@ -1881,7 +1890,7 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureDoesNotTouchInFlig
     ASSERT_FALSE(rset.next());
   }
   {
-    // Nothing credited or deleted yet: the request is still incomplete.
+    // The counters hold nothing, and no file is deleted. The request is not complete.
     const auto repackInfoMidway = db.getRepackInfo(vid);
     ASSERT_EQ(0u, repackInfoMidway.archivedFiles);
     ASSERT_EQ(0u, repackInfoMidway.archivedBytes);
@@ -1915,15 +1924,16 @@ TEST_P(RelationalDBTest, repackArchiveBookkeepingReportFailureDoesNotTouchInFlig
   ASSERT_EQ(2 * sizeInBytes, repackInfo.archivedBytes);
 }
 
-// Covers the BATCH equivalent of repackArchiveBookkeepingReportFailureRecoversMultiCopyCorrectly:
-// ArchiveMount::failReportBatch() -> ArchiveJobQueueRow::failReportBatchExceedRetries(isRepack=true)
-// must route repack jobs through updateRepackJobSuccess() exactly like the single-job
-// ArchiveRdbJob::failReport() path, not the user-job move-to-ARCHIVE_FAILED_QUEUE path: even when
-// both copies of a multi-copy request are bunched into the SAME batch call together. Before this
-// fix, the batch path moved repack rows straight to REPACK_ARCHIVE_FAILED_QUEUE without deleting
-// the originals from REPACK_ARCHIVE_ACTIVE_QUEUE, duplicating every row and leaving the active
-// copy stuck there forever: this also masked the multi-copy premature-deletion risk, since the
-// row never reached ReadyForDeletion via updateRepackJobSuccess() at all.
+// The batch version of repackArchiveBookkeepingReportFailureRecoversMultiCopyCorrectly.
+// ArchiveMount::failReportBatch() calls
+// ArchiveJobQueueRow::failReportBatchExceedRetries(isRepack=true). That function must send
+// repack jobs to updateRepackJobSuccess(), as the single-job ArchiveRdbJob::failReport() path
+// does. It must not use the user path to ARCHIVE_FAILED_QUEUE. This also holds when both
+// copies of a multi-copy request are in one batch call. The batch path moved repack rows to
+// REPACK_ARCHIVE_FAILED_QUEUE and did not delete them from REPACK_ARCHIVE_ACTIVE_QUEUE. Every
+// row existed two times, and the active copy stayed there for ever. That behaviour also hid
+// the risk of an early deletion, because the row never reached ReadyForDeletion through
+// updateRepackJobSuccess().
 TEST_P(RelationalDBTest, repackArchiveBatchBookkeepingReportFailureRecoversMultiCopyCorrectly) {
   using namespace cta;
 
@@ -2038,11 +2048,11 @@ TEST_P(RelationalDBTest, repackArchiveBatchBookkeepingReportFailureRecoversMulti
 // failTransferBatch(): a repack retrieve is a real tape read and fails like any other.
 //------------------------------------------------------------------------------
 
-// Inserts a repack retrieve job ready to be dispatched to a mount. Every column
-// RetrieveJobQueueRow::initialize() reads with a NoOpt accessor has to be non-NULL, hence the long
-// list. ALTERNATE_* are single-entry lists naming this very copy: that is what the real insert
-// produces for a one-copy file (RetrieveRequest::makeJobRow() appends every job, the active one
-// included), and it keeps selectNextString()'s index valid for the rotation path.
+// Inserts a repack retrieve job, ready for a mount. Every column that
+// RetrieveJobQueueRow::initialize() reads with a NoOpt accessor must hold a value, so the list
+// is long. The ALTERNATE_* lists hold one entry, this copy. The real insert does the same for
+// a file with one copy, because RetrieveRequest::makeJobRow() adds every job, with the active
+// one. That entry also keeps the index of selectNextString() valid on the rotation path.
 void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
                                     uint64_t repackRequestId,
                                     uint64_t archiveFileId,
@@ -2097,8 +2107,8 @@ void insertRepackRetrievePendingJob(cta::rdbms::Conn& conn,
   stmt.executeNonQuery();
 }
 
-// Creates a real repack retrieve mount on vid, exactly as a tape server would, so the jobs it
-// returns carry isRepack the same way production does.
+// Creates a repack retrieve mount on vid, as a tape server does. The jobs that the mount
+// returns therefore carry isRepack as they do in production.
 std::unique_ptr<cta::SchedulerDatabase::RetrieveMount>
 createRepackRetrieveMount(cta::RelationalDBTestWrapper& db, cta::log::LogContext& lc, const std::string& vid) {
   using namespace cta;
@@ -2109,7 +2119,7 @@ createRepackRetrieveMount(cta::RelationalDBTestWrapper& db, cta::log::LogContext
   }
   for (auto& pm : mountInfo->potentialMounts) {
     if (pm.type == common::dataStructures::MountType::Retrieve && pm.vid == vid) {
-      // The scheduler normally supplies the VO before creating the mount.
+      // In production the scheduler gives the VO before it creates the mount.
       pm.vo = repackVo->name;
       return mountInfo->createRetrieveMount(pm, "drive", "library", "host");
     }
@@ -2117,8 +2127,8 @@ createRepackRetrieveMount(cta::RelationalDBTestWrapper& db, cta::log::LogContext
   throw cta::exception::Exception("In createRepackRetrieveMount(): no Retrieve potential mount for VID " + vid);
 }
 
-// Repack retrieve, retries exhausted: the row must be flagged for repack failure reporting in
-// REPACK_RETRIEVE_ACTIVE_QUEUE: the REPACK_ prefixed tables, not the user ones.
+// A repack retrieve with no more retries. The row must carry the repack failure report status
+// in REPACK_RETRIEVE_ACTIVE_QUEUE, which is a REPACK_ table and not a user table.
 TEST_P(RelationalDBTest, repackRetrieveFailTransferBatchExceedRetries) {
   using namespace cta;
 
@@ -2157,7 +2167,7 @@ TEST_P(RelationalDBTest, repackRetrieveFailTransferBatchExceedRetries) {
             rset.columnString("STATUS"));
   ASSERT_EQ(1u, rset.columnUint64("TOTAL_RETRIES"));
   ASSERT_FALSE(rset.next());
-  // The user tables must be untouched.
+  // The user tables keep their content.
   {
     auto userStmt = conn.createStmt("SELECT COUNT(*) AS C FROM RETRIEVE_ACTIVE_QUEUE");
     auto userRset = userStmt.executeQuery();
@@ -2166,12 +2176,13 @@ TEST_P(RelationalDBTest, repackRetrieveFailTransferBatchExceedRetries) {
   }
 }
 
-// A failed recall prevents one archive job per REPACK_REARCHIVE_COPY_NBS entry, and
-// TOTAL_FILES_TO_ARCHIVE was counted the same way at expansion (once per copyNb to rearchive), so
-// the failed-retrieve sweep must credit FAILED_TO_CREATE_ARCHIVE_REQ per destination copy.
-// Crediting it per failed row instead left a request whose multi-copy recall failed permanently
-// one short of TOTAL_FILES_TO_ARCHIVE: every actionable job was gone, yet the completeness check
-// (ARCHIVED + FAILED_TO_ARCHIVE + FAILED_TO_CREATE >= TOTAL_FILES_TO_ARCHIVE) could never pass.
+// A failed recall stops one archive job for each entry of REPACK_REARCHIVE_COPY_NBS. The
+// expansion counted TOTAL_FILES_TO_ARCHIVE in the same way, one for each copy number to
+// rearchive. The sweep for failed retrieves must therefore count
+// FAILED_TO_CREATE_ARCHIVE_REQ for each destination copy. A count for each failed row left a
+// request with a permanent multi-copy recall failure one below TOTAL_FILES_TO_ARCHIVE. No job
+// remained, and the test ARCHIVED + FAILED_TO_ARCHIVE + FAILED_TO_CREATE >=
+// TOTAL_FILES_TO_ARCHIVE never passed.
 TEST_P(RelationalDBTest, repackRetrieveFailureCreditsPreventedArchiveCopiesPerCopy) {
   using namespace cta;
 
@@ -2188,8 +2199,8 @@ TEST_P(RelationalDBTest, repackRetrieveFailureCreditsPreventedArchiveCopiesPerCo
   constexpr uint64_t archiveFileId = 995003;
   {
     auto conn = db.getRelationalDB().getConn();
-    // What expansion would have recorded for this one file: a single recall feeding TWO archive
-    // copies (insertRepackRetrievePendingJob() hardcodes REPACK_REARCHIVE_COPY_NBS = '1,2').
+    // The expansion records one recall and two archive copies for this file.
+    // insertRepackRetrievePendingJob() sets REPACK_REARCHIVE_COPY_NBS to '1,2'.
     auto stmt = conn.createStmt(R"SQL(
       UPDATE REPACK_REQUEST_TRACKING
       SET TOTAL_FILES_TO_RETRIEVE = 1,
@@ -2235,17 +2246,17 @@ TEST_P(RelationalDBTest, repackRetrieveFailureCreditsPreventedArchiveCopiesPerCo
     ASSERT_EQ(1u, rset.columnUint64("FAILED_TO_RETRIEVE_FILES"));
     ASSERT_EQ(1000u, rset.columnUint64("FAILED_TO_RETRIEVE_BYTES"));
     ASSERT_EQ(2u, rset.columnUint64("FAILED_TO_CREATE_ARCHIVE_REQ"));
-    // With both counters balanced the request settles: 0 + 0 + 2 >= 2 on the archive side,
-    // 0 + 1 >= 1 on the retrieve side: per-file crediting stalled it here forever.
+    // Both counters now agree, so the request settles. The archive side gives 0 + 0 + 2 >= 2,
+    // and the retrieve side gives 0 + 1 >= 1. A count for each file stopped the request here.
     ASSERT_TRUE(rset.columnBool("IS_COMPLETE"));
     ASSERT_EQ(cta::to_string(cta::schedulerdb::RepackJobStatus::RRS_Failed), rset.columnString("STATUS"));
   }
 }
 
-// Repack retrieve, retries remaining: the row goes back to REPACK_RETRIEVE_PENDING_QUEUE, and the
-// REPACK_REARCHIVE_* columns, which only the repack branch of the requeue INSERT carries, and
-// which the later retrieve-to-archive transform depends on for both its archive routes and its
-// REQUEST_JOB_COUNT: must survive the round trip.
+// A repack retrieve with retries left. The row returns to REPACK_RETRIEVE_PENDING_QUEUE. The
+// REPACK_REARCHIVE_* columns must survive that move. Only the repack branch of the requeue
+// INSERT writes them. The later change from retrieve to archive needs them for the archive
+// routes and for REQUEST_JOB_COUNT.
 TEST_P(RelationalDBTest, repackRetrieveFailTransferBatchRequeuePreservesRearchiveColumns) {
   using namespace cta;
 

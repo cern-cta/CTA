@@ -1126,10 +1126,10 @@ common::dataStructures::RepackInfo RelationalDB::getRepackInfo(const std::string
 void RelationalDB::cancelRepack(const std::string& vid, log::LogContext& lc) {
   schedulerdb::Transaction txn(m_connPool, lc);
   try {
-    // Deleting the tracking row cascades to every row of the request in the REPACK_* queue tables.
-    // A still running session's later statements against those jobs are tolerated: its batch updates
-    // and requeues match no rows (logged, since a mismatch can also mean disk problems), and the
-    // repack report sweeps find nothing left to transform or settle, which is the intent.
+    // The deletion of the tracking row cascades to every row of the request in the REPACK_* queue
+    // tables. The later statements of a session that still runs are safe. Its batch updates and
+    // requeues match no row, and the code logs that, because a mismatch can also mean a disk
+    // problem. The repack report routines then find nothing to change, which is the intent.
     uint64_t cancelledRepackRequests = schedulerdb::postgres::RepackRequestTrackingRow::cancelRepack(txn, vid);
     log::ScopedParamContainer(lc).add("VID", vid);
     if (cancelledRepackRequests > 1) {
@@ -1415,9 +1415,9 @@ RelationalDB::getNextSuccessfulRetrieveRepackReportBatch(log::LogContext& lc) {
       update.reqId = count_rset.columnUint64("REPACK_REQUEST_ID");
       // RETRIEVED_FILES/BYTES come from the RETRIEVED_FILE_STATS CTE: every moved row genuinely
       // retrieved from tape (user-provided, never-mounted files excluded), independent of which
-      // archive insert the copy fed. Do NOT derive it from BASE_INSERTED_COUNT: BASE_INSERT never
-      // fires for AddCopiesOnly, so that credits zero there, and subtracting the user-provided
-      // count from zero underflows the unsigned value and fails the BIGINT bind in
+      // archive insert the copy fed. Do not take it from BASE_INSERTED_COUNT. BASE_INSERT does not
+      // run for AddCopiesOnly, so that column holds zero there. A subtraction of the user count
+      // from zero gives a very large unsigned value and fails the BIGINT bind in
       // updateRepackRequestsProgress().
       update.retrievedFiles = count_rset.columnUint64("RETRIEVED_FILES");
       update.retrievedBytes = count_rset.columnUint64("RETRIEVED_BYTES");
@@ -1586,10 +1586,10 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   std::vector<schedulerdb::postgres::RepackRequestProgress> statUpdates;
   std::vector<std::string> repackBufferUrlsToDelete;
   std::unordered_set<std::string> vidsToMarkDirty;
-  // The row move, the counter update and the completeness/status recomputation commit together:
-  // separate commits once let a crash strand rows deleted from the active queue with counts never
-  // applied, leaving the request permanently short. deleteDiskFiles() and the buffer rmdir() run
-  // after the commit; they are not DB operations and only warn on failure.
+  // The row move, the counter update and the new status commit together. With separate commits,
+  // a crash deleted rows from the active queue and applied no count, and the request stayed
+  // short for ever. deleteDiskFiles() and the buffer rmdir() run after the commit. They are not
+  // database operations, and a failure of one of them gives a warning only.
   try {
     // We pick up only jobs which are in ReadyForDeletion status (i.e. all copies were moved to tape).
     auto batch_rset = schedulerdb::postgres::ArchiveJobQueueRow::getNextSuccessfulArchiveRepackReportBatch(
@@ -1626,15 +1626,13 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
         // report back to the REPACK_REQUEST_TRACKING table
         auto vidrset = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsProgress(txn, statUpdates);
         while (vidrset.next()) {
-          // Get the repack request VID for which files were deleted !
-          // PS: the deletion from the catalogue was handled by the Scheduler before,
-          // PPS: the deletion of the temporary file from EOS disk, and the catalogue's
-          // setTapeDirty() call, are both handled further below, after this transaction commits -
-          // setTapeDirty() is a separate system's call, not part of this transaction: it cannot be
-          // rolled back together with it, it cannot be retried by just retrying this one, and
-          // running it here, before commit, would extend this transaction's lock hold by however
-          // long that call takes and let one VID's exception roll back every other VID's already-
-          // computed progress in this same batch for no reason connected to them.
+          // Get the repack request VID of the deleted files. The Scheduler deleted them from the
+          // catalogue before this point. The code below deletes the temporary file from the EOS disk and
+          // calls setTapeDirty() in the catalogue, after this transaction commits. setTapeDirty() goes
+          // to another system and is not part of this transaction. A rollback of this transaction does
+          // not undo it, and a retry of this function does not repeat it correctly. A call here, before
+          // the commit, also holds the locks of this transaction for the duration of that call. An
+          // exception for one VID would then roll back the progress of every other VID of the batch.
           std::string repack_vid = vidrset.columnString("VID");
           std::string repack_buffer_path = vidrset.columnString("BUFFER_URL") + "/" + repack_vid;
           vidsToMarkDirty.insert(repack_vid);
@@ -1688,10 +1686,10 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
   // ------------------------------------------
   // marking the affected tapes dirty in the catalogue
   // ------------------------------------------
-  // Best-effort, same as deleteDiskFiles()/the buffer rmdir() below: the scheduler progress this
-  // batch computed is already durable at this point regardless of what happens here, and nothing
-  // about marking a tape dirty can be meaningfully retried by replaying this whole function: a
-  // failure here is logged and left for the operator, not retried inline.
+  // This is a best-effort step, as deleteDiskFiles() and the buffer rmdir() below are. The
+  // scheduler progress of this batch is already durable here, whatever happens next. A second
+  // run of this function does not repeat the dirty mark correctly, so the code logs a failure
+  // and leaves it to the operator.
   for (const auto& vid : vidsToMarkDirty) {
     try {
       this->m_catalogue.Tape()->setTapeDirty(vid);
@@ -1745,11 +1743,11 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
   std::vector<uint64_t> flcnts;
   std::vector<uint64_t> flbytes;
   std::vector<uint64_t> prevcnts;
-  // The queue move and the counter update commit together, in this one transaction: a retrieve
-  // failure has no disk I/O to run in between, unlike the archive equivalent's deleteDiskFiles(),
-  // so nothing stops them sharing one commit. They have to share it, because a crash between the
-  // two would leave the move durable and its counts never applied, and nothing revisits an
-  // already-moved row to re-apply a missed count.
+  // The queue move and the counter update commit together, in one transaction. A retrieve
+  // failure runs no disk operation between them, unlike deleteDiskFiles() on the archive side.
+  // They can therefore share a commit, and they must share it. A crash between the two makes
+  // the move durable and applies no count. No routine reads a row that moved to apply a missed
+  // count.
   try {
     auto batch_rset = schedulerdb::postgres::RetrieveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(
       txn,
@@ -1768,8 +1766,8 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
     const uint64_t failedRetrieveFiles = static_cast<uint64_t>(nrows);
 
     if (!rrIDs.empty()) {
-      // Retrieve has no archived counts to credit: a retrieve failure means the file never
-      // reaches the archive stage at all, so the empty vectors below are the whole story.
+      // Retrieve credits no archived count. After a retrieve failure the file never reaches the
+      // archive stage, so the empty vectors below are correct.
       uint64_t counterRows = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestFailuresBatch(txn,
                                                                                                                rrIDs,
                                                                                                                flcnts,
@@ -1825,13 +1823,13 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
       c_repackArchiveReportBatchSize);
     uint64_t nrows = 0;
     /* A swept group is not uniformly a failure: bucket each row on its own STATUS so
-     * `cta-admin repack ls` reports what actually reached tape; both buckets still move to
+     * `cta-admin repack ls` reports what actually reached tape. Both buckets still move to
      * REPACK_ARCHIVE_FAILED_QUEUE.
      */
     const std::string statusArchived = to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess);
-    // Per-(request, destination VID) archived counts for the swept successful siblings: the
-    // request-wide ARCHIVED_FILES credit below must agree with the per-tape breakdown in
-    // REPACK_REQUEST_DESTINATION_STATISTICS, which only the success path fed until now.
+    // Archived counts for the successful siblings, for each request and destination VID. The
+    // ARCHIVED_FILES credit for the whole request below must agree with the counts for each tape
+    // in REPACK_REQUEST_DESTINATION_STATISTICS. Until now only the success path wrote them.
     std::map<std::pair<uint64_t, std::string>, std::pair<uint64_t, uint64_t>> destArchivedMap;
     while (batch_rset.next()) {
       uint64_t reqId = batch_rset.columnUint64NoOpt("REPACK_REQUEST_ID");
@@ -1839,8 +1837,8 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
       if (batch_rset.columnStringNoOpt("STATUS") == statusArchived) {
         summaryArCountMap[reqId] += 1;
         summaryArBytesMap[reqId] += sizeInBytes;
-        // Touch the failure maps so this request still gets a row in the parallel vectors below
-        // even if every copy it contributed to this batch had succeeded.
+        // Write to the failure maps, so that this request gets a row in the parallel vectors below.
+        // It needs that row also when every copy of this request in the batch succeeded.
         summaryFlCountMap.try_emplace(reqId, 0);
         summaryFlBytesMap.try_emplace(reqId, 0);
         const auto destVid = batch_rset.columnOptionalString("VID");
@@ -1866,11 +1864,11 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
       // nrows affected = every row this batch moved, whichever bucket it landed in
       nrows += flcnts.back() + arcnts.back();
     }
-    // The queue move and the counter update must commit together: nothing ever revisits an
-    // already-moved row to apply a missed count, so a crash between the two would leave the
-    // request permanently short. deleteDiskFiles() therefore runs after this commit rather than
-    // between the two: it touches no database state, and a crash during the deletion itself is
-    // already handled (logged, moves on; see below).
+    // The queue move and the counter update must commit together. No routine reads a row that
+    // moved to apply a missed count, so a crash between the two leaves the request short for
+    // ever. deleteDiskFiles() therefore runs after this commit, and not between the two. It
+    // changes no database state, and the code below logs a failure of the deletion and
+    // continues.
     uint64_t counterRows = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestFailuresBatch(txn,
                                                                                                              rrIDs,
                                                                                                              flcnts,
@@ -1879,10 +1877,11 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
                                                                                                              arcnts,
                                                                                                              arbytes,
                                                                                                              false);
-    // Strictly after the tracking-row locks above: the lock-order rule is REPACK_REQUEST_TRACKING
-    // before REPACK_REQUEST_DESTINATION_STATISTICS, shared with updateRepackRequestsProgress() -
-    // see that function's pre-lock. Upserting the destination rows first deadlocks (40P01) against
-    // a concurrent success batch holding the tracking row and waiting on the same destination row.
+    // This statement comes after the tracking-row locks above. The lock order is
+    // REPACK_REQUEST_TRACKING before REPACK_REQUEST_DESTINATION_STATISTICS, the same order that
+    // updateRepackRequestsProgress() uses. See the lock in that function. An upsert of the
+    // destination rows first deadlocks (40P01) against a success batch that holds the tracking
+    // row and waits for the same destination row.
     if (!destArchivedMap.empty()) {
       std::vector<uint64_t> destReqIds;
       std::vector<std::string> destVids;

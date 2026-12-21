@@ -469,10 +469,11 @@ TEST_P(RelationalDBTest, createArchiveMountCarriesThePoolVoForUserArchives) {
   EXPECT_EQ("userPoolVo", optDrive->nextVo.value_or(""));
 }
 
-// A mount busy reporting an already-fetched batch must not look inactive to the dead-mount reclaim
-// routine merely for not having fetched new work recently, so refreshMountLivenessHeartbeat() runs
-// on report as well as on fetch. Without that, the window between writing a file and committing its
-// report is long enough for the reclaim routine to grab and re-queue the job, re-transferring it.
+// A mount that reports a batch it already fetched must not look inactive to the dead-mount
+// routine. A mount can report for a long time and fetch nothing, so
+// refreshMountLivenessHeartbeat() runs on a report as well as on a fetch. Without it, the
+// time between the write of a file and the commit of its report is long enough. The routine
+// takes the job and queues it again, and the tape server writes the file twice.
 TEST_P(RelationalDBTest, archiveMountHeartbeatRefreshedOnReportNotJustFetch) {
   using namespace cta;
 

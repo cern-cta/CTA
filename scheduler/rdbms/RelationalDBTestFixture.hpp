@@ -91,9 +91,9 @@ std::unique_ptr<cta::SchedulerDatabase::ArchiveMount> createRepackArchiveMount(c
                                                                                const std::string& tapePool,
                                                                                const std::string& destVid);
 
-// Queues a repack request of the given type and returns its REPACK_REQUEST_ID. The repack queue
-// tables carry a foreign key on REPACK_REQUEST_ID, so the request must exist before any repack job
-// row can be inserted.
+// Queues a repack request of the given type and returns its REPACK_REQUEST_ID. The repack
+// queue tables have a foreign key on REPACK_REQUEST_ID, so the request must exist before the
+// insert of a repack job row.
 uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
                              cta::log::LogContext& lc,
                              const std::string& vid,

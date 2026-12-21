@@ -18,14 +18,14 @@
 
 namespace unitTests {
 
-// Two-connection regression test for the lock order of updateRepackRequestsProgress(): a batch
-// spanning several repack requests must lock their tracking rows in REPACK_REQUEST_ID order
-// (ORDER BY before FOR NO KEY UPDATE), or two concurrent batches over overlapping requests can
-// deadlock A-then-B against B-then-A. Connection 1 pre-locks the HIGHER id, where an ordered
-// worker comes to wait, so once the worker blocks, a NOWAIT probe of the LOWER id must fail
-// (the ordered worker already holds it). An unordered worker waiting on the higher id would hold
-// nothing, the probe would succeed, and a deadlock-aborted batch would additionally fail the
-// final counter checks.
+// A regression test on two connections, for the lock order of updateRepackRequestsProgress().
+// A batch with several repack requests must lock their tracking rows in REPACK_REQUEST_ID
+// order, with ORDER BY before FOR NO KEY UPDATE. In another order, two batches with the same
+// requests deadlock, one A then B, the other B then A. Connection 1 locks the higher id,
+// where a worker in the correct order comes to wait. When the worker waits, a NOWAIT probe of
+// the lower id must fail, because that worker holds it. A worker in the wrong order holds
+// nothing, and the probe passes. A batch that PostgreSQL ends also fails the counter checks
+// below.
 TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
   using namespace cta;
 
@@ -33,7 +33,7 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
   cta::log::LogContext lc(*logger);
   auto& db = getDb();
 
-  // Two repack requests; REPACK_REQUEST_ID is BIGSERIAL, so the first queued gets the lower id.
+  // Two repack requests. REPACK_REQUEST_ID is BIGSERIAL, so the first queued gets the lower id.
   auto mountPolicy = makeMountPolicy(1000);
   for (const std::string vid : {"V-LOCKORD-A", "V-LOCKORD-B"}) {
     SchedulerDatabase::QueueRepackRequest repackRequest(vid,
@@ -93,10 +93,10 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
     ASSERT_TRUE(rset.next());
   }
 
-  // The worker transforms both rows and updates both tracking rows in one transaction: the
-  // production path through updateRepackRequestsProgress(). It must block on the higher id.
-  // catch (...) so an unexpected exception fails this test via the counter checks below instead
-  // of escaping the thread and std::terminate()ing the whole test binary.
+  // The worker changes both rows and updates both tracking rows in one transaction. This is the
+  // production path through updateRepackRequestsProgress(). It must wait for the higher id. The
+  // catch (...) sends an unexpected exception to the counter checks below. Without it, the
+  // exception leaves the thread and stops the test binary.
   std::thread worker([&db] {
     try {
       auto workerLogger = makeLogger();
@@ -163,10 +163,11 @@ TEST_P(RelationalDBTest, repackProgressBatchLocksTrackingRowsInRequestIdOrder) {
   }
 }
 
-// Cancellation's functional contract, which is all the scheduler promises: deleting the tracking
-// row removes every queue row of the request through the ON DELETE CASCADE foreign keys. No lock
-// pre-ordering is attempted, so a cancel racing a report sweep on the same request may abort with a
-// deadlock; both sides retry (docs: pgsched repack-workflows.md, "Cancellation").
+// The contract of a cancellation, and all that the scheduler gives. The deletion of the
+// tracking row removes every queue row of the request, through the ON DELETE CASCADE foreign
+// keys. The code takes no lock in a fixed order, so a cancel and a report routine on the same
+// request can end in a deadlock. Both sides retry
+// (docs: pgsched repack-workflows.md, "Cancellation").
 TEST_P(RelationalDBTest, repackCancelDeletesTrackingAndCascadesQueueRows) {
   using namespace cta;
 
@@ -246,10 +247,10 @@ TEST_P(RelationalDBTest, repackCancelDeletesTrackingAndCascadesQueueRows) {
   }
 }
 
-// A ',' inside a destination tape pool name would corrupt the positional comma-separated
-// REPACK_REARCHIVE_COPY_NBS / REPACK_REARCHIVE_TAPE_POOLS routing lists (string_to_array pairs them
-// by position at retrieve->archive conversion), silently shifting every later copy onto the wrong
-// pool. makeJobRow() refuses to queue such a row instead.
+// A ',' in the name of a destination tape pool breaks the routing lists
+// REPACK_REARCHIVE_COPY_NBS and REPACK_REARCHIVE_TAPE_POOLS. Those lists use commas, and
+// string_to_array pairs them by position at the retrieve to archive conversion. One extra
+// comma moves every later copy to the wrong pool. makeJobRow() therefore refuses such a row.
 TEST_P(RelationalDBTest, repackRetrieveRequestRejectsDestinationPoolNameWithComma) {
   using namespace cta;
 
@@ -269,14 +270,15 @@ TEST_P(RelationalDBTest, repackRetrieveRequestRejectsDestinationPoolNameWithComm
   ASSERT_THROW(request.makeJobRow(), cta::exception::UserError);
 }
 
-// The failure sweep and the success batch both touch the same REPACK_REQUEST_TRACKING row and -
-// for a swept successful sibling: the same REPACK_REQUEST_DESTINATION_STATISTICS row. PostgreSQL
-// gives no ordering guarantee for the success path's UPSERT_DEST data-modifying CTE relative to
-// its tracking UPDATE, so both paths take the tracking-row lock explicitly FIRST and only then
-// touch destination rows. This test holds the tracking row from a second connection while the
-// failure sweep runs: the sweep must block on the tracking row WITHOUT already holding the
-// destination row, holding it (an upsert-first order) is exactly the AB-BA half that deadlocks
-// (40P01) against a success batch holding tracking and waiting on that same destination row.
+// The failure sweep and the success batch write the same REPACK_REQUEST_TRACKING row. For a
+// successful sibling that moves with a failure, they also write the same
+// REPACK_REQUEST_DESTINATION_STATISTICS row. PostgreSQL gives no order between the UPSERT_DEST
+// data-modifying CTE of the success path and its tracking UPDATE. Both paths therefore lock
+// the tracking row first, and write the destination rows after that. This test holds the
+// tracking row on a second connection while the failure sweep runs. The sweep must wait for
+// the tracking row, and must hold no destination row at that moment. A sweep that writes the
+// destination row first deadlocks (40P01) against a success batch. That batch holds the
+// tracking row and waits for the same destination row.
 TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationStatistics) {
   using namespace cta;
 
@@ -360,9 +362,9 @@ TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationSta
     ASSERT_TRUE(rset.next());
   }
 
-  // The failure sweep: moves the group, then must block on the tracking row held by conn1 before
-  // it touches the destination row. catch (...) so an unexpected exception fails this test via
-  // the state checks below instead of escaping the thread and std::terminate()ing the binary.
+  // The failure sweep moves the group. It must then wait for the tracking row that conn1 holds,
+  // before it writes the destination row. The catch (...) sends an unexpected exception to the
+  // state checks below, and keeps the test binary alive.
   std::thread worker([&db] {
     try {
       auto workerLogger = makeLogger();
@@ -391,10 +393,11 @@ TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationSta
     }
   }
 
-  // While the sweep waits on the tracking row it must NOT already hold the destination row: the
-  // success batch (which holds tracking, like conn1 here) takes it next, and NOWAIT proves it is
-  // free. A sweep that upserted the destination row before locking tracking makes this probe
-  // throw lock_not_available: the AB-BA deadlock this test guards against.
+  // While the sweep waits for the tracking row, it must not hold the destination row. The
+  // success batch holds the tracking row, as conn1 does here, and takes the destination row
+  // next. NOWAIT shows that the row is free. A sweep that writes the destination row before it
+  // locks the tracking row makes this probe throw lock_not_available. That is the deadlock this
+  // test prevents.
   bool destRowWasFree = false;
   if (sawLockWait) {
     try {

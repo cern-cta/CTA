@@ -183,11 +183,11 @@ uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
   return getRepackRequestId(db.getRelationalDB(), vid);
 }
 
-// Inserts a fixture row directly into REPACK_ARCHIVE_PENDING_QUEUE: driving a repack archive
-// job to this point through the scheduler would need a full tape session (see the retrieve
-// equivalent above). Only VID/DRIVE/HOST/MOUNT_TYPE/LOGICAL_LIBRARY/MOUNT_ID are omitted: those
-// are always overwritten from the mount's own info by moveJobsToDbActiveQueue() when the job is
-// dispatched, never carried over from PENDING.
+// Inserts a fixture row into REPACK_ARCHIVE_PENDING_QUEUE. A repack archive job that reaches
+// this point through the scheduler needs a complete tape session, as the retrieve helper
+// above does. The row omits VID, DRIVE, HOST, MOUNT_TYPE, LOGICAL_LIBRARY and MOUNT_ID.
+// moveJobsToDbActiveQueue() always writes those columns from the information of the mount at
+// dispatch, and never from the pending row.
 void insertRepackArchivePendingJob(cta::rdbms::Conn& conn,
                                    uint64_t repackRequestId,
                                    uint64_t archiveFileId,
@@ -238,11 +238,11 @@ void insertRepackArchivePendingJob(cta::rdbms::Conn& conn,
   stmt.executeNonQuery();
 }
 
-// Finds the ArchiveForRepack potential mount for tapePool (requires a matching row already
-// queued, e.g. via insertRepackArchivePendingJob()) and creates a real repack archive mount on
-// destVid, exactly as a tape server would, so the job objects returned by its getNextJobBatch()
-// have isRepack set the same way production does (ArchiveMount::setIsRepack() ->
-// ArchiveRdbJob::initialize()), not hand-constructed.
+// Finds the ArchiveForRepack potential mount of tapePool. The queue needs a matching row
+// already, for example from insertRepackArchivePendingJob(). The helper then creates a
+// repack archive mount on destVid, as a tape server does. The jobs that getNextJobBatch()
+// returns therefore have isRepack from the production path, ArchiveMount::setIsRepack() and
+// ArchiveRdbJob::initialize(), and not from the test.
 std::unique_ptr<cta::SchedulerDatabase::ArchiveMount> createRepackArchiveMount(cta::SchedulerDatabase& db,
                                                                                cta::log::LogContext& lc,
                                                                                const std::string& tapePool,
