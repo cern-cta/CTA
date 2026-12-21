@@ -230,7 +230,7 @@ public:
     virtual uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, log::LogContext& logContext) const = 0;
 
 #ifdef CTA_PGSCHED
-    /** Fails a batch of transfers. prepareFailTransfer() must have run on each job. */
+    /// Fails a batch of transfers. prepareFailTransfer() must have run on each job.
     virtual void failTransferBatch(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
 
     /// Batch-fail reporting for jobs whose catalogue write succeeded but whose scheduler-DB
@@ -275,9 +275,9 @@ public:
     virtual void failTransfer(const std::string& failureReason, log::LogContext& lc) = 0;
     virtual void failReport(const std::string& failureReason, log::LogContext& lc) = 0;
 #ifdef CTA_PGSCHED
-    /** In-memory accumulate (failure log + retry counters) for a later failTransferBatch(). */
+    /// In-memory accumulate (failure log + retry counters) for a later failTransferBatch().
     virtual void prepareFailTransfer(const std::string& failureReason) = 0;
-    /** In-memory accumulate (report-failure log + report-retry counter) for a later batch call. */
+    /// In-memory accumulate (report-failure log + report-retry counter) for a later batch call.
     virtual void prepareFailReport(const std::string& failureReason) = 0;
 #endif
     virtual void bumpUpTapeFileCount(uint64_t newFileCount) = 0;
@@ -654,7 +654,7 @@ public:
     virtual void
     putQueueToSleep(const std::string& diskSystemName, const uint64_t sleepTime, log::LogContext& logContext) = 0;
 #ifdef CTA_PGSCHED
-    /** Fails a batch of transfers. prepareFailTransfer() must have run on each job. */
+    /// Fails a batch of transfers. prepareFailTransfer() must have run on each job.
     virtual void failTransferBatch(std::vector<RetrieveJob*>& batch, log::LogContext& lc) = 0;
 #endif
     virtual ~RetrieveMount() = default;
@@ -690,9 +690,9 @@ public:
     virtual void failTransfer(const std::string& failureReason, log::LogContext& lc) = 0;
     virtual void failReport(const std::string& failureReason, log::LogContext& lc) = 0;
 #ifdef CTA_PGSCHED
-    /** In-memory accumulate (failure log + retry counters, VID rotation) for failTransferBatch(). */
+    /// In-memory accumulate (failure log + retry counters, VID rotation) for failTransferBatch().
     virtual void prepareFailTransfer(const std::string& failureReason) = 0;
-    /** In-memory accumulate (report-failure log + report-retry counter) for a later batch call. */
+    /// In-memory accumulate (report-failure log + report-retry counter) for a later batch call.
     virtual void prepareFailReport(const std::string& failureReason) = 0;
 #endif
     virtual void abort(const std::string& abortReason, log::LogContext& lc) = 0;

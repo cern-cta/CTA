@@ -99,7 +99,7 @@ public:
   /// Records the failure in memory: the failure log and the retry counters. The database write
   /// comes later, in a batch.
   virtual void prepareFailTransfer(const std::string& failureReason);
-  /** In-memory accumulate (report-failure log + report-retry counter) for a later batch call. */
+  /// In-memory accumulate (report-failure log + report-retry counter) for a later batch call.
   virtual void prepareFailReport(const std::string& failureReason);
 #endif
 
