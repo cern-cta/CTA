@@ -20,26 +20,19 @@
 
 namespace cta::schedulerdb {
 
-/// The transactional part of the dead-mount archive rescue, behind
-/// RelationalDB::rescueOrphanedArchiveJobs(). That declaration holds the contract for the
-/// caller. One instance does one rescue. Construct it with the page that the caller fetched
-/// and reconciled. Call run() one time, and destroy the instance. The reference parameters of
-/// the constructor must live longer than run().
+/// The transactional part of the dead-mount archive recovery, behind
+/// RelationalDB::recoverOrphanedArchiveJobs(). That declaration holds the contract for the
+/// caller. One instance does one recovery. Construct it with the page that the caller fetched
+/// and reconciled, call run() one time, and destroy the instance. The page must live longer
+/// than run().
 ///
-/// The class keeps the central rule of the rescue. Every phase uses the member state from
-/// the candidates of the caller, so no phase can read a row that the catalogue never saw.
-/// run() holds the phases in one transaction. A throw rolls the whole rescue back, and a
-/// later pass finds the page again.
-class DeadMountArchiveRescue {
+/// The class keeps the central rule of the recovery. Every phase uses the candidates of the
+/// page, so no phase can read a row that the catalogue never saw. run() holds the phases in
+/// one transaction. A throw rolls the whole recovery back, and a later pass finds the page
+/// again.
+class DeadMountArchiveRecovery {
 public:
-  DeadMountArchiveRescue(rdbms::ConnPool& connPool,
-                         const std::vector<uint64_t>& deadMountIds,
-                         std::string mountIdsArray,
-                         const std::vector<RelationalDB::OrphanedArchiveJobIdentity>& candidates,
-                         const std::set<uint64_t>& confirmedJobIds,
-                         const std::map<uint64_t, std::string>& vidCorrections,
-                         bool isRepack,
-                         std::string queueTypePrefix);
+  DeadMountArchiveRecovery(rdbms::ConnPool& connPool, const RelationalDB::OrphanedArchiveJobPage& page);
 
   RunOutcome run(log::LogContext& lc);
 
@@ -72,12 +65,8 @@ private:
   static void appendId(std::string& list, uint64_t jobId);
 
   rdbms::ConnPool& m_connPool;
-  const std::vector<uint64_t>& m_deadMountIds;
-  const std::string m_mountIdsArray;  ///< m_deadMountIds joined for SQL ANY(ARRAY[...]) clauses.
-  const std::vector<RelationalDB::OrphanedArchiveJobIdentity>& m_candidates;
-  const std::set<uint64_t>& m_confirmedJobIds;
-  const std::map<uint64_t, std::string>& m_vidCorrections;
-  const bool m_isRepack;
+  const RelationalDB::OrphanedArchiveJobPage& m_page;
+  const std::string m_mountIdsArray;  ///< The dead mount ids, for the SQL ANY(ARRAY[...]) clauses.
   const std::string m_queueTypePrefix;
   const ArchiveJobStatus m_transferStatus;
 

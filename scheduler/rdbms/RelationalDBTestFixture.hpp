@@ -19,7 +19,9 @@
 #include "scheduler/rdbms/RelationalDBTestFactory.hpp"
 #include "scheduler/rdbms/postgres/Enums.hpp"
 
+#include <list>
 #include <memory>
+#include <set>
 #include <string>
 
 // Shared fixture and queueing helpers, so the suite can be split into topic files rather than one
@@ -100,9 +102,27 @@ uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
                              cta::common::dataStructures::RepackInfo::Type type,
                              const cta::common::dataStructures::MountPolicy& mountPolicy);
 
+// The dead-mount archive cleanup asks the catalogue for the tape copies of a batch before it
+// requeues anything. DummyArchiveFileCatalogue throws NotImplementedException for that query, so
+// the tests answer it here. An empty answer means "no copy on tape", and every orphan of the batch
+// returns to the queue. A test that needs a catalogued copy calls recoverOrphanedArchiveJobs()
+// with the confirmed set itself.
+class EmptyArchiveFileCatalogue : public cta::catalogue::DummyArchiveFileCatalogue {
+public:
+  std::list<cta::common::dataStructures::ArchiveFile>
+  getArchiveFileByIds([[maybe_unused]] const std::set<uint64_t>& archiveFileIds) const override {
+    return {};
+  }
+};
+
+class SchedulerTestCatalogue : public cta::catalogue::DummyCatalogue {
+public:
+  SchedulerTestCatalogue() { m_archiveFile = std::make_unique<EmptyArchiveFileCatalogue>(); }
+};
+
 /**
- * This structure is used to parameterize RelationalDB database tests.
- */
+* This structure is used to parameterize RelationalDB database tests.
+*/
 struct RelationalDBTestParams {
   cta::SchedulerDatabaseFactory& dbFactory;
 
@@ -126,7 +146,7 @@ public:
     // We do a deep reference to the member as the C++ compiler requires the function to be
     // already defined if called implicitly.
     const auto& factory = GetParam().dbFactory;
-    m_catalogue = std::make_unique<cta::catalogue::DummyCatalogue>();
+    m_catalogue = std::make_unique<SchedulerTestCatalogue>();
     // Get the PostgresSched DB from the factory.
     auto psdb = factory.create(m_catalogue);
     // Make sure the type of the SchedulerDatabase is correct (it should be an RelationalDBTestWrapper).

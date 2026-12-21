@@ -23,15 +23,24 @@ constexpr QueueUseCase kAllUseCases[] = {QueueUseCase::Archive,
                                          QueueUseCase::RepackArchive,
                                          QueueUseCase::RepackRetrieve};
 
-bool isArchiveUseCase(QueueUseCase useCase) {
-  return useCase == QueueUseCase::Archive || useCase == QueueUseCase::RepackArchive;
-}
-
-bool isRepackUseCase(QueueUseCase useCase) {
-  return useCase == QueueUseCase::RepackArchive || useCase == QueueUseCase::RepackRetrieve;
-}
-
 }  // namespace
+
+// The two questions a queue answers are independent: which table family it belongs to, and which
+// workload it carries. RepackArchive answers yes to both. Code that builds a statement reads the
+// first one, and code that picks a status or a counter reads the second one.
+TEST(QueueNames, QueuePredicatesAnswerTwoIndependentQuestions) {
+  EXPECT_TRUE(cta::schedulerdb::isArchiveQueue(QueueUseCase::Archive));
+  EXPECT_FALSE(cta::schedulerdb::isRepackQueue(QueueUseCase::Archive));
+
+  EXPECT_FALSE(cta::schedulerdb::isArchiveQueue(QueueUseCase::Retrieve));
+  EXPECT_FALSE(cta::schedulerdb::isRepackQueue(QueueUseCase::Retrieve));
+
+  EXPECT_TRUE(cta::schedulerdb::isArchiveQueue(QueueUseCase::RepackArchive));
+  EXPECT_TRUE(cta::schedulerdb::isRepackQueue(QueueUseCase::RepackArchive));
+
+  EXPECT_FALSE(cta::schedulerdb::isArchiveQueue(QueueUseCase::RepackRetrieve));
+  EXPECT_TRUE(cta::schedulerdb::isRepackQueue(QueueUseCase::RepackRetrieve));
+}
 
 // The QUEUE_TYPE the writer stores and the one the heartbeat retirement matches on have to be the
 // same string, which is why both go through queueType(). One separator of difference, say
@@ -40,8 +49,8 @@ TEST(QueueNames, WrittenAndMatchedQueueTypeAgree) {
   for (const auto useCase : kAllUseCases) {
     for (const auto stage : {QueueStage::Active, QueueStage::Pending}) {
       const std::string written = cta::schedulerdb::postgres::getQueueType(stage == QueueStage::Active,
-                                                                           isRepackUseCase(useCase),
-                                                                           isArchiveUseCase(useCase));
+                                                                           cta::schedulerdb::isRepackQueue(useCase),
+                                                                           cta::schedulerdb::isArchiveQueue(useCase));
       EXPECT_EQ(written, cta::schedulerdb::queueType(useCase, stage));
       // A doubled separator is the easy mistake with names built from a prefix.
       EXPECT_EQ(std::string::npos, written.find("__")) << "written=" << written;
@@ -61,16 +70,39 @@ TEST(QueueNames, QueueTypeValuesAreTheStoredOnes) {
   EXPECT_EQ("REPACK_RETRIEVE_PENDING", cta::schedulerdb::queueType(QueueUseCase::RepackRetrieve, QueueStage::Pending));
 }
 
-// Table names, pinned against the schema for the same reason.
+// Table names, pinned against the schema for the same reason. All twelve of them: a statement
+// that names a table which postgres_scheduler_schema.sql does not create fails at run time only.
 TEST(QueueNames, TableNamesMatchTheSchema) {
   EXPECT_EQ("ARCHIVE_ACTIVE_QUEUE", cta::schedulerdb::queueTable(QueueUseCase::Archive, QueueStage::Active));
   EXPECT_EQ("ARCHIVE_PENDING_QUEUE", cta::schedulerdb::queueTable(QueueUseCase::Archive, QueueStage::Pending));
   EXPECT_EQ("ARCHIVE_FAILED_QUEUE", cta::schedulerdb::queueTable(QueueUseCase::Archive, QueueStage::Failed));
+  EXPECT_EQ("RETRIEVE_ACTIVE_QUEUE", cta::schedulerdb::queueTable(QueueUseCase::Retrieve, QueueStage::Active));
+  EXPECT_EQ("RETRIEVE_PENDING_QUEUE", cta::schedulerdb::queueTable(QueueUseCase::Retrieve, QueueStage::Pending));
   EXPECT_EQ("RETRIEVE_FAILED_QUEUE", cta::schedulerdb::queueTable(QueueUseCase::Retrieve, QueueStage::Failed));
+  EXPECT_EQ("REPACK_ARCHIVE_ACTIVE_QUEUE",
+            cta::schedulerdb::queueTable(QueueUseCase::RepackArchive, QueueStage::Active));
+  EXPECT_EQ("REPACK_ARCHIVE_PENDING_QUEUE",
+            cta::schedulerdb::queueTable(QueueUseCase::RepackArchive, QueueStage::Pending));
   EXPECT_EQ("REPACK_ARCHIVE_FAILED_QUEUE",
             cta::schedulerdb::queueTable(QueueUseCase::RepackArchive, QueueStage::Failed));
+  EXPECT_EQ("REPACK_RETRIEVE_ACTIVE_QUEUE",
+            cta::schedulerdb::queueTable(QueueUseCase::RepackRetrieve, QueueStage::Active));
   EXPECT_EQ("REPACK_RETRIEVE_PENDING_QUEUE",
             cta::schedulerdb::queueTable(QueueUseCase::RepackRetrieve, QueueStage::Pending));
+  EXPECT_EQ("REPACK_RETRIEVE_FAILED_QUEUE",
+            cta::schedulerdb::queueTable(QueueUseCase::RepackRetrieve, QueueStage::Failed));
+}
+
+// The dead-mount and reporting statements concatenate the prefix with an "ACTIVE_QUEUE" or a
+// "PENDING_QUEUE" literal of their own. The prefix must therefore carry the separator, and
+// nothing else.
+TEST(QueueNames, PrefixAndLiteralSuffixBuildTheSchemaTables) {
+  for (const auto useCase : kAllUseCases) {
+    const std::string prefix = cta::schedulerdb::queuePrefix(useCase);
+    EXPECT_EQ(cta::schedulerdb::queueTable(useCase, QueueStage::Active), prefix + "ACTIVE_QUEUE");
+    EXPECT_EQ(cta::schedulerdb::queueTable(useCase, QueueStage::Pending), prefix + "PENDING_QUEUE");
+    EXPECT_EQ(cta::schedulerdb::queueTable(useCase, QueueStage::Failed), prefix + "FAILED_QUEUE");
+  }
 }
 
 // No mount owns a failed queue, so asking for its heartbeat is a bug, not a wrong string.

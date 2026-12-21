@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-// Dead-mount garbage collection: the catalogue-reconciled rescue of orphaned archive jobs
+// Dead-mount garbage collection: the catalogue-reconciled recovery of orphaned archive jobs
 // (complete-or-requeue, VID correction, under-lock revalidation), retrieve and pending-queue
 // cleanup, the batch outcomes' committed-progress accounting, and heartbeat retirement. See
 // docs/content/dev/internals/shared-state/scheduler-db/postgresql/garbage-collection.md.
@@ -49,13 +49,11 @@ void insertUserArchiveActiveJob(cta::rdbms::Conn& conn,
   stmt.executeNonQuery();
 }
 
-// The tape write of this job of a dead mount reached the catalogue. The rescue must replay
+// The tape write of this job of a dead mount reached the catalogue. The recovery must replay
 // its completion, to AJS_ToReportToUserForSuccess, where the EOS reporter finds it. It must
 // not requeue the job for a second tape write, which the catalogue refuses. The test calls
-// the transactional part, rescueOrphanedArchiveJobs(), with the answer of the catalogue. The
-// catalogue query itself is one batched getArchiveFilesItor() call, and the dummy catalogue
-// has no answer for it.
-TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeuesTheRest) {
+// the transactional part, recoverOrphanedArchiveJobs(), with the answer of the catalogue.
+TEST_P(RelationalDBTest, archiveDeadMountRecoveryCompletesCataloguedCopyAndRequeuesTheRest) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -82,7 +80,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   // The catalogue confirms jobCatalogued only. Every other candidate returns to the queue.
   // There is no third bucket, so no row stays in the active queue.
   const auto outcome =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
+    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobCatalogued}, {}, false}, lc);
   ASSERT_EQ(2u, outcome.selected);
   ASSERT_EQ(2u, outcome.committed);  // one requeued + one completion replayed
   ASSERT_FALSE(outcome.deferred);
@@ -118,10 +116,9 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   }
 }
 
-// The dummy catalogue here throws NotImplementedException for a tape-file query. With such a
-// backend, the dead-mount GC uses the plain requeue. That backend holds no copy, so the
-// rescue protects nothing.
-TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) {
+// The catalogue of the fixture holds no copy, so the whole page returns to the queue. This is
+// the path of a mount that died before its first tape write.
+TEST_P(RelationalDBTest, archiveDeadMountGcWithNoCataloguedCopyRequeuesThePage) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -217,7 +214,7 @@ TEST_P(RelationalDBTest, archiveDeadMountGcDrainsFullThenShortThenEmptyBatch) {
 // it for a new transfer. The replayed copy therefore parks at
 // AJS_WaitReplicasBeforeReportingSuccessToDisk, where the bookkeeping of a live session also
 // leaves it. The settlement of the sibling then completes the group.
-TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSiblingSettles) {
+TEST_P(RelationalDBTest, archiveDeadMountRecoveryParksConfirmedMultiCopyUntilSiblingSettles) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -255,7 +252,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(2u, identities.size());
   const auto outcome =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
+    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobCatalogued}, {}, false}, lc);
   ASSERT_EQ(2u, outcome.selected);
   ASSERT_GT(outcome.committed, 0u);  // the park and the requeue both committed
   ASSERT_FALSE(outcome.deferred);
@@ -284,7 +281,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
 // A confirmed repack copy replays through updateRepackJobSuccess(). A single-copy repack job
 // settles at ReadyForDeletion, so the repack success sweep collects it and counts it for the
 // request. There is no second tape write.
-TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
+TEST_P(RelationalDBTest, repackArchiveDeadMountRecoveryReplaysCataloguedCopy) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -322,7 +319,8 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
 
   const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
   ASSERT_EQ(1u, identities.size());
-  const auto outcome = db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, true, lc);
+  const auto outcome =
+    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, {}, true}, lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_GT(outcome.committed, 0u);
   ASSERT_FALSE(outcome.deferred);
@@ -335,10 +333,10 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
 }
 
-// The catalogue holds this copy on a tape that is not the target of the row. The rescue
+// The catalogue holds this copy on a tape that is not the target of the row. The recovery
 // writes the real tape in the VID of the row before the completion. The success sweep groups
 // the archived counts and bytes by that VID, so it counts the real destination.
-TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedTape) {
+TEST_P(RelationalDBTest, repackArchiveDeadMountRecoveryCorrectsVidToTheCataloguedTape) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -381,7 +379,7 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedT
     {jobId, "V-ORPHAN-RPK-REAL"}
   };
   const auto outcome =
-    db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, vidCorrections, true, lc);
+    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, vidCorrections, true}, lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_GT(outcome.committed, 0u);
   ASSERT_FALSE(outcome.deferred);
@@ -743,10 +741,10 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
 }
 
 // A confirmed job can change between the catalogue read and the lock. A mount can requeue it
-// and dispatch it again, on another tape. The rescue must not settle such a job with the old
+// and dispatch it again, on another tape. The recovery must not settle such a job with the old
 // result. The check under the lock reads the first VID, so it leaves out a row with another
 // VID.
-TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
+TEST_P(RelationalDBTest, archiveDeadMountRecoverySkipsRedispatchedConfirmedJob) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -769,8 +767,8 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
     stmt.bindUint64(":J", jobId);
     stmt.executeNonQuery();
   }
-  // Rescue still believes the job is confirmed-catalogued. Revalidation must drop it.
-  db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, false, lc);
+  // The recovery still believes the job is confirmed-catalogued. Revalidation must drop it.
+  db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, {}, false}, lc);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :J");
@@ -784,7 +782,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
 // Variant of the above: the re-dispatch moved the job onto a DIFFERENT (live) mount. The under-lock
 // revalidation's MOUNT_ID check drops it (as does the single-copy replay's own mount guard), so the
 // stale confirmation never settles the live attempt.
-TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsConfirmedJobOnAnotherMount) {
+TEST_P(RelationalDBTest, archiveDeadMountRecoverySkipsConfirmedJobOnAnotherMount) {
   using namespace cta;
 
   auto logger = makeLogger();
@@ -808,7 +806,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsConfirmedJobOnAnotherMount) 
     stmt.bindUint64(":J", jobId);
     stmt.executeNonQuery();
   }
-  db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, false, lc);
+  db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, {}, false}, lc);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :J");

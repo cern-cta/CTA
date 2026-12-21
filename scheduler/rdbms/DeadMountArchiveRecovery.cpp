@@ -3,49 +3,41 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "scheduler/rdbms/DeadMountArchiveRescue.hpp"
+#include "scheduler/rdbms/DeadMountArchiveRecovery.hpp"
 
 #include "common/exception/Exception.hpp"
 #include "common/semconv/Attributes.hpp"
 #include "common/semconv/Logging.hpp"
 #include "scheduler/rdbms/postgres/ArchiveJobQueue.hpp"
+#include "scheduler/rdbms/postgres/CommonQueueUtils.hpp"
+#include "scheduler/rdbms/postgres/QueueNames.hpp"
 
 namespace cta::schedulerdb {
 
-DeadMountArchiveRescue::DeadMountArchiveRescue(rdbms::ConnPool& connPool,
-                                               const std::vector<uint64_t>& deadMountIds,
-                                               std::string mountIdsArray,
-                                               const std::vector<RelationalDB::OrphanedArchiveJobIdentity>& candidates,
-                                               const std::set<uint64_t>& confirmedJobIds,
-                                               const std::map<uint64_t, std::string>& vidCorrections,
-                                               bool isRepack,
-                                               std::string queueTypePrefix)
+DeadMountArchiveRecovery::DeadMountArchiveRecovery(rdbms::ConnPool& connPool,
+                                                   const RelationalDB::OrphanedArchiveJobPage& page)
     : m_connPool(connPool),
-      m_deadMountIds(deadMountIds),
-      m_mountIdsArray(std::move(mountIdsArray)),
-      m_candidates(candidates),
-      m_confirmedJobIds(confirmedJobIds),
-      m_vidCorrections(vidCorrections),
-      m_isRepack(isRepack),
-      m_queueTypePrefix(std::move(queueTypePrefix)),
-      m_transferStatus(isRepack ? ArchiveJobStatus::AJS_ToTransferForRepack : ArchiveJobStatus::AJS_ToTransferForUser) {
-}
+      m_page(page),
+      m_mountIdsArray(postgres::joinMountIds(page.deadMountIds)),
+      m_queueTypePrefix(queuePrefix(page.isRepack ? QueueUseCase::RepackArchive : QueueUseCase::Archive)),
+      m_transferStatus(page.isRepack ? ArchiveJobStatus::AJS_ToTransferForRepack :
+                                       ArchiveJobStatus::AJS_ToTransferForUser) {}
 
-void DeadMountArchiveRescue::appendId(std::string& list, uint64_t jobId) {
+void DeadMountArchiveRecovery::appendId(std::string& list, uint64_t jobId) {
   if (!list.empty()) {
     list += ",";
   }
   list += std::to_string(jobId);
 }
 
-RunOutcome DeadMountArchiveRescue::run(log::LogContext& lc) {
+RunOutcome DeadMountArchiveRecovery::run(log::LogContext& lc) {
   RunOutcome outcome;
-  if (m_deadMountIds.empty() || m_candidates.empty()) {
+  if (m_page.deadMountIds.empty() || m_page.candidates.empty()) {
     return outcome;
   }
   // A non-empty page was attempted: selected is never 0 here, so the caller cannot retire the
   // mount's heartbeat while jobs may remain. committed stays 0 unless the transaction commits.
-  outcome.selected = m_candidates.size();
+  outcome.selected = m_page.candidates.size();
   partitionCandidates();
   Transaction txn(m_connPool, lc);
   txn.takeNamedLock(m_queueTypePrefix + "handleInactiveMountActiveQueues");
@@ -56,19 +48,19 @@ RunOutcome DeadMountArchiveRescue::run(log::LogContext& lc) {
     applyVidCorrections(txn);
     const uint64_t nrequeued = requeueUnconfirmed(txn);
     const uint64_t ncompleted = replayCompletions(txn);
-    txn.setRowCountForTelemetry(m_candidates.size());
+    txn.setRowCountForTelemetry(m_page.candidates.size());
     txn.commit();
     outcome.committed = nrequeued + ncompleted;
     cta::log::ScopedParamContainer(lc)
-      .add("ncandidates", m_candidates.size())
+      .add("ncandidates", m_page.candidates.size())
       .add("nrows_requeued", nrequeued)
       .add("nrows_completed", ncompleted)
       .add("queueTypePrefix", m_queueTypePrefix)
-      .log(cta::log::INFO, "In DeadMountArchiveRescue::run(): requeued and/or completed orphaned archive jobs.");
+      .log(cta::log::INFO, "In DeadMountArchiveRecovery::run(): requeued and/or completed orphaned archive jobs.");
   } catch (exception::Exception& ex) {
     log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
-      .log(log::ERROR, "In DeadMountArchiveRescue::run(): failed to rescue orphaned archive jobs.");
+      .log(log::ERROR, "In DeadMountArchiveRecovery::run(): failed to recover orphaned archive jobs.");
     txn.abort();
     // Nothing committed on rollback: deferred keeps the heartbeat and leaves the page for next cycle.
     outcome.deferred = true;
@@ -76,15 +68,15 @@ RunOutcome DeadMountArchiveRescue::run(log::LogContext& lc) {
   return outcome;
 }
 
-void DeadMountArchiveRescue::partitionCandidates() {
+void DeadMountArchiveRecovery::partitionCandidates() {
   // Sort the candidates in memory, and use only the candidates that went to the catalogue. A
   // new scan here could requeue a copy that the catalogue never saw. Every candidate ends in
   // one of the two groups, and none waits for an operator. The answer of the catalogue is
   // sometimes out of date at lock time. Each group therefore takes only the rows that the code
   // checks again under the lock (docs: pgsched garbage-collection.md, catalogue
   // reconciliation).
-  for (const auto& candidate : m_candidates) {
-    if (m_confirmedJobIds.count(candidate.jobId) != 0) {
+  for (const auto& candidate : m_page.candidates) {
+    if (m_page.confirmedJobIds.count(candidate.jobId) != 0) {
       m_confirmedJobVids.emplace_back(candidate.jobId, candidate.vid);
     } else {
       appendId(m_requeueCandidateIdList, candidate.jobId);
@@ -93,29 +85,29 @@ void DeadMountArchiveRescue::partitionCandidates() {
   // Multi-copy candidates whose group this transaction touches in one of the two buckets. The
   // problem case is a requeued sibling and a replayed sibling of one group. A single-copy job,
   // user or repack, takes no group lock, so it needs no lock here.
-  for (const auto& candidate : m_candidates) {
+  for (const auto& candidate : m_page.candidates) {
     if (candidate.requestJobCount > 1) {
       m_groupLockJobIds.emplace_back(std::to_string(candidate.jobId));
     }
   }
 }
 
-void DeadMountArchiveRescue::preLockTouchedGroups(Transaction& txn) {
+void DeadMountArchiveRecovery::preLockTouchedGroups(Transaction& txn) {
   // Lock the rows of every group in the canonical order, before any write to the two groups.
   // Without that lock, the requeue group can take a sibling with a higher id first. The replay
   // then asks for a sibling with a lower id. A live settlement uses the opposite order, and the
   // two deadlock. With the canonical order, the later requeue of each row and the group locks
   // of the replay take the same rows again at no cost. No settlement comes between them.
   if (!m_groupLockJobIds.empty()) {
-    if (m_isRepack) {
-      postgres::ArchiveJobQueueRow::lockOrphanRepackGroupsForRescue(txn, m_groupLockJobIds);
+    if (m_page.isRepack) {
+      postgres::ArchiveJobQueueRow::lockOrphanRepackGroupsForRecovery(txn, m_groupLockJobIds);
     } else {
-      postgres::ArchiveJobQueueRow::lockOrphanArchiveGroupsForRescue(txn, m_groupLockJobIds);
+      postgres::ArchiveJobQueueRow::lockOrphanArchiveGroupsForRecovery(txn, m_groupLockJobIds);
     }
   }
 }
 
-void DeadMountArchiveRescue::revalidateConfirmedUnderLock(Transaction& txn) {
+void DeadMountArchiveRecovery::revalidateConfirmedUnderLock(Transaction& txn) {
   // Check the confirmed jobs again under the lock, before any correction or replay. See the
   // note above the build of confirmedJobVids. A row is the same attempt under four conditions.
   // A dead mount owns it, its status is the transfer status, IS_REPORTING is false, and its VID
@@ -148,13 +140,15 @@ void DeadMountArchiveRescue::revalidateConfirmedUnderLock(Transaction& txn) {
   }
 }
 
-void DeadMountArchiveRescue::buildConfirmedBuckets() {
-  // The confirmed buckets hold the checked jobs only.
-  for (const auto& candidate : m_candidates) {
+void DeadMountArchiveRecovery::buildConfirmedBuckets() {
+  // The confirmed buckets hold the checked jobs only. Every repack job goes to the repack
+  // bucket, whatever its copy count: updateRepackJobSuccess() settles a repack group of one copy
+  // as well.
+  for (const auto& candidate : m_page.candidates) {
     if (m_revalidatedConfirmed.count(candidate.jobId) == 0) {
       continue;
     }
-    if (m_isRepack) {
+    if (m_page.isRepack) {
       m_confirmedRepack.emplace_back(std::to_string(candidate.jobId));
     } else if (candidate.requestJobCount > 1) {
       m_confirmedMultiCopy.emplace_back(std::to_string(candidate.jobId));
@@ -164,12 +158,12 @@ void DeadMountArchiveRescue::buildConfirmedBuckets() {
   }
 }
 
-void DeadMountArchiveRescue::applyVidCorrections(Transaction& txn) {
+void DeadMountArchiveRecovery::applyVidCorrections(Transaction& txn) {
   // Write the correct VID on a checked copy that the catalogue holds on another tape, before
   // the replay settles it. The success sweep groups the archived counts and bytes by the VID of
   // the row. Without this correction it counts a tape that never received the copy.
   std::vector<std::pair<uint64_t, std::string>> vidFixes;
-  for (const auto& [jobId, vid] : m_vidCorrections) {
+  for (const auto& [jobId, vid] : m_page.vidCorrections) {
     if (m_revalidatedConfirmed.count(jobId) != 0) {
       vidFixes.emplace_back(jobId, vid);
     }
@@ -198,7 +192,7 @@ void DeadMountArchiveRescue::applyVidCorrections(Transaction& txn) {
   }
 }
 
-uint64_t DeadMountArchiveRescue::requeueUnconfirmed(Transaction& txn) {
+uint64_t DeadMountArchiveRecovery::requeueUnconfirmed(Transaction& txn) {
   // The requeue group selects the rows by id again, and checks the mount, the status and
   // IS_REPORTING under FOR UPDATE SKIP LOCKED. A row that changed, or that another session
   // holds, leaves the group. A later pass reads it again, and no row returns to the queue
@@ -233,18 +227,20 @@ uint64_t DeadMountArchiveRescue::requeueUnconfirmed(Transaction& txn) {
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbSelectInactiveMountInActiveQueue);
     if (!revalidatedRequeueIds.empty()) {
       nrequeued =
-        postgres::ArchiveJobQueueRow::requeueJobBatch(txn, m_transferStatus, revalidatedRequeueIds, m_isRepack);
+        postgres::ArchiveJobQueueRow::requeueJobBatch(txn, m_transferStatus, revalidatedRequeueIds, m_page.isRepack);
     }
   }
   return nrequeued;
 }
 
-uint64_t DeadMountArchiveRescue::replayCompletions(Transaction& txn) {
+uint64_t DeadMountArchiveRecovery::replayCompletions(Transaction& txn) {
   // The completion replays. A single-copy job changes in place, and the statement checks the
-  // mount and the status itself. A multi-copy job and a repack job go through the settlement
-  // functions. The locks of their groups are already taken above, in the canonical order, so
-  // these calls take them again at no cost. The guards in those functions make a replay of a
-  // settled group do nothing, and a row that changed no longer matches.
+  // mount and the status itself. That bucket holds user jobs only, because
+  // buildConfirmedBuckets() sends every repack job to the repack bucket. The statement therefore
+  // names the user table and the user status. A multi-copy job and a repack job go through the
+  // settlement functions. The locks of their groups are already taken above, in the canonical
+  // order, so these calls take them again at no cost. The guards in those functions make a
+  // replay of a settled group do nothing, and a row that changed no longer matches.
   uint64_t ncompleted = 0;
   if (!m_confirmedSingleCopyIdList.empty()) {
     std::string sql = R"SQL(
