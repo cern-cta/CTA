@@ -21,7 +21,7 @@ public:
   void waitUntilTapeLoaded(std::chrono::milliseconds, bool) override;
   MediaState refreshDevice() override;
 
-  void unloadTape() override { m_drive.unloadTape(); }
+  void unloadTape() override;
 
   void writeBlock(const void* data, size_t count) override { loadedDrive().writeBlock(data, count); }
 
@@ -80,7 +80,7 @@ public:
   compressionStats getCompression() override;
 
   /// Reset compression accounting without changing the per-mount counters.
-  void clearCompressionStats() override { m_reset = loadedDrive().transfers(); }
+  void clearCompressionStats() override { m_transfersAtLastReset = loadedDrive().transfers(); }
 
   // Match hardware log-page keys; report current-session bytes, or zero without an open session.
   std::map<std::string, uint64_t> getTapeWriteErrors() override;
@@ -145,7 +145,7 @@ private:
 
   vtl::VirtualDrive m_drive;
   // Snapshot at the last compression reset. Flush reports use the difference, while mount totals keep accumulating.
-  vtl::VirtualDrive::Transfers m_reset;
+  vtl::VirtualDrive::Transfers m_transfersAtLastReset;
   lbpToUse m_lbpToUse = lbpToUse::disabled;
 };
 

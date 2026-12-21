@@ -213,10 +213,14 @@ TEST_F(VirtualDriveTest, FailedSaveKeepsTapeLoadedForRetry) {
   VirtualDriveAdapter drive(m_drive, m_lib, m_baseDir);
   drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
   drive.writeBlock("payload", 7);
+  drive.clearCompressionStats();
+
   // A directory at the temporary output path makes saving fail even when running as root.
   fs::create_directory(driveDir() / "ST0001.tape.tmp");
   EXPECT_THROW(drive.unloadTape(), cta::exception::Exception);
   EXPECT_TRUE(drive.hasTapeInPlace());
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  EXPECT_EQ(0u, drive.getCompression().toTape);
 
   fs::remove(driveDir() / "ST0001.tape.tmp");
   EXPECT_NO_THROW(drive.unloadTape());
@@ -663,6 +667,7 @@ TEST_F(VirtualDriveTest, CompressionStatsCountTransfersSinceReset) {
   EXPECT_EQ(7u, stats.toTape);
   EXPECT_EQ(0u, stats.fromTape);
   EXPECT_EQ(0u, stats.toHost);
+  drive.clearCompressionStats();
   drive.unloadTape();
   remountTape("ST0001");
 

@@ -39,8 +39,8 @@ public:
 
   bool hasSession() const { return m_session.has_value(); }
 
-  /// Open the loaded cartridge. Return false if the same cartridge is already open.
-  bool openTape();
+  /// Open the loaded cartridge, preserving the session if it is already open.
+  void openTape();
 
   Transfers transfers() { return session().m_transfers; }
 

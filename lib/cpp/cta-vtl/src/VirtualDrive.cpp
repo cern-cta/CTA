@@ -51,7 +51,7 @@ CartridgeState VirtualDrive::cartridgeState() const {
   return CartridgeState::Empty;
 }
 
-bool VirtualDrive::openTape() {
+void VirtualDrive::openTape() {
   const auto tapeFile = findMountedTape(m_layout.driveDirectory(m_driveName));
   if (tapeFile.empty() || !std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
     throw CartridgeNotReady("No virtual tape loaded in drive " + m_driveName);
@@ -63,7 +63,7 @@ bool VirtualDrive::openTape() {
       throw CartridgeNotReady("Virtual drive " + m_driveName
                               + " has a different cartridge open: " + m_session->m_path.string());
     }
-    return false;
+    return;
   }
 
   const auto& info = infoForVid(tapeFile.stem().string());
@@ -71,7 +71,6 @@ bool VirtualDrive::openTape() {
   m_session = VirtualTapeSession {.m_path = tapeFile,
                                   .m_tape = loadTape(tapeFile, info.capacity_bytes),
                                   .m_simulation = info.simulation};
-  return true;
 }
 
 VirtualDrive::VirtualTapeSession& VirtualDrive::session() {
