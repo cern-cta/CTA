@@ -17,3 +17,10 @@
         echo "Destination registry credentials are not configured"
         exit 1
       fi
+
+  require-stable-publication:
+    - |
+      if [[ "${STABLE_PUBLISHED_CTA_IMAGE_TAG:-}" != "${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}" ]]; then
+        echo "Public releases require successful stable publication of $CTA_IMAGE_TAG."
+        exit 1
+      fi

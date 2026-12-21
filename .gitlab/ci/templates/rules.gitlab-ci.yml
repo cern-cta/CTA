@@ -65,12 +65,12 @@ spec:
 
   # Valgrind only runs during the unit tests, so we can still run the system tests automatically.
   manual-with-sanitizers:
-    if: &with-sanitizers '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
+    if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
     when: manual
     allow_failure: true
 
   skip-with-sanitizers:
-    if: *with-sanitizers
+    if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
     when: never
 
   # Tags and releases

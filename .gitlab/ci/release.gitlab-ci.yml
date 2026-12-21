@@ -216,11 +216,7 @@ publish-images-public:
     DEST_REGISTRY_USERNAME: $DOCKER_PUBLIC_LOGIN_USERNAME
     DEST_REGISTRY_PASSWORD: $DOCKER_PUBLIC_LOGIN_PASSWORD
   before_script:
-    - &require-stable-publication |
-      if [[ "${STABLE_PUBLISHED_CTA_IMAGE_TAG:-}" != "${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}" ]]; then
-        echo "Public releases require successful stable publication of $CTA_IMAGE_TAG."
-        exit 1
-      fi
+    - !reference [.scripts, require-stable-publication]
     - |
       if [[ "${CTA_BUILD_WITH_ORACLE:-}" != "false" ]]; then
         echo "Oracle-enabled images cannot be published publicly."
@@ -303,5 +299,5 @@ publish-python-public:
     UV_PUBLISH_USERNAME: $PYPI_PUBLIC_LOGIN_USERNAME
     UV_PUBLISH_PASSWORD: $PYPI_PUBLIC_LOGIN_PASSWORD
   before_script:
-    - *require-stable-publication
+    - !reference [.scripts, require-stable-publication]
     - !reference [.publish-python, before_script]

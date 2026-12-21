@@ -75,10 +75,10 @@
     - "**/*.rs"
 
   rust-manifests:
-    - &cargo-manifest "**/Cargo.toml"
+    - "**/Cargo.toml"
 
   rust-dependencies:
-    - *cargo-manifest
+    - "**/Cargo.toml"
     - "**/Cargo.lock"
 
   rust-build-config:
