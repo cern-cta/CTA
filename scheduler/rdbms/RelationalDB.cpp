@@ -2807,13 +2807,9 @@ void RelationalDB::lookupCataloguedOrphanCopies(std::vector<OrphanedArchiveJobId
       if (static_cast<uint32_t>(tapeFile.copyNb) != candidate.copyNb) {
         continue;
       }
-      // The catalogue holds COPY_NB. For repack, a copy on the source tape means that the
-      // replacement write never committed, so the job returns to the queue. Every other tape means
-      // that copy N is on tape, so the code confirms the job. For a tape other than the target of
-      // this mount, the code records the real VID, so that the completion counts the real tape. A
-      // user archive has no source tape. The catalogue holds UNIQUE(ARCHIVE_FILE_ID, COPY_NB), and
-      // the code reconciles before it requeues, so such a copy is only ever on its own VID and
-      // always confirms.
+      // A user archive has no source tape, so the first branch is repack only. The catalogue
+      // holds UNIQUE(ARCHIVE_FILE_ID, COPY_NB), and this code reconciles before it requeues, so
+      // such a copy is only ever on its own VID and always confirms.
       if (!candidate.sourceVid.empty() && tapeFile.vid == candidate.sourceVid) {
         log::ScopedParamContainer(lc)
           .add("jobId", candidate.jobId)
@@ -2844,13 +2840,10 @@ void RelationalDB::lookupCataloguedOrphanCopies(std::vector<OrphanedArchiveJobId
     // archive file exists but COPY_NB absent -> the write never happened -> requeue.
   }
 
-  // A batched check on the placement, for information only. A confirmed copy sometimes sits on
-  // a tape whose pool is not the destination pool of the job. An operator can edit the route
-  // between two attempts, or move the tape to another pool. The completion in place is a policy, and
-  // not a need. The catalogue can replace a copy, with a recycle log and a delete in the
-  // replacement transaction. A move of a copy that is already on tape needs a second tape write
-  // and recycles a good copy. The code therefore logs the difference for the operator, and
-  // writes nothing. A failure here must not defer the batch.
+  // One batched check on the placement, for information only. It logs a confirmed copy whose
+  // tape belongs to another pool than the destination of the job, and writes nothing (docs:
+  // pgsched garbage-collection.md, "The copy stays on its tape"). A failure here must not defer
+  // the batch.
   if (nconfirmed != 0) {
     try {
       std::set<std::string, std::less<>> vids;
