@@ -32,7 +32,7 @@ struct CatalogueConnectionOptions {
 std::unique_ptr<Catalogue>
 createCatalogue(const std::string& configPath, const CatalogueConnectionOptions& options, log::Logger& log);
 
-/// Read the connection string for display without opening the catalogue.
+/// Read the connection string without opening the catalogue.
 std::string getConnectionString(const std::string& configPath);
 
 /// Implemented by catalogue plugins to create independent catalogue instances.

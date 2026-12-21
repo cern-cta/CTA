@@ -3,6 +3,13 @@
 
 find_package(ZLIB REQUIRED)
 
+add_library(ctatapedpayload INTERFACE)
+target_link_libraries(ctatapedpayload INTERFACE
+  ctacommon
+  ctadisk
+  ctatapedfile
+  ZLIB::ZLIB)
+
 # Tracking is shared with drive cleanup; keeping it separate avoids a drive/session library cycle.
 add_library(ctatapedsessionstate
   TapeSessionTracker.cpp
@@ -45,7 +52,7 @@ target_link_libraries(ctatapedsession
   ctatapedfile
   ctatapedrao
   ctatelemetrytaped
-  ZLIB::ZLIB)
+  ctatapedpayload)
 
 add_library(ctatapedsessionunittests SHARED
   DriveSessionTest.cpp

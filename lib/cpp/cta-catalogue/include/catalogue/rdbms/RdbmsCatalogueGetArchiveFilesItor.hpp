@@ -52,11 +52,6 @@ public:
 
 private:
   /**
-   * Object representing the API to the CTA logging system.
-   */
-  log::Logger& m_log;
-
-  /**
    * The search criteria to be used when listing archive files.
    */
   TapeFileSearchCriteria m_searchCriteria;

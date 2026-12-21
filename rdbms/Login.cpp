@@ -207,9 +207,10 @@ Login Login::parsePostgresql(const std::string& connectionDetails) {
 }
 
 void Login::setPostgresqlConnectionString(const std::string& connectionDetails) {
+  // TODO: Mask passwords in PostgreSQL keyword/value strings and URI query parameters.
+  // Only the user:password@host form is masked today. Other forms can expose the password in cta-admin version.
   connectionString = Login::DbTypeAndConnectionDetails::postgresql + ":";
   if (!postgresqlHasPassword(connectionDetails)) {
-    // No password displayed so no need to hide it
     connectionString += connectionDetails;
   } else {
     cta::utils::Regex regex2("(postgresql://.*:)(.*)(@.*)");

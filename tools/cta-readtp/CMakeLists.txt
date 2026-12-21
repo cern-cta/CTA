@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-find_package(ZLIB REQUIRED)
-
 add_executable(cta-readtp
   src/ReadtpCmd.cpp
   src/ReadtpCmdMain.cpp
@@ -22,7 +20,7 @@ target_link_libraries(cta-readtp PRIVATE
   ctadisk
   cta-mediachanger-client
   ctacatalogue
-  ZLIB::ZLIB)
+  ctatapedpayload)
 
 add_manpage(cta-readtp)
 

@@ -9,7 +9,6 @@
 #include "common/exception/Exception.hpp"
 #include "common/exception/LostDatabaseConnection.hpp"
 #include "common/exception/UserError.hpp"
-#include "common/log/LogContext.hpp"
 
 namespace cta::catalogue {
 
@@ -60,8 +59,7 @@ RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(log::Logger
                                                                      rdbms::Conn&& conn,
                                                                      const TapeFileSearchCriteria& searchCriteria,
                                                                      const std::string& tempDiskFxidsTableName)
-    : m_log(log),
-      m_searchCriteria(searchCriteria),
+    : m_searchCriteria(searchCriteria),
       m_conn(std::move(conn)),
       m_archiveFileBuilder(log) {
   std::string sql = R"SQL(
@@ -176,10 +174,6 @@ RdbmsCatalogueGetArchiveFilesItor::RdbmsCatalogueGetArchiveFilesItor(log::Logger
   }
 
   m_rset = m_stmt.executeQuery();
-  {
-    log::LogContext lc(m_log);
-    lc.log(log::INFO, "RdbmsCatalogueGetArchiveFilesItor - immediately after m_stmt.executeQuery()");
-  }
 
   m_rsetIsEmpty = !m_rset.next();
   if (m_rsetIsEmpty) {
