@@ -59,35 +59,34 @@ sweep takes the whole group, and does not delete the source file of one copy.
 
 Retrieved files and bytes are counted from the completed retrieve rows; a user-provided file already in the disk buffer has no retrieve mount ID and contributes only to archive work. Archive totals come from the rows actually inserted into the archive queue.
 
-The change from retrieve to archive and its progress update commit in one transaction. The
-progress statement locks the tracking row `FOR NO KEY UPDATE`. The inserts into the child
-queues of the same transaction hold `FOR KEY SHARE` locks on that row, through their foreign
-keys. `FOR UPDATE` conflicts with those locks, and two workers on one repack request would
-deadlock.
+The change from retrieve to archive and its progress update commit in one transaction, so a
+crash leaves no job without its counts.
 
-When a copy of a multi-copy file fails for ever, the sweep takes the whole group. That group
-can hold a sibling copy that reached tape and the catalogue. A count of every moved row as a
-failure keeps the totals correct, but reports the wrong result. Each moved row therefore goes
-to the counter of its own result: a failure to the failure counters, a success to the archived
-counters. The counts for each tape go to the database in the same transaction, so they always
-agree with the total of the request.
+When one copy of a multi-copy file fails for ever, the whole group leaves the queue. That
+group can hold a copy that reached tape. Each row counts for its own result: a failure for the
+failure counters, a success for the archived counters. The counts for each destination tape
+commit with them, so they always agree with the total of the request.
 
-On the retrieve side, a failed recall stops one archive job *for each destination copy*. The
-expansion counted the archive total of the request in the same way, for each copy. The counter
-for the prevented requests therefore also counts each copy. A count for each file leaves a
-failed multi-copy recall below the total for ever.
+The counters work per archive copy, and not per file, because the expansion counts the archive
+total of a request per copy. A failed recall therefore counts one prevented archive job for
+each destination copy. With a count per file, a request with a failed multi-copy recall stays
+below its total for ever, and never completes.
 
 A per-file subrequest creation failure only increments the request's failure counters. Check `FAILED_TO_CREATE_ARCHIVE_REQ` when testing expansion, since the expansion call returns normally after recording it.
 
 ## Cancellation
 
-`cancelRepack` deletes the request's tracking row in any state, a running request included, and
-cascading foreign keys remove its rows from every repack queue table. A session still running then
-finds nothing to update, which is tolerated. Buffer files are left in place.
+`cancelRepack` deletes the tracking row of the request, in every state, also for a request that
+runs. The cascade of the foreign keys then removes the rows of that request from every repack
+queue table. A session that still runs finds no row to update, and its caller accepts that. The
+buffer files stay on disk.
 
-**A cancel can deadlock against a report sweep, and the code accepts that.** The two reach
-the same rows in opposite orders, so PostgreSQL ends one of them. Both recover. `cta-admin
-repack rm` is synchronous, so the operator sees the failure and runs the command again. A
-sweep that loses rolls back in full. The next cycle runs that sweep again. A fix needs a lock on
-every row of the request at every cancel. Even that lock is not complete. Jobs move between
-the queue tables while the lock takes them one by one.
+A cancel and a report routine can reach the same rows in opposite orders. PostgreSQL then ends
+one of the two with a deadlock error. The code accepts that, because both sides recover:
+
+- `cta-admin repack rm` is synchronous. The operator sees the error and runs the command again.
+- A report routine that loses rolls back in full, and the next cycle runs it again.
+
+To prevent the deadlock, a cancel must lock every row of the request, in the canonical order,
+before it deletes a row. That lock is expensive, and it does not cover every case. Jobs move
+between the queue tables while the lock takes them one table at a time.

@@ -101,10 +101,15 @@ The diagram shows typical table sizes (orange). The pending tables are by far th
 | Report could not be delivered after all report retries | FAILED table; operator tools can requeue it to PENDING. |
 | Drive or daemon died mid-session | Rows keep the dead `MOUNT_ID` until `cta-maintd` releases them; see [PostgreSQL Garbage Collection](garbage-collection.md). |
 
-`RETRIEVE_QUEUE_SUMMARY` decides if a tape needs a mount. It counts every pending row of a VID
-and ignores `MOUNT_ID`. A row can still hold a `MOUNT_ID`, and a summary that skipped such a
-row would hide a tape with work. The claim is the statement that uses `MOUNT_ID`: it takes the
-rows whose `MOUNT_ID` is `NULL` or its own.
+The two sides use `MOUNT_ID` differently. The archive claim takes the rows of its tape pool
+whose `MOUNT_ID` is `NULL` or its own. The column therefore sends a within-mount retry back to
+the mount that holds a tape of that pool.
+
+A retrieve queue is one tape, and a tape is in one drive at a time. The next mount of that VID
+is therefore the only retrier, and `MOUNT_ID` has no part in retrieve scheduling. The claim
+selects on `VID` and `STATUS`. `RETRIEVE_QUEUE_SUMMARY` counts every pending row of the VID,
+and a requeue leaves the column empty. On a retrieve row the column records which mount last
+held the job, and the dead-mount cleanup reads it on the active queue.
 
 ## Repack request statistics
 
