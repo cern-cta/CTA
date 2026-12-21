@@ -1559,30 +1559,35 @@ TEST_P(RelationalDBTest, repackFailureSweepCreditsEveryDestinationTapeOfTheSwept
     }
     // One settled group of three copies. Copy 1 failed on the tape it never reached. Copy 2 and
     // copy 3 are on two different destination tapes.
+    // One parameter name per row: the statement parser rejects a name that repeats.
     auto stmt = conn.createStmt(R"SQL(
       INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
         REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
         PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
         CREATION_TIME, SRC_URL, STORAGE_CLASS, VID
       ) VALUES
-      (:REQID, :AREQID, 3, :STATUS_FAILED, 'destCreditPool', 'mountPolicy', 1, 0, :AFID, :SIZE, 1,
-       500, 500, :SRC_URL, 'storageClass', :VID_FAILED),
-      (:REQID, :AREQID, 3, :STATUS_OK, 'destCreditPool', 'mountPolicy', 1, 0, :AFID, :SIZE, 2,
-       500, 500, :SRC_URL, 'storageClass', :VID_ONE),
-      (:REQID, :AREQID, 3, :STATUS_OK, 'destCreditPool', 'mountPolicy', 1, 0, :AFID, :SIZE, 3,
-       500, 500, :SRC_URL, 'storageClass', :VID_TWO)
+      (:REQID1, :AREQID1, 3, :STATUS_FAILED, 'destCreditPool', 'mountPolicy', 1, 0, :AFID1, :SIZE1, 1,
+       500, 500, :SRC_URL1, 'storageClass', :VID_FAILED),
+      (:REQID2, :AREQID2, 3, :STATUS_OK2, 'destCreditPool', 'mountPolicy', 1, 0, :AFID2, :SIZE2, 2,
+       500, 500, :SRC_URL2, 'storageClass', :VID_ONE),
+      (:REQID3, :AREQID3, 3, :STATUS_OK3, 'destCreditPool', 'mountPolicy', 1, 0, :AFID3, :SIZE3, 3,
+       500, 500, :SRC_URL3, 'storageClass', :VID_TWO)
     )SQL");
-    stmt.bindUint64(":REQID", reqId);
-    stmt.bindUint64(":AREQID", archiveFileId);
-    stmt.bindString(":STATUS_FAILED",
-                    cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForFailure));
-    stmt.bindString(":STATUS_OK", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
-    stmt.bindUint64(":AFID", archiveFileId);
-    stmt.bindUint64(":SIZE", sizeInBytes);
-    stmt.bindString(":SRC_URL", "root://disk/destcredit");
+    const std::string statusFailed = cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForFailure);
+    const std::string statusOk = cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess);
+    stmt.bindString(":STATUS_FAILED", statusFailed);
+    stmt.bindString(":STATUS_OK2", statusOk);
+    stmt.bindString(":STATUS_OK3", statusOk);
     stmt.bindString(":VID_FAILED", failedVid);
     stmt.bindString(":VID_ONE", destVidOne);
     stmt.bindString(":VID_TWO", destVidTwo);
+    for (const std::string& row : {std::string("1"), std::string("2"), std::string("3")}) {
+      stmt.bindUint64(":REQID" + row, reqId);
+      stmt.bindUint64(":AREQID" + row, archiveFileId);
+      stmt.bindUint64(":AFID" + row, archiveFileId);
+      stmt.bindUint64(":SIZE" + row, sizeInBytes);
+      stmt.bindString(":SRC_URL" + row, "root://disk/destcredit");
+    }
     stmt.executeNonQuery();
   }
 

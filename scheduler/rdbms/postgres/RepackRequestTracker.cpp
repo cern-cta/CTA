@@ -512,7 +512,13 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestsFailures(Transaction& txn
     const std::string idx = std::to_string(i);
 
     stmt.bindUint64(":REQID" + idx, update.reqId);
-    stmt.bindString(":DEST_VID" + idx, update.vid);
+    // bindString() refuses an empty string, and a row with no destination tape is the normal
+    // case here: every retrieve count, and every failed archive copy.
+    if (update.vid.empty()) {
+      stmt.bindString(":DEST_VID" + idx, std::nullopt);
+    } else {
+      stmt.bindString(":DEST_VID" + idx, update.vid);
+    }
     stmt.bindUint64(":FAILED_FILES" + idx, update.failedFiles);
     stmt.bindUint64(":FAILED_BYTES" + idx, update.failedBytes);
     stmt.bindUint64(":PREVENTED_ARCH_REQS" + idx, update.preventedArchiveReqs);
