@@ -1286,7 +1286,54 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
   // - Every lock uses SKIP LOCKED. Two reporters that each hold one copy of a file would
   //   otherwise deadlock. A skipped row moves later, and never earlier.
   std::string sql = R"SQL(
-    WITH single_copy_candidates AS (
+    WITH multi_failed_rows AS (
+        SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID, PRIORITY
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE
+        WHERE STATUS = :STATUS_FAILURE2::ARCHIVE_JOB_STATUS AND REQUEST_JOB_COUNT > 1
+    ),
+    multi_siblings_unlocked AS (
+        SELECT aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.REQUEST_JOB_COUNT
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
+        WHERE EXISTS (
+            SELECT 1 FROM multi_failed_rows mcf
+            WHERE mcf.ARCHIVE_FILE_ID = aj.ARCHIVE_FILE_ID
+              AND mcf.REPACK_REQUEST_ID = aj.REPACK_REQUEST_ID
+          )
+          AND aj.STATUS IN (:STATUS_SUCCESS::ARCHIVE_JOB_STATUS, :STATUS_FAILURE3::ARCHIVE_JOB_STATUS)
+    ),
+    multi_groups_eligible AS (
+        SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        FROM multi_siblings_unlocked
+        GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
+    ),
+    multi_groups_limited AS (
+        SELECT g.REPACK_REQUEST_ID, g.ARCHIVE_FILE_ID
+        FROM multi_groups_eligible g
+        JOIN multi_failed_rows mcf
+          ON mcf.REPACK_REQUEST_ID = g.REPACK_REQUEST_ID AND mcf.ARCHIVE_FILE_ID = g.ARCHIVE_FILE_ID
+        GROUP BY g.REPACK_REQUEST_ID, g.ARCHIVE_FILE_ID
+        ORDER BY MAX(mcf.PRIORITY) DESC, MIN(mcf.JOB_ID)
+        LIMIT :LIMIT2
+    ),
+    multi_siblings_locked AS (
+        SELECT aj.JOB_ID, aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.REQUEST_JOB_COUNT
+        FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
+        WHERE EXISTS (
+            SELECT 1 FROM multi_groups_limited g
+            WHERE g.ARCHIVE_FILE_ID = aj.ARCHIVE_FILE_ID
+              AND g.REPACK_REQUEST_ID = aj.REPACK_REQUEST_ID
+          )
+          AND aj.STATUS IN (:STATUS_SUCCESS2::ARCHIVE_JOB_STATUS, :STATUS_FAILURE4::ARCHIVE_JOB_STATUS)
+        FOR UPDATE SKIP LOCKED
+    ),
+    multi_groups_complete AS (
+        SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        FROM multi_siblings_locked
+        GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
+        HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
+    ),
+    single_copy_candidates AS (
         SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID
         FROM REPACK_ARCHIVE_ACTIVE_QUEUE
         WHERE STATUS = :STATUS_FAILURE::ARCHIVE_JOB_STATUS AND REQUEST_JOB_COUNT = 1
@@ -1294,59 +1341,12 @@ rdbms::Rset ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Trans
         LIMIT :LIMIT
         FOR UPDATE SKIP LOCKED
     ),
-    multi_copy_failed AS (
-        SELECT JOB_ID, REPACK_REQUEST_ID, ARCHIVE_FILE_ID, PRIORITY
-        FROM REPACK_ARCHIVE_ACTIVE_QUEUE
-        WHERE STATUS = :STATUS_FAILURE2::ARCHIVE_JOB_STATUS AND REQUEST_JOB_COUNT > 1
-    ),
-    unlocked_siblings AS (
-        SELECT aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.REQUEST_JOB_COUNT
-        FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
-        WHERE EXISTS (
-            SELECT 1 FROM multi_copy_failed mcf
-            WHERE mcf.ARCHIVE_FILE_ID = aj.ARCHIVE_FILE_ID
-              AND mcf.REPACK_REQUEST_ID = aj.REPACK_REQUEST_ID
-          )
-          AND aj.STATUS IN (:STATUS_SUCCESS::ARCHIVE_JOB_STATUS, :STATUS_FAILURE3::ARCHIVE_JOB_STATUS)
-    ),
-    eligible_multi_groups AS (
-        SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID
-        FROM unlocked_siblings
-        GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
-        HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
-    ),
-    limited_multi_groups AS (
-        SELECT g.REPACK_REQUEST_ID, g.ARCHIVE_FILE_ID
-        FROM eligible_multi_groups g
-        JOIN multi_copy_failed mcf
-          ON mcf.REPACK_REQUEST_ID = g.REPACK_REQUEST_ID AND mcf.ARCHIVE_FILE_ID = g.ARCHIVE_FILE_ID
-        GROUP BY g.REPACK_REQUEST_ID, g.ARCHIVE_FILE_ID
-        ORDER BY MAX(mcf.PRIORITY) DESC, MIN(mcf.JOB_ID)
-        LIMIT :LIMIT2
-    ),
-    locked_multi_siblings AS (
-        SELECT aj.JOB_ID, aj.REPACK_REQUEST_ID, aj.ARCHIVE_FILE_ID, aj.REQUEST_JOB_COUNT
-        FROM REPACK_ARCHIVE_ACTIVE_QUEUE aj
-        WHERE EXISTS (
-            SELECT 1 FROM limited_multi_groups g
-            WHERE g.ARCHIVE_FILE_ID = aj.ARCHIVE_FILE_ID
-              AND g.REPACK_REQUEST_ID = aj.REPACK_REQUEST_ID
-          )
-          AND aj.STATUS IN (:STATUS_SUCCESS2::ARCHIVE_JOB_STATUS, :STATUS_FAILURE4::ARCHIVE_JOB_STATUS)
-        FOR UPDATE SKIP LOCKED
-    ),
-    complete_multi_groups AS (
-        SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID
-        FROM locked_multi_siblings
-        GROUP BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID
-        HAVING COUNT(*) >= MAX(REQUEST_JOB_COUNT)
-    ),
     jobs_to_move AS (
         SELECT JOB_ID FROM single_copy_candidates
         UNION ALL
         SELECT ls.JOB_ID
-        FROM locked_multi_siblings ls
-        JOIN complete_multi_groups g
+        FROM multi_siblings_locked ls
+        JOIN multi_groups_complete g
           ON g.REPACK_REQUEST_ID = ls.REPACK_REQUEST_ID AND g.ARCHIVE_FILE_ID = ls.ARCHIVE_FILE_ID
     ),
     MOVED_ROWS AS (
