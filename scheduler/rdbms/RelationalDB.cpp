@@ -1569,6 +1569,58 @@ bool RelationalDB::deleteDiskFiles(const std::unordered_set<std::string>& jobSrc
   return success;
 }
 
+namespace {
+
+/// Counts the archive jobs of one reported batch on the repack report counter.
+void countArchiveSuccessReports(uint64_t jobs) {
+  cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
+    jobs,
+    {
+      {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess}
+  });
+}
+
+/// What applyRepackArchiveProgress() leaves for the caller to do after the commit.
+struct RepackProgressOutcome {
+  uint64_t updatedRequests = 0;
+  std::unordered_set<std::string> vidsToMarkDirty;
+  std::vector<std::string> bufferUrlsToDelete;
+};
+
+/// Writes the progress of the given repack requests. Collects the work that runs after the
+/// commit: the tapes to mark dirty, and the buffer directories of the requests that finished.
+///
+/// The Scheduler deleted the files from the catalogue before this point. The caller deletes the
+/// temporary file from the EOS disk and calls setTapeDirty() after its transaction commits.
+/// setTapeDirty() goes to another system and is not part of that transaction. A rollback does not
+/// undo it, and a second run of the caller does not repeat it correctly. A call before the
+/// commit would also hold the locks of the transaction for its duration. An exception for one
+/// VID would then roll back the progress of every other VID of the batch.
+RepackProgressOutcome
+applyRepackArchiveProgress(schedulerdb::Transaction& txn,
+                           const std::vector<schedulerdb::postgres::RepackRequestProgress>& updates,
+                           log::LogContext& lc) {
+  RepackProgressOutcome outcome;
+  auto vidrset = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsProgress(txn, updates);
+  while (vidrset.next()) {
+    std::string repackVid = vidrset.columnString("VID");
+    std::string repackBufferPath = vidrset.columnString("BUFFER_URL") + "/" + repackVid;
+    outcome.vidsToMarkDirty.insert(repackVid);
+    if (vidrset.columnBool("IS_COMPLETE_CHANGED")) {
+      outcome.bufferUrlsToDelete.push_back(repackBufferPath);
+      log::ScopedParamContainer(lc)
+        .add("repackBufferUrlToDelete", repackBufferPath)
+        .log(cta::log::DEBUG,
+             "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): the repack request finished, so its "
+             "buffer directory can go.");
+    }
+  }
+  outcome.updatedRequests = vidrset.getNbRowsRetrieved();
+  return outcome;
+}
+
+}  // namespace
+
 // Candidate for renaming in the future to e.g. processNextSuccessfulArchiveRepackReportBatch
 std::unique_ptr<SchedulerDatabase::RepackReportBatch>
 RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
@@ -1599,70 +1651,52 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
     }
     uint64_t nrows = batch_rset.getNbRowsRetrieved();
 
-    if (!jobIDs.empty()) {
-      auto count_rset = schedulerdb::postgres::ArchiveJobQueueRow::deleteSuccessfulRepackArchiveJobBatch(txn, jobIDs);
-      auto count = 0;
-      while (count_rset.next()) {
-        schedulerdb::postgres::RepackRequestProgress update;
-        update.reqId = count_rset.columnUint64("REPACK_REQUEST_ID");
-        update.vid = count_rset.columnString("VID");
-        update.archivedFiles = count_rset.columnUint64("ARCHIVED_COUNT");
-        update.archivedBytes = count_rset.columnUint64("ARCHIVED_BYTES");
-        count += update.archivedFiles;
-        log::ScopedParamContainer params(lc);
-        params.add("repackRequestId", update.reqId);
-        params.add("archivedFiles", update.archivedFiles);
-        params.add("archivedBytes", update.archivedBytes);
-        lc.log(
+    // No finished job in this batch, so there is no progress to write and no disk work either.
+    // The counter still takes the zero, which keeps its stream alive while the queue is quiet.
+    if (jobIDs.empty()) {
+      txn.setRowCountForTelemetry(nrows);
+      txn.commit();
+      countArchiveSuccessReports(jobIDs.size());
+      return ret;
+    }
+
+    auto count_rset = schedulerdb::postgres::ArchiveJobQueueRow::deleteSuccessfulRepackArchiveJobBatch(txn, jobIDs);
+    uint64_t count = 0;
+    while (count_rset.next()) {
+      schedulerdb::postgres::RepackRequestProgress update;
+      update.reqId = count_rset.columnUint64("REPACK_REQUEST_ID");
+      update.vid = count_rset.columnString("VID");
+      update.archivedFiles = count_rset.columnUint64("ARCHIVED_COUNT");
+      update.archivedBytes = count_rset.columnUint64("ARCHIVED_BYTES");
+      count += update.archivedFiles;
+      log::ScopedParamContainer(lc)
+        .add("repackRequestId", update.reqId)
+        .add("archivedFiles", update.archivedFiles)
+        .add("archivedBytes", update.archivedBytes)
+        .log(
           cta::log::INFO,
           "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Successfully deleted finished archive jobs.");
-        statUpdates.emplace_back(update);
-      }
-      timings.insertAndReset("deletedArchiveRepackJobs", t);
+      statUpdates.emplace_back(update);
+    }
+    timings.insertAndReset("deletedArchiveRepackJobs", t);
+    nrows += count;
 
-      if (!statUpdates.empty()) {
-        auto vidrset = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsProgress(txn, statUpdates);
-        while (vidrset.next()) {
-          // Get the repack request VID of the deleted files. The Scheduler deleted them from the
-          // catalogue before this point. The code below deletes the temporary file from the EOS disk and
-          // calls setTapeDirty() in the catalogue, after this transaction commits. setTapeDirty() goes
-          // to another system and is not part of this transaction. A rollback of this transaction does
-          // not undo it, and a retry of this function does not repeat it correctly. A call here, before
-          // the commit, also holds the locks of this transaction for the duration of that call. An
-          // exception for one VID would then roll back the progress of every other VID of the batch.
-          std::string repack_vid = vidrset.columnString("VID");
-          std::string repack_buffer_path = vidrset.columnString("BUFFER_URL") + "/" + repack_vid;
-          vidsToMarkDirty.insert(repack_vid);
-          bool isCompleteStatusChanged = vidrset.columnBool("IS_COMPLETE_CHANGED");
-          if (isCompleteStatusChanged) {
-            repackBufferUrlsToDelete.push_back(repack_buffer_path);
-            log::ScopedParamContainer(lc)
-              .add("isCompleteStatusChanged", isCompleteStatusChanged)
-              .add("repackBufferUrlsToDelete", repack_buffer_path)
-              .log(
-                cta::log::DEBUG,
-                "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): pushing back repackBufferUrlsToDelete.");
-          }
-        }
-        log::ScopedParamContainer params(lc);
-        params.add("updatedRepackRequests", vidrset.getNbRowsRetrieved());
-        nrows += count + vidrset.getNbRowsRetrieved();
-        lc.log(cta::log::INFO,
-               "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Updated Repack progress statistics.");
-      } else {
-        lc.log(
-          cta::log::INFO,
-          "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): No Repack progress statistics collected.");
-        nrows += count;
-      }
+    if (statUpdates.empty()) {
+      lc.log(cta::log::INFO,
+             "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): No Repack progress statistics collected.");
+    } else {
+      auto progress = applyRepackArchiveProgress(txn, statUpdates, lc);
+      vidsToMarkDirty = std::move(progress.vidsToMarkDirty);
+      repackBufferUrlsToDelete = std::move(progress.bufferUrlsToDelete);
+      nrows += progress.updatedRequests;
+      log::ScopedParamContainer(lc)
+        .add("updatedRepackRequests", progress.updatedRequests)
+        .log(cta::log::INFO,
+             "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): Updated Repack progress statistics.");
     }
     txn.setRowCountForTelemetry(nrows);
     txn.commit();
-    cta::telemetry::metrics::ctaSchedulerRepackReportCount->Add(
-      jobIDs.size(),
-      {
-        {cta::semconv::attr::kCtaRepackReportType, cta::semconv::attr::CtaRepackReportTypeValues::kArchiveSuccess}
-    });
+    countArchiveSuccessReports(jobIDs.size());
   } catch (exception::Exception& ex) {
     cta::log::ScopedParamContainer(lc)
       .add(semconv::log::exceptionMessage, ex.getMessageValue())
