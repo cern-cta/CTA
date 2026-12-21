@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "common/exception/Exception.hpp"
 #include "vtl/InMemoryTape.hpp"
 #include "vtl/VirtualLibraryConfig.hpp"
 #include "vtl/VirtualLibraryLayout.hpp"
@@ -16,6 +17,9 @@
 #include <string>
 
 namespace cta::vtl {
+
+/// The requested cartridge cannot be opened or there is no open cartridge session.
+CTA_GENERATE_EXCEPTION_CLASS(CartridgeNotReady);
 
 enum class CartridgeState { Empty, Loaded, Unloaded };
 

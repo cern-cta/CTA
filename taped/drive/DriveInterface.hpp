@@ -8,7 +8,6 @@
 #include "RaoTypes.hpp"
 #include "common/dataStructures/DriveInfo.hpp"
 #include "common/exception/Exception.hpp"
-#include "common/exception/MediaNotReady.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -22,7 +21,7 @@
 namespace cta::tape::drive {
 
 /// Media readiness could not be established; this alone does not imply an unusable drive after cleanup.
-using exception::MediaNotReady;
+CTA_GENERATE_EXCEPTION_CLASS(MediaNotReady);
 
 /// The selected drive does not support enterprise recommended access ordering.
 CTA_GENERATE_EXCEPTION_CLASS(DriveDoesNotSupportRAOException);

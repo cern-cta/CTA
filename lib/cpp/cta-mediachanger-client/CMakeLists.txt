@@ -15,7 +15,8 @@ add_library(cta-mediachanger-client SHARED
   src/RmcMarshal.cpp
   src/RmcMountMsgBody.cpp
   src/RmcProxy.cpp
-  src/RmcUnmountMsgBody.cpp)
+  src/RmcUnmountMsgBody.cpp
+  src/VirtualMediaChangerAdapter.cpp)
 
 add_public_headers(cta-mediachanger-client)
 set_property(TARGET cta-mediachanger-client PROPERTY SOVERSION "${CTA_SOVERSION}")

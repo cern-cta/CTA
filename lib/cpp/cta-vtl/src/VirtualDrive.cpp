@@ -7,7 +7,6 @@
 
 #include "VirtualTapeLookup.hpp"
 #include "common/exception/Exception.hpp"
-#include "common/exception/MediaNotReady.hpp"
 #include "common/exception/UserError.hpp"
 #include "runtime/config/ConfigLoader.hpp"
 
@@ -55,14 +54,14 @@ CartridgeState VirtualDrive::cartridgeState() const {
 bool VirtualDrive::openTape() {
   const auto tapeFile = findMountedTape(m_layout.driveDirectory(m_driveName));
   if (tapeFile.empty() || !std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
-    throw exception::MediaNotReady("No virtual tape loaded in drive " + m_driveName);
+    throw CartridgeNotReady("No virtual tape loaded in drive " + m_driveName);
   }
 
   // Cleanup may request readiness again; do not discard unsaved blocks.
   if (m_session) {
     if (m_session->m_path != tapeFile) {
-      throw exception::MediaNotReady("Virtual drive " + m_driveName
-                                     + " has a different cartridge open: " + m_session->m_path.string());
+      throw CartridgeNotReady("Virtual drive " + m_driveName
+                              + " has a different cartridge open: " + m_session->m_path.string());
     }
     return false;
   }
@@ -77,7 +76,7 @@ bool VirtualDrive::openTape() {
 
 VirtualDrive::VirtualTapeSession& VirtualDrive::session() {
   if (!m_session) {
-    throw exception::MediaNotReady("No virtual tape session open in drive " + m_driveName + "; call openTape first");
+    throw CartridgeNotReady("No virtual tape session open in drive " + m_driveName + "; call openTape first");
   }
   return *m_session;
 }

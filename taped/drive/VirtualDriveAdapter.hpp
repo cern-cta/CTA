@@ -21,44 +21,44 @@ public:
 
   void unloadTape() override { m_drive.unloadTape(); }
 
-  void writeBlock(const void* data, size_t count) override { m_drive.writeBlock(data, count); }
+  void writeBlock(const void* data, size_t count) override { loadedDrive().writeBlock(data, count); }
 
-  ssize_t readBlock(void* data, size_t count) override { return m_drive.readBlock(data, count); }
+  ssize_t readBlock(void* data, size_t count) override { return loadedDrive().readBlock(data, count); }
 
   void readExactBlock(void* data, size_t count, const std::string& ctx) override {
-    m_drive.readExactBlock(data, count, ctx);
+    loadedDrive().readExactBlock(data, count, ctx);
   }
 
-  void positionToLogicalObject(uint32_t block) override { m_drive.positionToLogicalObject(block); }
+  void positionToLogicalObject(uint32_t block) override { loadedDrive().positionToLogicalObject(block); }
 
   positionInfo getPositionInfo() override {
-    return {.currentPosition = m_drive.position(),
+    return {.currentPosition = loadedDrive().position(),
             .oldestDirtyObject = 0,
             .dirtyObjectsCount = 0,
             .dirtyBytesCount = 0};
   }
 
   physicalPositionInfo getPhysicalPositionInfo() override {
-    return {.wrap = static_cast<uint8_t>(m_drive.position()), .lpos = 0};
+    return {.wrap = static_cast<uint8_t>(loadedDrive().position()), .lpos = 0};
   }
 
-  void fastSpaceToEOM() override { m_drive.spaceToEOM(); }
+  void fastSpaceToEOM() override { loadedDrive().spaceToEOM(); }
 
-  void rewind() override { m_drive.rewind(); }
+  void rewind() override { loadedDrive().rewind(); }
 
-  void spaceToEOM() override { m_drive.spaceToEOM(); }
+  void spaceToEOM() override { loadedDrive().spaceToEOM(); }
 
-  void spaceFileMarksBackwards(size_t count) override { m_drive.spaceFileMarksBackwards(count); }
+  void spaceFileMarksBackwards(size_t count) override { loadedDrive().spaceFileMarksBackwards(count); }
 
-  void spaceFileMarksForward(size_t count) override { m_drive.spaceFileMarksForward(count); }
+  void spaceFileMarksForward(size_t count) override { loadedDrive().spaceFileMarksForward(count); }
 
-  void flush() override { m_drive.flush(); }
+  void flush() override { loadedDrive().flush(); }
 
-  void writeSyncFileMarks(size_t count) override { m_drive.writeFileMarks(count); }
+  void writeSyncFileMarks(size_t count) override { loadedDrive().writeFileMarks(count); }
 
-  void writeImmediateFileMarks(size_t count) override { m_drive.writeFileMarks(count); }
+  void writeImmediateFileMarks(size_t count) override { loadedDrive().writeFileMarks(count); }
 
-  void readFileMark(const std::string& ctx) override { m_drive.readFileMark(ctx); }
+  void readFileMark(const std::string& ctx) override { loadedDrive().readFileMark(ctx); }
 
   // Status and transfer statistics.
 
@@ -68,17 +68,17 @@ public:
 
   bool isWriteProtected() override { return false; }
 
-  bool isAtBOT() override { return m_drive.isAtBOT(); }
+  bool isAtBOT() override { return loadedDrive().isAtBOT(); }
 
-  bool isAtEOD() override { return m_drive.isAtEOD(); }
+  bool isAtEOD() override { return loadedDrive().isAtEOD(); }
 
-  bool isTapeBlank() override { return m_drive.isTapeBlank(); }
+  bool isTapeBlank() override { return loadedDrive().isTapeBlank(); }
 
   /// Report bytes transferred since the last reset; virtual tapes do not compress data.
   compressionStats getCompression() override;
 
   /// Reset compression accounting without changing the per-mount counters.
-  void clearCompressionStats() override { m_reset = m_drive.transfers(); }
+  void clearCompressionStats() override { m_reset = loadedDrive().transfers(); }
 
   // Match hardware log-page keys; report current-session bytes, or zero without an open session.
   std::map<std::string, uint64_t> getTapeWriteErrors() override;
@@ -138,6 +138,9 @@ public:
   void queryRAO(std::list<RaoBlockRange>& files, int) override { files.reverse(); }
 
 private:
+  /// Require an open session for tape I/O, positioning and transfer counters.
+  vtl::VirtualDrive& loadedDrive();
+
   vtl::VirtualDrive m_drive;
   vtl::VirtualDrive::Transfers m_reset;
   lbpToUse m_lbpToUse = lbpToUse::disabled;

@@ -8,9 +8,20 @@
 namespace cta::tape::drive {
 
 void VirtualDriveAdapter::waitUntilTapeLoaded(std::chrono::milliseconds, bool) {
-  if (m_drive.openTape()) {
-    m_reset = {};
+  try {
+    if (m_drive.openTape()) {
+      m_reset = {};
+    }
+  } catch (const vtl::CartridgeNotReady& ex) {
+    throw MediaNotReady(ex.getMessageValue());
   }
+}
+
+vtl::VirtualDrive& VirtualDriveAdapter::loadedDrive() {
+  if (!m_drive.hasSession()) {
+    throw MediaNotReady("No virtual tape session open; call waitUntilTapeLoaded first");
+  }
+  return m_drive;
 }
 
 MediaState VirtualDriveAdapter::refreshDevice() {
@@ -26,7 +37,7 @@ MediaState VirtualDriveAdapter::refreshDevice() {
 }
 
 compressionStats VirtualDriveAdapter::getCompression() {
-  const auto current = m_drive.transfers();
+  const auto current = loadedDrive().transfers();
   compressionStats stats;
   stats.fromHost = stats.toTape = current.written - m_reset.written;
   stats.fromTape = stats.toHost = current.read - m_reset.read;
