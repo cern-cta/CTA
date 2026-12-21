@@ -23,9 +23,19 @@ check-merge-train-duplicate:
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
-    MERGE_TRAIN_DOTENV: merge-train.env
+    GITLAB_JOB_TOKEN: $CI_JOB_TOKEN
+    GITLAB_READ_API_TOKEN: $MERGE_TRAIN_READ_API_TOKEN
   script:
-    - python3 ci/checks/merge_train_guard.py
+    - >-
+      python3 ci/checks/merge_train_guard.py
+      --gitlab-url "$CI_SERVER_URL"
+      --project-id "$CI_PROJECT_ID"
+      --pipeline-id "$CI_PIPELINE_ID"
+      --commit-sha "$CI_COMMIT_SHA"
+      --event-type "$CI_MERGE_REQUEST_EVENT_TYPE"
+      --mr-iid "$CI_MERGE_REQUEST_IID"
+      --target-branch="$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+      --dotenv merge-train.env
   artifacts:
     reports:
       dotenv: merge-train.env
@@ -44,7 +54,10 @@ prepare-cta-version:
     GIT_SUBMODULE_STRATEGY: none
   script:
     - CTA_MAJOR_VERSION=$(python3 scripts/build/cta_version.py major project.json)
-    - CTA_VERSION_BASE=$(python3 scripts/build/cta_version.py)
+    - >-
+      CTA_VERSION_BASE=$(python3 scripts/build/cta_version.py source
+      --pipeline-id "$CI_PIPELINE_ID"
+      --tag "${CI_COMMIT_TAG:-}")
     - version_args=("$CTA_VERSION_BASE" "$[[ inputs.platform ]]" "$[[ inputs.scheduler-type ]]" "$[[ inputs.catalogue-type ]]")
     - CTA_IMAGE_TAG=$(python3 scripts/build/cta_version.py image "${version_args[@]}")
     - CTA_PACKAGE_VERSION=$(python3 scripts/build/cta_version.py native "${version_args[@]}")

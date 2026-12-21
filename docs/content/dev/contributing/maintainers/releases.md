@@ -87,7 +87,8 @@ For logs and artifacts, see [Testing and CI](../../guides/testing/ci/index.md).
 
 ## Publish packages and images
 
-Publication follows this policy for each selected variant, including manually triggered variants:
+Debian 13 publishes only private images, automatically on tags and manually on branches.
+The following policy applies to EL9 and EL10, including manually triggered variants:
 
 | Job | Publication |
 | --- | --- |
@@ -103,7 +104,8 @@ Publication does not wait for all tests; review their results before manual prom
 Check publication jobs and their status notes on the release issue.
 
 `report-images-private` and `report-images-public` post a result for each image as soon as its publication job finishes.
-`report-release` covers internal, unstable and testing RPMs, private Python packages and stress tests.
+`report-release` covers internal, unstable and testing RPMs, and private Python packages.
+`report-stress-test` reports the stress test result.
 On final tags, `report-release-stable` also covers stable RPMs and public Python packages.
 Reporting failures do not fail publication.
 After retrying a job, rerun its reporter if it has already completed.

@@ -18,6 +18,8 @@ publish-rpms-internal:
       artifacts: true
     - build-cta
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, on-tag]
   image: $IMAGE_REPOSITORY_PUBLISH
   script:
@@ -63,6 +65,8 @@ publish-rpms-internal:
 publish-rpms-public-unstable:
   extends: .publish-rpms-public
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     # RC and final releases go to unstable by default.
     - if: '$CI_COMMIT_TAG =~ /^v[1-9][0-9]*\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(\.rc[1-9][0-9]*)?$/'
     - !reference [.rules, manual-on-tag]
@@ -72,6 +76,8 @@ publish-rpms-public-unstable:
 publish-rpms-public-testing:
   extends: .publish-rpms-public
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     # dev releases go to testing by default
     - if: '$CI_COMMIT_TAG =~ /\.dev[1-9][0-9]*$/'
     - !reference [.rules, manual-on-tag]
@@ -87,6 +93,8 @@ publish-rpms-public-stable:
     # Anything in stable must also be in unstable
     - publish-rpms-public-unstable
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, skip-prereleases]
     - !reference [.rules, manual-on-tag]
   variables:
@@ -153,15 +161,17 @@ publish-images-private:
     - job: prepare-cta-version
       artifacts: true
     - job: publish-rpms-internal
-      optional: true # Present on tags; branch publication does not publish RPMs.
+      optional: true # Only EL tag pipelines publish RPMs.
     - job: check-image-sizes
       artifacts: false
+      optional: true # Sanitizer builds skip the size check.
     - job: build-cta-images
       artifacts: false
       parallel:
         matrix:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, on-tag]
     - !reference [.rules, optional-manual]
   variables:
@@ -184,12 +194,15 @@ publish-images-public:
       artifacts: true
     - job: check-image-sizes
       artifacts: false
+      optional: true # Sanitizer builds skip the size check.
     - job: build-cta-images
       artifacts: false
       parallel:
         matrix:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, skip-oracle]
     - !reference [.rules, skip-prereleases]
     - !reference [.rules, on-tag]
@@ -258,10 +271,12 @@ publish-python-private:
     - job: prepare-cta-version
       artifacts: true
     - job: publish-rpms-internal
-      optional: true # Present on tags; branch publication does not publish RPMs.
+      optional: true # Only EL tag pipelines publish RPMs.
     - job: build-python
       artifacts: true
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, on-tag]
     - !reference [.rules, optional-manual]
   variables:
@@ -279,6 +294,8 @@ publish-python-public:
     - job: build-python
       artifacts: true
   rules:
+    - !reference [.rules, skip-non-default-pipelines]
+    - !reference [.rules, skip-debian]
     - !reference [.rules, skip-prereleases]
     - !reference [.rules, on-tag]
   variables:

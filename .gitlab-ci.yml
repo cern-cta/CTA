@@ -448,10 +448,10 @@ include:
     rules:
       - *default-pipeline
   - local: .gitlab/ci/release.gitlab-ci.yml
-    rules:
-      - *skip-debian
+    rules: &release-and-report
       - *skip-merge-train
       - *default-pipeline
+      - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES"'
     inputs:
       platform: $[[ inputs.platform ]]
   - local: .gitlab/ci/deploy.gitlab-ci.yml
@@ -465,10 +465,11 @@ include:
       - if: *maintenance-pipeline
     inputs:
       pipeline-type: $[[ inputs.pipeline-type ]]
+  # Reporting has various dependencies on the release stage
+  # To prevent breaking the pipeline, always ensure we include both files
+  # Exclusions happen at the job level instead of stage level
   - local: .gitlab/ci/report.gitlab-ci.yml
-    rules:
-      - *skip-merge-train
-      - *except-dependency-update-pipeline
+    rules: *release-and-report
   - local: .gitlab/ci/.post.gitlab-ci.yml
     rules:
       - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && "$[[ inputs.pipeline-type ]]" == "DEFAULT"'

@@ -42,6 +42,14 @@ The script names above are illustrative. Add any other dependencies needed by th
 
 - Define pipeline-wide settings in `spec.inputs` in `.gitlab-ci.yml`, with a description, type, and appropriate default. Provide `options` when valid values are limited.
 - Use [job inputs](https://docs.gitlab.com/ci/jobs/job_inputs/) for settings that users can change when starting or retrying an individual job.
+- CI scripts MUST receive all non-secret inputs through explicit command-line arguments, including GitLab metadata. Keep credentials out of command lines.
+  Document the credential environment variables in the script's `--help` and map the project's CI/CD variables to those names in the job's `variables` block.
+  For example, use `GITLAB_API_TOKEN: $CI_API_TOKEN` so renaming the project token only affects the job definition.
+- Pass artifact paths, configuration file paths and upstream job names as explicit command-line arguments.
+  Keep these values in the job definition so dependencies are visible alongside `needs` and `artifacts`.
+- Use the same argument names for shared inputs across scripts, such as `--gitlab-url` and `--project-id`.
+  Start `--help` with a brief explanation of what the script does and why.
+  Then describe the arguments, files read or written, and behaviour when optional inputs are missing.
 - Keep internal variables distinct from inputs. Define shared values centrally rather than repeating them across jobs.
 - Secrets MUST NOT appear in job definitions, logs, or artifacts. Supply them through GitLab CI/CD variables or the relevant secret store.
 - Choose `rules` for the pipeline sources and inputs the job supports. Jobs SHOULD run on success unless another behaviour is needed.
@@ -56,6 +64,7 @@ The script names above are illustrative. Add any other dependencies needed by th
 - Use declared requirements or version constraints for runtime installations, and explain non-obvious exceptions beside the job. Caching improves speed but does not control dependency versions.
 - Keep job definitions focused on invoking scripts. Extract complex logic into reusable scripts beside the relevant tooling.
 - Use separate YAML array entries for separate commands. Use block scalars for short conditional blocks or commands where they improve readability.
+- When invoking a script with multiple options, put one option per line in the order the script declares them.
 - Prefer long-form flags when the invoked tool supports them, so the job's intent is clear.
 
 ### Reports and artifacts

@@ -41,14 +41,12 @@ def version_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> VersionSo
 
 
 @pytest.mark.parametrize("tag", ["6.0.0", "6.0.0.dev1", "6.0.0.rc2"])
-def test_source_selection(version_source: VersionSource, monkeypatch: pytest.MonkeyPatch, tag: str) -> None:
+def test_source_selection(version_source: VersionSource, tag: str) -> None:
     version, git = version_source
     git("tag", "v" + tag)
     assert version["source_version"]() == "6.dev1"
-    monkeypatch.setenv("CI_PIPELINE_ID", "123")
-    assert version["source_version"]() == f"6.dev123.g{git('rev-parse', '--short=8', 'HEAD')}"
-    monkeypatch.setenv("CI_COMMIT_TAG", "v" + tag)
-    assert version["source_version"]() == tag
+    assert version["source_version"](pipeline_id="123") == f"6.dev123.g{git('rev-parse', '--short=8', 'HEAD')}"
+    assert version["source_version"](tag="v" + tag, pipeline_id="123") == tag
 
 
 @pytest.mark.parametrize("prepared", [False, True])
@@ -66,11 +64,9 @@ def test_release_checkout_validation(
     (tmp_path / "untracked").touch()
     with pytest.raises(ValueError, match="dirty checkout"):
         version["package_version"]()
-    monkeypatch.delenv("CI_COMMIT_TAG")
-    monkeypatch.delenv("CTA_VERSION_BASE", raising=False)
+    # A dirty tree only prevents release builds.
     assert version["source_version"]() == "6.dev1"
-    monkeypatch.setenv("CI_PIPELINE_ID", "123")
-    assert version["source_version"]() == f"6.dev123.g{git('rev-parse', '--short=8', 'HEAD')}"
+    assert version["source_version"](pipeline_id="123") == f"6.dev123.g{git('rev-parse', '--short=8', 'HEAD')}"
 
 
 @pytest.mark.parametrize(
