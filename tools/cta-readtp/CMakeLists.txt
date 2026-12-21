@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: 2015 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+find_package(ZLIB REQUIRED)
+
 add_executable(cta-readtp
   src/ReadtpCmd.cpp
   src/ReadtpCmdMain.cpp
@@ -10,17 +12,19 @@ add_executable(cta-readtp
   src/TapeFseqRangeListSequence.cpp
   src/TapeFseqSequenceParser.cpp)
 
-target_link_libraries(cta-readtp
+target_link_libraries(cta-readtp PRIVATE
+  cta-runtime
+  ctardbms
   ctacommon
   ctatapedutils
   ctatapeddrive
   ctatapedfile
-  ctatapedsession
+  ctatapedsystem
   ctascheduler
   ctadisk
   cta-mediachanger-client
   ctacatalogue
-  ctascsi)
+  ZLIB::ZLIB)
 
 add_manpage(cta-readtp)
 

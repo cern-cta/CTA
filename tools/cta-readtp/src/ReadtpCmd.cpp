@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "tools/cta-readtp/src/ReadtpCmd.hpp"
+#include "ReadtpCmd.hpp"
 
+#include "ReadtpCmdLineArgs.hpp"
+#include "TapeFseqRangeListSequence.hpp"
 #include "catalogue/Catalogue.hpp"
 #include "catalogue/CatalogueFactory.hpp"
 #include "catalogue/CatalogueFactoryFactory.hpp"
@@ -27,11 +29,7 @@
 #include "taped/file/FileReaderFactory.hpp"
 #include "taped/file/ReadSession.hpp"
 #include "taped/file/ReadSessionFactory.hpp"
-#include "taped/file/Structures.hpp"
 #include "taped/session/pipeline/Payload.hpp"
-#include "tools/cta-readtp/src/ReadtpCmdLineArgs.hpp"
-#include "tools/cta-readtp/src/TapeFseqRange.hpp"
-#include "tools/cta-readtp/src/TapeFseqRangeListSequence.hpp"
 
 #include <chrono>
 

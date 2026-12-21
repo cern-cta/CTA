@@ -7,7 +7,6 @@
 
 #include "catalogue/Catalogue.hpp"
 #include "common/CmdLineTool.hpp"
-#include "common/log/LogContext.hpp"
 #include "common/log/StdoutLogger.hpp"
 #include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"

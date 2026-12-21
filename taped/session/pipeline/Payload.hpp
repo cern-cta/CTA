@@ -17,9 +17,8 @@
 namespace cta::tape::daemon {
 
 /**
- * Class managing a fixed size payload buffer. Some member functions also
- * allow read
- * @param capacity Size of the payload buffer in bytes
+ * Manages a fixed-size payload buffer.
+ * Targets using the inline Adler-32 methods must link against zlib (ZLIB::ZLIB).
  */
 class Payload {
   Payload(const Payload&);

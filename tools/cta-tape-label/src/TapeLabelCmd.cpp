@@ -23,6 +23,7 @@
 #include "taped/file/HeaderChecker.hpp"
 #include "taped/file/LabelSession.hpp"
 #include "taped/file/Structures.hpp"
+#include "taped/scsi/Constants.hpp"
 
 #include <chrono>
 
