@@ -137,28 +137,24 @@ void RetrieveRdbJob::reset() {
 void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
   m_jobRow.updateJobRowFailureLog(failureReason);
   m_jobRow.updateRetryCounts(m_mountId);
-  // If not terminal and within-mount limit exceeded, rotate to alternate VID. Reset
-  // retriesWithinMount to 0: the batch SQL reads > 0 as "record MOUNT_ID on the requeued row",
-  // which pins the next attempt to this mount, so 0 leaves MOUNT_ID NULL and any mount of the tape
-  // can claim the row. The reset also gives it a fresh within-mount budget wherever it lands.
+  // Out of within-mount retries but not out of total ones: move the job to another tape if it has
+  // one. The batch SQL records MOUNT_ID only while retriesWithinMount > 0, so resetting it to 0
+  // leaves MOUNT_ID NULL, and any mount of the tape can claim the row with a fresh budget.
   if (m_jobRow.totalRetries < m_jobRow.maxTotalRetries
       && m_jobRow.retriesWithinMount >= m_jobRow.maxRetriesWithinMount) {
     m_jobRow.retriesWithinMount = 0;
-    // A row without a usable alternate still requeues to a new mount, just on its unchanged source
-    // coordinates. AddCopiesOnly repack rows legitimately carry empty alternate lists (the recalled
-    // source copy is not a rearchive target, so makeJobRow() had no jobs to list), and
-    // selectNextString() then returns the current VID with index 0: indexing the empty coordinate
-    // vectors with it would be undefined behaviour. The same guard keeps a row whose current VID is
-    // not in its list from pairing that VID with another tape's copyNb/fSeq/blockId.
+    // Only rotate when there is another tape to rotate to. selectNextString() returns the current
+    // VID with index 0 when there is none, and AddCopiesOnly repack rows carry empty alternate
+    // lists, so indexing the coordinate vectors would read out of bounds. A row left unrotated
+    // still requeues, on its unchanged source coordinates.
     auto [newVid, index] = cta::utils::selectNextString(m_jobRow.vid, m_jobRow.alternateVids);
     if (newVid != m_jobRow.vid) {
       std::vector<std::string> alternateCopyNbsVec = cta::utils::splitStringToVector(m_jobRow.alternateCopyNbs);
       std::vector<std::string> alternateFSeqVec = cta::utils::splitStringToVector(m_jobRow.alternateFSeq);
       std::vector<std::string> alternateBlockIdVec = cta::utils::splitStringToVector(m_jobRow.alternateBlockId);
       if (index < alternateCopyNbsVec.size() && index < alternateFSeqVec.size() && index < alternateBlockIdVec.size()) {
-        // Parse everything before assigning anything: fSeq/blockId are 64-bit (std::stoi throws
-        // out_of_range above INT_MAX), and a throw after a partial assignment would leave the row
-        // mixing two tapes' coordinates.
+        // Parse before assigning: a throw partway through would leave the row mixing two tapes'
+        // coordinates.
         const auto newCopyNb = static_cast<uint8_t>(std::stoul(alternateCopyNbsVec[index]));
         const uint64_t newFSeq = std::stoull(alternateFSeqVec[index]);
         const uint64_t newBlockId = std::stoull(alternateBlockIdVec[index]);
@@ -172,20 +168,13 @@ void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
 }
 
 void RetrieveRdbJob::prepareFailReport(const std::string& failureReason) {
-  // updateJobRowFailureLog with is_report_log=true appends to reportFailureLogs
-  // and increments totalReportRetries.
+  // true: append to the report failure log and count a report retry, not a transfer one.
   m_jobRow.updateJobRowFailureLog(failureReason, true);
 }
 #endif
 
 void RetrieveRdbJob::failTransfer([[maybe_unused]] const std::string& failureReason,
                                   [[maybe_unused]] log::LogContext& lc) {
-  // Never reached under pgsched: RecallReportPacker calls prepareFailTransfer() (below) to
-  // accumulate (including the alternate-VID rotation), then RetrieveMount::failTransferBatch()
-  // to flush via RetrieveJobQueueRow::failTransferBatchRequeue()/failTransferBatchExceedRetries()
-  // - see docs/content/dev/internals/shared-state/scheduler-db/postgresql/failure-handling.md
-  // for the batched design. Only the objectstore backend's RetrieveJob::failTransfer() calls
-  // this interface method for real.
   throw cta::exception::NotImplementedException(
     "RetrieveRdbJob::failTransfer(): not supported under pgsched; use prepareFailTransfer() + "
     "RetrieveMount::failTransferBatch() instead.");
@@ -193,9 +182,6 @@ void RetrieveRdbJob::failTransfer([[maybe_unused]] const std::string& failureRea
 
 void RetrieveRdbJob::failReport([[maybe_unused]] const std::string& failureReason,
                                 [[maybe_unused]] log::LogContext& lc) {
-  // Never reached under pgsched: RecallReportPacker calls prepareFailReport() (below) to
-  // accumulate, then RelationalDB::failRetrieveJobBatchReport() to flush. Only the objectstore
-  // backend's RetrieveJob::failReport() calls this interface method for real.
   throw cta::exception::NotImplementedException(
     "RetrieveRdbJob::failReport(): not supported under pgsched; use prepareFailReport() instead.");
 }

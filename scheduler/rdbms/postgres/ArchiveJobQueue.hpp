@@ -967,18 +967,14 @@ VALUES )SQL";
   static uint64_t updateJobStatus(Transaction& txn, ArchiveJobStatus newStatus, const std::vector<std::string>& jobIDs);
 
   /**
-   * Update job status for repack jobs to success, reconciling a multi-copy request's completion.
+   * Marks repack copies successful, and retires the group once every copy has succeeded.
    *
-   * Sets each given job's STATUS to AJS_ToReportToRepackForSuccess, or straight to ReadyForDeletion
-   * for a REQUEST_JOB_COUNT=1 row, which has no siblings to wait for. For a multi-copy file it then
-   * counts the siblings in the same (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group that have reached
-   * that status, and promotes the whole group to ReadyForDeletion once every copy has.
-   *
-   * A sibling that has not settled yet is never touched, nor is one that transfer-failed and sits
-   * at AJS_ToReportToRepackForFailure, which only failTransferBatchExceedRetries() writes. This
-   * function therefore promotes all-success groups only: a group where one copy failed permanently
-   * is swept up instead, its successes included, by getNextFailedArchiveRepackReportBatch()
-   * (docs: pgsched failure-handling.md, "Who fails together").
+   * STATUS becomes AJS_ToReportToRepackForSuccess, or ReadyForDeletion directly for a
+   * REQUEST_JOB_COUNT=1 row. For a multi-copy file the whole (REPACK_REQUEST_ID, ARCHIVE_FILE_ID)
+   * group moves to ReadyForDeletion only once all its copies are at the success status; a sibling
+   * that has not settled, or that failed permanently, is left alone. A group holding a permanent
+   * failure is swept up by moveFailedRepackJobBatchToFailedQueueTable() instead, its successes
+   * included (docs: pgsched failure-handling.md, "Who fails together").
    *
    * See the definition for the invariant this relies on, and for the concurrency it does not cover.
    *
@@ -1012,26 +1008,22 @@ VALUES )SQL";
   requeueJobBatch(Transaction& txn, ArchiveJobStatus newStatus, const std::list<std::string>& jobIDs, bool isRepack);
 
   /**
-   * Moves up to `limit` permanently-failed repack copies (STATUS=AJS_ToReportToRepackForFailure)
-   * to REPACK_ARCHIVE_FAILED_QUEUE, together with every sibling copy in the same
-   * (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group that has itself already settled, success or
-   * failure. Only acts once every copy of a multi-copy request (REQUEST_JOB_COUNT of them) has
-   * settled: a still-mid-transfer sibling is never touched, since moving this row triggers the
-   * caller's disk-source deletion and that sibling may still need to read the source
-   * (docs: pgsched failure-handling.md, "Who fails together").
-   * REQUEST_JOB_COUNT=1 has no siblings, so it moves the instant it is itself a candidate.
-   * Scoping by REPACK_REQUEST_ID matters because the same ARCHIVE_FILE_ID can be in two repack
-   * requests at once (two tapes each holding one of its copies); those rows are not siblings.
+   * Moves permanently failed repack copies (AJS_ToReportToRepackForFailure) to
+   * REPACK_ARCHIVE_FAILED_QUEUE, with every settled sibling of the same
+   * (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group, successes included.
+   *
+   * A group moves only once all REQUEST_JOB_COUNT copies have settled, because the move triggers
+   * the caller's deletion of the buffer file and a sibling still transferring reads from it
+   * (docs: pgsched failure-handling.md, "Who fails together"). Groups are scoped by
+   * REPACK_REQUEST_ID: the same file can be in two repack requests at once, one per tape holding
+   * a copy, and those rows are not siblings.
    *
    * @param txn                  Transaction to use for this query
-   * @param limit                Max number of newly-failed candidate copies to consider per call
-   *                             (a complete multi-copy group may move more rows than this, once
-   *                             its surviving successful siblings are included)
-   * @return rset                REPACK_REQUEST_ID, SIZE_IN_BYTES, SRC_URL, STATUS for every moved
-   *                             row. STATUS tells the caller which bucket a row belongs to: a
-   *                             swept group contains the copy that actually failed AND any sibling
-   *                             that had already succeeded, and those must be credited to the
-   *                             request's failed and archived counters respectively.
+   * @param limit                Max number of failed copies to consider per call. A group can
+   *                             bring more rows than that, once its siblings are included.
+   * @return rset                REPACK_REQUEST_ID, SIZE_IN_BYTES, SRC_URL, STATUS per moved row.
+   *                             STATUS says whether the row goes to the request's failed or its
+   *                             archived counter.
    */
   static rdbms::Rset moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit);
   /**
@@ -1061,27 +1053,25 @@ VALUES )SQL";
   static rdbms::Rset deleteSuccessfulRepackArchiveJobBatch(Transaction& txn, std::vector<std::string>& jobIDs);
 
   /**
-   * Batch DELETE-from-active + INSERT-into-pending for jobs that have not exhausted
-   * their total retry limit.  Reads retry counters directly from each row's m_jobRow
-   * (already updated in-memory by prepareFailTransfer).
-   * keepMountId is decided per-row based on retriesWithinMount < maxRetriesWithinMount;
-   * when it comes out false the row is requeued with RETRIES_WITHIN_MOUNT reset to 0, so whichever
-   * mount picks it up next starts it with a full within-mount allowance.
+   * Requeues jobs that still have total retries left: DELETE from the active queue, INSERT into
+   * the pending one, carrying the counters prepareFailTransfer() left on each row. A job out of
+   * within-mount retries is requeued with RETRIES_WITHIN_MOUNT back to 0 and no MOUNT_ID, so the
+   * next mount of the tape starts it with a full allowance.
    */
   static uint64_t
   failTransferBatchRequeue(Transaction& txn, const std::vector<ArchiveJobQueueRow*>& jobs, bool isRepack);
 
-  /** True when failTransferBatchRequeue() keeps the row pinned to its current mount (the
-   * keepMountId it binds; keep both in sync). */
+  /// True when failTransferBatchRequeue() keeps the row pinned to its current mount. Mirrors the
+  /// keepMountId that statement binds; keep the two in step.
   static bool keepsMountOnRequeue(const ArchiveJobQueueRow& row) {
     return row.retriesWithinMount < row.maxRetriesWithinMount;
   }
 
   /**
-   * Clears MOUNT_ID on pending-queue rows still pinned to the given mount. A pin only exists so the
-   * running mount can re-pop the row for a within-mount retry; once that session ends the pin just
-   * hides the row from every other mount until the dead-mount pending-queue cleanup resets it. The
-   * TAPE_POOL qualifier (the claim path's key) lets its index narrow the scan.
+   * Clears MOUNT_ID on pending-queue rows still pinned to the given mount. The pin exists so the
+   * running mount can re-pop a row for a within-mount retry; once the session ends it only hides
+   * the row from every other mount until the dead-mount cleanup resets it. TAPE_POOL is in the
+   * predicate so the claim path's index can narrow the scan.
    *
    * @return Number of rows released
    */
@@ -1089,42 +1079,35 @@ VALUES )SQL";
   releaseSameMountRequeues(Transaction& txn, const std::string& tapePool, uint64_t mountId, bool isRepack);
 
   /**
-   * Batch UPDATE of the active queue to ToReportToUser/RepackForFailure for jobs that
-   * have exhausted their total retry limit.  Reads retry counters directly from each
-   * row's m_jobRow (already updated in-memory by prepareFailTransfer).
+   * Fails jobs that are out of total retries: the active queue row moves to
+   * ToReportToUser/RepackForFailure, with the counters prepareFailTransfer() left on it.
    *
-   * USER multi-copy requests are failed as a whole, by ARCHIVE_REQUEST_ID; REPACK is strictly
-   * per-JOB_ID, even for a multi-copy file. That asymmetry is required, not incidental; see the
-   * comment in the definition: only repack owns a shared source file whose deletion is gated on
-   * every copy of the group having settled.
+   * A user request fails whole, by ARCHIVE_REQUEST_ID. A repack copy fails alone, by JOB_ID, even
+   * for a multi-copy file, because its siblings still read the shared buffer file and that file is
+   * released only once all of them have settled.
    */
   static uint64_t
   failTransferBatchExceedRetries(Transaction& txn, const std::vector<ArchiveJobQueueRow*>& jobs, bool isRepack);
 
   /**
-   * Batch handling for jobs that have exhausted their report-retry budget (or require no
-   * report). Reads totalReportRetries and reportFailureLogs from each row's m_jobRow (already
-   * updated in-memory by prepareFailReport).
+   * Handles jobs that are out of report retries, or that need no report, with the counters
+   * prepareFailReport() left on each row.
    *
-   * USER, a genuine terminal failure: statement 1 sets STATUS=ReadyForDeletion and
-   * IS_REPORTING=FALSE (expanding to every sibling copy by ARCHIVE_REQUEST_ID) and returns the
-   * JOB_IDs it touched; statement 2 moves exactly those rows from ARCHIVE_ACTIVE_QUEUE to
-   * ARCHIVE_FAILED_QUEUE. Two statements deliberately; see the definition for why one chained CTE
-   * cannot work here.
+   * A user job fails terminally, in two statements: the first sets STATUS=ReadyForDeletion and
+   * IS_REPORTING=FALSE for every copy of the request and returns the JOB_IDs it touched, the
+   * second moves exactly those rows to ARCHIVE_FAILED_QUEUE. See the definition for why one
+   * chained CTE cannot do both.
    *
-   * REPACK: "exceeded report retries" means the DB WRITE failed repeatedly, not that the job
-   * failed, so it delegates the STATUS transition to updateRepackJobSuccess(), exactly like the
-   * single-job ArchiveRdbJob::failReport() path, since only that function knows whether a
-   * multi-copy request's other copies have also succeeded.
+   * For repack it is the database write that kept failing rather than the transfer, so the status
+   * transition goes through updateRepackJobSuccess(), which is the only place that knows whether
+   * the request's other copies have succeeded.
    */
   static uint64_t
   failReportBatchExceedRetries(Transaction& txn, const std::vector<ArchiveJobQueueRow*>& jobs, bool isRepack);
 
   /**
-   * Batch UPDATE for jobs that still have report retries remaining: resets
-   * IS_REPORTING=FALSE so the job will be picked up for another report attempt.
-   * Reads totalReportRetries and reportFailureLogs from each row's m_jobRow
-   * (already updated in-memory by prepareFailReport).
+   * Resets IS_REPORTING=FALSE on jobs that still have report retries left, so they are picked up
+   * for another attempt, with the counters prepareFailReport() left on each row.
    */
   static uint64_t failReportBatchRequeue(Transaction& txn, const std::vector<ArchiveJobQueueRow*>& jobs, bool isRepack);
 };

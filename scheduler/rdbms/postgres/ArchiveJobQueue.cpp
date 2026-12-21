@@ -49,7 +49,7 @@ void lockRepackGroupRows(Transaction& txn, const std::set<std::pair<uint64_t, ui
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
   auto rset = stmt.executeQuery();
   while (rset.next()) {
-    // The locks are taken by the query itself; this loop only consumes the result set.
+    // Locking happens in the query; this only drains the result set.
   }
 }
 
@@ -80,7 +80,7 @@ void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& req
   txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
   auto rset = stmt.executeQuery();
   while (rset.next()) {
-    // The locks are taken by the query itself; this loop only consumes the result set.
+    // Locking happens in the query; this only drains the result set.
   }
 }
 
@@ -236,11 +236,9 @@ rdbms::Rset ArchiveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
   return result;
 }
 
-// The SQL below selects d.failure_log AS FAILURE_LOG with a plain reference, no SQL-side
-// concatenation: d.failure_log (bound from row->failureLogs.value_or("")) already contains
-// what m.FAILURE_LOG held plus the new entry, since updateJobRowFailureLog() appends onto a field
-// that was itself loaded from this same column, so concatenating again here would duplicate the
-// stored part.
+// FAILURE_LOG is carried over, not concatenated in SQL: the bound value already holds the stored
+// log plus the new entry, since updateJobRowFailureLog() appended to the field this column was
+// loaded into. Concatenating again would store the old part twice.
 uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                                                       const std::vector<ArchiveJobQueueRow*>& jobs,
                                                       bool isRepack) {
@@ -262,10 +260,9 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                    + s + "::TEXT, :KM" + s + "::BOOL)";
   }
 
-  // Pre-lock the batch's rows in the canonical order; the DELETE below would otherwise lock in
-  // plan order and can deadlock (40P01) against the canonical-order lockers of this table (group
-  // settlement, the rescue's and the report-requeue pre-locks). A repack cancellation takes no such
-  // order; the deadlock that can cause is accepted, see cancelRepack().
+  // Pre-lock the batch's rows in the canonical order. The DELETE below locks in plan order, which
+  // can deadlock (40P01) against the other canonical-order lockers of this table. Repack
+  // cancellation keeps no such order; see cancelRepack() for the deadlock accepted there.
   if (jobs.size() > 1) {
     std::string ids;
     for (const auto* row : jobs) {
@@ -281,7 +278,7 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // The locks are taken by the query itself; this loop only consumes the result set.
+      // Locking happens in the query; this only drains the result set.
     }
   }
 
@@ -293,9 +290,8 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   ),
   moved AS (
     DELETE FROM )SQL";
-  // Guarded on STATUS still being the active-transfer status: a sibling in the same batch, or a
-  // concurrent mount, can have terminally settled this row's whole ARCHIVE_REQUEST_ID already,
-  // and an unguarded DELETE by JOB_ID would silently requeue it, undoing that settlement
+  // Guarded on STATUS: a sibling in the same batch, or another mount, may have settled this row's
+  // whole ARCHIVE_REQUEST_ID already, and a DELETE by JOB_ID alone would requeue it and undo that
   // (docs: pgsched failure-handling.md, "Who fails together").
   sql += repack_prefix + R"SQL(ARCHIVE_ACTIVE_QUEUE
     WHERE JOB_ID IN (SELECT job_id FROM per_job) AND STATUS = :ACTIVE_STATUS::ARCHIVE_JOB_STATUS
@@ -351,23 +347,18 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   auto stmt = txn.getConn().createStmt(sql);
   stmt.bindString(":QUEUE_TYPE", isRepack ? "REPACK_ARCHIVE_PENDING" : "ARCHIVE_PENDING");
   stmt.bindString(":PENDING_STATUS", pending_status);
-  // Same value as :PENDING_STATUS (the active-transfer status is unchanged by this requeue, only
-  // the table moves), bound separately per this file's convention of one placeholder name per
-  // textual occurrence rather than reusing a name across multiple spots in one statement.
+  // Same value as :PENDING_STATUS: the requeue moves the row between tables and leaves its status
+  // alone. It needs its own name because the statement parser rejects a repeated :name.
   stmt.bindString(":ACTIVE_STATUS", pending_status);
 
   for (size_t i = 0; i < jobs.size(); ++i) {
     const auto* row = jobs[i];
     const std::string s = std::to_string(i);
-    // keepMountId: stay on same mount if within-mount retry budget not exhausted. A job left
-    // pinned to a mount that then dies is handled by the garbage collector
-    // (ArchiveInactiveMountPendingQueueRoutine), which resets MOUNT_ID once it detects the mount
-    // is gone, which is not a concern for this query.
+    // Stay on the same mount while the within-mount budget lasts. A row left pinned to a mount
+    // that dies is released by ArchiveInactiveMountPendingQueueRoutine.
     const bool keepMountId = keepsMountOnRequeue(*row);
-    // Rotating to a new mount resets the within-mount counter at BIND time: updateRetryCounts()
-    // only resets on a different mount id, and zeroing the member first would corrupt keepMountId,
-    // which is derived from it. Retrieve reaches the same result inversely (member zeroed in
-    // prepareFailTransfer(), its SQL reads retries_within_mount > 0 as the keep-mount signal).
+    // Zero the counter when leaving the mount, here rather than on the row: keepMountId is
+    // derived from it, and updateRetryCounts() only resets it once the mount id changes.
     const uint32_t retriesWithinMount = keepMountId ? row->retriesWithinMount : 0;
     stmt.bindUint64(":JID" + s, row->jobId);
     stmt.bindUint32(":TR" + s, row->totalRetries);
@@ -384,10 +375,9 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   return nrows;
 }
 
-// The SQL below sets FAILURE_LOG = d.failure_log with a plain assignment, no SQL-side
-// concatenation: d.failure_log (bound from row->failureLogs.value_or("")) already has
-// what a.FAILURE_LOG held plus the new entry appended in memory (updateJobRowFailureLog()), so
-// concatenating again here would duplicate the stored part.
+// FAILURE_LOG is assigned, not concatenated in SQL: the bound value already holds the stored log
+// plus the new entry, since updateJobRowFailureLog() appended to the field this column was loaded
+// into. Concatenating again would store the old part twice.
 uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                                                             const std::vector<ArchiveJobQueueRow*>& jobs,
                                                             bool isRepack) {
@@ -565,7 +555,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // The locks are taken by the query itself; this loop only consumes the result set.
+      // Locking happens in the query; this only drains the result set.
     }
   }
 

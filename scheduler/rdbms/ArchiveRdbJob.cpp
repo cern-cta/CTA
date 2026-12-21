@@ -102,20 +102,13 @@ void ArchiveRdbJob::prepareFailTransfer(const std::string& failureReason) {
 }
 
 void ArchiveRdbJob::prepareFailReport(const std::string& failureReason) {
-  // is_report_log=true: appends to reportFailureLogs and increments totalReportRetries.
-  // The updated counters are read by failReportBatch() to decide per-job whether to
-  // mark ReadyForDeletion (exceed retries) or reset IS_REPORTING (retry later).
+  // true: append to the report failure log and count a report retry, not a transfer one.
+  // failReportBatch() then reads the counter to decide between retrying and giving up.
   m_jobRow.updateJobRowFailureLog(failureReason, true);
 }
 
 void ArchiveRdbJob::failTransfer([[maybe_unused]] const std::string& failureReason,
                                  [[maybe_unused]] log::LogContext& lc) {
-  // Never reached under pgsched: MigrationReportPacker calls prepareFailTransfer() (above) to
-  // accumulate, then ArchiveMount::failTransferBatch() to flush via
-  // ArchiveJobQueueRow::failTransferBatchRequeue()/failTransferBatchExceedRetries(); see
-  // docs/content/dev/internals/shared-state/scheduler-db/postgresql/failure-handling.md for the
-  // batched design. Only the objectstore backend's ArchiveJob::failTransfer() calls this
-  // interface method for real.
   throw cta::exception::NotImplementedException(
     "ArchiveRdbJob::failTransfer(): not supported under pgsched; use prepareFailTransfer() + "
     "ArchiveMount::failTransferBatch() instead.");
@@ -123,10 +116,6 @@ void ArchiveRdbJob::failTransfer([[maybe_unused]] const std::string& failureReas
 
 void ArchiveRdbJob::failReport([[maybe_unused]] const std::string& failureReason,
                                [[maybe_unused]] log::LogContext& lc) {
-  // Never reached under pgsched: MigrationReportPacker calls prepareFailReport() (above) to
-  // accumulate, then ArchiveMount::failReportBatch() to flush via
-  // ArchiveJobQueueRow::failReportBatchRequeue()/failReportBatchExceedRetries(). Only the
-  // objectstore backend's ArchiveJob::failReport() calls this interface method for real.
   throw cta::exception::NotImplementedException(
     "ArchiveRdbJob::failReport(): not supported under pgsched; use prepareFailReport() + "
     "ArchiveMount::failReportBatch() instead.");
