@@ -304,69 +304,6 @@ public:
 };
 
 /**
-    * Oracle T10K Inquiry data
-    */
-class inquiryDataT10k_t {
-public:
-  inquiryDataT10k_t() { zeroStruct(this); }
-
-  unsigned char perifDevType   : 5;
-  unsigned char perifQualifyer : 3;
-
-  unsigned char     : 7;
-  unsigned char RMB : 1;
-
-  unsigned char version;
-
-  unsigned char respDataFmt : 4;
-  unsigned char HiSup       : 1;
-  unsigned char normACA     : 1;
-  unsigned char RSVD1       : 1;
-  unsigned char AERC        : 1;
-
-  unsigned char addLength;
-
-  unsigned char protect : 1;
-  unsigned char         : 2;
-  unsigned char threePC : 1;
-  unsigned char TPGS    : 2;
-  unsigned char ACC     : 1;
-  unsigned char SCCS    : 1;
-
-  unsigned char         : 3;
-  unsigned char mChngr  : 1;
-  unsigned char multiP  : 1;
-  unsigned char VS1     : 1;
-  unsigned char encServ : 1;
-  unsigned char bQue    : 1;
-
-  unsigned char VS2    : 1;
-  unsigned char cmdQue : 1;
-  unsigned char RSVD2  : 1;
-  unsigned char linked : 1;
-  unsigned char        : 3;
-  unsigned char relAdr : 1;
-
-  char vendorId[8];
-  char prodId[16];
-  char prodRevLvl[8];
-  char vendorSpecific1[14];
-
-  unsigned char keyMgmt;
-
-  unsigned char CSL     : 1;
-  unsigned char DCMP    : 1;
-  unsigned char volSafe : 1;
-  unsigned char libAtt  : 1;
-  unsigned char encr    : 1;
-  unsigned char         : 3;
-
-  unsigned char reserved1[2];
-
-  unsigned char versionDescriptor[8][2];
-};
-
-/**
      * Inquiry unit serial number vital product data as described in SPC-4.
      */
 class inquiryUnitSerialNumberData_t {
@@ -387,7 +324,7 @@ public:
   unsigned char pageLength;  // n-3
 
   // bytes 4-n
-  char productSerialNumber[12];  // 12 bytes for T10000&IBM, 10 for LTO
+  char productSerialNumber[12];  // 12 bytes for IBM, 10 for LTO
 };
 
 /**
@@ -439,7 +376,6 @@ public:
   unsigned char opCode;  // OPERATION CODE (34h)
 
   // byte 1
-  // *note* for T10000 we have BT:1, LONG:1, TCLP:1, Reserved:5
   unsigned char serviceAction : 5;  // Service action to choice FORM
   unsigned char               : 3;  // Reserved
 
@@ -463,10 +399,10 @@ public:
   // byte 0
   unsigned char BPEW : 1;  // Beyond Programmable Early Warning
   unsigned char PERR : 1;  // Position ERroR
-  unsigned char LOLU : 1;  // Logical Object Location Unknown or Block Position Unknown(BPU) for T10000
+  unsigned char LOLU : 1;  // Logical Object Location Unknown
   unsigned char      : 1;  // Reserved
   unsigned char BYCU : 1;  // BYte Count Unknown
-  unsigned char LOCU : 1;  // Logical Object Count Unknown or Block Count Unknown(BCU) for T10000
+  unsigned char LOCU : 1;  // Logical Object Count Unknown
   unsigned char EOP  : 1;  // End Of Partition
   unsigned char BOP  : 1;  // Beginning of Partition
 
@@ -515,7 +451,7 @@ public:
   unsigned char PC       : 2;  // the Page Control
 
   // byte 3
-  unsigned char subPageCode;  // SUBPAGE CODE (Reserved for T10000)
+  unsigned char subPageCode;  // SUBPAGE CODE
 
   // bytes 4-6
   unsigned char reserved[3];  // Reserved
@@ -570,7 +506,7 @@ public:
   unsigned char TMC              : 2;  // Threshold Met Criteria
   unsigned char ETC              : 1;  // Enable Threshold Comparison
   unsigned char TSD              : 1;  // Target Save Disable
-  unsigned char                  : 1;  // DS Disable Save for T10000
+  unsigned char                  : 1;  // Reserved
   unsigned char DU               : 1;  // Disable Update
 
   // byte 3
@@ -722,7 +658,6 @@ public:
      * There is no description in SPC-4 or SSC-3.
      * We use descriptions from:
      * IBM System Storage Tape Drive 3592 SCSI Reference,
-     * Sun StorageTekTM T10000 Tape Drive Fibre Channel Interface Reference Manual,
      * IBM TotalStorage LTO Ultrium Tape Drive SCSI Reference.
     */
 class modePageDeviceConfiguration_t {
@@ -751,7 +686,7 @@ public:
   unsigned char readBufferEmptyRatio;  // Read object buffer empty ratio
 
   // bytes 6-7
-  unsigned char writeDelayTime[2];  // Write delay time in 100ms for IBM, LTO and in sec for T1000
+  unsigned char writeDelayTime[2];  // Write delay time in 100ms for IBM, LTO
 
   // byte 8
   unsigned char REW  : 1;  // Report Early Warning
@@ -759,15 +694,15 @@ public:
   unsigned char SOCF : 2;  // Stop On Consecutive Filemarks
   unsigned char AVC  : 1;  // Automatic Velocity Control
   unsigned char RSMK : 1;  // Report SetMarKs (obsolete for IBM,LTO)
-  unsigned char LOIS : 1;  // Logical Object ID Supported or Block IDs Supported for T10000
-  unsigned char OBR  : 1;  // Object Buffer Recovery or Data Buffer Recovery for T10000
+  unsigned char LOIS : 1;  // Logical Object ID Supported
+  unsigned char OBR  : 1;  // Object Buffer Recovery
 
   // byte 9
   unsigned char gapSize;  // Obsolete for IBM, LTO
 
   // byte 10
-  unsigned char BAM        : 1;  // Block Address Mode or reserved for T10000
-  unsigned char BAML       : 1;  // Block Address Mode Lock or reserved for T10000
+  unsigned char BAM        : 1;  // Block Address Mode
+  unsigned char BAML       : 1;  // Block Address Mode Lock
   unsigned char SWP        : 1;  // Soft Write Protect
   unsigned char SEW        : 1;  // Synchronize at Early Warning
   unsigned char EEG        : 1;  // EOD Enabled Generation
@@ -783,8 +718,8 @@ public:
   unsigned char PRMWP         : 1;  // PeRManent Write Protect
   unsigned char PERSWP        : 1;  // PERSistent Write Protect
   unsigned char ASOCWP        : 1;  // ASsOCiated Write Protect
-  unsigned char rewindOnReset : 2;  // Reserved for T10000
-  unsigned char OIR           : 1;  // Only If Reserved  or reserved for T10000
+  unsigned char rewindOnReset : 2;  // Reserved
+  unsigned char OIR           : 1;  // Only If Reserved
   unsigned char WTRE          : 2;  // WORM Tamper Read Enable
 };
 
@@ -809,7 +744,6 @@ public:
   unsigned char PS       : 1;  // Parameters Savable
                                // 0b required for MODE SELECT IBM,LTO
                                // 1b returned in MODE SENSE IBM, LTO
-                               // 0b Not supported for T10000
 
   // byte 1
   unsigned char subpageCode;  // SubPage code (F0h)
@@ -832,11 +766,10 @@ public:
 
   // byte 7
   unsigned char               : 4;  // Reserved
-  unsigned char T10PIexponent : 4;  // T1000 only for T10 PI mode
+  unsigned char T10PIexponent : 4;  // T10 PI exponent
 
   // bytes 8-31
-  unsigned char reserved[24];  // Reserved. Added for IBM, LTO and do
-                               // not used by T10000
+  unsigned char reserved[24];  // Reserved
 };
 
 /**

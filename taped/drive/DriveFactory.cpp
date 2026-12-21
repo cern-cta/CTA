@@ -31,8 +31,6 @@ std::unique_ptr<DriveInterface> createDrive(const SCSI::DeviceInfo& di, System::
 
   if (std::string::npos != di.product.find("MHVTL") || std::string::npos != serialNumber.find("MHVTL")) {
     return std::make_unique<DriveMHVTL>(di, sw);
-  } else if (std::string::npos != di.product.find("T10000")) {
-    return std::make_unique<DriveT10000>(di, sw);
   } else if (std::string::npos != di.product.find("ULT") || std::string::npos != di.product.find("Ultrium")) {
     return std::make_unique<DriveLTO>(di, sw);
   } else if (std::string::npos != di.product.find("03592")) {

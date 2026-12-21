@@ -426,7 +426,6 @@ std::map<std::string, uint32_t> cta::tape::drive::FakeDrive::getTapeNonMediumErr
 }
 
 std::map<std::string, float> cta::tape::drive::FakeDrive::getQualityStats() {
-  // Only common IBM and Oracle stats are included in the return value;
   std::map<std::string, float> qualityStats;
   qualityStats["lifetimeMediumEfficiencyPrct"] = 100.0;
   qualityStats["mountReadEfficiencyPrct"] = 100.0;

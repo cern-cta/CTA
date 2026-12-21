@@ -322,7 +322,7 @@ class spoutSecurityProtocolSpecificPages {
 public:
   enum {
     setDataEncryptionPage = 0x10,
-    saEncapsulationPage = 0x11  // not supported by IBM or Oracle
+    saEncapsulationPage = 0x11  // not supported by IBM
   };
 };
 
@@ -440,13 +440,12 @@ public:
     tapeAlert = 0x2e,
     dataCompression32h =
       0x32,  // for LTO, SDLT. We have Data Compression 1Bh for LTO5,6 and DataComppression 0Fh in SSC-3
-    driveWriteErrors = 0x32,             // IBM specific page
-    driveWriteErrorsLTO = 0x33,          // LTO SCSI specific page
-    driveReadForwardErrors = 0x34,       // IBM and LTO specific page
-    driveReadBackwardErrors = 0x36,      // IBM specific page
-    performanceCharacteristics = 0x37,   // IBM specific page
-    vendorUniqueDriveStatistics = 0x3d,  // Oracle T1000D/E specific page
-    blockBytesTransferred = 0x38         // parameters in this page are reset when a cartridge is loaded
+    driveWriteErrors = 0x32,            // IBM specific page
+    driveWriteErrorsLTO = 0x33,         // LTO SCSI specific page
+    driveReadForwardErrors = 0x34,      // IBM and LTO specific page
+    driveReadBackwardErrors = 0x36,     // IBM specific page
+    performanceCharacteristics = 0x37,  // IBM specific page
+    blockBytesTransferred = 0x38        // parameters in this page are reset when a cartridge is loaded
   };
 };
 
@@ -536,27 +535,6 @@ public:
     servoTemps = 0x0006,
     dataTemps = 0x0007,
     totalRetries = 0x0015
-  };
-};
-
-class vendorUniqueDriveStatistics {  // Oracle T10K specific
-public:
-  enum {
-    // Drive stats
-    readRecoveryRetries = 0x0104,
-    readTransientConditions = 0x0105,
-    writeTransientConditions = 0x0106,
-    servoTepomporaries = 0x0107,
-    servoTransientConditions = 0x0108,
-    writeRecoveryRetries = 0x0112,
-    temporaryDriveErrors = 0x0203,
-    permanentDriveErrors = 0x0204,
-
-    // Quality stats
-    tapeEfficiency = 0x0400,
-    readQualityIndex = 0x0401,
-    readBackCheckQualityIndex = 0x0402,
-    writeEfficiency = 0x0407
   };
 };
 

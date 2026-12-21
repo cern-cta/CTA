@@ -276,9 +276,9 @@ void System::fakeWrapper::setupSLC5() {
    *  == VFS Setup ==
    *
    *    - SLC5
-   *    3.0.0.0 oracle mediumx        sg2
-   *    3.0.1.0 oracle tape0          sg0  st0   nst0
-   *    3.0.2.0 oracle tape1          sg1  st1   nst1
+   *    3.0.0.0 ibm mediumx           sg2
+   *    3.0.1.0 ibm tape0             sg0  st0   nst0
+   *    3.0.2.0 ibm tape1             sg1  st1   nst1
    *    2.0.0.0 ibm mediumx           sg5
    *    2.0.1.0 ibm tape0             sg3  st2   nst2
    *    2.0.2.0 ibm tape1             sg4  st3   nst3
@@ -294,7 +294,7 @@ void System::fakeWrapper::setupSLC5() {
    */
   m_directories["/sys/bus/scsi/devices"].push_back(".");
   m_directories["/sys/bus/scsi/devices"].push_back("..");
-  // Oracle
+  // IBM - host 3
   m_directories["/sys/bus/scsi/devices"].push_back("3:0:0:0");  // mediumx
   m_directories["/sys/bus/scsi/devices"].push_back("3:0:1:0");  // tape0
   m_directories["/sys/bus/scsi/devices"].push_back("3:0:2:0");  // tape1
@@ -304,15 +304,15 @@ void System::fakeWrapper::setupSLC5() {
   m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/type"] = "8\n";
   m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/type"] = "1\n";
   m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/type"] = "1\n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/vendor"] = "STK     \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/vendor"] = "STK     \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/vendor"] = "STK     \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/model"] = "VL32STK1        \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/model"] = "T10000B         \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/model"] = "T10000B         \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/rev"] = "0104\n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/rev"] = "0104\n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/rev"] = "0104\n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/vendor"] = "IBM     \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/vendor"] = "IBM     \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/vendor"] = "IBM     \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/model"] = "03584L22        \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/model"] = "03592E08        \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/model"] = "03592E08        \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/rev"] = "F030\n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/rev"] = "460E\n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host3/target3:0:2/3:0:2:0/rev"] = "460E\n";
   m_links["/sys/devices/pseudo_0/adapter0/host3/target3:0:0/3:0:0:0/generic"] =
     "../../../../../../class/scsi_generic/sg2";
   m_links["/sys/devices/pseudo_0/adapter0/host3/target3:0:1/3:0:1:0/generic"] =
@@ -410,10 +410,10 @@ void System::fakeWrapper::setupSLC5() {
   m_stats["/dev/st1"].st_mode = S_IFCHR;
   m_stats["/dev/nst1"].st_rdev = makedev(9, 129);
   m_stats["/dev/nst1"].st_mode = S_IFCHR;
-  m_stFiles["/dev/nst0"] = new stOracleT10000Device();
-  m_stFiles["/dev/nst1"] = new stOracleT10000Device();
+  m_stFiles["/dev/nst0"] = new stIBM3592DeviceFile();
+  m_stFiles["/dev/nst1"] = new stIBM3592DeviceFile();
 
-  // IBM
+  // IBM - host 2
   m_directories["/sys/bus/scsi/devices"].push_back("2:0:0:0");  // mediumx
   m_directories["/sys/bus/scsi/devices"].push_back("2:0:1:0");  // tape0
   m_directories["/sys/bus/scsi/devices"].push_back("2:0:2:0");  // tape1
@@ -552,9 +552,9 @@ void System::fakeWrapper::setupSLC6() {
    *
    *    - SLC6
    *    0.0.0.0 hdd                   sg0
-   *    6.0.0.0 oracle mediumx        sg3
-   *    6.0.1.0 oracle tape0          sg1  st0   nst0
-   *    6.0.2.0 oracle tape1          sg2  st1   nst1
+   *    6.0.0.0 ibm mediumx           sg3
+   *    6.0.1.0 ibm tape0             sg1  st0   nst0
+   *    6.0.2.0 ibm tape1             sg2  st1   nst1
    *    5.0.0.0 ibm mediumx           sg6
    *    5.0.1.0 ibm tape0             sg4  st2   nst2
    *    5.0.2.0 ibm tape1             sg5  st3   nst3
@@ -564,7 +564,7 @@ void System::fakeWrapper::setupSLC6() {
   m_directories["/sys/bus/scsi/devices"].push_back(".");
   m_directories["/sys/bus/scsi/devices"].push_back("..");
   m_directories["/sys/bus/scsi/devices"].push_back("0:0:0:0"); /* disk */
-  // Oracle - host 6
+  // IBM - host 6
   m_directories["/sys/bus/scsi/devices"].push_back("6:0:0:0"); /* mediumx */
   m_directories["/sys/bus/scsi/devices"].push_back("6:0:1:0"); /* tape */
   m_directories["/sys/bus/scsi/devices"].push_back("6:0:2:0"); /* tape */
@@ -603,15 +603,15 @@ void System::fakeWrapper::setupSLC6() {
   m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/type"] = "8\n";
   m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/type"] = "1\n";
   m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/type"] = "1\n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/vendor"] = "STK     \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/vendor"] = "STK     \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/vendor"] = "STK     \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/model"] = "VL32STK1        \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/model"] = "T10000B         \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/model"] = "T10000B         \n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/rev"] = "0104\n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/rev"] = "0104\n";
-  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/rev"] = "0104\n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/vendor"] = "IBM     \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/vendor"] = "IBM     \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/vendor"] = "IBM     \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/model"] = "03584L22        \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/model"] = "03592E08        \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/model"] = "03592E08        \n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/rev"] = "F030\n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:1/6:0:1:0/rev"] = "460E\n";
+  m_regularFiles["/sys/devices/pseudo_0/adapter0/host6/target6:0:2/6:0:2:0/rev"] = "460E\n";
 
   m_links["/sys/devices/pci0000:00/0000:00:1f.2/host0/target0:0:0/0:0:0:0/generic"] = "scsi_generic/sg0";
   m_links["/sys/devices/pseudo_0/adapter0/host6/target6:0:0/6:0:0:0/generic"] = "scsi_generic/sg3";
@@ -734,8 +734,8 @@ void System::fakeWrapper::setupSLC6() {
   m_stats["/dev/nst1"].st_rdev = makedev(9, 129);
   m_stats["/dev/nst1"].st_mode = S_IFCHR;
 
-  m_stFiles["/dev/nst0"] = new stOracleT10000Device();
-  m_stFiles["/dev/nst1"] = new stOracleT10000Device();
+  m_stFiles["/dev/nst0"] = new stIBM3592DeviceFile();
+  m_stFiles["/dev/nst1"] = new stIBM3592DeviceFile();
 
   // IBM - host 5
   m_directories["/sys/bus/scsi/devices"].push_back("5:0:0:0"); /* mediumx */
