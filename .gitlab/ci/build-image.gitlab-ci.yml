@@ -269,11 +269,21 @@ check-image-sizes:
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
-    PLATFORM: "$[[ inputs.platform ]]"
-    SCHEDULER_TYPE: "$[[ inputs.scheduler-type ]]"
-    CATALOGUE_TYPE: "$[[ inputs.catalogue-type ]]"
+    SOURCE_REGISTRY_USERNAME: $DOCKER_PIPELINE_LOGIN_USERNAME
+    SOURCE_REGISTRY_PASSWORD: $DOCKER_PIPELINE_LOGIN_PASSWORD
   script:
-    - python3 -m ci.report.images
+    - >-
+      python3 -m ci.report.images
+      --gitlab-url "$CI_SERVER_URL"
+      --commit-short-sha "$CI_COMMIT_SHORT_SHA"
+      --platform "$[[ inputs.platform ]]"
+      --scheduler-type "$[[ inputs.scheduler-type ]]"
+      --catalogue-type "$[[ inputs.catalogue-type ]]"
+      --registry "$DOCKER_IMAGE_REGISTRY"
+      --registry-prefix "$DOCKER_PIPELINE_REGISTRY_PREFIX"
+      --metrics-dir image-metrics
+      --budgets ci/report/budgets.json
+      --output images.json
   artifacts:
     when: always
     expire_in: 30 days

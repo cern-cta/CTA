@@ -12,19 +12,25 @@ from ci.release.report_job import ReleaseConfig, main, publish_report, render_jo
 
 
 @pytest.fixture
-def ci_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name, value in {
-        "CI_COMMIT_TAG": "v6.12.3",
-        "CI_PIPELINE_ID": "123",
-        "CI_PIPELINE_URL": "https://pipeline",
-        "CI_PIPELINE_NAME": "tag - el9 - objectstore",
-        "CI_API_TOKEN": "token",
-    }.items():
-        monkeypatch.setenv(name, value)
+def report_args(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    monkeypatch.setenv("GITLAB_API_TOKEN", "token")
+    return [
+        "--gitlab-url=https://gitlab.example",
+        "--project-id=1",
+        "--tag",
+        "v6.12.3",
+        "--pipeline-id",
+        "123",
+        "--pipeline-url",
+        "https://pipeline",
+        "--pipeline-name",
+        "tag - el9 - objectstore",
+        "--description",
+        "Publication",
+    ]
 
 
-@pytest.mark.usefixtures("ci_environment")
-def test_reports_only_the_corresponding_matrix_instance() -> None:
+def test_reports_only_the_corresponding_matrix_instance(report_args: list[str]) -> None:
     name = "publish: [first]"
     with (
         patch("ci.release.report_job.GitLabAPI") as api,
@@ -34,7 +40,7 @@ def test_reports_only_the_corresponding_matrix_instance() -> None:
             {"name": name, "status": "success", "web_url": "https://jobs/1"},
             {"name": "publish: [second]", "status": "running", "web_url": "https://jobs/2"},
         ]
-        assert main(["--job", name, "--description", "Publication"]) == 0
+        assert main([*report_args, "--job", name]) == 0
     api.return_value.get_all.assert_called_once_with("pipelines/123/jobs", params={"include_retried": "false"})
     assert post.call_args.args[2:5] == ("v6.12.3", "123", "https://pipeline")
     assert "Succeeded: Publication" in post.call_args.args[5]
@@ -43,14 +49,13 @@ def test_reports_only_the_corresponding_matrix_instance() -> None:
     assert post.call_args.args[6] == name
 
 
-@pytest.mark.usefixtures("ci_environment")
-def test_omitted_source_job_does_not_post() -> None:
+def test_omitted_source_job_does_not_post(report_args: list[str]) -> None:
     with (
         patch("ci.release.report_job.GitLabAPI") as api,
         patch("ci.release.report_job.publish_report") as post,
     ):
         api.return_value.get_all.return_value = []
-        assert main(["--job", "absent", "--description", "Publication"]) == 0
+        assert main([*report_args, "--job", "absent"]) == 0
     post.assert_not_called()
 
 
@@ -132,12 +137,13 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
     _, release = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     jobs = []
     for name in ("report-release", "report-release-stable"):
-        assert reports[name]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False, "optional": True}]
+        assert reports[name]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False}]
         jobs.extend(job for row in reports[name]["parallel"]["matrix"] for job in row["REPORT_JOB"])
     assert len(jobs) == len(set(jobs))
-    # Optional needs would otherwise hide a renamed publisher.
-    _, system_tests = yaml.load_all((ci / "system-test.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
-    assert set(jobs) <= release.keys() | system_tests.keys()
+    assert set(jobs) <= release.keys()
+
+    stress = reports["report-stress-test"]
+    assert stress["needs"] == [{"job": stress["variables"]["REPORT_JOB"], "artifacts": False, "optional": True}]
 
     # Each reporter must wait for the exact publisher instance it queries through the API.
     for destination in ("private", "public"):
@@ -148,7 +154,6 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
             {
                 "job": publisher,
                 "artifacts": False,
-                "optional": True,
                 "parallel": {"matrix": [{"TARGET_NAME": ["$[[ matrix.TARGET_NAME ]]"]}]},
             }
         ]

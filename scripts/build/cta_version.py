@@ -1,21 +1,15 @@
 # SPDX-FileCopyrightText: 2026 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Single source of CTA version spelling for release tooling and artifact builds.
+"""Print the CTA source version, image tag or package version.
 
-No arguments (or ``source``) prints the source version: CI_COMMIT_TAG for a clean
-release checkout, <major>.dev<pipeline>.g<sha> for CI, or <major>.dev1 locally.
-Hatch calls package_version() for PEP 440 metadata; archive metadata stays with Hatch.
+With no arguments, print the local version (<major>.dev1).
 
-CLI examples (each prints one value):
-    python3 scripts/build/cta_version.py major
-    python3 scripts/build/cta_version.py image v6.1.0.rc1 el9 pgsched oracle
-    python3 scripts/build/cta_version.py native v6.1.0.rc1 el9 pgsched oracle
-
-Image tags retain dots; native packages use ~dev/~rc and packaging revision 1.
-Backend suffixes belong to the revision; only RPMs also include the platform.
-Both artifact commands take a source version and explicit build settings.
-They reject artifact tags and do not inspect Git or CI environment variables.
+Examples:
+  python3 scripts/build/cta_version.py source --pipeline-id 123
+  python3 scripts/build/cta_version.py source --tag v6.1.0.rc1
+  python3 scripts/build/cta_version.py image v6.1.0.rc1 el9 pgsched oracle
+  python3 scripts/build/cta_version.py native v6.1.0.rc1 el9 pgsched oracle
 """
 
 from __future__ import annotations
@@ -81,46 +75,46 @@ def native_version(version: str, platform: str, variant: str) -> str:
     return f"{upstream}-{revision}"
 
 
-def source_version() -> str:
+def source_version(tag: str | None = None, pipeline_id: str | None = None) -> str:
     """Use explicit CI release tags, identifiable CI builds, or a fixed local version."""
 
     def git(*args: str) -> str:
         return subprocess.check_output(["git", *args], cwd=REPOSITORY, text=True).strip()  # noqa: S603, S607
 
-    requested = os.environ.get("CI_COMMIT_TAG")
-    if requested:
+    if tag:
         tags = git("tag", "--points-at", "HEAD").splitlines()
-        match = TAG_RE.fullmatch(requested)
-        if requested not in tags or not match:
-            raise ValueError(f"CI_COMMIT_TAG is not a valid release tag at HEAD: {requested}")
+        match = TAG_RE.fullmatch(tag)
+        if tag not in tags or not match:
+            raise ValueError(f"Tag is not a valid release tag at HEAD: {tag}")
         # Direct Git tags must obey the same major-version rule as the release tool.
         major = major_version()
         if int(match[1]) != major:
-            raise ValueError(f"Release {requested} does not match majorVersion {major} in project.json")
+            raise ValueError(f"Release {tag} does not match majorVersion {major} in project.json")
         if git("status", "--porcelain", "--untracked-files=normal"):
             raise ValueError("Cannot build a release version from a dirty checkout")
-        return requested[1:]
+        return tag[1:]
 
     major = major_version()
-    build = os.environ.get("CI_PIPELINE_ID")
-    if build is None:
+    if pipeline_id is None:
         # Local rebuilds intentionally reuse one version, regardless of Git state.
         return f"{major}.dev1"
-    if not re.fullmatch(r"[1-9][0-9]*", build):
-        raise ValueError("CI_PIPELINE_ID must be a positive integer")
+    if not re.fullmatch(r"[1-9][0-9]*", pipeline_id):
+        raise ValueError("Pipeline ID must be a positive integer")
     sha = git("rev-parse", "--short=8", "HEAD")
-    return f"{major}.dev{build}.g{sha}"
+    return f"{major}.dev{pipeline_id}.g{sha}"
 
 
 def package_version() -> str:
     """Translate the neutral version to PEP 440; Hatch handles archive metadata."""
+    # Hatch invokes this hook without CLI arguments.
+    tag = os.environ.get("CI_COMMIT_TAG")
     version = os.environ.get("CTA_VERSION_BASE")
     if version is None:
-        version = source_version()
+        version = source_version(tag, os.environ.get("CI_PIPELINE_ID"))
     else:
         # Reuse pipeline metadata so job-generated files cannot rename development builds.
         validate_source(version)
-        if os.environ.get("CI_COMMIT_TAG") and version != source_version():
+        if tag and version != source_version(tag):
             # source_version also enforces the release tag and clean-checkout checks.
             raise ValueError("CTA_VERSION_BASE does not match CI_COMMIT_TAG")
     return version.replace(".rc", "rc").replace(".g", "+g", 1)
@@ -129,16 +123,32 @@ def package_version() -> str:
 def main() -> None:
     """Print one requested version; report invalid inputs without a traceback."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    commands = parser.add_subparsers(dest="command")
-    commands.add_parser("source", help="resolve the source version from CI metadata or local defaults")
-    major = commands.add_parser("major", help="read the software series from project.json")
-    major.add_argument("project_file", nargs="?", type=Path, default=REPOSITORY / "project.json")
-    for name, help_text in [("image", "format an image tag"), ("native", "format an RPM or Debian version-release")]:
+    parser.set_defaults(tag=None, pipeline_id=None)
+    commands = parser.add_subparsers(dest="command", title="commands")
+    source = commands.add_parser(
+        "source",
+        help="Print the source version",
+        description="Without a tag or pipeline ID, print the local version (<major>.dev1).",
+    )
+    source.add_argument("--pipeline-id", metavar="ID", help="Pipeline ID for a development build")
+    source.add_argument("--tag", help="Release tag at HEAD in a clean checkout. Takes precedence over --pipeline-id.")
+    major = commands.add_parser("major", help="Read the major version from project.json")
+    major.add_argument(
+        "project_file",
+        nargs="?",
+        type=Path,
+        default=REPOSITORY / "project.json",
+        help="Path to project.json (default: repository root)",
+    )
+    for name, help_text in [
+        ("image", "Format a container image tag"),
+        ("native", "Format an RPM or Debian package version"),
+    ]:
         artifact = commands.add_parser(name, help=help_text)
-        artifact.add_argument("version", help="neutral source version, with optional v prefix; no build suffixes")
-        artifact.add_argument("platform", help="target platform, e.g. el9 or debian13")
-        artifact.add_argument("scheduler", choices=["objectstore", "pgsched"])
-        artifact.add_argument("catalogue", choices=["oracle", "postgres"])
+        artifact.add_argument("version", help="Source version without build suffixes, e.g. 6.1.0 or v6.1.0")
+        artifact.add_argument("platform", help="Target platform, e.g. el9 or debian13")
+        artifact.add_argument("scheduler", choices=["objectstore", "pgsched"], help="Scheduler backend")
+        artifact.add_argument("catalogue", choices=["oracle", "postgres"], help="Catalogue backend")
     args = parser.parse_args()
     try:
         if args.command == "major":
@@ -153,7 +163,7 @@ def main() -> None:
             formatter = image_version if args.command == "image" else native_version
             print(formatter(version, args.platform, variant))
         else:
-            print(source_version())
+            print(source_version(args.tag, args.pipeline_id))
     except (ValueError, OSError, KeyError, subprocess.CalledProcessError) as error:
         parser.error(str(error))
 

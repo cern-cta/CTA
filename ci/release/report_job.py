@@ -74,39 +74,38 @@ def publish_report(
     api.post(notes_endpoint, json={"body": body})
 
 
-def required_environment(name: str) -> str:
-    """Read a required CI variable with an actionable error."""
-    value = os.environ.get(name)
-    if not value:
-        raise ReleaseWorkflowError(f"Required CI variable {name} is not set")
-    return value
-
-
 def main(argv: list[str] | None = None) -> int:
     """Read the source job's latest attempt and update its release discussion note."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--job", required=True, help="Exact CI job name, including matrix values")
-    parser.add_argument("--description", required=True, help="Short description of the reported work")
+    parser = argparse.ArgumentParser(
+        description="Post the result of a GitLab CI job to the CTA release issue.",
+        epilog="GITLAB_API_TOKEN must have permission to comment on release issues.",
+    )
+    parser.add_argument("--gitlab-url", required=True, metavar="URL", help="GitLab instance URL")
+    parser.add_argument("--project-id", required=True, metavar="ID", help="GitLab project ID")
+    parser.add_argument("--pipeline-id", required=True, metavar="ID", help="Pipeline containing the job")
+    parser.add_argument("--pipeline-url", required=True, metavar="URL", help="Link to the pipeline")
+    parser.add_argument("--pipeline-name", metavar="NAME", help="Heading for the job result")
+    parser.add_argument("--tag", required=True, help="CTA release tag, e.g. v6.1.0")
+    parser.add_argument("--job", required=True, help="Exact job name, including matrix values")
+    parser.add_argument("--description", required=True, metavar="TEXT", help="Job description shown in the comment")
     args = parser.parse_args(argv)
+    token = os.environ.get("GITLAB_API_TOKEN")
+    if not token:
+        parser.error("GITLAB_API_TOKEN is required to publish release reports")
+
     try:
-        tag = required_environment("CI_COMMIT_TAG")
-        pipeline_id = required_environment("CI_PIPELINE_ID")
-        config = ReleaseConfig(
-            gitlab_url=os.environ.get("CI_SERVER_URL", ReleaseConfig.gitlab_url),
-            project_id=os.environ.get("CI_PROJECT_ID", ReleaseConfig.project_id),
-            project_path=os.environ.get("CI_PROJECT_PATH", ReleaseConfig.project_path),
-        )
-        api = GitLabAPI(config.gitlab_url, config.project_id, required_environment("CI_API_TOKEN"))
-        jobs = api.get_all(f"pipelines/{pipeline_id}/jobs", params={"include_retried": "false"})
+        config = ReleaseConfig(gitlab_url=args.gitlab_url, project_id=args.project_id)
+        api = GitLabAPI(config.gitlab_url, config.project_id, token)
+        jobs = api.get_all(f"pipelines/{args.pipeline_id}/jobs", params={"include_retried": "false"})
         job = next((item for item in jobs if item["name"] == args.job), None)
         if job is None:
             return 0
         report = render_job(job, args.description)
         if report:
             # Identify the platform/backend variant without depending on a producer's artifacts.
-            if pipeline_name := os.environ.get("CI_PIPELINE_NAME"):
-                report = f"**{pipeline_name}**\n\n{report}"
-            publish_report(api, config, tag, pipeline_id, required_environment("CI_PIPELINE_URL"), report, args.job)
+            if args.pipeline_name:
+                report = f"**{args.pipeline_name}**\n\n{report}"
+            publish_report(api, config, args.tag, args.pipeline_id, args.pipeline_url, report, args.job)
     except Exception as error:
         # CI marks this job allow_failure; keep errors visible without failing publication.
         print(f"ERROR: {error}", file=sys.stderr)
