@@ -20,8 +20,7 @@ uint64_t RepackRequestTrackingRow::cancelRepack(Transaction& txn, const std::str
   // buffer files stay on disk.
   //
   // This function takes no lock before the cascade, so it can deadlock with a report routine.
-  // The code accepts that deadlock, because both sides recover
-  // (docs: pgsched repack-workflows.md, "Cancellation").
+  // Neither side loses work (docs: pgsched repack-workflows.md, "Cancellation").
   const char* const sql = R"SQL(
     DELETE FROM REPACK_REQUEST_TRACKING
     WHERE

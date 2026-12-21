@@ -78,11 +78,11 @@ A per-file subrequest creation failure only increments the request's failure cou
 
 `cancelRepack` deletes the tracking row of the request, in every state, also for a request that
 runs. The cascade of the foreign keys then removes the rows of that request from every repack
-queue table. A session that still runs finds no row to update, and its caller accepts that. The
-buffer files stay on disk.
+queue table. A session that still runs then finds no row to update. It logs the mismatch and
+continues. The buffer files stay on disk.
 
 A cancel and a report routine can reach the same rows in opposite orders. PostgreSQL then ends
-one of the two with a deadlock error. The code accepts that, because both sides recover:
+one of the two with a deadlock error. Neither side loses work:
 
 - `cta-admin repack rm` is synchronous. The operator sees the error and runs the command again.
 - A report routine that loses rolls back in full, and the next cycle runs it again.
