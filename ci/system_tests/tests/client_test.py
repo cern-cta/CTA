@@ -1699,7 +1699,7 @@ def test_allow_expected_errors(error_expectations: ErrorExpectations) -> None:
         count=None,
     )
     # The consequence of the above: one recovered transfer leaves the otherwise completed archive
-    # session reporting status=error, because that site logs at ERR whenever the session saw any
+    # session reporting status=error, because that site logs at ERROR whenever the session saw any
     # failure, retried or not.
     error_expectations.expect(
         {
