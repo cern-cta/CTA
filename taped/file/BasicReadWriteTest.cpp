@@ -208,13 +208,13 @@ int main(int argc, char* argv[]) {
             } else {
               drive->rewind();
 
-              std::list<cta::tape::SCSI::Structures::RAO::blockLims> files;
+              std::list<cta::tape::drive::RaoBlockRange> files;
               std::ifstream ns_file_pick(argv[1]);
               if (ns_file_pick.is_open()) {
                 std::string line;
                 while (getline(ns_file_pick, line)) {
                   std::vector<std::string> tokens = split(line, ":");
-                  cta::tape::SCSI::Structures::RAO::blockLims lims;
+                  cta::tape::drive::RaoBlockRange lims;
                   std::cout << tokens[0].c_str() << std::endl;
                   tokens[0] += '\0';
                   strcpy(reinterpret_cast<char*>(lims.fseq), tokens[0].c_str());
@@ -225,7 +225,7 @@ int main(int argc, char* argv[]) {
               } else {
                 throw -1;
               }
-              cta::tape::SCSI::Structures::RAO::udsLimits limits = drive->getLimitUDS();
+              cta::tape::drive::RaoLimits limits = drive->getLimitUDS();
               drive->queryRAO(files, limits.maxSupported);
             }
           }

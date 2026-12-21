@@ -12,6 +12,7 @@
 #include "mediachanger-client/MediaChangerProxy.hpp"
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
+#include "taped/system/Wrapper.hpp"
 
 #include <memory>
 

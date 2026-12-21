@@ -8,7 +8,7 @@
 #include "RAOManager.hpp"
 #include "SLTFRAOAlgorithm.hpp"
 #include "common/log/StringLogger.hpp"
-#include "taped/drive/DriveGeneric.hpp"
+#include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/FakeDrive.hpp"
 
 #include <gtest/gtest.h>
@@ -84,7 +84,7 @@ protected:
     bool m_unsupported = false;
     bool m_probeFailure = false;
 
-    SCSI::Structures::RAO::udsLimits getLimitUDS() override {
+    drive::RaoLimits getLimitUDS() override {
       ++m_probes;
       if (m_unsupported) {
         throw drive::DriveDoesNotSupportRAOException("No hardware RAO");

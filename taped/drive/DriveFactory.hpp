@@ -10,6 +10,14 @@
 #include <memory>
 #include <string_view>
 
+namespace cta::tape::SCSI {
+struct DeviceInfo;
+}
+
+namespace cta::tape::System {
+class virtualWrapper;
+}
+
 namespace cta::tape::drive {
 
 /// Create a drive selected from the discovered device identity; unsupported types throw.

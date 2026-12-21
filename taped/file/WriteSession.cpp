@@ -8,9 +8,12 @@
 #include "Exceptions.hpp"
 #include "HeaderChecker.hpp"
 #include "Structures.hpp"
+#include "common/exception/Errnum.hpp"
 
 #include <algorithm>
+#include <fstream>
 #include <string>
+#include <unistd.h>
 
 namespace cta::tape::tapeFile {
 

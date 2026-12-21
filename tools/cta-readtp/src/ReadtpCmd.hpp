@@ -19,6 +19,7 @@
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/drive/EncryptionControl.hpp"
 #include "taped/session/VolumeInfo.hpp"
+#include "taped/system/Wrapper.hpp"
 
 #include <memory>
 

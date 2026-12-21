@@ -11,6 +11,7 @@
 #include <limits.h>
 #include <scsi/sg.h>
 #include <stdexcept>
+#include <sys/sysmacros.h>
 
 using ::testing::_;
 using ::testing::A;

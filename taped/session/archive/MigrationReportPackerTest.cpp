@@ -20,11 +20,10 @@
 #include "taped/drive/DriveInterface.hpp"
 
 #include <catalogue/Catalogue.hpp>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <stdexcept>
 
-using ::testing::_;
-using ::testing::Invoke;
 using namespace cta::tape;
 
 namespace unitTests {

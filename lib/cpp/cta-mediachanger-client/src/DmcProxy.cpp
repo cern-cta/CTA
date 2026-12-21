@@ -5,6 +5,8 @@
 
 #include "mediachanger-client/DmcProxy.hpp"
 
+#include "mediachanger-client/LibrarySlot.hpp"
+
 #include <vector>
 
 namespace cta::mediachanger {

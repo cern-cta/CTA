@@ -7,6 +7,8 @@
 
 #include "taped/drive/DriveGeneric.hpp"
 #include "taped/drive/FakeDrive.hpp"
+#include "taped/scsi/Device.hpp"
+#include "taped/system/Wrapper.hpp"
 
 #include <fcntl.h>
 

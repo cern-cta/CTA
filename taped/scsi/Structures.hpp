@@ -1436,12 +1436,6 @@ public:
   unsigned char maxSize[2];
 };
 
-class udsLimits {
-public:
-  uint16_t maxSupported = 0;
-  uint16_t maxSize = 0;
-};
-
 /**
         * Generate RAO CDB
         */
@@ -1520,17 +1514,6 @@ public:
   udsDescriptor_t udsDescriptors[1];
 };
 
-/**
-        * Block Limits
-        */
-class blockLims {
-public:
-  blockLims() { zeroStruct(this); }
-
-  unsigned char fseq[10];
-  uint64_t begin;
-  uint64_t end;
-};
 }  // namespace RAO
 
 template<size_t n>

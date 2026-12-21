@@ -231,10 +231,10 @@ public:
   MediaState refreshDevice() final;
 
   /// Return fixed RAO limits for tests.
-  cta::tape::SCSI::Structures::RAO::udsLimits getLimitUDS() override;
+  RaoLimits getLimitUDS() override;
 
   /// Reverse the supplied file list to simulate reordering; maxSupported is ignored.
-  void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) final;
+  void queryRAO(std::list<RaoBlockRange>& files, int maxSupported) final;
 
   /// Return the number of logical positioning attempts, including failed attempts.
   uint32_t getBlockIdPositioningCount() const;
@@ -264,7 +264,7 @@ public:
   FakeNonRAODrive();
 
   /// Throw DriveDoesNotSupportRAOException to simulate a drive without enterprise RAO.
-  cta::tape::SCSI::Structures::RAO::udsLimits getLimitUDS() final;
+  RaoLimits getLimitUDS() final;
 };
 
 }  // namespace cta::tape::drive

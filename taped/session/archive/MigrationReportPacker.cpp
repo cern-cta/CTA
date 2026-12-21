@@ -12,6 +12,7 @@
 #include "taped/drive/DriveInterface.hpp"
 
 #include <cstdio>
+#include <cxxabi.h>
 #include <memory>
 #include <numeric>
 #include <stdexcept>

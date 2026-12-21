@@ -8,7 +8,6 @@
 #include "XrdClException.hpp"
 #include "common/exception/Exception.hpp"
 #include "disk/DiskFile.hpp"
-#include "taped/file/Structures.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <xrootd/XrdCl/XrdClFile.hh>

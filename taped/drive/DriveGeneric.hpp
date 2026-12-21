@@ -5,12 +5,19 @@
 #pragma once
 
 #include "DriveInterface.hpp"
+#include "common/exception/Errnum.hpp"
 #include "common/exception/NotImplementedException.hpp"
+#include "mtio_add.hpp"
+#include "taped/scsi/Device.hpp"
+#include "taped/system/Wrapper.hpp"
+
+#include <cerrno>
+#include <sstream>
 
 namespace cta::tape::drive {
 
-/// The selected drive does not support enterprise recommended access ordering.
-CTA_GENERATE_EXCEPTION_CLASS(DriveDoesNotSupportRAOException);
+/// Read the unit serial number through a borrowed open device descriptor and system wrapper.
+std::string getSerialNumber(const int& fd, System::virtualWrapper& sw);
 
 /// @brief Linux tape-drive implementation using SCSI commands and the tape-driver interface.
 ///
@@ -206,12 +213,12 @@ public:
   /// Return false by default; vendor subclasses query the encryption capability.
   bool isEncryptionCapEnabled() override;
 
-  SCSI::Structures::RAO::udsLimits getLimitUDS() override;
+  RaoLimits getLimitUDS() override;
 
   /// @brief Replace files with the drive-recommended ordering of the first maxSupported ranges.
   ///
   /// Ranges beyond that limit are not submitted and are absent from the result.
-  void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) override;
+  void queryRAO(std::list<RaoBlockRange>& files, int maxSupported) override;
 
 protected:
   SCSI::DeviceInfo m_SCSIInfo;
@@ -230,10 +237,10 @@ protected:
   /// @brief Submit up to maxSupported file ranges to generate a recommended access order.
   /// @param files File identifiers and logical block ranges to submit; the list is not modified.
   /// @param maxSupported Maximum number of user data segments accepted by the drive.
-  virtual void generateRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported);
+  virtual void generateRAO(std::list<RaoBlockRange>& files, int maxSupported);
 
   /// Retrieve the generated access order and replace files with the returned identifiers and block ranges.
-  virtual void receiveRAO(std::list<SCSI::Structures::RAO::blockLims>& files);
+  virtual void receiveRAO(std::list<RaoBlockRange>& files);
 };
 
 /// @brief MHVTL adapter that avoids unsupported vendor log pages.
@@ -289,10 +296,10 @@ public:
   drive::deviceInfo getDeviceInfo() override;
 
   /// Throw DriveDoesNotSupportRAOException because MHVTL does not support enterprise RAO.
-  SCSI::Structures::RAO::udsLimits getLimitUDS() override;
+  RaoLimits getLimitUDS() override;
 
   /// Leave the file list unchanged; MHVTL does not generate an enterprise access order.
-  void queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) override;
+  void queryRAO(std::list<RaoBlockRange>& files, int maxSupported) override;
 };
 
 /// LTO drive with vendor-specific metrics and end-of-wrap reporting.

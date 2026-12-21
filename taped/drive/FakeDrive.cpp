@@ -5,9 +5,11 @@
 
 #include "FakeDrive.hpp"
 
-#include "DriveGeneric.hpp"
+#include "common/exception/Errnum.hpp"
 #include "common/exception/NotImplementedException.hpp"
-#include "taped/scsi/Structures.hpp"
+
+#include <cerrno>
+#include <sstream>
 
 namespace {
 const long unsigned int max_fake_drive_record_length = 1000;
@@ -388,14 +390,14 @@ void cta::tape::drive::FakeDrive::throwIfFailurePoint(FailurePoint failurePoint)
   }
 }
 
-cta::tape::SCSI::Structures::RAO::udsLimits cta::tape::drive::FakeDrive::getLimitUDS() {
-  cta::tape::SCSI::Structures::RAO::udsLimits lims;
+cta::tape::drive::RaoLimits cta::tape::drive::FakeDrive::getLimitUDS() {
+  RaoLimits lims;
   lims.maxSize = 30000;
   lims.maxSupported = 30;
   return lims;
 }
 
-void cta::tape::drive::FakeDrive::queryRAO(std::list<SCSI::Structures::RAO::blockLims>& files, int maxSupported) {
+void cta::tape::drive::FakeDrive::queryRAO(std::list<RaoBlockRange>& files, int maxSupported) {
   throwIfFailurePoint(FailurePoint::QueryRAO);
   files.reverse();
 }
@@ -459,6 +461,6 @@ std::map<std::string, uint32_t> cta::tape::drive::FakeDrive::getVolumeStats() {
 
 cta::tape::drive::FakeNonRAODrive::FakeNonRAODrive() : FakeDrive() {}
 
-cta::tape::SCSI::Structures::RAO::udsLimits cta::tape::drive::FakeNonRAODrive::getLimitUDS() {
+cta::tape::drive::RaoLimits cta::tape::drive::FakeNonRAODrive::getLimitUDS() {
   throw cta::tape::drive::DriveDoesNotSupportRAOException("UnitTests");
 }

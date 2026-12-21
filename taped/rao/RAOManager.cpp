@@ -9,7 +9,7 @@
 #include "SoftwareRAOAlgorithmFactory.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/utils/Timer.hpp"
-#include "taped/drive/DriveGeneric.hpp"
+#include "taped/drive/DriveInterface.hpp"
 
 #include <numeric>
 
