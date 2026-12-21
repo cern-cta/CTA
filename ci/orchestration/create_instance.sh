@@ -263,7 +263,11 @@ create_instance() {
   if [[ -n $scheduler_secret ]]; then
     required_secrets["$scheduler_secret"]=true
     shared_overrides+=(--set-string "scheduler.existingSecret=$scheduler_secret")
-    infra_config+=(--set postgres.instances.ci-scheduler-db=null,secretFiles.cta-scheduler-connection-string=null,persistentVolumeClaims.scheduler-vfs-pvc=null)
+    infra_config+=(
+      --set postgres.instances.ci-scheduler-db=null
+      --set secretFiles.cta-scheduler-connection-string=null
+      --set persistentVolumeClaims.scheduler-vfs-pvc=null
+    )
   fi
 
   # Check requested Secrets before creating deployment resources.
