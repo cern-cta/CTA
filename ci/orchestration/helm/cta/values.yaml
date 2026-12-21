@@ -610,24 +610,28 @@ maintd:
         sleepIntervalSecs: 10
         batchSize: 500
         ageForCollectionSecs: 900
+        softTimeoutSecs: 30
     repackActiveQueueCleanup:
       replicas: 1
       config:
         sleepIntervalSecs: 10
         batchSize: 500
         ageForCollectionSecs: 900
+        softTimeoutSecs: 30
     userPendingQueueCleanup:
       replicas: 1
       config:
         sleepIntervalSecs: 10
         batchSize: 500
         ageForCollectionSecs: 900
+        softTimeoutSecs: 30
     repackPendingQueueCleanup:
       replicas: 1
       config:
         sleepIntervalSecs: 10
         batchSize: 500
         ageForCollectionSecs: 900
+        softTimeoutSecs: 30
     # Removes expired scheduler records, including disk-system sleep entries.
     schedulerMaintenanceCleanup:
       replicas: 1
@@ -635,6 +639,7 @@ maintd:
         sleepIntervalSecs: 10
         batchSize: 500
         ageForDeletionSecs: 1209600
+        softTimeoutSecs: 30
 
   config:
     healthServer:
