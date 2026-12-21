@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 add_library(cta-runtime SHARED
+  src/Application.cpp
   src/config/ConfigLoader.cpp
   src/config/EnvironmentSubstitution.cpp
   src/config/ValidationResult.cpp
@@ -14,7 +15,7 @@ add_library(cta-runtime SHARED
 
 set_property(TARGET cta-runtime PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-runtime PROPERTY VERSION "${CTA_LIBVERSION}")
-target_link_libraries(cta-runtime PUBLIC ctacommon ctatelemetry)
+target_link_libraries(cta-runtime PUBLIC ctacommon ctatelemetry PRIVATE nlohmann_json::nlohmann_json)
 if(CTA_PACKAGE_FORMAT STREQUAL "deb")
   # Debian ships cpp-httplib as a shared library rather than a header-only library.
   find_package(PkgConfig REQUIRED)
@@ -39,7 +40,7 @@ add_library(cta-runtime-unit-tests SHARED
 
 set_property(TARGET cta-runtime-unit-tests PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-runtime-unit-tests PROPERTY VERSION "${CTA_LIBVERSION}")
-target_link_libraries(cta-runtime-unit-tests PRIVATE cta-runtime)
+target_link_libraries(cta-runtime-unit-tests PRIVATE cta-runtime nlohmann_json::nlohmann_json)
 
 # Install
 install(TARGETS cta-runtime DESTINATION ${CMAKE_INSTALL_LIBDIR})

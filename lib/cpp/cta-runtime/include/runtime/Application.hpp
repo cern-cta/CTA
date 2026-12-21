@@ -36,6 +36,9 @@
 
 namespace cta::runtime {
 
+/// Serialize service metadata for the runtime directory's version.json.
+std::string serviceVersionJson(const std::string& appName);
+
 inline std::string legacyTelemetryServiceName(std::string appName) {
   std::replace(appName.begin(), appName.end(), '-', '.');
   return appName;
@@ -221,9 +224,7 @@ public:
       // Publish the same buffers used for loading, without rereading or expanding the config again.
       utils::createFileWithContents(document.original, cliOptions.runtimeDir + "/config.toml", true);
       utils::createFileWithContents(document.resolved, cliOptions.runtimeDir + "/config.resolved.toml", true);
-      utils::createFileWithContents("{\"service\": \"" + m_appName + "\", \"version\": \"" + CTA_VERSION + "\"}",
-                                    cliOptions.runtimeDir + "/version.json",
-                                    true);
+      utils::createFileWithContents(serviceVersionJson(m_appName), cliOptions.runtimeDir + "/version.json", true);
     }
 
     auto config = runtime::loadFromTomlString<TConfig>(document.resolved, document.sourcePath, cliOptions.configStrict);

@@ -3,38 +3,20 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "common/json/object/JSONCObject.hpp"
-#include "common/json/object/JSONObjectException.hpp"
 #include "common/log/LogContext.hpp"
 #include "common/log/Param.hpp"
 #include "common/log/StringLogger.hpp"
 
 #include <gtest/gtest.h>
-#include <memory>
+#include <nlohmann/json.hpp>
+#include <sstream>
+#include <vector>
 
 namespace unitTests {
 
-class JSONCObjectProbe : public cta::utils::json::object::JSONCObject {
-public:
-  template<typename T>
-  T jsonGetValueProbe(const std::string& key) {
-    return jsonGetValue<T>(key);
-  }
-
-  json_type jsonGetValueType(const std::string& key) { return getJSONObjectType(key); }
-};
-
-class cta_log_JsonTest : public ::testing::Test {
-protected:
-  void SetUp() {}
-
-  void TearDown() {}
-};  // cta_log_ParamTest
-
-TEST_F(cta_log_JsonTest, testJsonPrinting) {
+TEST(cta_log_JsonTest, testJsonPrinting) {
   using namespace cta::log;
 
-  // Prepare the logger for inspection
   StringLogger logger("dummy", "cta_log_JsonTest", cta::log::DEBUG);
   LogContext logContext(logger);
   logger.setLogFormat("json");
@@ -59,85 +41,42 @@ TEST_F(cta_log_JsonTest, testJsonPrinting) {
     logContext.log(INFO, "ParamsB message");
   }
 
-  std::string logsToCheck = logger.getLog();
-
+  std::istringstream logs(logger.getLog());
   std::vector<std::string> logLines;
-  std::stringstream ss(logsToCheck);
-
-  {
-    std::string tmpLine;
-    while (std::getline(ss, tmpLine)) {
-      logLines.push_back(tmpLine);
-    }
+  for (std::string line; std::getline(logs, line);) {
+    logLines.push_back(line);
   }
 
   ASSERT_EQ(2, logLines.size());
 
-  JSONCObjectProbe jObjA, jObjB;
-  jObjA.buildFromJSON(logLines[0]);
-  jObjB.buildFromJSON(logLines[1]);
+  const auto a = nlohmann::json::parse(logLines[0]);
+  const auto b = nlohmann::json::parse(logLines[1]);
+  for (const auto* line : {&a, &b}) {
+    EXPECT_TRUE(line->at("epoch_time").is_number_float());
+    EXPECT_EQ("dummy", line->at("hostname"));
+    EXPECT_EQ("cta_log_JsonTest", line->at("program"));
+    EXPECT_EQ("INFO", line->at("log_level"));
+  }
 
-  // Check that JSON is parsed correctly
-  ASSERT_NO_THROW(jObjA.getJSON());
-  ASSERT_NO_THROW(jObjB.getJSON());
-
-  // Check non-existing key
-  ASSERT_THROW(jObjA.jsonGetValueProbe<int64_t>("missing_key"), cta::exception::JSONObjectException);
-  ASSERT_THROW(jObjB.jsonGetValueProbe<int64_t>("missing_key"), cta::exception::JSONObjectException);
-
-  // Check epoch time is a floating-point
-  ASSERT_EQ(json_type::json_type_double, jObjA.jsonGetValueType("epoch_time"));
-  ASSERT_EQ(json_type::json_type_double, jObjB.jsonGetValueType("epoch_time"));
-
-  // Check hostname
-  ASSERT_EQ(json_type::json_type_string, jObjA.jsonGetValueType("hostname"));
-  ASSERT_EQ(json_type::json_type_string, jObjB.jsonGetValueType("hostname"));
-  ASSERT_EQ("dummy", jObjA.jsonGetValueProbe<std::string>("hostname"));
-  ASSERT_EQ("dummy", jObjB.jsonGetValueProbe<std::string>("hostname"));
-
-  // Check programme
-  ASSERT_EQ(json_type::json_type_string, jObjA.jsonGetValueType("program"));
-  ASSERT_EQ(json_type::json_type_string, jObjB.jsonGetValueType("program"));
-  ASSERT_EQ("cta_log_JsonTest", jObjA.jsonGetValueProbe<std::string>("program"));
-  ASSERT_EQ("cta_log_JsonTest", jObjB.jsonGetValueProbe<std::string>("program"));
-
-  // Check log level
-  ASSERT_EQ(json_type::json_type_string, jObjA.jsonGetValueType("log_level"));
-  ASSERT_EQ(json_type::json_type_string, jObjB.jsonGetValueType("log_level"));
-  ASSERT_EQ("INFO", jObjA.jsonGetValueProbe<std::string>("log_level"));
-  ASSERT_EQ("INFO", jObjB.jsonGetValueProbe<std::string>("log_level"));
-
-  // Check parameters and expected types
-  ASSERT_EQ(json_type::json_type_string, jObjA.jsonGetValueType("ParamsA_string"));
-  ASSERT_EQ(json_type::json_type_string, jObjB.jsonGetValueType("ParamsB_string"));
-  ASSERT_EQ("test_value_A", jObjA.jsonGetValueProbe<std::string>("ParamsA_string"));
-  ASSERT_EQ("test_value_B", jObjB.jsonGetValueProbe<std::string>("ParamsB_string"));
-
-  ASSERT_EQ(json_type::json_type_double, jObjA.jsonGetValueType("ParamsA_double"));
-  ASSERT_EQ(json_type::json_type_double, jObjB.jsonGetValueType("ParamsB_double"));
-  ASSERT_DOUBLE_EQ(1234.5678, jObjA.jsonGetValueProbe<double>("ParamsA_double"));
-  ASSERT_DOUBLE_EQ(0.0, jObjB.jsonGetValueProbe<double>("ParamsB_double"));
-
-  ASSERT_EQ(json_type::json_type_int, jObjA.jsonGetValueType("ParamsA_integer"));
-  ASSERT_EQ(json_type::json_type_int, jObjB.jsonGetValueType("ParamsB_integer"));
-  ASSERT_EQ(-777, jObjA.jsonGetValueProbe<int64_t>("ParamsA_integer"));
-  ASSERT_EQ(999, jObjB.jsonGetValueProbe<int64_t>("ParamsB_integer"));
-
-  ASSERT_EQ(json_type::json_type_boolean, jObjA.jsonGetValueType("ParamsA_bool"));
-  ASSERT_EQ(json_type::json_type_boolean, jObjB.jsonGetValueType("ParamsB_bool"));
-  ASSERT_EQ(true, jObjA.jsonGetValueProbe<int64_t>("ParamsA_bool"));
-  ASSERT_EQ(false, jObjB.jsonGetValueProbe<int64_t>("ParamsB_bool"));
-
-  ASSERT_EQ(json_type::json_type_null, jObjA.jsonGetValueType("ParamsA_null"));
-  ASSERT_EQ(json_type::json_type_null, jObjB.jsonGetValueType("ParamsB_null"));
-  ASSERT_EQ(0, jObjA.jsonGetValueProbe<int64_t>("ParamsA_null"));
-  ASSERT_EQ(0, jObjB.jsonGetValueProbe<int64_t>("ParamsB_null"));
+  EXPECT_EQ("test_value_A", a.at("ParamsA_string"));
+  EXPECT_EQ("test_value_B", b.at("ParamsB_string"));
+  EXPECT_TRUE(a.at("ParamsA_double").is_number_float());
+  EXPECT_TRUE(b.at("ParamsB_double").is_number_float());
+  EXPECT_DOUBLE_EQ(1234.5678, a.at("ParamsA_double").get<double>());
+  EXPECT_DOUBLE_EQ(0.0, b.at("ParamsB_double").get<double>());
+  EXPECT_TRUE(a.at("ParamsA_integer").is_number_integer());
+  EXPECT_TRUE(b.at("ParamsB_integer").is_number_integer());
+  EXPECT_EQ(-777, a.at("ParamsA_integer"));
+  EXPECT_EQ(999, b.at("ParamsB_integer"));
+  EXPECT_TRUE(a.at("ParamsA_bool").get<bool>());
+  EXPECT_FALSE(b.at("ParamsB_bool").get<bool>());
+  EXPECT_TRUE(a.at("ParamsA_null").is_null());
+  EXPECT_TRUE(b.at("ParamsB_null").is_null());
 }
 
-TEST_F(cta_log_JsonTest, testJsonStringEscape) {
+TEST(cta_log_JsonTest, testJsonStringEscape) {
   using namespace cta::log;
 
-  // Prepare the logger for inspection
   StringLogger logger("dummy", "cta_log_JsonTest", cta::log::DEBUG);
   LogContext logContext(logger);
   logger.setLogFormat("json");
@@ -157,26 +96,18 @@ TEST_F(cta_log_JsonTest, testJsonStringEscape) {
     logContext.log(INFO, "Testing escaped values");
   }
 
-  std::string logLine = logger.getLog();
+  const auto line = nlohmann::json::parse(logger.getLog());
 
-  JSONCObjectProbe jObj;
-  jObj.buildFromJSON(logLine);
-
-  // Check that JSON is parsed correctly
-  ASSERT_NO_THROW(jObj.getJSON());
-
-  // Check expected keys and values
-  // Strings should be converted back to cpp with the escape characters correctly decoded
-  ASSERT_EQ("value_\"", jObj.jsonGetValueProbe<std::string>("key_\""));
-  ASSERT_EQ("value_\\", jObj.jsonGetValueProbe<std::string>("key_\\"));
-  ASSERT_EQ("value_\b", jObj.jsonGetValueProbe<std::string>("key_\b"));
-  ASSERT_EQ("value_\n", jObj.jsonGetValueProbe<std::string>("key_\n"));
-  ASSERT_EQ("value_\f", jObj.jsonGetValueProbe<std::string>("key_\f"));
-  ASSERT_EQ("value_\r", jObj.jsonGetValueProbe<std::string>("key_\r"));
-  ASSERT_EQ("value_\t", jObj.jsonGetValueProbe<std::string>("key_\t"));
-  ASSERT_EQ("value_\x00", jObj.jsonGetValueProbe<std::string>("key_\x00"));
-  ASSERT_EQ("value_\x1f", jObj.jsonGetValueProbe<std::string>("key_\x1f"));
-  ASSERT_EQ("value_ ", jObj.jsonGetValueProbe<std::string>("key_ "));
+  ASSERT_EQ("value_\"", line.at("key_\""));
+  ASSERT_EQ("value_\\", line.at("key_\\"));
+  ASSERT_EQ("value_\b", line.at("key_\b"));
+  ASSERT_EQ("value_\n", line.at("key_\n"));
+  ASSERT_EQ("value_\f", line.at("key_\f"));
+  ASSERT_EQ("value_\r", line.at("key_\r"));
+  ASSERT_EQ("value_\t", line.at("key_\t"));
+  ASSERT_EQ("value_\x00", line.at("key_\x00"));
+  ASSERT_EQ("value_\x1f", line.at("key_\x1f"));
+  ASSERT_EQ("value_ ", line.at("key_ "));
 }
 
 }  // namespace unitTests
