@@ -27,7 +27,6 @@ namespace cta::vtl {
 //   for each block:
 //     [uint64_t dataSize           ]  -- 0 for a file mark, >0 for a data block
 //     [char     data[dataSize]     ]  -- absent for file marks
-//     [uint64_t remainingSpaceAfter]
 //
 // The format is little-endian on all platforms where CTA runs (x86-64).
 // An empty file (size 0) means a blank tape.
@@ -185,10 +184,9 @@ void VirtualDrive::savePendingChanges(VirtualTapeSession& current) {
       if (sz > 0) {
         f.write(block.data.data(), static_cast<std::streamsize>(sz));
       }
-      write64(block.remainingSpaceAfter);
     }
 
-    f.flush();
+    f.close();
     if (!f) {
       std::filesystem::remove(tmpPath);
       throw cta::exception::Exception("VirtualDrive::savePendingChanges: I/O error writing " + tmpPath.string()
@@ -226,9 +224,10 @@ InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint6
   }
 
   std::vector<InMemoryTape::Block> blocks;
+  auto remainingCapacity = capacity;
   auto remainingBytes = fileSize - sizeof(magic) - sizeof(version);
   while (remainingBytes > 0) {
-    if (remainingBytes < 2 * sizeof(uint64_t)) {
+    if (remainingBytes < sizeof(uint64_t)) {
       throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
     }
     InMemoryTape::Block block;
@@ -238,9 +237,12 @@ InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint6
       throw cta::exception::Exception("VirtualDrive::loadTape: truncated block size in " + tapePath.string());
     }
     remainingBytes -= sizeof(sz);
-    // Check the payload and trailing capacity field before allocating from an on-disk size.
-    if (sz > remainingBytes - sizeof(block.remainingSpaceAfter)) {
+    if (sz > remainingBytes) {
       throw cta::exception::Exception("VirtualDrive::loadTape: block size exceeds remaining data in "
+                                      + tapePath.string());
+    }
+    if (sz > remainingCapacity) {
+      throw cta::exception::Exception("VirtualDrive::loadTape: contents exceed configured capacity of "
                                       + tapePath.string());
     }
     if (sz > 0) {
@@ -250,11 +252,9 @@ InMemoryTape VirtualDrive::loadTape(const std::filesystem::path& tapePath, uint6
         throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
       }
     }
-    f.read(reinterpret_cast<char*>(&block.remainingSpaceAfter), sizeof(block.remainingSpaceAfter));
-    if (!f) {
-      throw cta::exception::Exception("VirtualDrive::loadTape: truncated block in " + tapePath.string());
-    }
-    remainingBytes -= sz + sizeof(block.remainingSpaceAfter);
+    remainingBytes -= sz;
+    remainingCapacity -= sz;
+    block.remainingSpaceAfter = remainingCapacity;
     blocks.push_back(std::move(block));
   }
   tape.loadBlocks(std::move(blocks));

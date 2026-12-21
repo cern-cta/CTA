@@ -41,7 +41,7 @@ target_link_libraries(cta-test-tape-drive-read-write
 
 add_library(ctatapeddriveunittests SHARED
   DriveTest.cpp
-  VirtualDriveTest.cpp
+  VirtualDriveAdapterTest.cpp
   DriveMediaTest.cpp
   DriveCleanerTest.cpp
   EmptyDriveProbeTest.cpp

@@ -12,6 +12,7 @@ target_link_libraries(cta-vtl
 
 add_library(cta-vtl-unit-tests SHARED
   test/InMemoryTapeTest.cpp
+  test/VirtualDriveTest.cpp
   test/VirtualMediaChangerTest.cpp)
 target_link_libraries(cta-vtl-unit-tests PRIVATE cta-vtl cta-unit-test-helper)
 

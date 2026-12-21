@@ -114,7 +114,7 @@ private:
 
   // Magic word and format version written at the beginning of each .tape file.
   static constexpr uint32_t k_magic = 0x43544150;  // 'CTAP'
-  static constexpr uint32_t k_version = 1;
+  static constexpr uint32_t k_version = 2;
 
   // Save pending changes via an atomic tmp+rename; clear the dirty flag only after publication succeeds.
   static void savePendingChanges(VirtualTapeSession& session);

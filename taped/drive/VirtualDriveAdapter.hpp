@@ -8,6 +8,8 @@
 #include "taped/drive/DriveInterface.hpp"
 #include "vtl/VirtualDrive.hpp"
 
+#include <limits>
+
 namespace cta::tape::drive {
 
 /// @brief Map virtual cartridge operations and counters to the tape drive contract.
@@ -40,8 +42,13 @@ public:
             .dirtyBytesCount = 0};
   }
 
-  physicalPositionInfo getPhysicalPositionInfo() override {
-    return {.wrap = static_cast<uint8_t>(loadedDrive().position()), .lpos = 0};
+  // For simplicity, simulate a single wrap with the logical block number as the longitudinal position.
+  physicalPositionInfo getPhysicalPositionInfo() override { return {.wrap = 0, .lpos = loadedDrive().position()}; }
+
+  std::vector<endOfWrapPosition> getEndOfWrapPositions() override {
+    return {
+      {0, std::numeric_limits<uint32_t>::max(), 0}
+    };
   }
 
   void fastSpaceToEOM() override { loadedDrive().spaceToEOM(); }
@@ -120,7 +127,6 @@ public:
 
   bool isEncryptionCapEnabled() override { return false; }
 
-  std::vector<endOfWrapPosition> getEndOfWrapPositions() override;
   void enableCRC32CLogicalBlockProtectionReadOnly() override;
   void enableCRC32CLogicalBlockProtectionReadWrite() override;
   void disableLogicalBlockProtection() override;

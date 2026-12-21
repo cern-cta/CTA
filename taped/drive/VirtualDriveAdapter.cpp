@@ -8,6 +8,7 @@
 namespace cta::tape::drive {
 
 void VirtualDriveAdapter::waitUntilTapeLoaded(std::chrono::milliseconds, bool) {
+  // Virtual mounts are synchronous. The cartridge is ready when mountTape() returns.
   try {
     m_drive.openTape();
   } catch (const vtl::CartridgeNotReady& ex) {
@@ -123,14 +124,6 @@ void VirtualDriveAdapter::disableLogicalBlockProtection() {
 
 lbpToUse VirtualDriveAdapter::getLbpToUse() {
   return m_lbpToUse;
-}
-
-std::vector<endOfWrapPosition> VirtualDriveAdapter::getEndOfWrapPositions() {
-  return {
-    {0, 208310, 0},
-    {1, 416271, 0},
-    {2, 624562, 0}
-  };
 }
 
 }  // namespace cta::tape::drive
