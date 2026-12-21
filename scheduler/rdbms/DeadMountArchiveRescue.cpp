@@ -90,9 +90,9 @@ void DeadMountArchiveRescue::partitionCandidates() {
       appendId(m_requeueCandidateIdList, candidate.jobId);
     }
   }
-  // Multi-copy candidates whose group this transaction will touch in EITHER bucket (a requeued
-  // sibling AND a replayed sibling of one group is the problematic mix). Single-copy user and
-  // single-copy repack jobs have no group lock anywhere, so they need no pre-lock.
+  // Multi-copy candidates whose group this transaction touches in one of the two buckets. The
+  // problem case is a requeued sibling and a replayed sibling of one group. A single-copy job,
+  // user or repack, takes no group lock, so it needs no lock here.
   for (const auto& candidate : m_candidates) {
     if (candidate.requestJobCount > 1) {
       m_groupLockJobIds.emplace_back(std::to_string(candidate.jobId));
@@ -149,7 +149,7 @@ void DeadMountArchiveRescue::revalidateConfirmedUnderLock(Transaction& txn) {
 }
 
 void DeadMountArchiveRescue::buildConfirmedBuckets() {
-  // The confirmed groups hold the checked jobs only.
+  // The confirmed buckets hold the checked jobs only.
   for (const auto& candidate : m_candidates) {
     if (m_revalidatedConfirmed.count(candidate.jobId) == 0) {
       continue;

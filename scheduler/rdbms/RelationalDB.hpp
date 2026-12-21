@@ -495,10 +495,11 @@ public:
   /// caller fetched and reconciled, and no other row. A new LIMIT scan here could read jobs
   /// that the catalogue never saw. It could then requeue a copy that is already on tape.
   ///
-  /// The code sorts the page in memory, and each group has its own guards. The function
-  /// selects the jobs of the requeue group by id again. It checks them under FOR UPDATE SKIP
-  /// LOCKED, and moves them to the pending queue. For the confirmed group it replays the
-  /// completion. It locks every multi-copy group in the canonical order first. A requeued
+  /// The code sorts the page into two buckets in memory, and each bucket has its own guards.
+  /// The function selects the jobs of the requeue bucket by id again. It checks them under FOR
+  /// UPDATE SKIP LOCKED, and moves them to the pending queue. For the confirmed bucket it
+  /// replays the completion. It locks every multi-copy group in the canonical order first. A
+  /// requeued
   /// sibling and a replayed sibling of one group then cannot deadlock a live settlement. Every
   /// candidate returns to the queue or completes. A crash rolls the whole transaction back.
   /// The rows keep their first state in the active queue, and the next pass finds them again.

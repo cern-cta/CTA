@@ -349,13 +349,13 @@ def test_dead_mount_multi_copy_group_splits_across_requeue_and_replay_buckets(
 ) -> None:
     """A multi-copy request with one catalogued and one uncatalogued copy is rescued cleanly.
 
-    Both copies of one ARCHIVE_REQUEST_ID died on the same mount: copy A's write reached the
-    catalogue (replay to completion), copy B's never did (requeue). The rescue therefore touches two
-    siblings of one group in a single transaction, across BOTH buckets - the case that, without the
-    up-front group pre-lock in the canonical order, could deadlock a concurrent live settlement
-    (AB-BA on the two sibling rows). Here the rescue must simply partition them correctly: B requeues
-    to PENDING, and A parks at AJS_WaitReplicasBeforeReportingSuccessToDisk because its sibling has
-    not settled yet. No error, no row stranded.
+    Both copies of one ARCHIVE_REQUEST_ID lost the same mount. The write of copy A reached the
+    catalogue, so the rescue replays its completion. The write of copy B did not, so the rescue
+    requeues it. One transaction therefore touches two siblings of one group, one in each
+    bucket. Without the group lock in the canonical order, that transaction can deadlock a live
+    settlement. The rescue must put each copy in the correct bucket: B returns to PENDING, and A
+    parks at AJS_WaitReplicasBeforeReportingSuccessToDisk, because its sibling has not settled.
+    No error, and no row left behind.
     """
     mount_id = 987650012
     archive_request_id = 4200099012

@@ -46,9 +46,15 @@ flowchart TB
 The steps in detail:
 
 - **Fetch** reads, without locks, the identities the decision needs: `JOB_ID`, `ARCHIVE_FILE_ID`, `COPY_NB`, `VID`, `REQUEST_JOB_COUNT` and, for repack, the repack **source** VID.
-- **Lookup** issues one `getArchiveFileByIds()` query for the whole batch, outside any scheduler row locks, and classifies each job. "Write never committed" covers two cases: the `COPY_NB` is not catalogued at all, or a repack copy is catalogued only on the repack **source** tape (the replacement write never happened). Any non-source tape confirms the copy as durable; a pool mismatch is logged, never rewritten.
+- **Lookup** makes one `getArchiveFileByIds()` query for the whole batch, outside every
+  scheduler row lock, and sorts the jobs. Two cases mean that the write never committed. The
+  catalogue holds no such copy number, or it holds a repack copy on the repack **source** tape
+  only. Every other tape confirms the copy. The lookup logs a tape in another pool, and writes
+  nothing.
 - **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared: a fresh transfer, as before.
-- **Replay** drives the transition the dead session would have written: single-copy jobs flip to `AJS_ToReportToUserForSuccess`, multi-copy groups go through `updateMultiCopyJobSuccess()`, repack jobs through `updateRepackJobSuccess()`.
+- **Replay** writes the transition of the dead session. A single-copy job moves to
+  `AJS_ToReportToUserForSuccess`, a multi-copy group goes through `updateMultiCopyJobSuccess()`,
+  and a repack job through `updateRepackJobSuccess()`.
 
 There is no third result for an operator. Every orphan returns to the queue or completes, so no
 job stays in the active table. The defer in the diagram above comes from a failed read of the
@@ -58,9 +64,20 @@ the catalogue answers.
 
 Three rules keep this reconciliation correct:
 
-- **Keyed on the immutable `ARCHIVE_FILE_ID`**, not the row's saved `DISK_FILE_ID`. CTA can change a disk-file id independently of the tape copies, so a disk-file-id query would make a written copy look lost and requeue it for a duplicate write. One `getArchiveFileByIds()` call covers the whole batch.
-- **The row's `VID` is corrected** when the confirmed copy sits on a tape other than the one targeted, so the success sweep credits the tape that really holds it.
-- **Existing placement is accepted**, by policy. The catalogued tape may belong to a different pool than the job's stored destination (route edited between attempts, tape moved pools). The catalogue *can* replace a copy, recycling the old tape file in the replacement transaction, so relocation would be possible. The rescue never spends a second tape write on an already durable copy: a batched tape lookup logs a WARN per mismatch for the operator to act on. The goal of repack is to move all copies off the source tape so it can be reclaimed, not to guarantee that every copy lands in its configured destination pool.
+- **The key is `ARCHIVE_FILE_ID`**, which never changes, and not the `DISK_FILE_ID` of the
+  row. CTA can change a disk file id and keep the tape copies. A query on that id reports a
+  written copy as lost, and the job then writes it a second time. One `getArchiveFileByIds()`
+  call covers the whole batch.
+- **The `VID` of the row changes** when the catalogue holds the copy on another tape than the
+  target. The success sweep then counts the tape that holds the copy.
+- **The copy stays on its tape.** The catalogued tape can belong to another pool than the
+  destination of the job. An operator edits a route between two attempts, or moves a tape to
+  another pool. The catalogue can replace a copy and recycle the old tape file in the
+  replacement transaction, so a move is possible. The rescue does not make one. A second tape
+  write for a copy that is already on tape costs a mount, and recycles a good copy. A batched
+  tape lookup logs a warning for each difference, and the operator decides. Repack moves the
+  copies off the source tape, so that an operator can reclaim it. It does not promise a pool
+  for each copy.
 
 The replay does not reimplement the multi-copy group accounting. It calls the same settlement functions a live session calls when reporting success: the single-copy status flip to `AJS_ToReportToUserForSuccess`, `updateMultiCopyJobSuccess()` and `updateRepackJobSuccess()`. Settling means recording a job's final outcome and, for a multi-copy group, deciding when the whole request is finished.
 
@@ -150,15 +167,19 @@ The remaining candidates are dead: no process can still be changing their rows. 
 This is the invariant the cleanup paths rest on, which is why they need no per-row ownership or status guards of their own. Four code paths establish it:
 
 1. **Both conditions are required.** `getDeadMounts` keeps a candidate only if its heartbeat is stale **and** its mount id is absent from the catalogue's `DRIVE_STATE` session ids (`removeActiveIds` over all eight queue buckets). A slow but alive mount keeps its session and is never a candidate.
-2. **The session id outlives the writes.** `TapeSession` joins the report packer as its **last** worker join, `DriveSession` then destroys the mount object, and only then publishes `Up`/`Down`, which is what NULLs `SESSION_ID`. So a mount the catalogue no longer reports has already committed its final scheduler write. `Finalizing` and `Finished` do not touch the row at all.
+2. **The session id lives longer than the writes.** `TapeSession` joins the report packer as
+   its **last** worker join. `DriveSession` then destroys the mount object, and publishes
+   `Up` or `Down` after that, which sets `SESSION_ID` to NULL. A mount that the catalogue no
+   longer reports therefore committed its last scheduler write. `Finalizing` and `Finished` do
+   not write the row.
 3. **Reporting keeps the heartbeat alive.** Dispatch, transfer reports and failure reports all refresh `MOUNT_QUEUE_LAST_FETCH` inside their own transaction, so a mount that is only reporting still fails the age test.
 4. **Failures fail safe.** If worker termination cannot be proven the process exits without reporting, leaving the session id asserted, so GC skips the mount rather than racing it.
 
 Together these rules keep three actions apart:
 
-- the requeue of a job by the GC
-- the claim of that job by another mount
-- a report on that job by the first mount
+- the GC requeues a job
+- another mount claims that job
+- the first mount reports on it
 
 Only the report packer of a live session delivers a transfer failure, so no other code writes
 to a job after the recovery.

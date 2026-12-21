@@ -80,7 +80,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   ASSERT_EQ("V-ORPHAN-1", identities.front().vid);
 
   // The catalogue confirms jobCatalogued only. Every other candidate returns to the queue.
-  // There is no third group, so no row stays in the active queue.
+  // There is no third bucket, so no row stays in the active queue.
   const auto outcome =
     db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
   ASSERT_EQ(2u, outcome.selected);
