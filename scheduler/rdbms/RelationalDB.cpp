@@ -1587,15 +1587,9 @@ struct RepackProgressOutcome {
   std::vector<std::string> bufferUrlsToDelete;
 };
 
-/// Writes the progress of the given repack requests. Collects the work that runs after the
-/// commit: the tapes to mark dirty, and the buffer directories of the requests that finished.
-///
-/// The Scheduler deleted the files from the catalogue before this point. The caller deletes the
-/// temporary file from the EOS disk and calls setTapeDirty() after its transaction commits.
-/// setTapeDirty() goes to another system and is not part of that transaction. A rollback does not
-/// undo it, and a second run of the caller does not repeat it correctly. A call before the
-/// commit would also hold the locks of the transaction for its duration. An exception for one
-/// VID would then roll back the progress of every other VID of the batch.
+/// Writes the progress of the given repack requests. Returns the work for after the commit: the
+/// tapes to mark dirty, and the buffer directories of the finished requests. setTapeDirty() and
+/// the disk deletes go to other systems, so they must not run inside this transaction.
 RepackProgressOutcome
 applyRepackArchiveProgress(schedulerdb::Transaction& txn,
                            const std::vector<schedulerdb::postgres::RepackRequestProgress>& updates,
