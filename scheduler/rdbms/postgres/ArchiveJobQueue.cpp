@@ -558,8 +558,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
   // Only IS_REPORTING is reset, so the flagging loop picks the row up again; STATUS is left as
   // it is. From the EOS retry it is already a ToReport status. From the bookkeeping failure
   // (ArchiveMount::failReportBatch()) it is still AJS_ToTransferFor*, invisible to the reporter,
-  // and the row waits for the dead-mount rescue to replay the completion against the catalogue
-  // (docs: pgsched failure-handling.md, note 1).
+  // and the row waits for the dead-mount rescue to replay the completion against the catalogue.
   std::string sql = R"SQL(
   WITH per_job(job_id, total_report_retries, report_failure_log) AS (
     VALUES )SQL";
@@ -672,8 +671,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchExceedRetries(Transaction& txn,
   lockArchiveRequestGroupRows(txn, requestIds);
 
   // Two statements, because a chained UPDATE...RETURNING -> DELETE never deletes the rows the
-  // same statement updated (TM_SelfModified) and would strand them (docs: pgsched
-  // failure-handling.md, invariants).
+  // same statement updated (TM_SelfModified) and would strand them.
   // Statement 1 expands to the whole ARCHIVE_REQUEST_ID. Like failTransferBatchExceedRetries(),
   // rows go terminal only once all REQUEST_JOB_COUNT siblings are present, and park otherwise.
   // A row already at a ToReport status never parks: there a missing sibling has been reported

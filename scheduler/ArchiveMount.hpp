@@ -174,7 +174,8 @@ public:
    * FailedReportMoveToQueue, once retryWithBackoff() has spent its in-place retries: the tape
    * write and the catalogue update succeeded, only the scheduler-DB bookkeeping write failed.
    * Calls prepareFailReport() on each, then the DB-level failReportBatch(), which sorts them by
-   * isRepack and report-retry budget (see failure-handling.md, note 1). Drains the queue.
+   * isRepack and report-retry budget (docs: pgsched failure-handling.md, "Batching failed report
+   * retries", the bookkeeping-write route). Drains the queue.
    */
   void failReportBatch(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
                        const std::string& failureReason,
