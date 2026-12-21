@@ -81,9 +81,9 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
           retVector.emplace_back(std::move(job));
           retVector.back()->initialize(queuedJobs, m_isRepack);
         }
-        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash between
-        // the move and a separate heartbeat write would leave active rows whose mount has no
-        // discovery record, which the dead-mount cleanup could never find.
+        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash
+        // between the move and a separate heartbeat write leaves active rows whose mount has no
+        // discovery record. The dead-mount cleanup can never find such rows.
         postgres::updateMountQueueLastFetch(txn,
                                             mountInfo.mountId,
                                             true /* isActive */,
@@ -212,11 +212,11 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
       uint64_t nrows = schedulerdb::postgres::RetrieveJobQueueRow::updateJobStatus(txn, newStatus, jobIDs, m_isRepack);
 
       if (nrows != jobIDs.size()) {
-        // Some jobs are legitimately gone by now, cancelled or deleted, for instance by a repack
-        // cancellation whose cascade removed the queue rows, so the mismatch is only logged. The
-        // rows that did update are genuine successes and still have to commit: returning early
-        // would roll the whole batch back, un-reporting them and leaving them to the dead-mount
-        // collector.
+        // Some jobs are gone at this point, cancelled or deleted. A repack cancellation, for
+        // example, deletes the queue rows of its jobs. The code therefore logs the difference
+        // and continues. The rows that the statement did update are true successes and must
+        // commit. A return here would roll the whole batch back, cancel those reports, and give
+        // the rows to the dead-mount collector.
         log::ScopedParamContainer(lc)
           .add("updatedRows", nrows)
           .add("jobListSize", jobIDs.size())
@@ -226,7 +226,7 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
                "Could be due to previous job cancellation.");
       }
       // Refresh the dead-mount heartbeat in this transaction, so a mount that only reports stays
-      // discoverable; see ArchiveMount's equivalent.
+      // discoverable. See ArchiveMount's equivalent.
       postgres::updateMountQueueLastFetch(
         txn,
         mountInfo.mountId,
@@ -288,8 +288,8 @@ void RetrieveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDa
   if (!jobIDs_reportToUser.empty()) {
     updateRetrieveJobStatusWrapper(jobIDs_reportToUser, RetrieveJobStatus::RJS_ToReportToUserForSuccess, lc);
   }
-  // The heartbeat is refreshed inside updateRetrieveJobStatusWrapper()'s own transaction above, so a
-  // reporting-only mount stays discoverable without opening a separate connection here.
+  // updateRetrieveJobStatusWrapper() above refreshes the heartbeat in its own transaction, so a
+  // mount that only reports stays discoverable. This function needs no second connection.
   // After processing - we free the memory object
   // in case the flush and DB update failed, we still want to clean the jobs from memory
   // (they need to be garbage collected in case of a crash)
@@ -359,7 +359,7 @@ void RetrieveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Retrie
     totalRows += postgres::RetrieveJobQueueRow::failTransferBatchExceedRetries(txn, exceedRepack, true);
     totalRows += postgres::RetrieveJobQueueRow::failTransferBatchRequeue(txn, requeueUser, false);
     totalRows += postgres::RetrieveJobQueueRow::failTransferBatchRequeue(txn, requeueRepack, true);
-    // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
+    // A mount that reports only failures stays alive, so refresh its heartbeat here as well.
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,

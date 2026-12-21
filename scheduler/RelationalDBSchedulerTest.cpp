@@ -2211,8 +2211,9 @@ TEST_P(SchedulerTest, archive_and_retrieve_failure) {
 TEST_P(SchedulerTest, archive_failure_same_mount_requeue_release) {
   using namespace cta;
 
-  // Archive requeues keep their mount pin (a tape pool is served by many concurrent mounts), so
-  // unlike the retrieve case above, an end-of-session release is what makes the retry claimable.
+  // An archive requeue keeps its mount pin, because many mounts of one tape pool run together.
+  // The release at the end of the session is therefore what makes the retry claimable. The
+  // retrieve case above needs no release.
   Scheduler& scheduler = getScheduler();
   auto& catalogue = getCatalogue();
 
@@ -2311,16 +2312,16 @@ TEST_P(SchedulerTest, archive_failure_same_mount_requeue_release) {
 }
 
 #ifdef CTA_PGSCHED
-// Exercises Scheduler::reportArchiveJobsBatch()'s pgsched failure-accumulation path, which no
-// other test reaches: archive_and_retrieve_report_failure (above) fails the report by calling
-// SchedulerDatabase::RetrieveJob::reportFailed() directly on the DB-level job, bypassing
-// Scheduler::report{Archive,Retrieve}JobsBatch() entirely, so it never populates/flushes that
-// function's local pgschedFailedReports accumulator or calls failArchiveJobBatchReport() /
-// failRetrieveJobBatchReport(). Here the failure is injected the way this file already does
-// elsewhere (see retrieve_non_existing_file / retry_archive_until_max_reached's "test://..."
-// URLs): a report URL matching neither the EOS nor the Null regex in
-// disk/DiskReporterFactory.cpp makes createDiskReporter() throw, landing both jobs in
-// pgschedFailedReports instead of the #else/objectstore per-job reportFailed() call.
+// This test covers the failure path of Scheduler::reportArchiveJobsBatch() under pgsched. No
+// other test reaches it. The test archive_and_retrieve_report_failure above calls
+// SchedulerDatabase::RetrieveJob::reportFailed() on the database job, and does not use
+// Scheduler::reportArchiveJobsBatch() or Scheduler::reportRetrieveJobsBatch(). It therefore
+// never fills the local pgschedFailedReports vector, and never calls
+// failArchiveJobBatchReport() or failRetrieveJobBatchReport(). This test makes the failure as
+// other tests in this file do, with a "test://" URL (see retrieve_non_existing_file and
+// retry_archive_until_max_reached). A report URL that matches neither the EOS regex nor the
+// Null regex in disk/DiskReporterFactory.cpp makes createDiskReporter() throw. Both jobs then
+// go to pgschedFailedReports, and not to the per-job reportFailed() of the objectstore path.
 TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
   using namespace cta;
 
@@ -2425,11 +2426,11 @@ TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
 
   disk::DiskReporterFactory factory;
 
-  // First report attempt: both jobs' disk reporter fails to launch. reportArchiveJobsBatch() must
-  // not propagate the failure, and with totalReportRetries=1 under the default maxReportRetries=2
-  // (schedulerdb::ArchiveRequest::REPORT_RETRIES) both jobs must come back requeued for another
-  // attempt rather than land in the failed queue. That is the "under budget" bucket of
-  // ArchiveJobQueueRow::failReportBatchRequeue().
+  // First report attempt. The disk reporter of both jobs fails to start.
+  // reportArchiveJobsBatch() must not propagate the failure. totalReportRetries is 1, below the
+  // default maxReportRetries of 2 (schedulerdb::ArchiveRequest::REPORT_RETRIES). Both jobs
+  // therefore return to the queue, and do not go to the failed queue. This is the
+  // "under budget" group of ArchiveJobQueueRow::failReportBatchRequeue().
   {
     auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
     ASSERT_EQ(2u, jobsToReport.size());
@@ -2437,15 +2438,16 @@ TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
     utils::Timer t;
     EXPECT_NO_THROW(scheduler.reportArchiveJobsBatch(jobsToReport, factory, timings, t, lc));
   }
-  // Not failed yet. The second attempt's fetch below is what proves the requeue: fetching here
-  // would flag the jobs (IS_REPORTING = TRUE) and discard them, starving that fetch.
+  // The jobs have not failed yet. The fetch of the second attempt below is what proves the
+  // requeue. A fetch here would set IS_REPORTING = TRUE and discard the jobs, and the second
+  // fetch would find nothing.
   ASSERT_EQ(0u, scheduler.getArchiveJobsFailedSummary(lc).totalFiles);
 
-  // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
-  // "under budget" requeue; then totalReportRetries reaches 2 == maxReportRetries for both jobs
-  // within one batched call, the "exceeded" bucket of
-  // ArchiveJobQueueRow::failReportBatchExceedRetries(), which moves both to ARCHIVE_FAILED_QUEUE
-  // together and so confirms the batch call handled them rather than per-job reportFailed().
+  // Second report attempt. The fetch returns both requeued jobs, which proves the requeue of the
+  // first attempt. totalReportRetries then reaches 2, the value of maxReportRetries, for both
+  // jobs in one batched call. This is the "exceeded" group of
+  // ArchiveJobQueueRow::failReportBatchExceedRetries(). It moves both jobs to
+  // ARCHIVE_FAILED_QUEUE together, which proves that the batch call handled them.
   {
     auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
     ASSERT_EQ(2u, jobsToReport.size());
@@ -2625,12 +2627,13 @@ TEST_P(SchedulerTest, retrieve_report_failure_batch_pgsched) {
     utils::Timer t;
     EXPECT_NO_THROW(scheduler.reportRetrieveJobsBatch(jobsToReport, factory, timings, t, lc));
   }
-  // Not failed yet. The second attempt's fetch below is what proves the requeue: fetching here
-  // would flag the jobs (IS_REPORTING = TRUE) and discard them, starving that fetch.
+  // The jobs have not failed yet. The fetch of the second attempt below is what proves the
+  // requeue. A fetch here would set IS_REPORTING = TRUE and discard the jobs, and the second
+  // fetch would find nothing.
   ASSERT_EQ(0u, scheduler.getNextRetrieveJobsFailedBatch(10, lc).size());
 
   // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
-  // "under budget" requeue; then totalReportRetries reaches 2 == maxReportRetries for both jobs
+  // "under budget" requeue. Then totalReportRetries reaches 2 == maxReportRetries for both jobs
   // within one batched call, the "exceeded" bucket, which moves both to the failed queue
   // together.
   {
@@ -2887,10 +2890,10 @@ TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
     // The failed queue should be empty
     auto retrieveJobFailedList = scheduler.getNextRetrieveJobsFailedBatch(10, lc);
     ASSERT_EQ(0, retrieveJobFailedList.size());
-    // The failure should be on the jobs to report queue. Fetched at the SchedulerDatabase level
-    // (rather than via scheduler.getNextRetrieveJobsToReportBatch(), which wraps each job in a
-    // cta::RetrieveJob whose underlying SchedulerDatabase::RetrieveJob is private) so the raw
-    // pointer can be fed into failRetrieveJobBatchReport() below.
+    // The failure is now in the queue of jobs to report. The fetch goes through the
+    // SchedulerDatabase level, so that the test can pass the raw pointer to
+    // failRetrieveJobBatchReport() below. scheduler.getNextRetrieveJobsToReportBatch() puts each
+    // job in a cta::RetrieveJob, whose SchedulerDatabase::RetrieveJob member is private.
     auto& db = getSchedulerDB();
     auto retrieveJobToReportList = db.getNextRetrieveJobsToReportBatch(10, lc);
     ASSERT_EQ(1u, retrieveJobToReportList.size());

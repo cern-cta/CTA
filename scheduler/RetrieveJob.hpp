@@ -91,10 +91,9 @@ public:
   virtual void transferFailed(const std::string& failureReason, log::LogContext& lc);
 
 #ifdef CTA_PGSCHED
-  /**
-   * In-memory accumulate (failure log + retry counters; rotates the VID once within-mount
-   * retries are exhausted); the DB write happens in a later batch.
-   */
+  /// Records the failure in memory: the failure log and the retry counters. Moves the job to an
+  /// alternate VID when it has no more retries on this tape. The database write comes later, in a
+  /// batch.
   virtual void prepareFailTransfer(const std::string& failureReason);
   /** In-memory accumulate (report-failure log + report-retry counter) for a later batch call. */
   virtual void prepareFailReport(const std::string& failureReason);

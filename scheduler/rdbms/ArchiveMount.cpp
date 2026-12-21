@@ -80,9 +80,9 @@ ArchiveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested, 
           tapeFile.fSeq = ++nbFilesCurrentlyOnTape;
           tapeFile.blockId = maxBlockId;
         }
-        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash between
-        // the move and a separate heartbeat write would leave active rows whose mount has no
-        // discovery record, which the dead-mount cleanup could never find.
+        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash
+        // between the move and a separate heartbeat write leaves active rows whose mount has no
+        // discovery record. The dead-mount cleanup can never find such rows.
         postgres::updateMountQueueLastFetch(txn,
                                             mountInfo.mountId,
                                             true /* isActive */,
@@ -180,9 +180,9 @@ uint64_t ArchiveMount::requeueJobBatch(const std::list<std::string>& jobIDsList,
 void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>>& jobsBatch,
                                           log::LogContext& lc) {
   if (m_isRepack) {
-    // Repack copies of one file settle as a (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group: the
-    // whole group reaches ReadyForDeletion only when every copy has succeeded (docs: pgsched
-    // failure-handling.md, "Who fails together").
+    // The repack copies of one file settle as a (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group. The
+    // whole group reaches ReadyForDeletion only when every copy succeeds
+    // (docs: pgsched failure-handling.md, "Who fails together").
     setRepackJobBatchTransferred(jobsBatch, lc);
     return;
   }
@@ -238,10 +238,9 @@ void ArchiveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDat
              "In ArchiveMount::setJobBatchTransferred(): Finished ArchiveJobQueueRow::updateJobStatus() for "
              "the job list provided.");
     }
-    // Refresh the dead-mount heartbeat in this transaction, on its connection: a mount that only
-    // reports has to stay discoverable, and a second transaction here could exhaust a small pool.
-    // updateMountQueueLastFetch() throttles the write server-side with a 5 second ON CONFLICT
-    // guard.
+    // Refresh the dead-mount heartbeat in this transaction, on its connection. A mount that only
+    // reports must stay discoverable, and a second transaction here can use all of a small pool.
+    // updateMountQueueLastFetch() limits the write with a 5 second ON CONFLICT guard.
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,
@@ -283,9 +282,9 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
            "In schedulerdb::ArchiveMount::setJobBatchTransferred(): received a job to send to report queue.");
     jobsBatchItor++;
   }
-  // Repack copies of one file settle as a (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group: the
-  // whole group reaches ReadyForDeletion only when every copy has succeeded (docs: pgsched
-  // failure-handling.md, "Who fails together").
+  // The repack copies of one file settle as a (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group. The
+  // whole group reaches ReadyForDeletion only when every copy succeeds
+  // (docs: pgsched failure-handling.md, "Who fails together").
   cta::schedulerdb::Transaction txn(m_connPool, lc);
   try {
     // all jobs for which setRepackJobBatchTransferred is called shall be reported as successful
@@ -297,7 +296,7 @@ void ArchiveMount::setRepackJobBatchTransferred(std::list<std::unique_ptr<Schedu
       .add("updatedRows", nrows)
       .add("jobListSize", jobIDsList.size())
       .log(log::INFO, "In ArchiveMount::updateRepackJobSuccess(): Finished DB report for job list provided.");
-    // Refresh the dead-mount heartbeat in this transaction; see setJobBatchTransferred().
+    // Refresh the dead-mount heartbeat in this transaction. See setJobBatchTransferred().
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,
@@ -352,7 +351,7 @@ void ArchiveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Archive
     totalRows += postgres::ArchiveJobQueueRow::failTransferBatchExceedRetries(txn, exceedRepack, true);
     totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueUser, false);
     totalRows += postgres::ArchiveJobQueueRow::failTransferBatchRequeue(txn, requeueRepack, true);
-    // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
+    // A mount that reports only failures stays alive, so refresh its heartbeat here as well.
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,
@@ -368,8 +367,8 @@ void ArchiveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::Archive
     throw;
   }
 
-  // Remember (post-commit) which pending tables now hold rows pinned to this mount, so the
-  // end-of-session releaseSameMountRequeues() knows whether and where to act.
+  // Record, after the commit, which pending tables hold rows pinned to this mount.
+  // releaseSameMountRequeues() then knows if it has work, and which table to touch.
   auto anyPinned = [](const std::vector<postgres::ArchiveJobQueueRow*>& rows) {
     return std::ranges::any_of(rows,
                                [](const auto* row) { return postgres::ArchiveJobQueueRow::keepsMountOnRequeue(*row); });
@@ -410,13 +409,14 @@ void ArchiveMount::releaseSameMountRequeues(log::LogContext& lc) {
 }
 
 void ArchiveMount::failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) {
-  // Called after FailedReportMoveToQueue: tape write and catalogue update succeeded, only the
-  // scheduler-DB bookkeeping write failed; prepareFailReport() already bumped the counters.
-  // Under-budget jobs get IS_REPORTING reset for another attempt; over-budget ones go terminal.
-  // Repack always takes the exceed branch, which for it is the updateRepackJobSuccess() recovery,
-  // safe on every attempt. The split is on isRepack and the counters, never reportType, which is
-  // a stale NoReportRequired for every job here (docs: pgsched failure-handling.md, "Batching
-  // failed report retries", the bookkeeping-write route).
+  // Called after FailedReportMoveToQueue. The tape write and the catalogue update succeeded.
+  // Only the scheduler database write failed, and prepareFailReport() updated the counters. A
+  // job with report retries gets IS_REPORTING = FALSE, for another attempt. A job with no
+  // retries becomes terminal. A repack job always takes the second branch, which for repack is
+  // the updateRepackJobSuccess() recovery. That recovery is safe to repeat. The split uses
+  // isRepack and the counters, never reportType: every job here keeps a stale NoReportRequired
+  // (docs: pgsched failure-handling.md, "Batching failed report retries", the bookkeeping-write
+  // route).
   if (batch.empty()) {
     return;
   }
@@ -451,7 +451,7 @@ void ArchiveMount::failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJo
     totalRows += postgres::ArchiveJobQueueRow::failReportBatchExceedRetries(txn, exceedRepack, true);
     totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueUser, false);
     totalRows += postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeueRepack, true);
-    // A mount reporting only failures is still alive: refresh its heartbeat in this transaction too.
+    // A mount that reports only failures stays alive, so refresh its heartbeat here as well.
     postgres::updateMountQueueLastFetch(
       txn,
       mountInfo.mountId,

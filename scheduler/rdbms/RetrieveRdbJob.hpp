@@ -36,8 +36,9 @@ public:
   void failTransfer(const std::string& failureReason, log::LogContext& lc) override;
 
 #ifdef CTA_PGSCHED
-  /// Records the failure in memory for the next failTransferBatch(): appends to the failure log,
-  /// bumps the retry counts, and moves to an alternate VID once this mount's retries are spent.
+  /// Records the failure in memory for the next failTransferBatch(). Appends to the failure log
+  /// and increments the retry counts. Moves the job to an alternate VID when it has no more
+  /// retries on this tape.
   void prepareFailTransfer(const std::string& failureReason) override;
 
   /// Records the failure in memory for the next failRetrieveJobBatchReport(): appends to

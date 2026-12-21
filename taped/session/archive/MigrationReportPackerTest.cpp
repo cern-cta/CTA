@@ -538,7 +538,8 @@ public:
     flushesBeforeRelease = flushCount;
   }
 
-  // When set, reportJobsBatchTransferred throws this exception type instead of succeeding.
+  // With this field set, reportJobsBatchTransferred() throws this exception type and does not
+  // report the jobs.
   enum class ThrowMode { None, CatalogueUpdate, MoveToQueue };
   ThrowMode throwMode = ThrowMode::None;
 
@@ -602,15 +603,16 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedAc
   mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
   mrp.waitThread();
 
-  // reportFlush takes the error path (m_failedJobReported=true); no pending successes so
-  // reportJobsBatchTransferred is skipped, but flushFailedJobs is piggybacked → one
-  // failTransferBatch call with all 3 jobs; end-of-session finds the accumulator empty
+  // reportFlush takes the error path, because m_failedJobReported is true. There is no
+  // pending success, so it does not call reportJobsBatchTransferred(). It calls
+  // flushFailedJobs(), which makes one failTransferBatch() call with the 3 jobs. The end of
+  // the session then finds no failed job
   ASSERT_EQ(1, tam.flushCount);
   ASSERT_EQ(3, tam.failureCount);
   ASSERT_EQ(0, tam.successCount);
   ASSERT_EQ(1, tam.completes);
-  // The worker's exit path must release the mount pins of requeued retries exactly once,
-  // and only after the final flush: releasing first would leave the last batch pinned
+  // The exit path of the worker must release the mount pins of the requeued retries one
+  // time, and after the last flush. An earlier release leaves the last batch pinned
   ASSERT_EQ(1, tam.sameMountRequeueReleases);
   ASSERT_EQ(1, tam.flushesBeforeRelease);
 }
@@ -639,8 +641,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedBa
                          lc);  // flushFailedJobs called again but empty → no-op
   mrp.waitThread();
 
-  // Two flushes: mid-session at batch size 600 (batch-size threshold), then at reportFlush
-  // which takes the error path and piggybacks flushFailedJobs for the remaining 1 job
+  // Two flushes. The first one happens during the session, at the batch size of 600. The
+  // second one happens at reportFlush, which takes the error path and calls flushFailedJobs()
+  // for the last job
   ASSERT_EQ(2, tam.flushCount);
   ASSERT_EQ(601, tam.failureCount);
   ASSERT_EQ(0, tam.successCount);
@@ -685,9 +688,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSu
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // Realistic scenario: 3 successful jobs and 3 failed jobs are all reported before the tape
-  // block flush. In pgsched mode, a file failure is soft: the session continues and
-  // the successful jobs must still be committed to the catalogue alongside the failure batch.
+  // A realistic case: the session reports 3 successful jobs and 3 failed jobs before the tape
+  // block flush. In pgsched mode a file failure does not end the session. The successful jobs
+  // must still go to the catalogue, with the batch of failures.
   for (int i = 0; i < 3; i++) {
     std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
     mrp.reportCompletedJob(std::move(job), lc);
@@ -699,9 +702,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSu
     mrp.reportFailedJob(std::move(job), ex, lc, failure);
   }
 
-  // Single tape flush: m_failedJobReported=true (set by the failures), so ReportFlush::execute takes
-  // the error path. In pgsched mode, it still calls reportJobsBatchTransferred for the 3 pending
-  // successes (new behaviour), then piggybacks flushFailedJobs for the 3 failures.
+  // One tape flush. The failures set m_failedJobReported to true, so ReportFlush::execute()
+  // takes the error path. In pgsched mode it still calls reportJobsBatchTransferred() for the
+  // 3 pending successes, and then flushFailedJobs() for the 3 failures.
   const drive::compressionStats stats;
   mrp.reportFlush(stats, lc);
 
@@ -709,17 +712,16 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSu
                          lc);  // both accumulators empty → no additional calls
   mrp.waitThread();
 
-  // Single flush reported both 3 successes and 3 failures; end-of-session is clean
+  // Single flush reported both 3 successes and 3 failures. End-of-session is clean
   ASSERT_EQ(1, tam.flushCount);
   ASSERT_EQ(3, tam.failureCount);
   ASSERT_EQ(3, tam.successCount);
   ASSERT_EQ(1, tam.completes);
 }
 
-// Verify that reportFileNotArchived in pgsched mode accumulates the job into
-// m_failedArchiveJobs (via prepareFailTransfer + failTransferBatch) rather than
-// calling transferFailed() immediately, and that m_skippedFiles is populated so
-// the tape catalogue record is written at the next flush.
+// In pgsched mode, reportFileNotArchived() adds the job to m_failedArchiveJobs, with
+// prepareFailTransfer() and failTransferBatch(). It does not call transferFailed(). It also
+// adds the file to m_skippedFiles, so that the next flush writes the tape catalogue record.
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSkippedJobAccumulated) {
   MockArchiveMountWithBatch tam(*m_catalogue);
 
@@ -747,15 +749,16 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
   mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
   mrp.waitThread();
 
-  // prepareFailTransfer must have been called on each of the 3 skipped jobs exactly once.
-  // The mock accumulates this in totalPrepareCount inside failTransferBatch before jobs are destroyed.
+  // The code calls prepareFailTransfer() one time for each of the 3 skipped jobs. The mock
+  // counts the calls in totalPrepareCount, inside failTransferBatch(), before it destroys the
+  // jobs.
   ASSERT_EQ(3, tam.totalPrepareCount);
-  // failTransferBatch must have been called exactly once (at reportFlush's piggyback flush)
-  // with all 3 accumulated skipped jobs.
+  // The code calls failTransferBatch() one time, at the flush in reportFlush, with the 3
+  // skipped jobs.
   ASSERT_EQ(1, tam.flushCount);
   ASSERT_EQ(3, tam.failureCount);
-  // The tape catalogue records (m_skippedFiles) must have been delivered to
-  // reportJobsBatchTransferred; the mock counts them in skippedFilesCount.
+  // The tape catalogue records in m_skippedFiles go to reportJobsBatchTransferred(). The mock
+  // counts them in skippedFilesCount.
   ASSERT_EQ(3, tam.skippedFilesCount);
   ASSERT_EQ(1, tam.completes);
 }
@@ -784,7 +787,7 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
     mrp.reportFileNotArchived(std::move(job), msg, lc, failure);
   }
 
-  // reportEndOfSession flushes the remaining 1 job; total: 2 calls, 601 jobs.
+  // reportEndOfSession flushes the remaining 1 job. Total: 2 calls, 601 jobs.
   mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
   mrp.waitThread();
 
@@ -793,11 +796,11 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSk
   ASSERT_EQ(1, tam.completes);
 }
 
-// Verify that when reportJobsBatchTransferred throws FailedReportCatalogueUpdate the
-// exception propagates out of the worker thread (session-fatal) and the pgsched path
-// calls failTransferBatch(queue) for the failed jobs rather than looping individually.
-// In the unit-test context failedToReportArchiveJobs is always empty (no real DB jobs),
-// so the test focuses on correct exception propagation and absence of crash.
+// reportJobsBatchTransferred() throws FailedReportCatalogueUpdate. The exception leaves the
+// worker thread and ends the session. The pgsched path calls failTransferBatch() with the
+// queue of failed jobs, and does not fail them one by one. In this test
+// failedToReportArchiveJobs is always empty, because there is no database job. The test
+// therefore checks the exception and the absence of a crash.
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCatalogueUpdateFailurePropagates) {
   MockArchiveMountWithBatch tam(*m_catalogue);
   tam.throwMode = MockArchiveMountWithBatch::ThrowMode::CatalogueUpdate;
@@ -814,12 +817,12 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
 
   const drive::compressionStats stats;
   mrp.reportFlush(stats, lc);
-  // Worker thread terminates after catching the exception; push end-of-session so
-  // the blocking queue unblocks waitThread() (it will be drained, not executed).
+  // The worker thread stops after the exception. Push the end-of-session report, so that the
+  // queue releases waitThread(). The thread drains that report and does not run it.
   mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
   mrp.waitThread();
 
-  // The exception must have been logged by the worker thread.
+  // The worker thread logs the exception.
   const std::string logOutput = log.getLog();
   ASSERT_NE(std::string::npos, logOutput.find("Received a CTA exception while reporting archive mount results"))
     << "Expected CTA exception log from worker thread; got: " << logOutput;
@@ -851,9 +854,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedMo
     << "Expected CTA exception log from worker thread; got: " << logOutput;
 }
 
-// Verify that in the error-recovery path (m_failedJobReported=true) a FailedReportMoveToQueue
-// thrown by reportJobsBatchTransferred is also absorbed, with the same guarantee that
-// flushFailedJobs() still drains the accumulated failure batch.
+// In the error path, with m_failedJobReported true, the code also catches a
+// FailedReportMoveToQueue from reportJobsBatchTransferred(). flushFailedJobs() still writes
+// the batch of failures.
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedMoveToQueueFailureInErrorRecovery) {
   MockArchiveMountWithBatch tam(*m_catalogue);
   tam.throwMode = MockArchiveMountWithBatch::ThrowMode::MoveToQueue;
@@ -888,9 +891,9 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedMo
   ASSERT_EQ(1, tam.flushesBeforeRelease);
 }
 
-// Verify that in the error-recovery path (m_failedJobReported=true) a catalogue update
-// failure from reportJobsBatchTransferred is absorbed (logged as ERR) so that
-// flushFailedJobs() still runs and accumulated failures are not lost.
+// In the error path, with m_failedJobReported true, the code catches a catalogue update
+// failure from reportJobsBatchTransferred() and logs it at ERROR level. flushFailedJobs()
+// then runs, and no failed job is lost.
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCatalogueFailureInErrorRecovery) {
   MockArchiveMountWithBatch tam(*m_catalogue);
   tam.throwMode = MockArchiveMountWithBatch::ThrowMode::CatalogueUpdate;
@@ -901,15 +904,15 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
   daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
   mrp.startThreads();
 
-  // One failed job sets m_failedJobReported=true; ReportFlush then takes the
+  // One failed job sets m_failedJobReported=true. ReportFlush then takes the
   // error-recovery path which absorbs reportSuccessfulJobsBatch exceptions.
   std::unique_ptr<cta::ArchiveJob> failedJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
   const cta::exception::Exception ex("test failure");
   const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
   mrp.reportFailedJob(std::move(failedJob), ex, lc, failure);
 
-  // One pending successful job, for which reportJobsBatchTransferred will throw,
-  // but the exception must be absorbed in the error-recovery path.
+  // One pending successful job. reportJobsBatchTransferred() throws for it, and the error
+  // path catches the exception.
   std::unique_ptr<cta::ArchiveJob> successJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
   mrp.reportCompletedJob(std::move(successJob), lc);
 
@@ -919,10 +922,10 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
   mrp.waitThread();
 
   const std::string logOutput = log.getLog();
-  // The absorbed catalogue failure must be ERR-logged by ReportFlush::execute.
+  // ReportFlush::execute() logs the catalogue failure at ERROR level.
   ASSERT_NE(std::string::npos, logOutput.find("failed to report successful jobs; proceeding to flush failed jobs"))
     << "Expected error-recovery absorption log; got: " << logOutput;
-  // The accumulated failed job must still have been flushed via flushFailedJobs().
+  // flushFailedJobs() still writes the failed job.
   ASSERT_EQ(1, tam.flushCount);
   ASSERT_EQ(1, tam.failureCount);
   ASSERT_EQ(1, tam.completes);
@@ -933,10 +936,10 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCa
 
 // --- Real (unmocked) ArchiveMount batch-wrapper coverage ---
 //
-// The pgsched tests above go through MockArchiveMountWithBatch, which overrides
-// cta::ArchiveMount::failTransferBatch() and failReportBatch() itself, so the real
-// unwrap-and-delegate bodies in scheduler/ArchiveMount.cpp never run. The tests below wrap a
-// minimal fake SchedulerDatabase::ArchiveMount in a real cta::ArchiveMount to cover them.
+// The pgsched tests above use MockArchiveMountWithBatch. That mock replaces
+// cta::ArchiveMount::failTransferBatch() and failReportBatch(), so the real bodies in
+// scheduler/ArchiveMount.cpp never run. The tests below put a minimal fake
+// SchedulerDatabase::ArchiveMount in a real cta::ArchiveMount, and cover those bodies.
 
 // Minimal SchedulerDatabase::ArchiveJob fake: records prepareFailTransfer()/prepareFailReport()
 // calls (count and the failure reason passed), nothing else.
@@ -971,11 +974,11 @@ public:
   bool releaseToPool() override { return false; }
 };
 
-// Minimal SchedulerDatabase::ArchiveMount fake. It records what failTransferBatch() and
-// failReportBatch() receive: the call count, the raw pointers in order, and a snapshot of each
-// job's prepare counters and reason taken at call time. Assert against the snapshot: the queue
-// overloads of cta::ArchiveMount own their jobs and destroy them on return, so a test's own
-// pointers into them dangle by assertion time and may only be compared, never dereferenced.
+// Minimal SchedulerDatabase::ArchiveMount fake. It records the call count of
+// failTransferBatch() and failReportBatch(). It also records the raw pointers in order, with
+// a copy of the prepare counters and the reason of each job, taken at call time. Use the copy
+// in the assertions. The queue overloads of cta::ArchiveMount own their jobs, and destroy
+// them before they return. The test can compare its own pointers. It must not read them.
 class FakeSchedDbArchiveMount : public cta::SchedulerDatabase::ArchiveMount {
 public:
   struct JobSnapshot {
@@ -1040,9 +1043,9 @@ MockArchiveMountWithBatch::MockArchiveMountWithBatch(cta::catalogue::Catalogue& 
   m_dbMount->mountInfo.drive = "test-drive";
 }
 
-// Exposes cta::ArchiveMount's protected (catalogue, dbMount) constructor so the test can wrap a
-// FakeSchedDbArchiveMount without overriding any of the methods under test: unlike
-// MockArchiveMount/MockArchiveMountWithBatch, which both override failTransferBatch() directly.
+// Gives access to the protected (catalogue, dbMount) constructor of cta::ArchiveMount. The test
+// can then put a FakeSchedDbArchiveMount in a real mount and keep the methods under test.
+// MockArchiveMount and MockArchiveMountWithBatch both replace failTransferBatch() instead.
 class ArchiveMountWithRealDbDelegate : public cta::ArchiveMount {
 public:
   ArchiveMountWithRealDbDelegate(cta::catalogue::Catalogue& catalogue,
@@ -1067,8 +1070,8 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailTransferBatchV
   cta::log::LogContext lc(log);
   mount.failTransferBatch(failedJobs, lc);
 
-  // Real body: unwraps each cta::ArchiveJob to its underlying m_dbJob raw pointer and forwards
-  // the resulting vector, unchanged, to the DB mount: verified here end to end.
+  // The real body takes the m_dbJob pointer of each cta::ArchiveJob. It then passes that vector
+  // to the database mount, without a change. This test covers the whole path.
   ASSERT_EQ(1, dbMount->failTransferBatchCalls);
   ASSERT_EQ(expectedDbJobPtrs, dbMount->lastFailTransferBatch);
 }
@@ -1091,10 +1094,10 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailTransferBatchQ
   const std::string reason = "simulated catalogue update failure";
   mount.failTransferBatch(dbJobs, reason, lc);
 
-  // Real body: calls prepareFailTransfer(reason) on every queued job, then forwards all of them
-  // as raw pointers to the DB mount in one call, and destroys them on return, so assert against
-  // the snapshots the fake mount took at call time, never through rawFakes (dangling now; its
-  // pointer values are only compared for identity).
+  // The real body calls prepareFailTransfer(reason) on every job of the queue. It then passes
+  // the raw pointers to the database mount in one call, and destroys the jobs before it returns.
+  // The assertions therefore use the copy that the fake mount made at call time. The test only
+  // compares the pointer values in rawFakes, and does not read through them.
   ASSERT_EQ(1, dbMount->failTransferBatchCalls);
   ASSERT_EQ(3u, dbMount->lastFailTransferBatch.size());
   ASSERT_EQ(3u, dbMount->lastBatchSnapshots.size());
@@ -1127,10 +1130,10 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailReportBatchQue
   const std::string reason = "simulated move-to-queue failure";
   mount.failReportBatch(dbJobs, reason, lc);
 
-  // Real body: calls prepareFailReport(reason) on every queued job, then forwards all of them
-  // as raw pointers to the DB mount in one call, and destroys them on return, so assert against
-  // the snapshots the fake mount took at call time, never through rawFakes (dangling now; its
-  // pointer values are only compared for identity).
+  // The real body calls prepareFailReport(reason) on every job of the queue. It then passes the
+  // raw pointers to the database mount in one call, and destroys the jobs before it returns. The
+  // assertions therefore use the copy that the fake mount made at call time. The test only
+  // compares the pointer values in rawFakes, and does not read through them.
   ASSERT_EQ(1, dbMount->failReportBatchCalls);
   ASSERT_EQ(2u, dbMount->lastFailReportBatch.size());
   ASSERT_EQ(2u, dbMount->lastBatchSnapshots.size());

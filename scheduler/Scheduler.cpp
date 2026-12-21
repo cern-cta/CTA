@@ -3100,9 +3100,9 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
   utils::Timer ttel;
 
 #ifdef CTA_PGSCHED
-  // A report that could not be delivered is recorded in one batch at the end, through
-  // prepareFailReport() plus failArchiveJobBatchReport(), the same accumulate-then-flush pair the
-  // tape session uses. The single-job ArchiveJob::reportFailed() path exists only on objectstore.
+  // A report that cannot be delivered is written in one batch at the end, with
+  // prepareFailReport() and failArchiveJobBatchReport(). The tape session uses the same pair. The
+  // single-job ArchiveJob::reportFailed() runs on objectstore only.
   struct PgschedFailedReport {
     cta::ArchiveJob* job;
     std::string reason;
@@ -3197,9 +3197,9 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
   }
   timingList.insertAndReset("reportCompletionTime", t);
 #ifdef CTA_PGSCHED
-  // One statement per group for every report that could not be delivered, instead of one round
-  // trip per job. A throw here leaves the jobs at their report status, owned by this mount, where
-  // the reporting cleanup routine picks them up.
+  // One statement per group, instead of one round trip per job. If this throws, the jobs keep
+  // their report status and stay owned by this mount, and the reporting cleanup routine
+  // collects them.
   if (!pgschedFailedReports.empty()) {
     std::vector<cta::SchedulerDatabase::ArchiveJob*> failedDbJobs;
     failedDbJobs.reserve(pgschedFailedReports.size());
@@ -3304,7 +3304,7 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
   utils::Timer ttel;
 
 #ifdef CTA_PGSCHED
-  // As on the archive side: undeliverable reports are accumulated and flushed in one batch below.
+  // As on the archive side, the reports that cannot be delivered are written in one batch below.
   struct PgschedFailedReport {
     cta::RetrieveJob* job;
     std::string reason;
@@ -3380,9 +3380,9 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
   }
   uint64_t scheddbReportedJobCount = reportedDbJobs.size();
 #ifdef CTA_PGSCHED
-  // One statement per group for every report that could not be delivered, instead of one round
-  // trip per job. A throw here leaves the jobs at their report status, owned by this mount, where
-  // the reporting cleanup routine picks them up.
+  // One statement per group, instead of one round trip per job. If this throws, the jobs keep
+  // their report status and stay owned by this mount, and the reporting cleanup routine
+  // collects them.
   if (!pgschedFailedReports.empty()) {
     std::vector<cta::SchedulerDatabase::RetrieveJob*> failedDbJobs;
     failedDbJobs.reserve(pgschedFailedReports.size());

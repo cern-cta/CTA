@@ -67,9 +67,10 @@ RecallReportPacker::RecallReportPacker(cta::RetrieveMount* retrieveMount,
 RecallReportPacker::~RecallReportPacker() {
   cta::threading::MutexLocker ml(m_producterProtection);
 #ifdef CTA_PGSCHED
-  // Anything still here is lost: the caller waits for the thread before destroying this, and
-  // WorkerThread::run() flushes m_failedRetrieveJobs on its way out. Only logged, because flushing
-  // would need the join a destructor must not do.
+  // A job that remains here is lost. The caller must wait for the thread before it
+  // destroys this object, and WorkerThread::run() writes m_failedRetrieveJobs before it
+  // returns. This destructor only logs, because a write here needs a join, and a
+  // destructor must not join.
   try {
     if (!m_failedRetrieveJobs.empty()) {
       cta::log::ScopedParamContainer(m_lc)
@@ -372,9 +373,9 @@ void RecallReportPacker::WorkerThread::run() {
   }
 
 #ifdef CTA_PGSCHED
-  // Does nothing after a normal end of session, since both end-of-session reports flush, but it
-  // covers every exit that skips them. Still on the worker thread, with m_retrieveMount alive, so
-  // the accumulator is not dropped in silence.
+  // This call does nothing after a usual end of session, because both end-of-session reports
+  // write the batch. It covers every other exit from the loop. The call runs on the worker
+  // thread, while m_retrieveMount is alive, so no failed job is lost without a log.
   try {
     m_parent.flushFailedJobs(m_parent.m_lc);
   } catch (...) {
@@ -383,8 +384,8 @@ void RecallReportPacker::WorkerThread::run() {
                       "failed jobs will be rescued by GC.");
   }
 
-  // Nothing to hand over, unlike MigrationReportPacker: a retrieve requeue leaves MOUNT_ID empty,
-  // so the next mount of this VID claims the row straight away.
+  // No pin to release here, unlike MigrationReportPacker. A retrieve requeue leaves MOUNT_ID
+  // empty, so the next mount of this VID claims the row immediately.
 #endif
 
   // Drain the fifo in case we got an exception

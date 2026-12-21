@@ -850,44 +850,40 @@ public:
   void updateRetryCounts(uint64_t mountId);
 
 #ifdef CTA_PGSCHED
-  /**
-   * Batch-updates jobs that have exceeded their total retry limit.
-   * Sets their status to the appropriate ToReport status (user or repack) in the active queue.
-   *
-   * @param txn      Active transaction
-   * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
-   * @param isRepack true if these are repack jobs
-   * @return         Number of rows updated
-   */
+  /// Updates the jobs that have no more total retries. Sets the status of each one in the active
+  /// queue to its ToReport status, for user or for repack.
+  ///
+  /// @param txn      Active transaction
+  /// @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
+  /// @param isRepack true if these are repack jobs
+  /// @return         Number of rows updated
   static uint64_t
   failTransferBatchExceedRetries(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs, bool isRepack);
 
-  /**
-   * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
-   * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
-   * The requeued row keeps no MOUNT_ID: a claim takes rows of its VID whose MOUNT_ID is NULL or
-   * its own, and the next mount of the tape is the only possible retrier, so leaving the column
-   * set would only hide the row. See the definition.
-   *
-   * @param txn      Active transaction
-   * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
-   * @param isRepack true if these are repack jobs
-   * @return         Number of rows inserted into pending queue
-   */
+  /// Moves the jobs from the active queue to the pending queue, to retry them after a failure.
+  /// The VID, fSeq, copyNb and blockId of each row come from the memory state, after the
+  /// rotation. The requeued row keeps no MOUNT_ID. A claim takes the rows of its VID whose
+  /// MOUNT_ID is NULL or its own. The next mount of the tape is the only retrier, so a MOUNT_ID
+  /// here would make the row invisible. See the definition.
+  ///
+  /// @param txn      Active transaction
+  /// @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
+  /// @param isRepack true if these are repack jobs
+  /// @return         Number of rows inserted into pending queue
   static uint64_t
   failTransferBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs, bool isRepack);
 
   // failReportBatchRequeue: batch UPDATE for jobs where report retries are not exhausted.
   // Resets IS_REPORTING=FALSE, updates TOTAL_REPORT_RETRIES and REPORT_FAILURE_LOG.
   // No table move: the job stays in RETRIEVE_ACTIVE_QUEUE for the retry.
-  // No isRepack parameter: this disk/EOS report-failure path never receives a repack job;
+  // No isRepack parameter: this disk/EOS report-failure path never receives a repack job.
   // see RelationalDB::failRetrieveJobBatchReport()'s comment for why.
   static uint64_t failReportBatchRequeue(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
 
   // failReportBatchExceedRetries: batch UPDATE for jobs that have exhausted report retries or have
   // NoReportRequired: writes STATUS=ReadyForDeletion plus the counters, then batch-moves them to
   // RETRIEVE_FAILED_QUEUE.
-  // No isRepack parameter; see failReportBatchRequeue() above.
+  // No isRepack parameter. See failReportBatchRequeue() above.
   static uint64_t failReportBatchExceedRetries(Transaction& txn, const std::vector<RetrieveJobQueueRow*>& jobs);
 #endif
 };

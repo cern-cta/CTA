@@ -230,21 +230,17 @@ public:
     virtual uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, log::LogContext& logContext) const = 0;
 
 #ifdef CTA_PGSCHED
-    /** Batch-fail transfers; prepareFailTransfer() must have run on each job first. */
+    /** Fails a batch of transfers. prepareFailTransfer() must have run on each job. */
     virtual void failTransferBatch(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
 
-    /**
-     * Batch-fail reporting for jobs whose catalogue write succeeded but whose scheduler-DB
-     * state update failed (FailedReportMoveToQueue path); prepareFailReport() must have run
-     * on each job first.
-     */
+    /// Batch-fail reporting for jobs whose catalogue write succeeded but whose scheduler-DB
+    /// state update failed (the FailedReportMoveToQueue path). prepareFailReport() must have run
+    /// on each job first.
     virtual void failReportBatch(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
 
-    /**
-     * Makes jobs failTransferBatch() requeued pinned to this mount (for a within-mount retry it
-     * never picked up) claimable by any mount. Called when the session's reporting ends; until
-     * then the pin is what routes the retry back to this still-running mount.
-     */
+    /// Clears the mount pin that failTransferBatch() left on requeued jobs, so that any mount can
+    /// claim them. Called at the end of the session reports. Before that, the pin sends the retry
+    /// back to this mount, which still runs.
     virtual void releaseSameMountRequeues(log::LogContext& lc) = 0;
 #endif
 
@@ -349,10 +345,8 @@ public:
                                           log::LogContext& lc) = 0;
 
 #ifdef CTA_PGSCHED
-  /**
-   * Batch-fail EOS/disk-report attempts; prepareFailReport() must have run on each job first.
-   * Report retries exhausted -> ARCHIVE_FAILED_QUEUE; otherwise requeued with IS_REPORTING=FALSE.
-   */
+  /// Fails the disk report for a batch of jobs. prepareFailReport() must have run on each job.
+  /// Report retries exhausted -> ARCHIVE_FAILED_QUEUE. Otherwise requeued with IS_REPORTING=FALSE.
   virtual void failArchiveJobBatchReport(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
 #endif
 
@@ -660,7 +654,7 @@ public:
     virtual void
     putQueueToSleep(const std::string& diskSystemName, const uint64_t sleepTime, log::LogContext& logContext) = 0;
 #ifdef CTA_PGSCHED
-    /** Batch-fail transfers; prepareFailTransfer() must have run on each job first. */
+    /** Fails a batch of transfers. prepareFailTransfer() must have run on each job. */
     virtual void failTransferBatch(std::vector<RetrieveJob*>& batch, log::LogContext& lc) = 0;
 #endif
     virtual ~RetrieveMount() = default;
@@ -884,10 +878,8 @@ public:
                                                  log::LogContext& lc) = 0;
 
 #ifdef CTA_PGSCHED
-  /**
-   * Batch-fail EOS/disk-report attempts; prepareFailReport() must have run on each job first.
-   * Report retries exhausted -> RETRIEVE_FAILED_QUEUE; otherwise requeued with IS_REPORTING=FALSE.
-   */
+  /// Fails the disk report for a batch of jobs. prepareFailReport() must have run on each job.
+  /// Report retries exhausted -> RETRIEVE_FAILED_QUEUE. Otherwise requeued with IS_REPORTING=FALSE.
   virtual void failRetrieveJobBatchReport(std::vector<RetrieveJob*>& batch, log::LogContext& lc) = 0;
 #endif
 

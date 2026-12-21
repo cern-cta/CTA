@@ -300,9 +300,9 @@ void RetrieveJobQueueRow::updateRetryCounts(uint64_t mountId) {
   totalRetries += 1;
 };
 
-// FAILURE_LOG is carried over, not concatenated in SQL: the bound value already holds the stored
-// log plus the new entry, since updateJobRowFailureLog() appended to the field this column was
-// loaded into. Concatenating again would store the old part twice.
+// The SQL copies FAILURE_LOG and does not concatenate it. The bound value already holds the
+// stored log and the new entry, because updateJobRowFailureLog() appends to the field that this
+// column filled. A second concatenation would store the old part twice.
 uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                                                        const std::vector<RetrieveJobQueueRow*>& jobs,
                                                        bool isRepack) {
@@ -322,11 +322,11 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
                    + ", :CNB" + s + "::SMALLINT" + ", :BID" + s + "::BIGINT)";
   }
 
-  // Repack only: pre-lock the batch's rows in the canonical order, so every blocking multi-row
-  // writer of this table acquires in the same order (repack cancellation keeps no such order; see
-  // cancelRepack() for the deadlock accepted there). The user flavour needs no lock: a user
-  // retrieve row is owned by one mount, so concurrent writers' row sets are disjoint, and the
-  // other lockers use SKIP LOCKED.
+  // Repack only: lock the batch's rows in the canonical order. Every multi-row writer of this
+  // table then locks in the same order. Repack cancellation keeps no such order. See
+  // cancelRepack() for the deadlock accepted there. The user version needs no lock. One mount
+  // owns a user retrieve row, so two writers never share rows, and the other lockers use
+  // SKIP LOCKED.
   if (isRepack && jobs.size() > 1) {
     std::string ids;
     for (const auto* row : jobs) {
@@ -341,17 +341,17 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // Locking happens in the query; this only drains the result set.
+      // Locking happens in the query. This only drains the result set.
     }
   }
 
-  // The requeued row is left unowned, MOUNT_ID NULL, so the next mount of its VID can claim it.
-  // A tape is mounted in one drive at a time, so that mount is the only possible retrier anyway,
-  // and the batch is written when the session reports, by which point this mount fetches no more
-  // work: recording it here would only hide the row. RETRIES_WITHIN_MOUNT still counts attempts
-  // on this tape, which is what drives the rotation to an alternate VID. The archive side does
-  // pin, because many mounts of one tape pool run at once (ArchiveJobQueueRow::
-  // failTransferBatchRequeue()).
+  // The requeued row keeps no MOUNT_ID, so that the next mount of its VID can claim it. A tape
+  // is in one drive at a time, so that mount is the only retrier. The batch goes to the database
+  // when the session reports, after this mount makes its last fetch. A MOUNT_ID here would make
+  // the row invisible to the next mount. RETRIES_WITHIN_MOUNT still counts the attempts on this
+  // tape, and starts the rotation to an alternate VID. The archive side keeps the mount in the
+  // row, because many mounts of one tape pool run together
+  // (ArchiveJobQueueRow::failTransferBatchRequeue()).
   std::string sql2 = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure,
                failure_log, vid, fseq, copy_nb, block_id) AS (
@@ -361,9 +361,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   ),
   MOVED_ROWS AS (
     DELETE FROM )SQL";
-  // No status check, unlike the archive equivalent: there a terminal failure settles a whole
-  // ARCHIVE_REQUEST_ID, so a sibling in the same batch can move a row this DELETE would requeue.
-  // A retrieve settles by JOB_ID, so the two buckets of one batch never overlap.
+  // No status test here, unlike the archive equivalent. There a terminal failure settles a whole
+  // ARCHIVE_REQUEST_ID, so a sibling in the same batch can move a row that this DELETE would
+  // requeue. A retrieve settles by JOB_ID, so the two groups of one batch never share a row.
   sql2 += repack_prefix + R"SQL(RETRIEVE_ACTIVE_QUEUE a
     WHERE a.JOB_ID IN (SELECT d.job_id FROM per_job d)
     RETURNING a.*
@@ -428,10 +428,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   return nrows2;
 }
 
-// The SQL below sets FAILURE_LOG = d.failure_log with a plain assignment, no SQL-side
-// concatenation: d.failure_log (bound from row->failureLogs.value_or("")) already has
-// what a.FAILURE_LOG held plus the new entry appended in memory (updateJobRowFailureLog()), so
-// concatenating again here would duplicate the stored part.
+// The SQL assigns FAILURE_LOG and does not concatenate it. The bound value already holds the
+// stored log and the new entry, because updateJobRowFailureLog() appends to the field that this
+// column filled. A second concatenation would store the old part twice.
 uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                                                              const std::vector<RetrieveJobQueueRow*>& jobs,
                                                              bool isRepack) {
@@ -443,10 +442,10 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     isRepack ? RetrieveJobStatus::RJS_ToReportToRepackForFailure : RetrieveJobStatus::RJS_ToReportToUserForFailure;
 
   if (isRepack) {
-    // Pre-lock in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order; the UPDATE
-    // below locks in VALUES order, and every blocking multi-row writer of this table has to
-    // acquire in the same order or they deadlock (40P01). Repack cancellation keeps no such
-    // order; see cancelRepack() for the deadlock accepted there.
+    // Lock in the canonical (REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID) order. The UPDATE below
+    // locks in VALUES order. Every multi-row writer of this table must lock in the same order,
+    // or two of them deadlock (40P01). Repack cancellation keeps no such order. See
+    // cancelRepack() for the deadlock accepted there.
     std::string ids;
     for (const auto* row : jobs) {
       if (!ids.empty()) {
@@ -460,7 +459,7 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
     auto lockRset = lockStmt.executeQuery();
     while (lockRset.next()) {
-      // Locking happens in the query; this only drains the result set.
+      // Locking happens in the query. This only drains the result set.
     }
   }
 
@@ -474,9 +473,9 @@ uint64_t RetrieveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
                    + s + "::TEXT)";
   }
 
-  // JOB_ID alone is sufficient: this runs inside the live mount session owning these rows, and
-  // recovery only acts on a mount already classified dead, which means its session ended and its
-  // last write is committed (see RelationalDB::getDeadMounts()).
+  // JOB_ID is enough here. This runs in the live mount session that owns these rows, and
+  // recovery acts only on a mount that is already classified dead. Such a mount has ended its
+  // session and committed its last write (see RelationalDB::getDeadMounts()).
   std::string sql = R"SQL(
   WITH per_job(job_id, total_retries, retries_within_mount, last_mount_with_failure, failure_log) AS (
     VALUES )SQL";

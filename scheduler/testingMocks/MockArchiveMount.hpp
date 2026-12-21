@@ -89,7 +89,7 @@ public:
   void failTransferBatch(std::vector<std::unique_ptr<cta::ArchiveJob>>& /*failedJobs*/,
                          cta::log::LogContext& /*lc*/) override {}
 
-  // No DB mount here: count the end-of-session release instead of forwarding.
+  // There is no database mount here. Count the release at the end of the session.
   void releaseSameMountRequeues(cta::log::LogContext&) override { sameMountRequeueReleases++; }
 
   size_t sameMountRequeueReleases = 0;

@@ -2,8 +2,8 @@
 
 This page describes how the PostgreSQL scheduler records failed archive and retrieve jobs.
 
-A tape session collects failed jobs in memory and writes them to the scheduler database in batches,
-with one SQL statement for each group of jobs instead of one round trip per file.
+A tape session collects failed jobs in memory and writes them to the scheduler database in
+batches. Each group of jobs needs one SQL statement, and not one round trip for each file.
 
 Two separate mechanisms handle two kinds of failure:
 
@@ -17,8 +17,8 @@ User and repack jobs take the same path through transfer retries, but their fail
 differently. A user job's failure is reported to the disk system for each file. A repack job's
 failure only updates its repack request's counters.
 
-Batching exists only in the PostgreSQL scheduler. The objectstore scheduler still reports each job
-on its own; see [why the single-job methods remain](#why-failtransferfailreport-still-exist-as-stubs).
+Only the PostgreSQL scheduler writes failures in batches. The objectstore scheduler reports each
+job on its own. See [why the single-job methods remain](#why-failtransferfailreport-still-exist-as-stubs).
 
 ## Batching failed-job reports
 
@@ -30,13 +30,13 @@ The job is then pushed onto an accumulator.
 
 The accumulator flushes at whichever of these comes first:
 
-- it holds `FAILED_JOBS_BATCH_MAX` jobs (600, hardcoded, the same for archive and retrieve);
-- a periodic `ReportFlush` event arrives, the same event that flushes the successful jobs;
-- the session ends, or a batch error is reported.
+- it holds `FAILED_JOBS_BATCH_MAX` jobs, a constant of 600 for archive and for retrieve
+- a periodic `ReportFlush` event arrives, the event that also writes the successful jobs
+- the session ends, or the session reports a batch error
 
-So 600 is a worst case within one flush window, which in practice means a dense burst of failures.
-If the flush itself throws, the batch in flight is dropped and the jobs are left for
-[garbage collection](garbage-collection.md).
+600 is therefore the worst case in one flush window, which needs many failures in a short time.
+If the flush throws, the batch is lost, and [garbage collection](garbage-collection.md) recovers
+the jobs.
 
 ### The batched SQL
 
@@ -53,21 +53,22 @@ differ.
 
 ### Who owns a requeued job
 
-An archive job requeued with within-mount retries left keeps its `MOUNT_ID`, because a tape pool
-is served by several mounts at once and the one that already holds a tape of that pool should get
-the retry. The pin is released when the session reports, since by then that mount fetches no more
-work: `MigrationReportPacker` calls `ArchiveMount::releaseSameMountRequeues()` on its way out.
+An archive job that still has within-mount retries keeps its `MOUNT_ID` when it returns to the
+queue. Several mounts of one tape pool run at the same time. The retry must go to the mount that
+already holds a tape of that pool. That mount makes its last fetch before the session reports.
+`MigrationReportPacker` then calls `ArchiveMount::releaseSameMountRequeues()` and releases the
+pins.
 
-A requeued retrieve job keeps no `MOUNT_ID`. Its queue is a single tape, and a tape is mounted in
-one drive at a time, so the next mount of that VID is the only possible retrier and recording the
-current one would only hide the row from it. `RETRIES_WITHIN_MOUNT` still counts the attempts made
-on this tape, which is what makes the job rotate to an alternate copy's VID.
+A retrieve job keeps no `MOUNT_ID` when it returns to the queue. Its queue is one tape, and a
+tape is in one drive at a time. The next mount of that VID is therefore the only retrier, and a
+`MOUNT_ID` would make the row invisible to it. `RETRIES_WITHIN_MOUNT` still counts the attempts
+on this tape, and starts the move to the VID of an alternate copy.
 
 ## Batching failed report retries
 
-This covers what happens after a transfer has already succeeded: persisting that success to the
-scheduler database, and for user jobs reporting it to the disk system. The accumulation works the
-same way, through `prepareFailReport()`, and produces the same one-statement-per-group SQL.
+This section covers the steps after a successful transfer. The scheduler database records the
+success, and a user job also reports it to the disk system. The jobs collect in the same way,
+through `prepareFailReport()`, and give the same one statement for each group.
 
 Two things can fail, and they enter from different places. Both then converge on the same question,
 so the outcome depends only on whether the job still has report retries:
@@ -88,77 +89,75 @@ flowchart TB
     class M,R,RQ,EX action;
 ```
 
-1. **The bookkeeping write failed.** The tape write and the catalogue update both succeeded, but the
-   mount could not record that in the scheduler database. This is an archive-only route: a retrieve
-   never writes to the catalogue, so it has no second write that can fail this way.
-2. **The disk report failed.** The success was already persisted, but the later report to the disk
-   system failed. This is a user-only route: a repack job reports to its repack request's counters
-   rather than to the disk system, so it has nothing to fail here.
+1. **The bookkeeping write failed.** The tape write and the catalogue update succeeded, but the
+   mount could not record that in the scheduler database. Only archive takes this route. A
+   retrieve does not write to the catalogue, so it has no second write.
+2. **The disk report failed.** The database already holds the success, but the report to the
+   disk system failed. Only user jobs take this route. A repack job writes to the counters of
+   its repack request, and sends no report to a disk system.
 
-So a user archive job can arrive by either route, a repack archive job only by the first, and a
-user retrieve job only by the second.
+A user archive job can therefore take either route. A repack archive job takes the first route,
+and a user retrieve job takes the second one.
 
 ### Retrying the write before falling back
 
-The bookkeeping write is retried in place, twice with a short backoff, before the batch is treated
-as a report failure at all, because the usual cause is a transient database problem that clears on
-its own. The delays are short because the session is still publishing `Unmounting` while this runs,
-and the report worker only waits for it up to `mounts.unmount_timeout_secs`. Once the retries are
-spent, the batch takes the report-failure route above. Nothing is lost beyond bookkeeping at that
-point, since the files are already on tape and in the catalogue.
+The code retries the bookkeeping write two times, with a short delay, before it makes the batch a
+report failure. The usual cause is a temporary database problem, which goes away. The delays are
+short, because the session publishes `Unmounting` while the retries run, and the report worker
+waits only `mounts.unmount_timeout_secs` for it. After the retries, the batch takes the
+report-failure route above. The files are already on tape and in the catalogue, so only the
+bookkeeping is lost.
 
 This retry is archive only, matching the first route above. It also runs only in the PostgreSQL
 scheduler: the objectstore implementation of the same call has not been reviewed for safe retry.
 
 ## Who fails together
 
-Two retry budgets can run out, and they are counted separately:
+There are two retry budgets, and the scheduler counts them separately:
 
 - **Transfer retries**: the tape read or write kept failing.
 - **Report retries**: the outcome of a transfer could not be recorded or delivered.
 
-A job is **settled** once it reaches a state it will not leave on its own, whether that state is
-success or failure. The question this section answers is how far a failure spreads: when one job
-runs out of a budget, which other jobs are settled with it.
+A job is **settled** when it reaches a state that it does not leave on its own. That state is a
+success or a failure. This section answers one question: when a job has no more retries, which
+other jobs settle with it.
 
-**A user archive request fails as a whole.** Its copies exist so the file survives the loss of a
-tape, so once one copy is permanently lost the request can no longer deliver what it promised, and
-finishing the others would spend tape on a request that has already failed. One statement settles
-every copy sharing the `ARCHIVE_REQUEST_ID`. Both budgets behave this way.
+**A user archive request fails as a whole.** Its copies keep the file available after the loss of
+a tape. When one copy is lost, the request cannot give that protection, and the other copies would
+write to tape for a request that failed. One statement therefore settles every copy with the same
+`ARCHIVE_REQUEST_ID`. Both budgets work in this way.
 
-**A repack copy is settled on its own.** Copies of one repacked file all write from the same buffer
-file, and that file is released only once *every* copy has succeeded. A copy that runs out of
-transfer retries is therefore settled by itself and its siblings keep going, and the request's own
-counters record the failure.
+**A repack copy settles on its own.** The copies of one repacked file read the same buffer file.
+That file is released only when *every* copy succeeds. A copy with no more transfer retries
+therefore settles alone, and its siblings continue. The counters of the request record the
+failure.
 
 **A retrieve failure stays with one file.** There is one row per file, so there are no sibling rows
 to settle. The file's other tape copies are listed in that row's `ALTERNATE_VIDS` column and serve
 only to switch tapes between retries.
 
-**Repack never reaches a failed state through the report budget.** For a repack archive, a "report"
-is only the scheduler database write that records an already successful transfer: the file is on
-tape and in the catalogue before this point. Running out of report retries therefore replays that
-write rather than failing anything, and if even the replay cannot commit, the rows stay owned by
-the mount and are recovered by the dead-mount cleanup. A repack retrieve reports nothing at all, so
-it has no report retries to exhaust.
+**Repack never fails through the report budget.** For a repack archive, a "report" is only the
+scheduler database write for a transfer that succeeded. The file is on tape and in the catalogue
+before that write. The end of the report retries therefore starts that write again, and fails
+nothing. If the write still cannot commit, the mount keeps the rows, and the dead-mount cleanup
+recovers them. A repack retrieve sends no report, so it has no report retries.
 
 ## Failed and successful jobs use different batch sizes
 
 Two numbers are easy to mistake for each other:
 
-- `flushMaxFiles` counts **successful** jobs waiting to be reported to the disk system. It is set
-  per mount type, and has been raised for scale testing.
+- `flushMaxFiles` counts the **successful** jobs for the report to the disk system. Each mount
+  type has its own value, and the scale tests use a higher one.
 - `FAILED_JOBS_BATCH_MAX` counts **failed** jobs waiting to be written to the scheduler database. It
   is a compile-time constant of 600, the same in every deployment.
 
-They are not two settings for the same thing, and were never meant to match: one bounds a call out
-to the disk system, the other a single `UPDATE`.
+The two numbers control different things, and no rule makes them equal. One limits a call to the
+disk system. The other limits one `UPDATE`.
 
-What matters is that only one of them has ever been revisited. If a deployment raises
-`flushMaxFiles` much further, raise this one too, because a failure storm is exactly when the
-scheduler should not be making more and smaller database round trips than the success path was
-tuned for. It has caused no trouble so far only because failed jobs also flush on every periodic
-`ReportFlush`.
+Only one of the two numbers changed until now. If a deployment makes `flushMaxFiles` much larger,
+make this one larger too. With many failures, the scheduler must not make more and smaller
+database round trips than the success path. There is no problem today, because the periodic
+`ReportFlush` also writes the failed jobs.
 
 ## Why `failTransfer()`/`failReport()` still exist (as stubs)
 

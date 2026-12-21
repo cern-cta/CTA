@@ -89,13 +89,11 @@ public:
   uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, cta::log::LogContext& logContext) const override;
   void failTransferBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
 
-  /**
-   * Batch-fail reporting for jobs whose catalogue write succeeded but whose scheduler-DB state
-   * update did not (the FailedReportMoveToQueue path); prepareFailReport() must have run on each
-   * job first. A user job out of report retries moves to ARCHIVE_FAILED_QUEUE, the rest get
-   * IS_REPORTING reset for another attempt. A repack job always takes the out-of-retries branch,
-   * whatever its counters say; see the definition for why.
-   */
+  /// Fails the report for jobs whose catalogue write succeeded but whose scheduler database
+  /// update did not, the FailedReportMoveToQueue path. prepareFailReport() must have run on each
+  /// job first. A user job without report retries moves to ARCHIVE_FAILED_QUEUE. The others get
+  /// IS_REPORTING reset for another attempt. A repack job always takes the first branch, whatever
+  /// its counters say. See the definition for why.
   void failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
 
   void releaseSameMountRequeues(log::LogContext& lc) override;
@@ -109,8 +107,8 @@ private:
   common::dataStructures::JobQueueType m_queueType;
   std::shared_ptr<schedulerdb::JobPool<schedulerdb::ArchiveRdbJob>> m_jobPool;
   bool m_isRepack = false;
-  /// Set by failTransferBatch() when a requeued row kept its mount pin (per pending table), so
-  /// releaseSameMountRequeues() only touches tables that can hold one.
+  /// Set per pending table by failTransferBatch() when a requeued row keeps its mount pin, so
+  /// that releaseSameMountRequeues() touches only the tables that can hold one.
   bool m_pinnedUserRequeues = false;
   bool m_pinnedRepackRequeues = false;
 

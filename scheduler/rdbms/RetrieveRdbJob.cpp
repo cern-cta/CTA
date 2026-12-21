@@ -137,24 +137,23 @@ void RetrieveRdbJob::reset() {
 void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
   m_jobRow.updateJobRowFailureLog(failureReason);
   m_jobRow.updateRetryCounts(m_mountId);
-  // Out of within-mount retries but not out of total ones: move the job to another tape if it has
-  // one. The batch SQL records MOUNT_ID only while retriesWithinMount > 0, so resetting it to 0
-  // leaves MOUNT_ID NULL, and any mount of the tape can claim the row with a fresh budget.
+  // The job has used its retries on this tape but still has total retries left, so move it to
+  // another tape if it has one. The counter goes back to 0 for the new tape.
   if (m_jobRow.totalRetries < m_jobRow.maxTotalRetries
       && m_jobRow.retriesWithinMount >= m_jobRow.maxRetriesWithinMount) {
     m_jobRow.retriesWithinMount = 0;
-    // Only rotate when there is another tape to rotate to. selectNextString() returns the current
-    // VID with index 0 when there is none, and AddCopiesOnly repack rows carry empty alternate
-    // lists, so indexing the coordinate vectors would read out of bounds. A row left unrotated
-    // still requeues, on its unchanged source coordinates.
+    // Move the job only when the file has another tape. selectNextString() returns the current VID
+    // with index 0 when it has none. AddCopiesOnly repack rows also have empty alternate lists, so
+    // that index points outside the coordinate vectors. A row that stays on its tape still goes
+    // back to the queue, with its source coordinates.
     auto [newVid, index] = cta::utils::selectNextString(m_jobRow.vid, m_jobRow.alternateVids);
     if (newVid != m_jobRow.vid) {
       std::vector<std::string> alternateCopyNbsVec = cta::utils::splitStringToVector(m_jobRow.alternateCopyNbs);
       std::vector<std::string> alternateFSeqVec = cta::utils::splitStringToVector(m_jobRow.alternateFSeq);
       std::vector<std::string> alternateBlockIdVec = cta::utils::splitStringToVector(m_jobRow.alternateBlockId);
       if (index < alternateCopyNbsVec.size() && index < alternateFSeqVec.size() && index < alternateBlockIdVec.size()) {
-        // Parse before assigning: a throw partway through would leave the row mixing two tapes'
-        // coordinates.
+        // Parse the three values before the assignment. A throw in the middle of the assignment
+        // leaves the row with the coordinates of two tapes.
         const auto newCopyNb = static_cast<uint8_t>(std::stoul(alternateCopyNbsVec[index]));
         const uint64_t newFSeq = std::stoull(alternateFSeqVec[index]);
         const uint64_t newBlockId = std::stoull(alternateBlockIdVec[index]);

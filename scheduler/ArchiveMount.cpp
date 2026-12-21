@@ -213,8 +213,8 @@ void cta::ArchiveMount::failTransferBatch(std::vector<std::unique_ptr<cta::Archi
 }
 
 namespace {
-// Drains the queue, calls prepare() on each job and hands the raw pointers to submit(). The jobs
-// are kept alive in a local vector for the duration of the call.
+// Empties the queue. Calls prepare() on each job, then passes the raw pointers to submit(). A
+// local vector keeps the jobs alive until submit() returns.
 template<typename PrepareFn, typename SubmitFn>
 void drainAndSubmitFailedJobs(std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& dbJobs,
                               PrepareFn prepare,
@@ -375,13 +375,14 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // Reporting to client will be queued if needed and done in another process.
     uint64_t njobs = validatedSuccessfulDBArchiveJobs.size();
 #ifdef CTA_PGSCHED
-    // The catalogue write above succeeded, so only this scheduler-DB bookkeeping write can still
-    // fail, and the usual cause is a transient database problem: retry it in place. The delays
-    // stay short because the report worker only waits while the session publishes Unmounting,
-    // bounded by mounts.unmount_timeout_secs, and giving up costs bookkeeping rather than the
-    // file (docs: pgsched failure-handling.md, "Retrying the write before falling back").
+    // The catalogue write above succeeded. Only this scheduler database write can still fail, and
+    // the usual cause is a temporary database problem, so retry it here. The delays are short: the
+    // report worker waits only while the session publishes Unmounting, for at most
+    // mounts.unmount_timeout_secs. If the retries fail, the files stay on tape and in the
+    // catalogue (docs: pgsched failure-handling.md, "Retrying the write before the fallback").
     //
-    // pgsched only: objectstore's own setJobBatchTransferred() has not been reviewed for safe retry.
+    // PostgreSQL scheduler only: the objectstore setJobBatchTransferred() is not known to be safe
+    // to retry.
     cta::utils::retryWithBackoff(
       [&] { m_dbMount->setJobBatchTransferred(validatedSuccessfulDBArchiveJobs, logContext); },
       {.maxRetries = 2,

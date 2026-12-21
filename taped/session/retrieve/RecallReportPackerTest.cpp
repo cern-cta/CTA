@@ -339,10 +339,11 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
     rrp.reportFailedJob(std::move(job), ex, lc, failure);
   }
 
-  // RECALL_REPORT_PACKER_FLUSH_SIZE (2000) successful jobs trigger fullCheckAndFinishAsyncExecute(),
-  // which also calls flushFailedJobs() so a failed-job batch below FAILED_JOBS_BATCH_MAX still goes
-  // out on the same periodic/count-driven flush event as the successful batch.
-  // MockRetrieveJob::asyncSetSuccessful() does not throw, so all 2000 reach m_successfulRetrieveJobs.
+  // RECALL_REPORT_PACKER_FLUSH_SIZE is 2000. That number of successful jobs starts
+  // fullCheckAndFinishAsyncExecute(), which also calls flushFailedJobs(). A batch of failed jobs
+  // below FAILED_JOBS_BATCH_MAX therefore goes to the database with the successful batch.
+  // MockRetrieveJob::asyncSetSuccessful() does not throw, so all 2000 jobs reach
+  // m_successfulRetrieveJobs.
   for (unsigned int i = 0; i < 2000; i++) {
     std::unique_ptr<cta::RetrieveJob> job(new MockRetrieveJobWithPrepare(retrieveMount));
     rrp.reportCompletedJob(std::move(job), lc);
@@ -353,9 +354,9 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
   rrp.reportEndOfSession(lc);
   rrp.waitThread();
 
-  // Failures are flushed mid-session by the success-batch piggyback (once 2000 successes
-  // accumulate, fullCheckAndFinishAsyncExecute flushes both); end-of-session finds both
-  // accumulators empty and produces no additional calls.
+  // The success batch writes the failures during the session. After 2000 successes,
+  // fullCheckAndFinishAsyncExecute() writes both sets. The end of the session then finds no
+  // pending job and makes no more calls.
   ASSERT_EQ(1, retrieveMount.flushCount);
   ASSERT_EQ(3, retrieveMount.failureCount);
   ASSERT_EQ(2000, retrieveMount.successCount);
@@ -364,10 +365,10 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RecallReportPackerPgschedFailures
 
 // --- Real (unmocked) RetrieveMount batch-wrapper coverage ---
 //
-// The pgsched tests above go through MockRetrieveMountWithBatch, which overrides
-// cta::RetrieveMount::failTransferBatch() itself, so the real unwrap-and-delegate body in
-// scheduler/RetrieveMount.cpp never runs. The tests below wrap a minimal fake
-// SchedulerDatabase::RetrieveMount in a real cta::RetrieveMount to cover it.
+// The pgsched tests above use MockRetrieveMountWithBatch. That mock replaces
+// cta::RetrieveMount::failTransferBatch(), so the real body in scheduler/RetrieveMount.cpp
+// never runs. The tests below put a minimal fake SchedulerDatabase::RetrieveMount in a real
+// cta::RetrieveMount, and cover that body.
 
 // Minimal SchedulerDatabase::RetrieveJob fake: records prepareFailTransfer() calls, nothing else.
 class FakeSchedDbRetrieveJob : public cta::SchedulerDatabase::RetrieveJob {
@@ -439,9 +440,9 @@ public:
   }
 };
 
-// Exposes cta::RetrieveMount's protected (catalogue, dbMount) constructor so the test can wrap a
-// FakeSchedDbRetrieveMount without overriding the method under test: unlike
-// MockRetrieveMount/MockRetrieveMountWithBatch, which both override failTransferBatch() directly.
+// Gives access to the protected (catalogue, dbMount) constructor of cta::RetrieveMount. The
+// test can then put a FakeSchedDbRetrieveMount in a real mount and keep the method under test.
+// MockRetrieveMount and MockRetrieveMountWithBatch both replace failTransferBatch() instead.
 class RetrieveMountWithRealDbDelegate : public cta::RetrieveMount {
 public:
   RetrieveMountWithRealDbDelegate(cta::catalogue::Catalogue& catalogue,
@@ -467,8 +468,8 @@ TEST_F(cta_tape_daemon_RecallReportPackerTest, RetrieveMountFailTransferBatchVec
   cta::log::LogContext lc(log);
   mount.failTransferBatch(failedJobs, lc);
 
-  // Real body: unwraps each cta::RetrieveJob to its underlying m_dbJob raw pointer and forwards
-  // the resulting vector, unchanged, to the DB mount: verified here end to end.
+  // The real body takes the m_dbJob pointer of each cta::RetrieveJob. It then passes that vector
+  // to the database mount, without a change. This test covers the whole path.
   ASSERT_EQ(1, dbMount->failTransferBatchCalls);
   ASSERT_EQ(expectedDbJobPtrs, dbMount->lastFailTransferBatch);
 }

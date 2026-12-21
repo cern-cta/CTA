@@ -39,9 +39,10 @@ MigrationReportPacker::~MigrationReportPacker() {
   cta::threading::MutexLocker ml(m_producterProtection);
   try {
 #ifdef CTA_PGSCHED
-    // Anything still here is lost: the caller waits for the thread before destroying this, and
-    // WorkerThread::run() flushes m_failedArchiveJobs on its way out. Only logged, because flushing
-    // would need the join a destructor must not do.
+    // A job that remains here is lost. The caller must wait for the thread before it
+    // destroys this object, and WorkerThread::run() writes m_failedArchiveJobs before it
+    // returns. This destructor only logs, because a write here needs a join, and a
+    // destructor must not join.
     if (!m_failedArchiveJobs.empty()) {
       cta::log::ScopedParamContainer(m_lc)
         .add("failedJobsLostInQueue", m_failedArchiveJobs.size())
@@ -206,7 +207,7 @@ void MigrationReportPacker::ReportFileNotArchived::execute(MigrationReportPacker
   tapeItem.fSeq = m_failedArchiveJob->tapeFile.fSeq;
   tapeItem.tapeDrive = reportPacker.m_archiveMount->getDrive();
   tapeItem.vid = m_failedArchiveJob->tapeFile.vid;
-  // Accumulate; the DB write happens in one batch via flushFailedJobs().
+  // Accumulate. The DB write happens in one batch via flushFailedJobs().
   m_failedArchiveJob->prepareFailTransfer(m_failureLog);
   reportPacker.m_failedArchiveJobs.push_back(std::move(m_failedArchiveJob));
   if (reportPacker.m_failedArchiveJobs.size() >= MigrationReportPacker::FAILED_JOBS_BATCH_MAX) {
@@ -314,9 +315,9 @@ void MigrationReportPacker::ReportLastBatchError::execute(MigrationReportPacker&
 void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPacker) {
 #ifdef CTA_PGSCHED
   if (!reportPacker.m_failedJobReported) {
-    // We can receive double flushes when the periodic flush happens
-    // right before the end of session (which triggers also a flush)
-    // We refrain from sending an empty report to the client in this case.
+    // Two flushes can arrive together, when the periodic flush happens just before the end of
+    // the session, which also flushes. The code does not send an empty report to the client in
+    // that case.
     if (reportPacker.m_successfulArchiveJobs.empty() && reportPacker.m_skippedFiles.empty()) {
       reportPacker.m_lc.log(cta::log::INFO,
                             "Received a flush report from tape, but had no file to report to client. Doing nothing.");
@@ -326,12 +327,12 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
     reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
   } else {
     // A file failure does not end the session under pgsched, so a flush after one is normal.
-    // Commit the pending successes first; the flush of the failures below has to run either way.
+    // Commit the pending successes first. The flush of the failures below has to run either way.
     try {
       reportPacker.reportSuccessfulJobsBatch(reportPacker.m_lc);
     } catch (const cta::exception::Exception& ex) {
-      // Swallowed so the failures below are still flushed. The session is told about the
-      // reporting failure anyway, exactly as a propagated throw would have told it.
+      // The code catches the exception, so that the flush of the failures below still runs. It
+      // records the reporting failure for the session, as a propagated exception does.
       reportPacker.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
       cta::log::ScopedParamContainer params(reportPacker.m_lc);
       params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
@@ -343,9 +344,9 @@ void MigrationReportPacker::ReportFlush::execute(MigrationReportPacker& reportPa
   reportPacker.flushFailedJobs(reportPacker.m_lc);
 #else
   if (!reportPacker.m_failedJobReported) {
-    // We can receive double flushes when the periodic flush happens
-    // right before the end of session (which triggers also a flush)
-    // We refrain from sending an empty report to the client in this case.
+    // Two flushes can arrive together, when the periodic flush happens just before the end of
+    // the session, which also flushes. The code does not send an empty report to the client in
+    // that case.
     if (reportPacker.m_successfulArchiveJobs.empty() && reportPacker.m_skippedFiles.empty()) {
       reportPacker.m_lc.log(cta::log::INFO,
                             "Received a flush report from tape, but had no file to report to client. Doing nothing.");
@@ -549,7 +550,7 @@ void MigrationReportPacker::reportSuccessfulJobsBatch(cta::log::LogContext& lc) 
     m_archiveMount->failTransferBatch(failedToReportArchiveJobs, ex.getMessageValue(), lc);
     throw;
   } catch (const cta::ArchiveMount::FailedReportMoveToQueue& ex) {
-    // On tape and catalogued; only the scheduler-DB bookkeeping write failed. Re-thrown.
+    // On tape and catalogued. Only the scheduler-DB bookkeeping write failed. Re-thrown.
     m_archiveMount->failReportBatch(failedToReportArchiveJobs, ex.getMessageValue(), lc);
     throw;
   }
@@ -619,9 +620,9 @@ void MigrationReportPacker::WorkerThread::run() {
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   }
 #ifdef CTA_PGSCHED
-  // Does nothing after a normal end of session, which has already flushed, but an exception from
-  // rep->execute() leaves the loop without one. Still on the worker thread, with m_archiveMount
-  // alive, so the accumulator is not dropped in silence.
+  // This call does nothing after a usual end of session, because that path writes the batch. An
+  // exception from rep->execute() leaves the loop before it. The call runs on the worker thread,
+  // while m_archiveMount is alive, so no failed job is lost without a log.
   try {
     m_parent.flushFailedJobs(lc);
   } catch (...) {
