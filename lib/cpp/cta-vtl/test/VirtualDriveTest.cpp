@@ -45,13 +45,13 @@ TEST_F(VirtualDriveTest, AmbiguousDriveContentsRequireRecovery) {
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   mountBlankTape("ST0001");
   mountBlankTape("ST0002");
-  std::ofstream(layout.driveLockPath(m_drive));
+  std::ofstream(layout.driveReservedPath(m_drive));
 
   EXPECT_THROW(drive.cartridgeState(), cta::exception::Exception);
   EXPECT_THROW(changer.dismountTape(""), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0001")));
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
-  EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
+  EXPECT_TRUE(fs::exists(layout.driveReservedPath(m_drive)));
 }
 
 TEST_F(VirtualDriveTest, UnloadTape_SkipsSaveIfNothingMounted) {

@@ -157,7 +157,7 @@ cta-dev up --virtual-drives
 
 The default setup provisions one library with ten 64 MiB tapes and starts two tape daemons.
 See [Custom libraries and drives](../testing/system-tests.md#custom-libraries-and-drives) for storage requirements and Helm values.
-See [Virtual Tape Library](../../internals/components/virtual-tape-library.md) for the library layout and recovery after interrupted moves.
+See [Virtual Tape Library](filesystem-backed-virtual-tape-library.md) for the library layout and recovery after interrupted moves.
 
 ### Custom Helm values
 

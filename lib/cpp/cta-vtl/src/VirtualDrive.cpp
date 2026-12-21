@@ -43,7 +43,7 @@ CartridgeState VirtualDrive::cartridgeState() const {
                                                                             CartridgeState::Unloaded;
   }
   // Orphaned markers and interrupted moves still require robotic cleanup.
-  if (std::filesystem::exists(m_layout.driveLockPath(m_driveName))
+  if (std::filesystem::exists(m_layout.driveReservedPath(m_driveName))
       || std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
     return CartridgeState::Unloaded;
   }

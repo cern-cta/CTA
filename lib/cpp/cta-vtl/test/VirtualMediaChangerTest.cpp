@@ -68,14 +68,14 @@ TEST_F(VirtualMediaChangerTest, RejectsOccupiedDriveAndCleanupReleasesIt) {
   std::ofstream(slotsDir() / "ST0001.tape");
   std::ofstream(slotsDir() / "ST0002.tape");
   changer.mountTape("ST0001");
-  EXPECT_TRUE(fs::exists(layout.driveLockPath(m_drive)));
+  EXPECT_TRUE(fs::exists(layout.driveReservedPath(m_drive)));
   EXPECT_THROW(changer.mountTape("ST0002"), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0002.tape"));
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 
   changer.dismountTape("");
   EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
-  EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
   changer.mountTape("ST0002");
   EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
 }
@@ -115,7 +115,7 @@ TEST_F(VirtualMediaChangerTest, DismountPreservesBothCartridgesWhenSlotIsOccupie
 TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwritingOccupiedSlot) {
   cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  std::ofstream(layout.driveLockPath(m_drive));
+  std::ofstream(layout.driveReservedPath(m_drive));
   std::ofstream(layout.changerTapePath("ST0001")) << "data";
   std::ofstream(layout.slotTapePath("ST0001"));
 
@@ -126,7 +126,7 @@ TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwri
   changer.dismountTape("");
   EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
   EXPECT_EQ(fs::file_size(layout.slotTapePath("ST0001")), 4u);
-  EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
 }
 
 #ifndef CTA_VIRTUAL_CHANGER_MARKER_LOCK
@@ -152,7 +152,7 @@ TEST_F(VirtualMediaChangerTest, CleanerCanRecoverAfterMountProcessIsKilled) {
   cta::vtl::VirtualMediaChanger cleaner(m_drive, m_lib, m_baseDir);
   cleaner.dismountTape("");
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0001")));
-  EXPECT_FALSE(fs::exists(layout.driveLockPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
 }
 #endif
 

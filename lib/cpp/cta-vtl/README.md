@@ -3,7 +3,7 @@
 `cta-vtl` implements the virtual drive, in-memory tape and media changer used to run CTA without tape hardware.
 The drive and media changer factories select the virtual implementations for `virtual://` devices.
 
-- [Virtual tape library internals](../../../docs/content/dev/internals/components/virtual-tape-library.md) describes the library layout, configuration and cartridge lifecycle.
+- [Filesystem-backed virtual tape library](../../../docs/content/dev/guides/tools-and-environment/filesystem-backed-virtual-tape-library.md) describes the library layout, configuration and cartridge lifecycle.
 - [Filesystem-backed virtual drives](../../../docs/content/dev/guides/tools-and-environment/cta-dev.md#filesystem-backed-virtual-drives) explains how to deploy a virtual library with `cta-dev`.
 - [Virtual drives for stress tests](../../../docs/content/dev/guides/testing/system-tests.md#virtual-drives-for-stress-tests) covers local stress tests and custom libraries.
 

@@ -143,13 +143,13 @@ void VirtualMediaChanger::dismountTape(const std::string& vid) {
     drivePath = vtl::findMountedTape(m_layout.driveDirectory(m_driveName));
     if (drivePath.empty()) {
       std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
-      std::filesystem::remove(m_layout.driveLockPath(m_driveName));
+      std::filesystem::remove(m_layout.driveReservedPath(m_driveName));
       return;  // Cleanup also clears orphaned drive markers.
     }
   } else {
     drivePath = m_layout.driveTapePath(m_driveName, vid);
     if (!std::filesystem::exists(drivePath)) {
-      if (std::filesystem::exists(m_layout.driveLockPath(m_driveName))) {
+      if (std::filesystem::exists(m_layout.driveReservedPath(m_driveName))) {
         throw cta::exception::Exception("VirtualMediaChanger::dismountTape: occupied drive does not contain vid=" + vid
                                         + "; retry with an empty VID for cleanup");
       }
@@ -164,7 +164,7 @@ void VirtualMediaChanger::dismountTape(const std::string& vid) {
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
   std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
-  std::filesystem::remove(m_layout.driveLockPath(m_driveName));
+  std::filesystem::remove(m_layout.driveReservedPath(m_driveName));
 }
 
 void VirtualMediaChanger::mountTape(const std::string& vid) {
@@ -186,8 +186,8 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume not in library: vid=" + vid);
   }
 
-  const auto driveLockPath = m_layout.driveLockPath(m_driveName);
-  bool occupied = std::filesystem::exists(driveLockPath);
+  const auto driveReservedPath = m_layout.driveReservedPath(m_driveName);
+  bool occupied = std::filesystem::exists(driveReservedPath);
   for (const auto& entry : std::filesystem::directory_iterator(m_layout.driveDirectory(m_driveName))) {
     occupied = occupied || entry.path().extension() == ".tape";
   }
@@ -198,9 +198,9 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
 
   // This persistent marker represents occupancy, including an interrupted mount.
   // Dismount (also used by the cleaner session) clears it after ejecting the cartridge.
-  if (const int error = createMarkerFile(driveLockPath); error != 0) {
-    throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive occupancy marker at "
-                                    + driveLockPath.string() + ": " + std::strerror(error));
+  if (const int error = createMarkerFile(driveReservedPath); error != 0) {
+    throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive reservation marker at "
+                                    + driveReservedPath.string() + ": " + std::strerror(error));
   }
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/

@@ -35,8 +35,8 @@ public:
 
   std::filesystem::path drivesDirectory() const { return contentsDirectory() / "drives"; }
 
-  std::filesystem::path driveLockPath(const std::string& driveName) const {
-    return driveDirectory(driveName) / ".lock";
+  std::filesystem::path driveReservedPath(const std::string& driveName) const {
+    return driveDirectory(driveName) / ".reserved";
   }
 
   // Cartridge location and mechanism state are independent; only a loaded drive has this marker.

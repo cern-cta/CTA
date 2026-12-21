@@ -126,7 +126,6 @@ The chart converts the library name to lowercase and replaces underscores with h
 
 With ReadWriteOnce storage, place all drives for a library on the same node.
 If drives span nodes, use ReadWriteMany storage and verify that the filesystem enforces `flock` across nodes.
-See [Filesystems without shared locking](../../internals/components/virtual-tape-library.md#filesystems-without-shared-locking) for the alternative build option.
 
 Use a fresh deployment and new storage when you change the inventory or drive configuration.
 The initialisation Job rejects existing library directories.
