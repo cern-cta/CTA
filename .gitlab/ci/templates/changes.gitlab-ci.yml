@@ -46,17 +46,20 @@
     - ".python-version"
     - "uv.lock"
 
+  pyright-config:
+    - "**/pyrightconfig.json"
+
   ruff-config:
     - "**/{ruff,.ruff}.toml"
 
   python-build:
     - ".gitmodules"
     - "LICENSES/GPL-3.0-or-later.txt"
-    - "lib/schemas/cta-proto"
     - "lib/python/**/*"
-    - "tools/{cta-cli,cta-tas}/**/*"
-    - "scripts/build/cta_version.py"
+    - "lib/schemas/cta-proto"
     - "project.json"
+    - "scripts/build/cta_version.py"
+    - "tools/{cta-cli,cta-tas}/**/*"
 
   # pytest also reads the image matrices, publication rules and reporting budgets.
   python-unit-tests:

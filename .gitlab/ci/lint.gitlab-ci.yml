@@ -17,13 +17,11 @@ lint-cpp:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
-    - !reference [.rules, always-on-cpp-sources]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-cpp-sources]
     - changes: !reference [.changes, cppcheck-config]
-      when: always
-    - !reference [.rules, always-on-source-check-dependencies]
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-source-check-dependencies]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
@@ -61,11 +59,9 @@ lint-bash:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, on-tag-or-default-branch]
     - changes: !reference [.changes, bash-sources]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
@@ -94,8 +90,8 @@ lint-python:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-dependencies]
     - !reference [.rules, on-python-sources]
+    - !reference [.rules, on-python-dependencies]
     - changes: !reference [.changes, ruff-config]
   image:
     name: $IMAGE_PYTHON
@@ -135,10 +131,10 @@ lint-python-types:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-dependencies]
     - !reference [.rules, on-python-sources]
+    - !reference [.rules, on-python-dependencies]
     - !reference [.rules, on-python-build]
-    - changes: ["**/pyrightconfig.json"]
+    - changes: !reference [.changes, pyright-config]
   variables:
     FORCE_COLOR: "3"
   script:
@@ -153,13 +149,11 @@ lint-rust:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
-    - !reference [.rules, always-on-rust-sources]
-    - !reference [.rules, always-on-rust-dependencies]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-rust-sources]
+    - !reference [.rules, on-rust-dependencies]
     - changes: !reference [.changes, rust-build-config]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -204,17 +198,14 @@ lint-rust-deny:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - !reference [.rules, skip-default-branch-push]
     - if: $CI_COMMIT_TAG
-      when: always
       allow_failure: false  # Keep dependency checks mandatory for releases.
     # Check for new advisories on the default branch even when Cargo.lock hasn't changed.
-    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, on-default-branch]
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-rust-dependencies]
+    - !reference [.rules, on-rust-dependencies]
     - changes: !reference [.changes, rust-advisory-config]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -230,12 +221,10 @@ lint-rust-machete:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
-    - !reference [.rules, always-on-rust-sources]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-rust-sources]
     - changes: !reference [.changes, rust-manifests]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -278,7 +267,7 @@ lint-renovate:
     - job: check-merge-train-duplicate
       optional: true
   rules:
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - !reference [.rules, on-default-branch]
     - changes: !reference [.changes, renovate-config]
     - changes: !reference [.changes, dockerfiles]
     - !reference [.rules, on-lint-config-changes]
@@ -297,12 +286,10 @@ lint-yaml:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, on-tag-or-default-branch]
     - changes: !reference [.changes, yaml-sources]
-      when: always
-    - !reference [.rules, always-on-source-check-dependencies]
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-source-check-dependencies]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
@@ -323,11 +310,9 @@ lint-dockerfile:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, on-tag-or-default-branch]
     - changes: !reference [.changes, dockerfiles]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image:
     name: $IMAGE_DOCKER_LINT
     entrypoint: [""]
@@ -347,7 +332,7 @@ lint-licenses:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - when: always
+    - when: on_success
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: [""]
@@ -365,7 +350,7 @@ lint-secrets:
       optional: true
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - when: always
+    - when: on_success
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: [""]
@@ -410,13 +395,11 @@ format-cpp:
   extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
-    - !reference [.rules, always-on-cpp-sources]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-cpp-sources]
     - changes: !reference [.changes, clang-format-inputs]
-      when: always
-    - !reference [.rules, always-on-source-check-dependencies]
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-source-check-dependencies]
+    - !reference [.rules, on-lint-config-changes]
   variables:
     FORMAT_DIFF: &clang-format-diff artifacts/clang-format.diff
   before_script:
@@ -440,8 +423,8 @@ format-python:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-dependencies]
     - !reference [.rules, on-python-sources]
+    - !reference [.rules, on-python-dependencies]
     - changes: !reference [.changes, ruff-config]
   image: $IMAGE_PYTHON
   variables:
@@ -459,11 +442,9 @@ format-toml:
   extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
+    - !reference [.rules, on-tag-or-default-branch]
     - changes: !reference [.changes, toml-sources]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image: $IMAGE_RUST
   variables:
     FORMAT_DIFF: &taplo-diff artifacts/taplo.diff
@@ -480,12 +461,10 @@ format-rust:
   extends: .format-report
   rules:
     - !reference [.rules, skip-scheduled-branches]
-    - !reference [.rules, always-on-tag]
-    - !reference [.rules, always-on-default-branch]
-    - !reference [.rules, always-on-rust-sources]
+    - !reference [.rules, on-tag-or-default-branch]
+    - !reference [.rules, on-rust-sources]
     - changes: !reference [.changes, rust-format-config]
-      when: always
-    - !reference [.rules, always-on-lint-config-changes]
+    - !reference [.rules, on-lint-config-changes]
   image: $IMAGE_RUST
   variables:
     FORMAT_DIFF: &cargo-fmt-diff artifacts/cargo-fmt.diff

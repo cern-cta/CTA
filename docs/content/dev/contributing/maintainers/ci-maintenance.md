@@ -2,7 +2,7 @@
 
 Procedures for maintaining CI infrastructure. For pipeline usage, logs, and test development, see [Testing and CI](../../guides/testing/ci/index.md).
 
-Scheduled `DEFAULT` pipelines on the default branch run `lint-rust-deny` to catch new Rust advisories between dependency changes.
+`DEFAULT` pipelines run `lint-rust-deny` on default-branch pushes and schedules to catch new Rust advisories between dependency changes.
 Review its warnings separately because Renovate does not manage Rust dependencies.
 
 ## Weekly pipeline-image updates

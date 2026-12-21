@@ -9,7 +9,7 @@ danger-review:
   stage: report
   needs: []
   rules:
-    - !reference [.rules, always-on-merge-request]
+    - !reference [.rules, report-on-merge-request]
   image: $IMAGE_DANGER
   variables:
     GIT_SUBMODULE_STRATEGY: "none"
@@ -44,7 +44,7 @@ report-pipeline:
     - if: '$CI_PIPELINE_SOURCE == "parent_pipeline" && $CI_MERGE_REQUEST_IID && $CTA_REPORT_PARENT_ID'
       when: always
     - !reference [.rules, skip-cta-build]
-    - !reference [.rules, always-on-merge-request]
+    - !reference [.rules, report-on-merge-request]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
@@ -79,7 +79,7 @@ report-pipeline:
   allow_failure: true
   stage: report
   rules:
-    - !reference [.rules, always-on-release-tag]
+    - !reference [.rules, report-on-release-tag]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: none
@@ -131,7 +131,7 @@ report-release-stable:
       artifacts: false
   rules:
     - !reference [.rules, skip-prereleases]
-    - !reference [.rules, always-on-release-tag]
+    - !reference [.rules, report-on-release-tag]
   parallel:
     matrix:
       - REPORT_JOB: ["publish-rpms-public-stable"]
@@ -149,7 +149,7 @@ report-images-private:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
   rules:
     - !reference [.rules, skip-non-default-pipelines]
-    - !reference [.rules, always-on-tag]
+    - !reference [.rules, report-on-tag]
   variables:
     REPORT_JOB: "publish-images-private: [${TARGET_NAME}]"
     REPORT_DESCRIPTION: "Private image publication"
@@ -166,7 +166,7 @@ report-images-public:
   rules:
     - !reference [.rules, skip-oracle]
     - !reference [.rules, skip-prereleases]
-    - !reference [.rules, always-on-release-tag]
+    - !reference [.rules, report-on-release-tag]
   variables:
     REPORT_JOB: "publish-images-public: [${TARGET_NAME}]"
     REPORT_DESCRIPTION: "Public image publication"
