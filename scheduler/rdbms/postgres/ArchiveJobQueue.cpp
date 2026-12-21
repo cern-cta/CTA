@@ -249,7 +249,6 @@ uint64_t ArchiveJobQueueRow::failTransferBatchRequeue(Transaction& txn,
   const std::string pending_status = isRepack ? to_string(ArchiveJobStatus::AJS_ToTransferForRepack) :
                                                 to_string(ArchiveJobStatus::AJS_ToTransferForUser);
 
-  // Build per-row VALUES CTE with numbered bind params
   std::string values_rows;
   for (size_t i = 0; i < jobs.size(); ++i) {
     if (i > 0) {
@@ -522,7 +521,6 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
   }
   const std::string repack_prefix = isRepack ? "REPACK_" : "";
 
-  // Build per-row VALUES CTE: (job_id, total_report_retries, report_failure_log)
   std::string values_rows;
   for (size_t i = 0; i < jobs.size(); ++i) {
     if (i > 0) {
