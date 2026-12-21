@@ -289,10 +289,7 @@ Allow enough free disk space for one temporary copy per drive that can save conc
 ## Interrupted moves
 
 If an interrupted move leaves a cartridge in `changer/`, the next mount or dismount returns it to its slot.
-Returning the cartridge to its slot leaves `.reserved` in place, so a new mount on that drive still fails.
-
-`cta-taped` clears the reservation during drive cleanup after a failed tape session.
-If the daemon itself exits, cleanup on the next Down-to-Up transition requires [`drive.lifecycle.eject_on_up = true`](../../../ops/deploy-and-configure/configuration/tape-daemon.md#choose-how-to-prepare-the-drive).
+The next mount on the empty drive reuses `.reserved` without a separate cleanup step.
 
 If the slot already contains a cartridge with the same VID, recovery stops.
 Stop all clients of the library and inspect both files before retrying.

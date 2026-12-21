@@ -130,12 +130,12 @@ TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwri
 }
 
 #ifndef CTA_VIRTUAL_CHANGER_MARKER_LOCK
-TEST_F(VirtualMediaChangerTest, CleanerCanRecoverAfterMountProcessIsKilled) {
+TEST_F(VirtualMediaChangerTest, NextMountRecoversAfterMountProcessIsKilled) {
   writeConfiguration(10000, 10000);
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   std::ofstream(layout.slotTapePath("ST0001"));
 
-  // Fork without re-exec so the child uses the same temporary library as the cleaner.
+  // Fork without re-exec so the child uses the same temporary library as the next mount.
   ::testing::GTEST_FLAG(death_test_style) = "fast";
   ASSERT_EXIT(
     {
@@ -149,10 +149,14 @@ TEST_F(VirtualMediaChangerTest, CleanerCanRecoverAfterMountProcessIsKilled) {
     "");
 
   ASSERT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
-  cta::vtl::VirtualMediaChanger cleaner(m_drive, m_lib, m_baseDir);
-  cleaner.dismountTape("");
+  ASSERT_TRUE(fs::exists(layout.driveReservedPath(m_drive)));
+  std::ofstream(layout.slotTapePath("ST0002"));
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, false);
+  changer.mountTape("ST0002");
+
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0001")));
-  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
+  EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
+  EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
 }
 #endif
 

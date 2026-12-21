@@ -42,7 +42,7 @@ CartridgeState VirtualDrive::cartridgeState() const {
     return std::filesystem::exists(m_layout.driveLoadedPath(m_driveName)) ? CartridgeState::Loaded :
                                                                             CartridgeState::Unloaded;
   }
-  // Orphaned markers and interrupted moves still require robotic cleanup.
+  // A reserved drive can be waiting for a cartridge in transit.
   if (std::filesystem::exists(m_layout.driveReservedPath(m_driveName))
       || std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
     return CartridgeState::Unloaded;

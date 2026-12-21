@@ -186,21 +186,18 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
     throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume not in library: vid=" + vid);
   }
 
-  const auto driveReservedPath = m_layout.driveReservedPath(m_driveName);
-  bool occupied = std::filesystem::exists(driveReservedPath);
-  for (const auto& entry : std::filesystem::directory_iterator(m_layout.driveDirectory(m_driveName))) {
-    occupied = occupied || entry.path().extension() == ".tape";
-  }
-  if (occupied) {
+  if (!findMountedTape(m_layout.driveDirectory(m_driveName)).empty()) {
     throw cta::exception::Exception(
       "VirtualMediaChanger::mountTape: Medium Destination Element Full: drive=" + m_driveName + " vid=" + vid);
   }
 
-  // This persistent marker represents occupancy, including an interrupted mount.
-  // Dismount (also used by the cleaner session) clears it after ejecting the cartridge.
-  if (const int error = createMarkerFile(driveReservedPath); error != 0) {
-    throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive reservation marker at "
-                                    + driveReservedPath.string() + ": " + std::strerror(error));
+  // With the changer locked, any reservation on an empty drive is stale and can be reused.
+  const auto driveReservedPath = m_layout.driveReservedPath(m_driveName);
+  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(driveReservedPath))) {
+    if (const int error = createMarkerFile(driveReservedPath); error != 0) {
+      throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive reservation marker at "
+                                      + driveReservedPath.string() + ": " + std::strerror(error));
+    }
   }
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/
