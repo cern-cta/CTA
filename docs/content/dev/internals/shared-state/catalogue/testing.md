@@ -15,7 +15,10 @@ Validate schema changes in a disposable development environment before requestin
 
 ## CTA migration test
 
-Use a CTA integration branch referencing the candidate schema commit. Update `project.json` to describe the intended `catalogueVersion` and `supportedCatalogueVersions`, then run `test-catalogue-schema-update` in its MR pipeline. The job is normally manual on branches and automatic on tags and schedules.
+Use a CTA integration branch referencing the candidate schema commit.
+Update `project.json` to describe the intended `catalogueVersion` and `supportedCatalogueVersions`, then run `test-catalogue-schema-update` in its MR pipeline.
+The manual job appears when the MR changes the schema submodule, `project.json`, the migration test or its test parameters.
+Tag and scheduled pipelines run the test automatically unless sanitizers are enabled.
 
 The test uses the schema submodule’s commit unless `tests.catalogue_schema_update.schema_checkout_ref` is explicitly overridden in the system-test configuration. A schema release tag is therefore not required to test a candidate change. Check that any override points to the revision being reviewed.
 

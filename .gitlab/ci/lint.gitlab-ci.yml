@@ -24,7 +24,6 @@ lint-cpp:
       when: always
     - !reference [.rules, always-on-source-check-dependencies]
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
@@ -67,7 +66,6 @@ lint-bash:
     - changes: !reference [.changes, bash-sources]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
@@ -96,8 +94,9 @@ lint-python:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-changes]
-    - !reference [.rules, optional-manual]
+    - !reference [.rules, on-python-dependencies]
+    - !reference [.rules, on-python-sources]
+    - changes: !reference [.changes, ruff-config]
   image:
     name: $IMAGE_PYTHON
     entrypoint: ["/usr/bin/env"]
@@ -136,8 +135,10 @@ lint-python-types:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-changes]
-    - !reference [.rules, optional-manual]
+    - !reference [.rules, on-python-dependencies]
+    - !reference [.rules, on-python-sources]
+    - !reference [.rules, on-python-build]
+    - changes: ["**/pyrightconfig.json"]
   variables:
     FORCE_COLOR: "3"
   script:
@@ -159,7 +160,6 @@ lint-rust:
     - changes: !reference [.changes, rust-build-config]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -215,7 +215,6 @@ lint-rust-deny:
     - changes: !reference [.changes, rust-advisory-config]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -237,7 +236,6 @@ lint-rust-machete:
     - changes: !reference [.changes, rust-manifests]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_RUST
     entrypoint: ["/usr/bin/env"]
@@ -305,7 +303,6 @@ lint-yaml:
       when: always
     - !reference [.rules, always-on-source-check-dependencies]
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_SOURCE_CHECKS
     entrypoint: ["/usr/bin/env"]
@@ -331,7 +328,6 @@ lint-dockerfile:
     - changes: !reference [.changes, dockerfiles]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image:
     name: $IMAGE_DOCKER_LINT
     entrypoint: [""]
@@ -421,7 +417,6 @@ format-cpp:
       when: always
     - !reference [.rules, always-on-source-check-dependencies]
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   variables:
     FORMAT_DIFF: &clang-format-diff artifacts/clang-format.diff
   before_script:
@@ -445,8 +440,9 @@ format-python:
   rules:
     - !reference [.rules, skip-scheduled-branches]
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-changes]
-    - !reference [.rules, optional-manual]
+    - !reference [.rules, on-python-dependencies]
+    - !reference [.rules, on-python-sources]
+    - changes: !reference [.changes, ruff-config]
   image: $IMAGE_PYTHON
   variables:
     FORMAT_DIFF: &ruff-diff artifacts/ruff.diff
@@ -468,7 +464,6 @@ format-toml:
     - changes: !reference [.changes, toml-sources]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
     FORMAT_DIFF: &taplo-diff artifacts/taplo.diff
@@ -491,7 +486,6 @@ format-rust:
     - changes: !reference [.changes, rust-format-config]
       when: always
     - !reference [.rules, always-on-lint-config-changes]
-    - !reference [.rules, optional-manual]
   image: $IMAGE_RUST
   variables:
     FORMAT_DIFF: &cargo-fmt-diff artifacts/cargo-fmt.diff
@@ -543,7 +537,7 @@ validate-python-lock:
       optional: true
   rules:
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-changes]
+    - !reference [.rules, on-python-dependencies]
   image: $IMAGE_PYTHON
   variables:
     GIT_SUBMODULE_STRATEGY: "none"

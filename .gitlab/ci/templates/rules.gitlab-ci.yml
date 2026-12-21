@@ -154,8 +154,14 @@ spec:
     if: '$CI_PIPELINE_SOURCE == "web"'
 
   # File changes
-  on-python-changes:
-    changes: !reference [.changes, python-workspace]
+  on-python-dependencies:
+    changes: !reference [.changes, python-dependencies]
+
+  on-python-sources:
+    changes: !reference [.changes, python-sources]
+
+  on-python-build:
+    changes: !reference [.changes, python-build]
 
   always-on-cpp-sources:
     changes: !reference [.changes, cpp-sources]

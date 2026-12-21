@@ -111,28 +111,6 @@ spec:
           scheduler-type: objectstore
           catalogue-type: oracle
 
-"EL9: pgcat":
-  extends: .build-variant
-  trigger:
-    include:
-      - local: .gitlab-ci.yml
-        inputs:
-          <<: *child-pipeline-inputs
-          platform: el9
-          scheduler-type: objectstore
-          catalogue-type: postgres
-
-"EL10: pgcat":
-  extends: .build-variant
-  trigger:
-    include:
-      - local: .gitlab-ci.yml
-        inputs:
-          <<: *child-pipeline-inputs
-          platform: el10
-          scheduler-type: objectstore
-          catalogue-type: postgres
-
 "EL9: pgsched":
   extends: .build-variant
   allow_failure: false
