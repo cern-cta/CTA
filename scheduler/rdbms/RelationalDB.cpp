@@ -1580,8 +1580,9 @@ void countArchiveSuccessReports(uint64_t jobs) {
   });
 }
 
-/// What applyRepackArchiveProgress() leaves for the caller to do after the commit.
-struct RepackProgressOutcome {
+/// The result of writeRepackArchiveProgress(): the row count of the write, and the work that
+/// the caller does after the commit.
+struct RepackProgressResult {
   uint64_t updatedRequests = 0;
   std::unordered_set<std::string> vidsToMarkDirty;
   std::vector<std::string> bufferUrlsToDelete;
@@ -1590,18 +1591,18 @@ struct RepackProgressOutcome {
 /// Writes the progress of the given repack requests. Returns the work for after the commit: the
 /// tapes to mark dirty, and the buffer directories of the finished requests. setTapeDirty() and
 /// the disk deletes go to other systems, so they must not run inside this transaction.
-RepackProgressOutcome
-applyRepackArchiveProgress(schedulerdb::Transaction& txn,
+RepackProgressResult
+writeRepackArchiveProgress(schedulerdb::Transaction& txn,
                            const std::vector<schedulerdb::postgres::RepackRequestProgress>& updates,
                            log::LogContext& lc) {
-  RepackProgressOutcome outcome;
+  RepackProgressResult result;
   auto vidrset = schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsProgress(txn, updates);
   while (vidrset.next()) {
     std::string repackVid = vidrset.columnString("VID");
     std::string repackBufferPath = vidrset.columnString("BUFFER_URL") + "/" + repackVid;
-    outcome.vidsToMarkDirty.insert(repackVid);
+    result.vidsToMarkDirty.insert(repackVid);
     if (vidrset.columnBool("IS_COMPLETE_CHANGED")) {
-      outcome.bufferUrlsToDelete.push_back(repackBufferPath);
+      result.bufferUrlsToDelete.push_back(repackBufferPath);
       log::ScopedParamContainer(lc)
         .add("repackBufferUrlToDelete", repackBufferPath)
         .log(cta::log::DEBUG,
@@ -1609,8 +1610,8 @@ applyRepackArchiveProgress(schedulerdb::Transaction& txn,
              "buffer directory can go.");
     }
   }
-  outcome.updatedRequests = vidrset.getNbRowsRetrieved();
-  return outcome;
+  result.updatedRequests = vidrset.getNbRowsRetrieved();
+  return result;
 }
 
 }  // namespace
@@ -1679,7 +1680,7 @@ RelationalDB::getNextSuccessfulArchiveRepackReportBatch(log::LogContext& lc) {
       lc.log(cta::log::INFO,
              "In RelationalDB::getNextSuccessfulArchiveRepackReportBatch(): No Repack progress statistics collected.");
     } else {
-      auto progress = applyRepackArchiveProgress(txn, statUpdates, lc);
+      auto progress = writeRepackArchiveProgress(txn, statUpdates, lc);
       vidsToMarkDirty = std::move(progress.vidsToMarkDirty);
       repackBufferUrlsToDelete = std::move(progress.bufferUrlsToDelete);
       nrows += progress.updatedRequests;
@@ -1782,9 +1783,9 @@ RelationalDB::getNextFailedRetrieveRepackReportBatch(log::LogContext& lc) {
 
     if (!failureUpdates.empty()) {
       // Retrieve counts no archived file. After a retrieve failure the file never reaches the
-      // archive stage, so those fields stay at 0.
+      // archive stage, so those fields stay at 0, and the empty vid writes no destination row.
       uint64_t counterRows =
-        schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestFailuresBatch(txn, failureUpdates, true);
+        schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsFailures(txn, failureUpdates, true);
       nrows += counterRows;
       log::ScopedParamContainer(lc)
         .add("nrows", counterRows)
@@ -1814,8 +1815,10 @@ std::unique_ptr<SchedulerDatabase::RepackReportBatch>
 RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
   std::unique_ptr<SchedulerDatabase::RepackReportBatch> ret;
   schedulerdb::Transaction txn(m_connPool, lc);
-  // One entry per repack request of this batch, with its failed and its archived counts.
-  std::unordered_map<uint64_t, schedulerdb::postgres::RepackRequestFailures> failuresByRequest;
+  // One entry per (repack request, destination tape) of this batch, with its failed and its
+  // archived counts. The credit of each tape and the total of the request come from this one
+  // list, so the two cannot disagree.
+  std::map<std::pair<uint64_t, std::string>, schedulerdb::postgres::RepackRequestFailures> failureCounts;
   std::unordered_set<std::string> jobSrcUrls;
   try {
     auto batch_rset = schedulerdb::postgres::ArchiveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(
@@ -1826,39 +1829,35 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     // `cta-admin repack ls` reports what reached tape. Both buckets still move to
     // REPACK_ARCHIVE_FAILED_QUEUE.
     const std::string statusArchived = to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess);
-    // Archived counts for the successful siblings, for each request and destination VID. The
-    // ARCHIVED_FILES credit for the whole request below must agree with the counts for each tape
-    // in REPACK_REQUEST_DESTINATION_STATISTICS. Until now only the success path wrote them.
-    std::map<std::pair<uint64_t, std::string>, schedulerdb::postgres::RepackDestinationStats> destArchivedMap;
     while (batch_rset.next()) {
       const uint64_t reqId = batch_rset.columnUint64NoOpt("REPACK_REQUEST_ID");
       const uint64_t sizeInBytes = batch_rset.columnUint64NoOpt("SIZE_IN_BYTES");
-      // The entry exists for every request of the batch, also for one whose copies all
-      // succeeded, because the statement below needs a row for it.
-      auto& failures = failuresByRequest[reqId];
-      failures.reqId = reqId;
-      if (batch_rset.columnStringNoOpt("STATUS") == statusArchived) {
-        failures.archivedFiles += 1;
-        failures.archivedBytes += sizeInBytes;
-        const auto destVid = batch_rset.columnOptionalString("VID");
-        if (destVid.has_value() && !destVid.value().empty()) {
-          auto& dest = destArchivedMap[{reqId, destVid.value()}];
-          dest.reqId = reqId;
-          dest.vid = destVid.value();
-          dest.archivedFiles += 1;
-          dest.archivedBytes += sizeInBytes;
-        }
+      const bool reachedTape = batch_rset.columnStringNoOpt("STATUS") == statusArchived;
+      // A copy that reached tape credits the tape it is on. A failed copy reached no tape, so
+      // its counts go under an empty destination and write no destination statistics.
+      std::string destVid;
+      if (reachedTape) {
+        destVid = batch_rset.columnOptionalString("VID").value_or("");
+      }
+      // Every request of the batch gets an entry, also a request whose copies all succeeded,
+      // because the statement below needs a row for it.
+      auto& counts = failureCounts[{reqId, destVid}];
+      counts.reqId = reqId;
+      counts.vid = destVid;
+      if (reachedTape) {
+        counts.archivedFiles += 1;
+        counts.archivedBytes += sizeInBytes;
       } else {
-        failures.failedFiles += 1;
-        failures.failedBytes += sizeInBytes;
+        counts.failedFiles += 1;
+        counts.failedBytes += sizeInBytes;
       }
       jobSrcUrls.insert(batch_rset.columnStringNoOpt("SRC_URL"));
     }
     std::vector<schedulerdb::postgres::RepackRequestFailures> failureUpdates;
-    failureUpdates.reserve(failuresByRequest.size());
-    for (const auto& [reqId, failures] : failuresByRequest) {
-      failureUpdates.emplace_back(failures);
-      nrows += failures.failedFiles + failures.archivedFiles;
+    failureUpdates.reserve(failureCounts.size());
+    for (const auto& [key, counts] : failureCounts) {
+      failureUpdates.emplace_back(counts);
+      nrows += counts.failedFiles + counts.archivedFiles;
     }
     // The queue move and the counter update must commit together. No routine reads a row that
     // moved to apply a missed count, so a crash between the two leaves the request short for
@@ -1866,20 +1865,7 @@ RelationalDB::getNextFailedArchiveRepackReportBatch(log::LogContext& lc) {
     // changes no database state, and the code below logs a failure of the deletion and
     // continues.
     uint64_t counterRows =
-      schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestFailuresBatch(txn, failureUpdates, false);
-    // This statement comes after the tracking-row locks above. The lock order is
-    // REPACK_REQUEST_TRACKING before REPACK_REQUEST_DESTINATION_STATISTICS, the same order that
-    // updateRepackRequestsProgress() uses. See the lock in that function. An upsert of the
-    // destination rows first deadlocks (40P01) against a success batch that holds the tracking
-    // row and waits for the same destination row.
-    if (!destArchivedMap.empty()) {
-      std::vector<schedulerdb::postgres::RepackDestinationStats> destStats;
-      destStats.reserve(destArchivedMap.size());
-      for (const auto& [key, stats] : destArchivedMap) {
-        destStats.emplace_back(stats);
-      }
-      schedulerdb::postgres::RepackRequestTrackingRow::upsertDestinationStatistics(txn, destStats);
-    }
+      schedulerdb::postgres::RepackRequestTrackingRow::updateRepackRequestsFailures(txn, failureUpdates, false);
     txn.setRowCountForTelemetry(nrows + counterRows);
     txn.commit();
     log::ScopedParamContainer(lc)

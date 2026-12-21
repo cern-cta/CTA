@@ -272,13 +272,14 @@ TEST_P(RelationalDBTest, repackRetrieveRequestRejectsDestinationPoolNameWithComm
 
 // The failure sweep and the success batch write the same REPACK_REQUEST_TRACKING row. For a
 // successful sibling that moves with a failure, they also write the same
-// REPACK_REQUEST_DESTINATION_STATISTICS row. PostgreSQL gives no order between the UPSERT_DEST
-// data-modifying CTE of the success path and its tracking UPDATE. Both paths therefore lock
-// the tracking row first, and write the destination rows after that. This test holds the
-// tracking row on a second connection while the failure sweep runs. The sweep must wait for
-// the tracking row, and must hold no destination row at that moment. A sweep that writes the
-// destination row first deadlocks (40P01) against a success batch. That batch holds the
-// tracking row and waits for the same destination row.
+// REPACK_REQUEST_DESTINATION_STATISTICS row. Each path writes both tables in one statement, and
+// PostgreSQL gives no order between the UPSERT_DEST data-modifying CTE and the tracking UPDATE
+// of that statement. Both paths therefore lock the tracking row in a statement of their own
+// first, and write the destination rows after that. This test holds the tracking row on a
+// second connection while the failure sweep runs. The sweep must wait for the tracking row, and
+// must hold no destination row at that moment. A sweep that writes the destination row first
+// deadlocks (40P01) against a success batch. That batch holds the tracking row and waits for
+// the same destination row.
 TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationStatistics) {
   using namespace cta;
 
@@ -343,8 +344,8 @@ TEST_P(RelationalDBTest, repackFailureSweepTakesTrackingLockBeforeDestinationSta
     stmt.executeNonQuery();
   }
 
-  // Connection 1 plays the success batch's first step under the shared lock-order rule: hold the
-  // tracking row. Its backend pid identifies it as the blocker below.
+  // Connection 1 plays the first step of a success batch under the shared lock-order rule: hold
+  // the tracking row. Its backend pid identifies it as the blocker below.
   auto conn1 = db.getRelationalDB().getConn();
   conn1.executeNonQuery("BEGIN");
   uint64_t conn1Pid = 0;

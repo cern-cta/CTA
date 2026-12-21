@@ -1526,6 +1526,117 @@ TEST_P(RelationalDBTest, repackArchiveFailedGroupCreditsEachCopyByItsOwnOutcome)
   ASSERT_EQ(repackInfo.failedFilesToArchive + repackInfo.archivedFiles, repackInfo.totalFilesToArchive);
 }
 
+// The failure sweep credits each destination tape of the copies that reached tape. A copy that
+// failed credits no tape. The counts of the tapes and the total of the request come from one
+// statement. The sum of the tapes is therefore the total of the request.
+TEST_P(RelationalDBTest, repackFailureSweepCreditsEveryDestinationTapeOfTheSweptGroup) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  cta::log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  const std::string vid = "V-DESTCREDIT-SRC";
+  const std::string destVidOne = "V-DESTCREDIT-1";
+  const std::string destVidTwo = "V-DESTCREDIT-2";
+  const std::string failedVid = "V-DESTCREDIT-FAIL";
+  auto mountPolicy = makeMountPolicy(1000);
+  const uint64_t reqId =
+    queueRepackAndGetId(db, lc, vid, common::dataStructures::RepackInfo::Type::MoveAndAddCopies, mountPolicy);
+
+  constexpr uint64_t archiveFileId = 997201;
+  constexpr uint64_t sizeInBytes = 1000;
+  {
+    auto conn = db.getRelationalDB().getConn();
+    {
+      auto stmt = conn.createStmt(R"SQL(
+        UPDATE REPACK_REQUEST_TRACKING
+        SET TOTAL_FILES_TO_ARCHIVE = 3, TOTAL_FILES_TO_RETRIEVE = 0, IS_EXPAND_FINISHED = TRUE
+        WHERE REPACK_REQUEST_ID = :REQID
+      )SQL");
+      stmt.bindUint64(":REQID", reqId);
+      stmt.executeNonQuery();
+    }
+    // One settled group of three copies. Copy 1 failed on the tape it never reached. Copy 2 and
+    // copy 3 are on two different destination tapes.
+    auto stmt = conn.createStmt(R"SQL(
+      INSERT INTO REPACK_ARCHIVE_ACTIVE_QUEUE (
+        REPACK_REQUEST_ID, ARCHIVE_REQUEST_ID, REQUEST_JOB_COUNT, STATUS, TAPE_POOL, MOUNT_POLICY,
+        PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES, COPY_NB, START_TIME,
+        CREATION_TIME, SRC_URL, STORAGE_CLASS, VID
+      ) VALUES
+      (:REQID, :AREQID, 3, :STATUS_FAILED, 'destCreditPool', 'mountPolicy', 1, 0, :AFID, :SIZE, 1,
+       500, 500, :SRC_URL, 'storageClass', :VID_FAILED),
+      (:REQID, :AREQID, 3, :STATUS_OK, 'destCreditPool', 'mountPolicy', 1, 0, :AFID, :SIZE, 2,
+       500, 500, :SRC_URL, 'storageClass', :VID_ONE),
+      (:REQID, :AREQID, 3, :STATUS_OK, 'destCreditPool', 'mountPolicy', 1, 0, :AFID, :SIZE, 3,
+       500, 500, :SRC_URL, 'storageClass', :VID_TWO)
+    )SQL");
+    stmt.bindUint64(":REQID", reqId);
+    stmt.bindUint64(":AREQID", archiveFileId);
+    stmt.bindString(":STATUS_FAILED",
+                    cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForFailure));
+    stmt.bindString(":STATUS_OK", cta::to_string(cta::schedulerdb::ArchiveJobStatus::AJS_ToReportToRepackForSuccess));
+    stmt.bindUint64(":AFID", archiveFileId);
+    stmt.bindUint64(":SIZE", sizeInBytes);
+    stmt.bindString(":SRC_URL", "root://disk/destcredit");
+    stmt.bindString(":VID_FAILED", failedVid);
+    stmt.bindString(":VID_ONE", destVidOne);
+    stmt.bindString(":VID_TWO", destVidTwo);
+    stmt.executeNonQuery();
+  }
+
+  db.getNextFailedArchiveRepackReportBatch(lc);
+
+  {
+    auto conn = db.getRelationalDB().getConn();
+    // The whole group moved, successes included.
+    ASSERT_EQ(0u, countRowsForFile(conn, "REPACK_ARCHIVE_ACTIVE_QUEUE", archiveFileId));
+    ASSERT_EQ(3u, countRowsForFile(conn, "REPACK_ARCHIVE_FAILED_QUEUE", archiveFileId));
+  }
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      SELECT VID, ARCHIVED_FILES, ARCHIVED_BYTES
+      FROM REPACK_REQUEST_DESTINATION_STATISTICS
+      WHERE REPACK_REQUEST_ID = :REQID
+      ORDER BY VID
+    )SQL");
+    stmt.bindUint64(":REQID", reqId);
+    auto rset = stmt.executeQuery();
+    // One row for each tape that received a copy, and none for the tape of the failed copy.
+    ASSERT_TRUE(rset.next());
+    EXPECT_EQ(destVidOne, rset.columnString("VID"));
+    EXPECT_EQ(1u, rset.columnUint64("ARCHIVED_FILES"));
+    EXPECT_EQ(sizeInBytes, rset.columnUint64("ARCHIVED_BYTES"));
+    ASSERT_TRUE(rset.next());
+    EXPECT_EQ(destVidTwo, rset.columnString("VID"));
+    EXPECT_EQ(1u, rset.columnUint64("ARCHIVED_FILES"));
+    EXPECT_EQ(sizeInBytes, rset.columnUint64("ARCHIVED_BYTES"));
+    ASSERT_FALSE(rset.next());
+  }
+  {
+    auto conn = db.getRelationalDB().getConn();
+    auto stmt = conn.createStmt(R"SQL(
+      SELECT trk.ARCHIVED_FILES, trk.ARCHIVED_BYTES, trk.FAILED_TO_ARCHIVE_FILES, trk.FAILED_TO_ARCHIVE_BYTES,
+             (SELECT COALESCE(SUM(dst.ARCHIVED_FILES), 0)
+                FROM REPACK_REQUEST_DESTINATION_STATISTICS dst
+               WHERE dst.REPACK_REQUEST_ID = trk.REPACK_REQUEST_ID) AS DEST_FILES
+      FROM REPACK_REQUEST_TRACKING trk
+      WHERE trk.REPACK_REQUEST_ID = :REQID
+    )SQL");
+    stmt.bindUint64(":REQID", reqId);
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    EXPECT_EQ(2u, rset.columnUint64("ARCHIVED_FILES"));
+    EXPECT_EQ(2 * sizeInBytes, rset.columnUint64("ARCHIVED_BYTES"));
+    EXPECT_EQ(1u, rset.columnUint64("FAILED_TO_ARCHIVE_FILES"));
+    EXPECT_EQ(sizeInBytes, rset.columnUint64("FAILED_TO_ARCHIVE_BYTES"));
+    // The credit of the request is the sum of the credits of its tapes.
+    EXPECT_EQ(rset.columnUint64("ARCHIVED_FILES"), rset.columnUint64("DEST_FILES"));
+  }
+}
+
 // A repack report failure on the batch path, for a single-copy request. For repack, the end
 // of the report retries means that the bookkeeping write failed, and not the job.
 // failReportBatchExceedRetries() therefore calls updateRepackJobSuccess(). The row moves to

@@ -115,20 +115,62 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestWithExpansionStats(
   return stmt.getNbAffectedRows();
 }
 
-/* The row lock below is FOR NO KEY UPDATE, deliberately, not FOR UPDATE.
- *
- * Inserting into any of the six FK child tables (the repack queue tables, and UPSERT_DEST below)
- * takes FOR KEY SHARE on the referenced tracking row - and the retrieve transform performs such
- * inserts in the SAME transaction as this call. FOR KEY SHARE is self-compatible but conflicts
- * with FOR UPDATE, so two workers on the same repack request would each hold KEY SHARE and wait
- * on the other's: a circular wait PostgreSQL resolves by killing one after deadlock_timeout.
- *
- * FOR NO KEY UPDATE does not conflict with FOR KEY SHARE yet still conflicts with itself, so
- * concurrent counter updates stay serialized - and it is exactly the lock the following UPDATE
- * takes anyway, since only non-key columns are written. FOR UPDATE was stronger than needed.
- * The function sorts the rows before it locks them. Two batches with the same requests then
- * take their locks in the same order, and do not deadlock.
- */
+namespace {
+
+// Locks the tracking rows of the given repack requests, in id order, in a statement of its own.
+//
+// Both counter statements write REPACK_REQUEST_DESTINATION_STATISTICS from their UPSERT_DEST
+// data-modifying CTE. PostgreSQL gives no order between that CTE and the tracking UPDATE of the
+// same statement. This lock gives every writer one order of the two tables: the tracking row
+// first, the destination row second. Without it, a success batch and a failure sweep of one
+// request can take the two rows in opposite orders. PostgreSQL then ends one of them (40P01).
+// The sorted ids also keep two batches of the same requests in one order.
+//
+// The lock is FOR NO KEY UPDATE, deliberately, and not FOR UPDATE. An insert into one of the six
+// FK child tables takes FOR KEY SHARE on the tracking row it references. The retrieve transform
+// makes such inserts in the transaction of this call. FOR KEY SHARE is self-compatible,
+// but conflicts with FOR UPDATE. Two workers on one request would then each hold KEY SHARE and
+// wait for the other. FOR NO KEY UPDATE does not conflict with FOR KEY SHARE, and still conflicts
+// with itself. It is also the lock that the UPDATE below takes anyway, because that UPDATE writes
+// no key column.
+void lockTrackingRows(Transaction& txn, const std::set<uint64_t>& reqIds) {
+  if (reqIds.empty()) {
+    return;
+  }
+  std::string ids;
+  for (size_t i = 0; i < reqIds.size(); ++i) {
+    if (i > 0) {
+      ids += ",";
+    }
+    ids += ":LOCK_REQID" + std::to_string(i);
+  }
+  auto lockStmt = txn.getConn().createStmt("SELECT REPACK_REQUEST_ID FROM REPACK_REQUEST_TRACKING "
+                                           "WHERE REPACK_REQUEST_ID IN ("
+                                           + ids + ") ORDER BY REPACK_REQUEST_ID FOR NO KEY UPDATE");
+  size_t i = 0;
+  for (const auto& reqId : reqIds) {
+    lockStmt.bindUint64(":LOCK_REQID" + std::to_string(i), reqId);
+    ++i;
+  }
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto lockRset = lockStmt.executeQuery();
+  while (lockRset.next()) {
+    // Locking happens in the query. This only drains the result set.
+  }
+}
+
+/// The request ids of one batch of counter updates, sorted, for lockTrackingRows().
+template<typename UpdateT>
+std::set<uint64_t> requestIdsOf(const std::vector<UpdateT>& updates) {
+  std::set<uint64_t> reqIds;
+  for (const auto& update : updates) {
+    reqIds.insert(update.reqId);
+  }
+  return reqIds;
+}
+
+}  // namespace
+
 rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& txn,
                                                                    const std::vector<RepackRequestProgress>& updates) {
   if (updates.empty()) {
@@ -136,39 +178,7 @@ rdbms::Rset RepackRequestTrackingRow::updateRepackRequestsProgress(Transaction& 
     return rset;
   }
 
-  // Lock the tracking rows first, in sorted order, in their own statement. The failure sweep
-  // uses the same lock order: REPACK_REQUEST_TRACKING before
-  // REPACK_REQUEST_DESTINATION_STATISTICS. In the combined statement below, PostgreSQL gives no
-  // order between the UPSERT_DEST data-modifying CTE and the tracking UPDATE. Without this
-  // lock, one transaction can take a destination row while a sweep of the same request holds
-  // the tracking row. That sweep then waits for the destination row, and PostgreSQL ends one of
-  // the two batches (40P01).
-  {
-    std::set<uint64_t> reqIds;
-    for (const auto& u : updates) {
-      reqIds.insert(u.reqId);
-    }
-    std::string ids;
-    for (size_t i = 0; i < reqIds.size(); ++i) {
-      if (i > 0) {
-        ids += ",";
-      }
-      ids += ":LOCK_REQID" + std::to_string(i);
-    }
-    auto lockStmt = txn.getConn().createStmt("SELECT REPACK_REQUEST_ID FROM REPACK_REQUEST_TRACKING "
-                                             "WHERE REPACK_REQUEST_ID IN ("
-                                             + ids + ") ORDER BY REPACK_REQUEST_ID FOR NO KEY UPDATE");
-    size_t i = 0;
-    for (const auto& reqId : reqIds) {
-      lockStmt.bindUint64(":LOCK_REQID" + std::to_string(i), reqId);
-      ++i;
-    }
-    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
-    auto lockRset = lockStmt.executeQuery();
-    while (lockRset.next()) {
-      // Locking happens in the query. This only drains the result set.
-    }
-  }
+  lockTrackingRows(txn, requestIdsOf(updates));
 
   // Build SQL with placeholders for each row
   std::string sql = "WITH UPDATE_TABLE (REPACK_REQUEST_ID, DEST_VID, RETRIEVED_FILES, RETRIEVED_BYTES, ARCHIVED_FILES, "
@@ -337,58 +347,20 @@ uint64_t RepackRequestTrackingRow::updateRRRetrieveCreationFailures(Transaction&
   return stmt.getNbAffectedRows();
 }
 
-// Sorted to match updateRepackRequestsProgress(), so the two take destination rows in one order.
-uint64_t RepackRequestTrackingRow::upsertDestinationStatistics(Transaction& txn,
-                                                               const std::vector<RepackDestinationStats>& stats) {
-  if (stats.empty()) {
-    return 0;
-  }
-  std::string sql = "WITH DEST_TABLE (REPACK_REQUEST_ID, VID, ARCHIVED_FILES, ARCHIVED_BYTES) AS (VALUES ";
-  for (size_t i = 0; i < stats.size(); ++i) {
-    if (i > 0) {
-      sql += ",";
-    }
-    const std::string idx = std::to_string(i);
-    sql += "(:REQID" + idx + "::BIGINT, :DEST_VID" + idx + "::TEXT, :ARCH_FILES" + idx + "::BIGINT, :ARCH_BYTES" + idx
-           + "::BIGINT)";
-  }
-  sql += R"SQL(
-    )
-    INSERT INTO REPACK_REQUEST_DESTINATION_STATISTICS (REPACK_REQUEST_ID, VID, ARCHIVED_FILES, ARCHIVED_BYTES)
-    SELECT REPACK_REQUEST_ID, VID, ARCHIVED_FILES, ARCHIVED_BYTES
-    FROM DEST_TABLE
-    ORDER BY REPACK_REQUEST_ID, VID
-    ON CONFLICT (REPACK_REQUEST_ID, VID) DO UPDATE
-    SET ARCHIVED_FILES = REPACK_REQUEST_DESTINATION_STATISTICS.ARCHIVED_FILES + EXCLUDED.ARCHIVED_FILES,
-        ARCHIVED_BYTES = REPACK_REQUEST_DESTINATION_STATISTICS.ARCHIVED_BYTES + EXCLUDED.ARCHIVED_BYTES
-  )SQL";
-  auto stmt = txn.getConn().createStmt(sql);
-  for (size_t i = 0; i < stats.size(); ++i) {
-    const auto& stat = stats[i];
-    const std::string idx = std::to_string(i);
-    stmt.bindUint64(":REQID" + idx, stat.reqId);
-    stmt.bindString(":DEST_VID" + idx, stat.vid);
-    stmt.bindUint64(":ARCH_FILES" + idx, stat.archivedFiles);
-    stmt.bindUint64(":ARCH_BYTES" + idx, stat.archivedBytes);
-  }
-  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbUpdateRepackProgress);
-  stmt.executeNonQuery();
-  return stmt.getNbAffectedRows();
-}
-
-// FOR NO KEY UPDATE, and not FOR UPDATE. It must not conflict with the FOR KEY SHARE locks
-// that inserts in the child tables take on this row, through their foreign keys.
-uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction& txn,
-                                                                    const std::vector<RepackRequestFailures>& updates,
-                                                                    bool isRetrieve) {
+uint64_t RepackRequestTrackingRow::updateRepackRequestsFailures(Transaction& txn,
+                                                                const std::vector<RepackRequestFailures>& updates,
+                                                                bool isRetrieve) {
   if (updates.empty()) {
     return 0;
   }
+
+  lockTrackingRows(txn, requestIdsOf(updates));
+
   // FAILED_TO_CREATE_ARCHIVE_REQ counts destination copies, as TOTAL_FILES_TO_ARCHIVE does at
   // expansion, while failedFiles counts files. The retrieve caller therefore fills
   // preventedArchiveReqs, and the archive side never writes that counter.
-  std::string sql = "WITH FAILURE_TABLE (REPACK_REQUEST_ID, FAILED_FILES, FAILED_BYTES, PREVENTED_ARCH_REQS, "
-                    "ARCHIVED_FILES, ARCHIVED_BYTES) AS (VALUES ";
+  std::string sql = "WITH FAILURE_TABLE (REPACK_REQUEST_ID, DEST_VID, FAILED_FILES, FAILED_BYTES, "
+                    "PREVENTED_ARCH_REQS, ARCHIVED_FILES, ARCHIVED_BYTES) AS (VALUES ";
 
   for (size_t i = 0; i < updates.size(); ++i) {
     if (i > 0) {
@@ -398,6 +370,9 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
            ":REQID"
            + std::to_string(i)
            + "::BIGINT,"
+             ":DEST_VID"
+           + std::to_string(i)
+           + "::TEXT,"
              ":FAILED_FILES"
            + std::to_string(i)
            + "::BIGINT,"
@@ -415,7 +390,25 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
            + "::BIGINT"
              ")";
   }
+  // The archived counts of the swept successful copies credit their destination tapes. They come
+  // from the same rows that credit the request below, so the two cannot disagree. A row with no
+  // destination tape writes no destination statistics: a failed copy reached no tape.
   sql += R"SQL(
+    ),
+    UPSERT_DEST AS (INSERT INTO REPACK_REQUEST_DESTINATION_STATISTICS (
+            REPACK_REQUEST_ID, VID,
+            ARCHIVED_FILES, ARCHIVED_BYTES
+        )
+        SELECT
+            fail.REPACK_REQUEST_ID, fail.DEST_VID,
+            fail.ARCHIVED_FILES, fail.ARCHIVED_BYTES
+        FROM FAILURE_TABLE fail
+        WHERE fail.DEST_VID IS NOT NULL AND fail.DEST_VID <> ''
+        ORDER BY fail.REPACK_REQUEST_ID, fail.DEST_VID
+        ON CONFLICT (REPACK_REQUEST_ID, VID) DO UPDATE
+        SET
+            ARCHIVED_FILES = REPACK_REQUEST_DESTINATION_STATISTICS.ARCHIVED_FILES + EXCLUDED.ARCHIVED_FILES,
+            ARCHIVED_BYTES = REPACK_REQUEST_DESTINATION_STATISTICS.ARCHIVED_BYTES + EXCLUDED.ARCHIVED_BYTES
     ),
     AGG AS (
       SELECT
@@ -519,6 +512,7 @@ uint64_t RepackRequestTrackingRow::updateRepackRequestFailuresBatch(Transaction&
     const std::string idx = std::to_string(i);
 
     stmt.bindUint64(":REQID" + idx, update.reqId);
+    stmt.bindString(":DEST_VID" + idx, update.vid);
     stmt.bindUint64(":FAILED_FILES" + idx, update.failedFiles);
     stmt.bindUint64(":FAILED_BYTES" + idx, update.failedBytes);
     stmt.bindUint64(":PREVENTED_ARCH_REQS" + idx, update.preventedArchiveReqs);
