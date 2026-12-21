@@ -38,37 +38,47 @@
     - ".clang-format"
     - ".clang-format-ignore"
 
-  python-workspace:
-    - "**/*.py"
+  python-sources:
+    - "**/*.{py,pyi,ipynb}"
+
+  python-dependencies:
     - "**/pyproject.toml"
-    - "**/pyrightconfig.json"
-    - "**/requirements.txt"
-    - "**/{ruff,.ruff}.toml"
-    - ".gitlab-ci.yml"
-    - ".gitlab/ci/**/*.gitlab-ci.yml"
-    - ".gitmodules"
-    - ".pre-commit-config.yaml"
     - ".python-version"
-    - "LICENSES/GPL-3.0-or-later.txt"
-    - "docker/pipeline/**/*"
-    - "ci/docs/**/*"
-    - "scripts/project-json/schema.json"
-    - "lib/schemas/cta-proto"
-    - "lib/python/**/*"
-    - "lib/schemas/logging/**/*"
-    - "lib/cpp/cta-version/src/version.cpp.in"
-    - "project.json"
-    - "tools/{cta-cli,cta-udev}/**/*"
     - "uv.lock"
+
+  pyright-config:
+    - "**/pyrightconfig.json"
+
+  ruff-config:
+    - "**/{ruff,.ruff}.toml"
+
+  python-build:
+    - ".gitmodules"
+    - "LICENSES/GPL-3.0-or-later.txt"
+    - "lib/python/**/*"
+    - "lib/schemas/cta-proto"
+    - "project.json"
+    - "scripts/build/cta_version.py"
+    - "tools/{cta-cli,cta-tas}/**/*"
+
+  # pytest also reads the image matrices, publication rules and reporting budgets.
+  python-unit-tests:
+    - ".gitlab/ci/{build-image,release,report}.gitlab-ci.yml"
+    - ".gitlab/ci/templates/{matrices,rules}.gitlab-ci.yml"
+    - "ci/{checks,release,report}/**/*"
+    - "lib/cpp/cta-catalogue-embedded-schema/{scripts,test}/**/*"
+    - "lib/cpp/cta-version/src/version.cpp.in"
+    - "lib/schemas/logging/**/*"
+    - "tools/cta-udev/**/*"
 
   rust-sources:
     - "**/*.rs"
 
   rust-manifests:
-    - &cargo-manifest "**/Cargo.toml"
+    - "**/Cargo.toml"
 
   rust-dependencies:
-    - *cargo-manifest
+    - "**/Cargo.toml"
     - "**/Cargo.lock"
 
   rust-build-config:
@@ -123,8 +133,13 @@
     - "ci/checks/check_installed_layout.sh"
     - ".gitlab/ci/test.gitlab-ci.yml"
 
-  gfal2-integration:
+  catalogue-migration:
     - "project.json"
+    - "lib/schemas/cta-catalogue-schema"
+    - "ci/system_tests/tests/catalogue_schema_update_test.py"
+    - "ci/system_tests/config/test{,_pgsched}_params.toml"
+
+  gfal2-integration:
     - "ci/orchestration/helm/eos/**/*"
     - "ci/orchestration/presets/eos/**/*"
     - "ci/system_tests/tests/client_gfal_test.py"

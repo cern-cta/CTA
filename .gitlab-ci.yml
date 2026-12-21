@@ -63,7 +63,7 @@ spec:
       description: "Scheduler backend to build and test."
       type: string
       rules:
-        - if: &debian '$[[ inputs.platform ]] == "debian13"'
+        - if: '$[[ inputs.platform ]] == "debian13"'
           options: ["pgsched"]
           default: "pgsched"
         - if: &non-maintenance-pipeline '$[[ inputs.pipeline-type ]] != "UPDATE_PIPELINE_IMAGES" && $[[ inputs.pipeline-type ]] != "UPDATE_DEPENDENCIES"'
@@ -74,7 +74,7 @@ spec:
       description: "Catalogue backend to build and test. Selecting Oracle adds Oracle support and tests. You can still use the resulting RPMs to run CTA with PostgreSQL."
       type: string
       rules:
-        - if: *debian
+        - if: '$[[ inputs.platform ]] == "debian13"'
           options: ["postgres"]
           default: "postgres"
         - if: *non-maintenance-pipeline

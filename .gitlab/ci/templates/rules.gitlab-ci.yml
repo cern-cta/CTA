@@ -65,12 +65,12 @@ spec:
 
   # Valgrind only runs during the unit tests, so we can still run the system tests automatically.
   manual-with-sanitizers:
-    if: &with-sanitizers '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
+    if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
     when: manual
     allow_failure: true
 
   skip-with-sanitizers:
-    if: *with-sanitizers
+    if: '"$[[ inputs.analysis ]]" != "none" && "$[[ inputs.analysis ]]" != "valgrind"'
     when: never
 
   # Tags and releases
@@ -85,10 +85,6 @@ spec:
   on-tag:
     if: $CI_COMMIT_TAG
 
-  always-on-tag:
-    if: $CI_COMMIT_TAG
-    when: always
-
   manual-on-tag:
     if: $CI_COMMIT_TAG
     when: manual
@@ -97,32 +93,19 @@ spec:
   on-tag-in-default-pipeline:
     if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT"'
 
-  always-on-release-tag:
-    if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT" && "$[[ inputs.platform ]]" != "debian13"'
-    when: always
-
   # Branches
   on-tag-or-default-branch:
     if: $CI_COMMIT_TAG || $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-  always-on-default-branch:
+  on-default-branch:
     if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-    when: always
 
-  on-default-branch-push: &on-default-branch-push
+  on-default-branch-push:
     if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-
-  skip-default-branch-push:
-    <<: *on-default-branch-push
-    when: never
 
   # Merge requests
   on-merge-request:
     if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-
-  always-on-merge-request:
-    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-    when: always
 
   # If an MR only changes README.md, leave the build manual. If it also changes a .cpp file, build automatically.
   # We exclude docs so we don't have to update this rule every time we add a new source directory.
@@ -154,30 +137,41 @@ spec:
     if: '$CI_PIPELINE_SOURCE == "web"'
 
   # File changes
-  on-python-changes:
-    changes: !reference [.changes, python-workspace]
-
-  always-on-cpp-sources:
+  on-cpp-sources:
     changes: !reference [.changes, cpp-sources]
-    when: always
 
-  always-on-rust-sources:
+  on-python-sources:
+    changes: !reference [.changes, python-sources]
+
+  on-python-dependencies:
+    changes: !reference [.changes, python-dependencies]
+
+  on-python-build:
+    changes: !reference [.changes, python-build]
+
+  on-rust-sources:
     changes: !reference [.changes, rust-sources]
-    when: always
 
-  always-on-rust-dependencies:
+  on-rust-dependencies:
     changes: !reference [.changes, rust-dependencies]
-    when: always
 
-  always-on-source-check-dependencies:
+  on-source-check-dependencies:
     changes: !reference [.changes, source-check-dependencies]
-    when: always
 
   on-lint-config-changes:
     changes: !reference [.changes, lint-config]
 
-  always-on-lint-config-changes:
-    changes: !reference [.changes, lint-config]
+  # Reports must also run when the jobs they summarise fail.
+  report-on-merge-request:
+    if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    when: always
+
+  report-on-tag:
+    if: $CI_COMMIT_TAG
+    when: always
+
+  report-on-release-tag:
+    if: '$CI_COMMIT_TAG && "$[[ inputs.pipeline-type ]]" == "DEFAULT" && "$[[ inputs.platform ]]" != "debian13"'
     when: always
 
   # Fallback

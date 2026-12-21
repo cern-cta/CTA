@@ -157,7 +157,9 @@ unit-test-python:
       optional: true
   rules:
     - !reference [.rules, on-tag-or-default-branch]
-    - !reference [.rules, on-python-changes]
+    - !reference [.rules, on-python-dependencies]
+    - !reference [.rules, on-python-build]
+    - changes: !reference [.changes, python-unit-tests]
   script:
     # Documentation publication and system tests run in their own environments.
     - uv sync --locked --all-packages --all-extras --no-default-groups --group unit-tests
