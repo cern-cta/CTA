@@ -520,6 +520,51 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_withinMountExhausted) 
   }
 }
 
+// A user retrieve has within-mount retries left after its first failure, where the archive side
+// would keep the row pinned to its mount. Retrieve must not: the batch is written when the
+// session reports, so a pinned row would stay invisible to the next mount of the tape until the
+// dead-mount cleanup freed it, and a job that has to fail several times before it is reported
+// would crawl.
+TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_leavesTheRowUnowned) {
+  using namespace cta;
+
+  auto logger = makeLogger();
+  log::LogContext lc(*logger);
+  auto& db = getDb();
+
+  queueRetrieveJob(db, lc, 334, "vidA", "A1", 3000);
+  db.waitSubthreadsComplete();
+
+  auto mountInfo = db.getMountInfo(lc);
+  ASSERT_EQ(1u, mountInfo->potentialMounts.size());
+  auto mount = mountInfo->createRetrieveMount(mountInfo->potentialMounts.front(), "drive", "loglib", "host");
+  ASSERT_NE(nullptr, mount);
+
+  auto jobs = mount->getNextJobBatch(10, 1'000'000, lc);
+  ASSERT_EQ(1u, jobs.size());
+
+  jobs.front()->prepareFailTransfer("first failure, within-mount retries left");
+  std::vector<SchedulerDatabase::RetrieveJob*> batch = {jobs.front().get()};
+  mount->failTransferBatch(batch, lc);
+
+  auto conn = db.getRelationalDB().getConn();
+  {
+    // Requeued with the attempt counted, and claimable by whichever mount comes next.
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM RETRIEVE_PENDING_QUEUE"
+                                " WHERE STATUS = 'RJS_ToTransfer' AND MOUNT_ID IS NULL"
+                                " AND RETRIES_WITHIN_MOUNT = 1 AND TOTAL_RETRIES = 1");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(1u, rset.columnUint64("CNT"));
+  }
+  {
+    auto stmt = conn.createStmt("SELECT COUNT(*) AS CNT FROM RETRIEVE_ACTIVE_QUEUE");
+    auto rset = stmt.executeQuery();
+    ASSERT_TRUE(rset.next());
+    ASSERT_EQ(0u, rset.columnUint64("CNT"));
+  }
+}
+
 // The rotation in RetrieveRdbJob::prepareFailTransfer() indexes ALTERNATE_VIDS,
 // ALTERNATE_COPY_NBS, ALTERNATE_FSEQS and ALTERNATE_BLOCK_IDS as parallel lists, at whatever
 // position selectNextString() picks. The test above has a single self-referencing alternate, so

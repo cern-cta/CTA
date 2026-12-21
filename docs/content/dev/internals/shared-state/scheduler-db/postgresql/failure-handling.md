@@ -51,6 +51,18 @@ left. Each group becomes one statement.
 User and repack jobs share the counters and the retry logic. Only the destination queue and status
 differ.
 
+### Who owns a requeued job
+
+An archive job requeued with within-mount retries left keeps its `MOUNT_ID`, because a tape pool
+is served by several mounts at once and the one that already holds a tape of that pool should get
+the retry. The pin is released when the session reports, since by then that mount fetches no more
+work: `MigrationReportPacker` calls `ArchiveMount::releaseSameMountRequeues()` on its way out.
+
+A requeued retrieve job keeps no `MOUNT_ID`. Its queue is a single tape, and a tape is mounted in
+one drive at a time, so the next mount of that VID is the only possible retrier and recording the
+current one would only hide the row from it. `RETRIES_WITHIN_MOUNT` still counts the attempts made
+on this tape, which is what makes the job rotate to an alternate copy's VID.
+
 ## Batching failed report retries
 
 This covers what happens after a transfer has already succeeded: persisting that success to the

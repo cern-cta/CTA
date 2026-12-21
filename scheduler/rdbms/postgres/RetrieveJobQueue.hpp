@@ -865,10 +865,9 @@ public:
   /**
    * Batch-moves jobs from the active queue to the pending queue (requeue after failure).
    * Per-row VID/fSeq/copyNb/blockId are taken from the (already rotated) in-memory state.
-   * MOUNT_ID records the within-mount-retry owner (retriesWithinMount > 0; prepareFailTransfer()
-   * sets it to 0 when the job moves to a new mount, which leaves MOUNT_ID NULL). A claim takes
-   * rows of its VID whose MOUNT_ID is NULL or is the claiming mount itself, so a row still pinned
-   * when the session reports is freed by releaseSameMountRequeues().
+   * The requeued row keeps no MOUNT_ID: a claim takes rows of its VID whose MOUNT_ID is NULL or
+   * its own, and the next mount of the tape is the only possible retrier, so leaving the column
+   * set would only hide the row. See the definition.
    *
    * @param txn      Active transaction
    * @param jobs     Per-row pointers (already updated in memory by prepareFailTransfer)
