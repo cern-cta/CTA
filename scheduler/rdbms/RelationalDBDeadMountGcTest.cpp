@@ -49,6 +49,20 @@ void insertUserArchiveActiveJob(cta::rdbms::Conn& conn,
   stmt.executeNonQuery();
 }
 
+// Records the answer of the catalogue for one candidate, the way lookupCataloguedOrphanCopies()
+// does. An empty cataloguedVid means the tape the row targets.
+void markCatalogued(std::vector<cta::RelationalDB::OrphanedArchiveJobIdentity>& candidates,
+                    uint64_t jobId,
+                    const std::string& cataloguedVid = "") {
+  for (auto& candidate : candidates) {
+    if (candidate.jobId == jobId) {
+      candidate.cataloguedVid = cataloguedVid.empty() ? candidate.vid : cataloguedVid;
+      return;
+    }
+  }
+  throw cta::exception::Exception("In markCatalogued(): the page holds no candidate with that JOB_ID.");
+}
+
 // The tape write of this job of a dead mount reached the catalogue. The recovery must replay
 // its completion, to AJS_ToReportToUserForSuccess, where the EOS reporter finds it. It must
 // not requeue the job for a second tape write, which the catalogue refuses. The test calls
@@ -79,8 +93,8 @@ TEST_P(RelationalDBTest, archiveDeadMountRecoveryCompletesCataloguedCopyAndReque
 
   // The catalogue confirms jobCatalogued only. Every other candidate returns to the queue.
   // There is no third bucket, so no row stays in the active queue.
-  const auto outcome =
-    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobCatalogued}, {}, false}, lc);
+  markCatalogued(identities, jobCatalogued);
+  const auto outcome = db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, false}, lc);
   ASSERT_EQ(2u, outcome.selected);
   ASSERT_EQ(2u, outcome.committed);  // one requeued + one completion replayed
   ASSERT_FALSE(outcome.deferred);
@@ -249,10 +263,10 @@ TEST_P(RelationalDBTest, archiveDeadMountRecoveryParksConfirmedMultiCopyUntilSib
     insertCopy(jobSibling, 2);
   }
 
-  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
+  auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(2u, identities.size());
-  const auto outcome =
-    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobCatalogued}, {}, false}, lc);
+  markCatalogued(identities, jobCatalogued);
+  const auto outcome = db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, false}, lc);
   ASSERT_EQ(2u, outcome.selected);
   ASSERT_GT(outcome.committed, 0u);  // the park and the requeue both committed
   ASSERT_FALSE(outcome.deferred);
@@ -317,10 +331,10 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRecoveryReplaysCataloguedCopy) {
     stmt.executeNonQuery();
   }
 
-  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
+  auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
   ASSERT_EQ(1u, identities.size());
-  const auto outcome =
-    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, {}, true}, lc);
+  markCatalogued(identities, jobId);
+  const auto outcome = db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, true}, lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_GT(outcome.committed, 0u);
   ASSERT_FALSE(outcome.deferred);
@@ -372,14 +386,11 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRecoveryCorrectsVidToTheCatalogue
     stmt.executeNonQuery();
   }
 
-  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
+  auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, true, lc);
   ASSERT_EQ(1u, identities.size());
   // Confirmed, but catalogued on V-ORPHAN-RPK-REAL, not the targeted V-ORPHAN-RPK-TARGET.
-  const std::map<uint64_t, std::string> vidCorrections {
-    {jobId, "V-ORPHAN-RPK-REAL"}
-  };
-  const auto outcome =
-    db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, vidCorrections, true}, lc);
+  markCatalogued(identities, jobId, "V-ORPHAN-RPK-REAL");
+  const auto outcome = db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, true}, lc);
   ASSERT_EQ(1u, outcome.selected);
   ASSERT_GT(outcome.committed, 0u);
   ASSERT_FALSE(outcome.deferred);
@@ -758,7 +769,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRecoverySkipsRedispatchedConfirmedJob) 
     insertUserArchiveActiveJob(conn, jobId, deadMountId, 985011, "V-ORIGINAL", "df-985011");
   }
   // Reconcile at the ORIGINAL VID.
-  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
+  auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(1u, identities.size());
   // Simulate a re-dispatch after the catalogue read: the row is now on a different tape.
   {
@@ -768,7 +779,8 @@ TEST_P(RelationalDBTest, archiveDeadMountRecoverySkipsRedispatchedConfirmedJob) 
     stmt.executeNonQuery();
   }
   // The recovery still believes the job is confirmed-catalogued. Revalidation must drop it.
-  db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, {}, false}, lc);
+  markCatalogued(identities, jobId);
+  db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, false}, lc);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :J");
@@ -796,7 +808,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRecoverySkipsConfirmedJobOnAnotherMount
     auto conn = db.getRelationalDB().getConn();
     insertUserArchiveActiveJob(conn, jobId, deadMountId, 985021, "V-SAME", "df-985021");
   }
-  const auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
+  auto identities = db.getRelationalDB().fetchOrphanedArchiveJobIdentities({deadMountId}, 100, false, lc);
   ASSERT_EQ(1u, identities.size());
   // Re-dispatched onto a live mount (same VID, new MOUNT_ID) after the catalogue read.
   {
@@ -806,7 +818,8 @@ TEST_P(RelationalDBTest, archiveDeadMountRecoverySkipsConfirmedJobOnAnotherMount
     stmt.bindUint64(":J", jobId);
     stmt.executeNonQuery();
   }
-  db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, {jobId}, {}, false}, lc);
+  markCatalogued(identities, jobId);
+  db.getRelationalDB().recoverOrphanedArchiveJobs({{deadMountId}, identities, false}, lc);
 
   auto conn = db.getRelationalDB().getConn();
   auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID = :J");

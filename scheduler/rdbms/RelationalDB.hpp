@@ -33,6 +33,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
@@ -441,8 +442,8 @@ public:
                                              schedulerdb::QueueUseCase useCase,
                                              log::LogContext& lc);
 
-  /// Identity of an orphaned archive job (dead mount, still at its transfer status): everything
-  /// needed to check the catalogue for a tape write whose scheduler bookkeeping was lost.
+  /// Identity of an orphaned archive job: a dead mount owns it, and it stays at its transfer
+  /// status. The fields hold what the catalogue check needs, and the answer of that check.
   struct OrphanedArchiveJobIdentity {
     uint64_t jobId = 0;
     uint64_t archiveFileId = 0;
@@ -451,17 +452,18 @@ public:
     std::string sourceVid;  ///< Repack source tape (REPACK_REQUEST_TRACKING.VID), empty for user archive.
     std::string tapePool;   ///< The job's stored destination pool, to surface placement mismatches.
     uint32_t requestJobCount = 1;
+    /// The tape the catalogue holds this copy on, from lookupCataloguedOrphanCopies(). Empty
+    /// while no check ran, and for a copy that the catalogue does not hold: that job returns to
+    /// the queue. A value that differs from vid is the correction the row needs before its
+    /// completion is replayed.
+    std::optional<std::string> cataloguedVid;
   };
 
-  /// One page of orphaned archive jobs, with the answer of the catalogue for it. The page is what
-  /// recoverOrphanedArchiveJobs() works on, and it works on no other row.
+  /// One page of orphaned archive jobs, with the answer of the catalogue on each of them. The
+  /// page is what recoverOrphanedArchiveJobs() works on, and it works on no other row.
   struct OrphanedArchiveJobPage {
     std::vector<uint64_t> deadMountIds;
     std::vector<OrphanedArchiveJobIdentity> candidates;
-    /// The jobs whose copy the catalogue holds, from lookupCataloguedOrphanCopies().
-    std::set<uint64_t> confirmedJobIds;
-    /// Confirmed JOB_ID to actual catalogue VID, set only where it differs from the target VID.
-    std::map<uint64_t, std::string> vidCorrections;
     bool isRepack = false;
   };
 
@@ -480,23 +482,18 @@ public:
                                                                             log::LogContext& lc);
 
   /// Asks the catalogue about the orphaned archive jobs of one page, with one
-  /// getArchiveFileByIds() query. The query uses ARCHIVE_FILE_ID, which never changes. It does
-  /// not use DISK_FILE_ID, which CTA can change while the tape copies stay. The function returns
-  /// the JOB_IDs to complete. The copy number in the catalogue decides:
+  /// getArchiveFileByIds() query, and writes the answer in the cataloguedVid of each candidate.
+  /// The query uses ARCHIVE_FILE_ID, which never changes. It does not use DISK_FILE_ID, which
+  /// CTA can change while the tape copies stay. The copy number in the catalogue decides:
   ///  - On the repack source VID, for repack only: the replacement write never committed, so
-  ///    the job returns to the queue.
-  ///  - On another tape: the copy is on tape, so the caller replays the completion. If that
-  ///    tape is not the target of the row, vidCorrections takes the catalogue VID.
-  ///  - Not in the catalogue: no drive wrote the copy, so the job returns to the queue.
+  ///    cataloguedVid stays empty and the job returns to the queue.
+  ///  - On another tape: the copy is on tape, so cataloguedVid takes that tape and the caller
+  ///    replays the completion. A tape that is not the target of the row is the correction.
+  ///  - Not in the catalogue: no drive wrote the copy, so cataloguedVid stays empty.
   ///
   /// A copy on a tape of another pool than the destination of the job gets a warning only
   /// (docs: pgsched garbage-collection.md, "The copy stays on its tape").
-  ///
-  /// @param vidCorrections  OUT: confirmed JOB_ID to actual catalogue VID, populated only when it
-  ///                        differs from the VID the row targeted.
-  std::set<uint64_t> lookupCataloguedOrphanCopies(const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                                  std::map<uint64_t, std::string>& vidCorrections,
-                                                  log::LogContext& lc);
+  void lookupCataloguedOrphanCopies(std::vector<OrphanedArchiveJobIdentity>& candidates, log::LogContext& lc);
 
   /// The transactional part of the archive dead-mount recovery. It uses the candidates that the
   /// caller fetched and reconciled, and no other row. A new LIMIT scan here could read jobs

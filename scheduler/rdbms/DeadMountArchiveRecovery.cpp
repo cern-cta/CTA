@@ -76,7 +76,7 @@ void DeadMountArchiveRecovery::partitionCandidates() {
   // checks again under the lock (docs: pgsched garbage-collection.md, catalogue
   // reconciliation).
   for (const auto& candidate : m_page.candidates) {
-    if (m_page.confirmedJobIds.count(candidate.jobId) != 0) {
+    if (candidate.cataloguedVid.has_value()) {
       m_confirmedJobVids.emplace_back(candidate.jobId, candidate.vid);
     } else {
       appendId(m_requeueCandidateIdList, candidate.jobId);
@@ -163,9 +163,12 @@ void DeadMountArchiveRecovery::applyVidCorrections(Transaction& txn) {
   // the replay settles it. The success sweep groups the archived counts and bytes by the VID of
   // the row. Without this correction it counts a tape that never received the copy.
   std::vector<std::pair<uint64_t, std::string>> vidFixes;
-  for (const auto& [jobId, vid] : m_page.vidCorrections) {
-    if (m_revalidatedConfirmed.count(jobId) != 0) {
-      vidFixes.emplace_back(jobId, vid);
+  for (const auto& candidate : m_page.candidates) {
+    if (m_revalidatedConfirmed.count(candidate.jobId) == 0 || !candidate.cataloguedVid.has_value()) {
+      continue;
+    }
+    if (candidate.cataloguedVid.value() != candidate.vid) {
+      vidFixes.emplace_back(candidate.jobId, candidate.cataloguedVid.value());
     }
   }
   if (!vidFixes.empty()) {

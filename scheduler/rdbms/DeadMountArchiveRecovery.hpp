@@ -37,8 +37,9 @@ public:
   RunOutcome run(log::LogContext& lc);
 
 private:
-  /// Split the candidates into the confirmed bucket (with their reconciled VIDs) and the requeue
-  /// id list, and collect the multi-copy jobs whose groups need the canonical pre-lock.
+  /// Split the candidates by their cataloguedVid: a value is the confirmed bucket, an empty one
+  /// is the requeue id list. Also collect the multi-copy jobs whose groups need the canonical
+  /// pre-lock.
   void partitionCandidates();
 
   /// Row-lock every touched group in the canonical order before either bucket takes its own locks.

@@ -2622,7 +2622,7 @@ RunOutcome RelationalDB::handleInactiveMountArchiveQueue(const std::vector<uint6
     return outcome;
   }
   try {
-    page.confirmedJobIds = lookupCataloguedOrphanCopies(page.candidates, page.vidCorrections, lc);
+    lookupCataloguedOrphanCopies(page.candidates, lc);
   } catch (exception::Exception& ex) {
     // No evidence either way: requeueing now could duplicate a tape write, so defer the whole
     // batch to a later pass (a catalogue outage stalls every mount anyway).
@@ -2780,29 +2780,25 @@ RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& dea
   return ret;
 }
 
-std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<OrphanedArchiveJobIdentity>& candidates,
-                                                              std::map<uint64_t, std::string>& vidCorrections,
-                                                              log::LogContext& lc) {
-  std::set<uint64_t> confirmedJobIds;
+void RelationalDB::lookupCataloguedOrphanCopies(std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                                log::LogContext& lc) {
   if (candidates.empty()) {
-    return confirmedJobIds;
+    return;
   }
 
   // One batched query for the page, outside every scheduler lock. An archive file that the
   // query does not return has no tape copy, so its job returns to the queue.
   std::set<uint64_t> archiveFileIds;
-  for (const auto& c : candidates) {
-    archiveFileIds.insert(c.archiveFileId);
+  for (const auto& candidate : candidates) {
+    archiveFileIds.insert(candidate.archiveFileId);
   }
   const auto catalogueFiles = m_catalogue.ArchiveFile()->getArchiveFileByIds(archiveFileIds);
   std::map<uint64_t, const common::dataStructures::ArchiveFile*> byArchiveFileId;
   for (const auto& archiveFile : catalogueFiles) {
     byArchiveFileId[archiveFile.archiveFileID] = &archiveFile;  // list elements are stable
   }
-  // Confirmed job -> the tape the catalogue holds its copy on, for the placement check below.
-  std::map<uint64_t, std::string> confirmedCatalogueVids;
-
-  for (const auto& candidate : candidates) {
+  uint64_t nconfirmed = 0;
+  for (auto& candidate : candidates) {
     const auto found = byArchiveFileId.find(candidate.archiveFileId);
     if (found == byArchiveFileId.end()) {
       continue;  // archive file not catalogued (never written) -> requeue
@@ -2829,10 +2825,9 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
                "In RelationalDB::lookupCataloguedOrphanCopies(): orphaned repack copy still on its source "
                "tape; requeueing to re-drive the replacement write.");
       } else {
-        confirmedJobIds.insert(candidate.jobId);
-        confirmedCatalogueVids[candidate.jobId] = tapeFile.vid;
+        candidate.cataloguedVid = tapeFile.vid;
+        ++nconfirmed;
         if (tapeFile.vid != candidate.vid) {
-          vidCorrections[candidate.jobId] = tapeFile.vid;
           log::ScopedParamContainer(lc)
             .add("jobId", candidate.jobId)
             .add("archiveFileId", candidate.archiveFileId)
@@ -2851,32 +2846,32 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
 
   // A batched check on the placement, for information only. A confirmed copy sometimes sits on
   // a tape whose pool is not the destination pool of the job. An operator can edit the route
-  // between
-  // two attempts, or move the tape to another pool. The completion in place is a policy, and
+  // between two attempts, or move the tape to another pool. The completion in place is a policy, and
   // not a need. The catalogue can replace a copy, with a recycle log and a delete in the
   // replacement transaction. A move of a copy that is already on tape needs a second tape write
   // and recycles a good copy. The code therefore logs the difference for the operator, and
   // writes nothing. A failure here must not defer the batch.
-  if (!confirmedCatalogueVids.empty()) {
+  if (nconfirmed != 0) {
     try {
       std::set<std::string, std::less<>> vids;
-      for (const auto& [jobId, vid] : confirmedCatalogueVids) {
-        vids.insert(vid);
+      for (const auto& candidate : candidates) {
+        if (candidate.cataloguedVid.has_value()) {
+          vids.insert(candidate.cataloguedVid.value());
+        }
       }
       const auto tapesByVid = m_catalogue.Tape()->getTapesByVid(vids);
       for (const auto& candidate : candidates) {
-        const auto confirmedVid = confirmedCatalogueVids.find(candidate.jobId);
-        if (confirmedVid == confirmedCatalogueVids.end() || candidate.tapePool.empty()) {
+        if (!candidate.cataloguedVid.has_value() || candidate.tapePool.empty()) {
           continue;
         }
-        const auto tape = tapesByVid.find(confirmedVid->second);
+        const auto tape = tapesByVid.find(candidate.cataloguedVid.value());
         if (tape != tapesByVid.end() && tape->second.tapePoolName != candidate.tapePool) {
           log::ScopedParamContainer(lc)
             .add("jobId", candidate.jobId)
             .add("archiveFileId", candidate.archiveFileId)
             .add("copyNb", candidate.copyNb)
             .add("storedDestinationPool", candidate.tapePool)
-            .add("catalogueVid", confirmedVid->second)
+            .add("catalogueVid", candidate.cataloguedVid.value())
             .add("cataloguePool", tape->second.tapePoolName)
             .log(log::WARNING,
                  "In RelationalDB::lookupCataloguedOrphanCopies(): confirmed copy is catalogued in a different "
@@ -2893,15 +2888,14 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
     }
   }
 
-  if (!confirmedJobIds.empty()) {
+  if (nconfirmed != 0) {
     log::ScopedParamContainer(lc)
       .add("candidates", candidates.size())
-      .add("confirmedCataloguedCopies", confirmedJobIds.size())
+      .add("confirmedCataloguedCopies", nconfirmed)
       .log(log::INFO,
            "In RelationalDB::lookupCataloguedOrphanCopies(): found orphaned jobs whose tape write is already "
            "catalogued; replaying their completion instead of requeueing.");
   }
-  return confirmedJobIds;
 }
 
 RunOutcome RelationalDB::recoverOrphanedArchiveJobs(const OrphanedArchiveJobPage& page, log::LogContext& lc) {
