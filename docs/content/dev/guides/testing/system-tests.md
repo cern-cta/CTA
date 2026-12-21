@@ -58,7 +58,6 @@ On a normal run, this moves teardown before setup; it does not add a second tear
 The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives by default.
 These exercise scheduling and file transfer without emulating SCSI, encryption or hardware failures.
 See [Choose tape drives](ci/pipelines.md#choose-tape-drives) to change the backend for a pipeline or a single job.
-For stress tests with SCSI drives, `NUM_SCSI_DRIVES` sets the number of mhvtl or physical drives to use.
 
 To run the stress suite locally:
 
@@ -80,7 +79,6 @@ cta-dev deploy --virtual-drives \
 ```
 
 This provisions four libraries with 100 tapes and 25 tape daemons each.
-In CI, `VIRTUAL_LIBRARY_TOPOLOGY` and `VIRTUAL_DRIVE_GROUPS` select the infrastructure and CTA topology overrides.
 
 ### Custom libraries and drives
 

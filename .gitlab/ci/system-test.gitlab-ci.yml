@@ -395,8 +395,8 @@ stress-test:
     RUNNER_AFTER_SCRIPT_TIMEOUT: 15m
     CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"
     NUM_SCSI_DRIVES: "2"
-    VIRTUAL_LIBRARY_TOPOLOGY: ""
-    VIRTUAL_DRIVE_GROUPS: ""
+    VIRTUAL_TAPE_LIBRARY_VALUES: ""
+    VIRTUAL_DRIVE_VALUES: ""
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
     EXTRA_SPAWN_ARGS: ""
@@ -416,17 +416,17 @@ stress-test:
       fi
     - |
       if [[ "${{ job.inputs.use_virtual_drives }}" == "true" ]]; then
-        EXTRA_SPAWN_ARGS+=" --infra-values presets/infra/virtual-tapes-stress.yaml"
-        if [[ -n "$VIRTUAL_LIBRARY_TOPOLOGY" ]]; then
-          EXTRA_SPAWN_ARGS+=" --infra-values ${VIRTUAL_LIBRARY_TOPOLOGY}"
+        INFRA_ARGS+=(--infra-values presets/infra/virtual-tapes-stress.yaml)
+        if [[ -n "$VIRTUAL_TAPE_LIBRARY_VALUES" ]]; then
+          INFRA_ARGS+=(--infra-values "$VIRTUAL_TAPE_LIBRARY_VALUES")
         fi
-        if [[ -n "$VIRTUAL_DRIVE_GROUPS" ]]; then
-          EXTRA_SPAWN_ARGS+=" --cta-values ${VIRTUAL_DRIVE_GROUPS}"
+        if [[ -n "$VIRTUAL_DRIVE_VALUES" ]]; then
+          STRESS_ARGS+=(--cta-values "$VIRTUAL_DRIVE_VALUES")
         fi
       else
-        EXTRA_SPAWN_ARGS+=" --num-scsi-drives ${NUM_SCSI_DRIVES}"
+        DRIVE_ARGS+=(--num-scsi-drives "$NUM_SCSI_DRIVES")
         if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]]; then
-          EXTRA_SPAWN_ARGS+=" --one-logical-library"
+          DRIVE_ARGS+=(--one-logical-library)
         fi
       fi
     # Set up stress test
@@ -501,5 +501,5 @@ stress-scale-test:
   variables:
     NAMESPACE: stress-scale-${CI_JOB_ID}
     NUM_SCSI_DRIVES: "100"
-    VIRTUAL_LIBRARY_TOPOLOGY: presets/infra/virtual-tapes-stress-scale.yaml
-    VIRTUAL_DRIVE_GROUPS: presets/cta/tests/virtual-drives-scale.yaml
+    VIRTUAL_TAPE_LIBRARY_VALUES: presets/infra/virtual-tapes-stress-scale.yaml
+    VIRTUAL_DRIVE_VALUES: presets/cta/tests/virtual-drives-scale.yaml
