@@ -13,12 +13,13 @@ Each of these routines exists for user archive, user retrieve, repack archive an
 
 ## Archive jobs are reconciled against the catalogue before requeueing
 
-An archive job can be orphaned *after* its tape write and catalogue update succeeded: only the
-scheduler bookkeeping write failed (even through the in-place retries, see
-[failure-handling.md, "Retrying the write before falling back"](failure-handling.md#retrying-the-write-before-falling-back)), the session ended, and the row still says
-`AJS_ToTransferFor*`. Blindly requeueing it writes the copy to tape a second time, the catalogue
-rejects the duplicate, and a safely archived file ends in `ARCHIVE_FAILED_QUEUE` with EOS never
-told of the success. The archive flavour of the active-queue routine therefore reconciles first:
+An archive job can lose its mount *after* its tape write and its catalogue update succeed. Only
+the scheduler bookkeeping write failed, also through the retries in place, see
+[failure-handling.md, "Retrying the write before falling back"](failure-handling.md#retrying-the-write-before-falling-back).
+The session then ended, and the row still holds `AJS_ToTransferFor*`. A requeue of that job
+writes the copy to tape a second time. The catalogue refuses the second copy, an archived file
+ends in `ARCHIVE_FAILED_QUEUE`, and EOS never hears about the success. The archive version of
+the active-queue routine therefore asks the catalogue first:
 
 ```mermaid
 flowchart TB
@@ -49,7 +50,11 @@ The steps in detail:
 - **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared: a fresh transfer, as before.
 - **Replay** drives the transition the dead session would have written: single-copy jobs flip to `AJS_ToReportToUserForSuccess`, multi-copy groups go through `updateMultiCopyJobSuccess()`, repack jobs through `updateRepackJobSuccess()`.
 
-There is deliberately no "leave for an operator" outcome: every orphan is either requeued or completed, so no job sits idle in the active table. The defer shown above, which a failed identity read or an unreachable catalogue causes, is a retry of the whole batch rather than a resting state: the mount heartbeat is kept and the batch is re-found as soon as the catalogue answers.
+There is no third result for an operator. Every orphan returns to the queue or completes, so no
+job stays in the active table. The defer in the diagram above comes from a failed read of the
+identities, or from a catalogue that does not answer. It is a retry of the whole batch, and not
+a state. The heartbeat of the mount stays, and the next pass finds the batch again as soon as
+the catalogue answers.
 
 Three rules keep this reconciliation correct:
 
@@ -61,14 +66,17 @@ The replay does not reimplement the multi-copy group accounting. It calls the sa
 
 Calling them again is safe because their updates only move a status forward. A repeated call either matches no rows, the row having left the expected status, or re-applies the status the row already has. That is also what makes replaying an already committed rescue a no-op.
 
-One rescue transaction can touch two siblings of a group across both buckets, so it pre-locks every affected group in the canonical `(request id, JOB_ID)` order the settlement functions use, which is what keeps it from deadlocking against a concurrent live settlement.
+One rescue transaction can write two siblings of a group, one in each of its two groups. It
+therefore locks every group first, in the canonical `(request id, JOB_ID)` order that the
+settlement functions use. That order keeps it from a deadlock against a live settlement.
 
 ## Every crash-reachable state has a collector
 
-Every write path either commits a row into a state some routine re-picks by `STATUS`, or rolls
-back whole , the repack report sweeps move queue rows, request counters and destination statistics
-in **one transaction**, so a crash can only mean "nothing happened yet, the next pass sees the same
-rows". The leftover states and their collectors:
+Every write path does one of two things. It commits a row into a state that a routine selects
+by `STATUS`, or it rolls back in full. The repack report routines move the queue rows, the
+counters of the request and the destination statistics in **one transaction**. A crash
+therefore means that nothing happened, and the next pass reads the same rows. The states that
+remain, and their collectors:
 
 | A crash or rollback leaves a row at... | Collected by |
 | --- | --- |
@@ -80,12 +88,12 @@ rows". The leftover states and their collectors:
 | `REPACK ACTIVE`, `ToReportToRepackFor*` / `ReadyForDeletion` | The maintd repack report routines, which re-pick by `STATUS` every pass |
 | `*_FAILED_QUEUE` rows | Terminal, operator-facing; aged out by `DeleteOldFailedQueuesRoutine` |
 
-Two details make this table sound. First, dead-mount detection cannot outrun the rescue: a mount's
-`MOUNT_QUEUE_LAST_FETCH` heartbeat row is only deleted once a cleanup pass finds **zero** jobs
-left for it, so the detection data always outlives the jobs it protects. Second, the in-memory
-failed-job accumulators in the tape-session report packers need no collector of their own: a
-dropped batch simply leaves its rows at their transfer status, owned by the mount , the first row
-of this map.
+Two details make this table correct. First, the detection of a dead mount cannot run ahead of
+the rescue. The `MOUNT_QUEUE_LAST_FETCH` heartbeat row of a mount goes away only after a
+cleanup pass finds **zero** jobs for it. The detection data therefore lives longer than the
+jobs that need it. Second, the failed jobs that a tape-session report packer holds in memory
+need no collector. A batch that the packer loses leaves its rows at their transfer status,
+with the mount as their owner. That is the first row of this table.
 
 ## Detecting dead mounts
 
@@ -146,9 +154,19 @@ This is the invariant the cleanup paths rest on, which is why they need no per-r
 3. **Reporting keeps the heartbeat alive.** Dispatch, transfer reports and failure reports all refresh `MOUNT_QUEUE_LAST_FETCH` inside their own transaction, so a mount that is only reporting still fails the age test.
 4. **Failures fail safe.** If worker termination cannot be proven the process exits without reporting, leaving the session id asserted, so GC skips the mount rather than racing it.
 
-Together these mean GC requeueing a job, another mount claiming it, and the original mount reporting on it cannot overlap. The only deliverers of a transfer failure are the live sessions' report packers, so there is no actor left that could write to a job after recovery has touched it.
+Together these rules keep three actions apart:
 
-Two residual gaps are outside the scheduler's control and are operator level issues: `cta-admin drive rm --force` deletes the `DRIVE_STATE` row mid-session, and two concurrent `cta-taped` instances for one drive name recreate it with a NULL session id. Both additionally require the live session to fall silent past the full inactivity window before any overlap could occur.
+- the requeue of a job by the GC
+- the claim of that job by another mount
+- a report on that job by the first mount
+
+Only the report packer of a live session delivers a transfer failure, so no other code writes
+to a job after the recovery.
+
+Two gaps remain outside the control of the scheduler, at the operator level. `cta-admin drive
+rm --force` deletes the `DRIVE_STATE` row during a session. Two `cta-taped` processes for one
+drive name create that row again, with a NULL session id. Both cases also need the live session
+to stay silent for the full inactivity window.
 
 Do not confuse this with the **reporting resubmit** (`ResubmitInactiveReportingRoutine`), which reads neither the heartbeat nor `DRIVE_STATE`, only the row's own `LAST_UPDATE_TIME` age. It keeps working after a heartbeat is retired.
 

@@ -18,8 +18,8 @@
 
 namespace unitTests {
 
-// Inserts a user archive job sitting in ARCHIVE_ACTIVE_QUEUE at its transfer status, owned by a
-// mount, the shape a crashed mount session leaves behind for the dead-mount GC.
+// Inserts a user archive job in ARCHIVE_ACTIVE_QUEUE, at its transfer status, with a mount as
+// its owner. A mount session that crashes leaves a row in this state for the dead-mount GC.
 void insertUserArchiveActiveJob(cta::rdbms::Conn& conn,
                                 uint64_t jobId,
                                 uint64_t mountId,
@@ -49,11 +49,12 @@ void insertUserArchiveActiveJob(cta::rdbms::Conn& conn,
   stmt.executeNonQuery();
 }
 
-// A dead mount's archive job whose tape write already reached the catalogue must have its
-// completion REPLAYED (-> AJS_ToReportToUserForSuccess, picked up by the EOS reporter), not be
-// requeued for a second tape write the catalogue would reject. This drives the transactional half
-// (rescueOrphanedArchiveJobs) with the catalogue verdict supplied directly: the catalogue lookup
-// itself is a thin, batched getArchiveFilesItor() call that the dummy catalogue cannot serve.
+// The tape write of this job of a dead mount reached the catalogue. The rescue must replay
+// its completion, to AJS_ToReportToUserForSuccess, where the EOS reporter finds it. It must
+// not requeue the job for a second tape write, which the catalogue refuses. The test calls
+// the transactional part, rescueOrphanedArchiveJobs(), with the answer of the catalogue. The
+// catalogue query itself is one batched getArchiveFilesItor() call, and the dummy catalogue
+// has no answer for it.
 TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeuesTheRest) {
   using namespace cta;
 
@@ -78,8 +79,8 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   ASSERT_EQ(1u, identities.front().copyNb);
   ASSERT_EQ("V-ORPHAN-1", identities.front().vid);
 
-  // Only jobCatalogued is confirmed; every other candidate requeues. There is no deferred bucket,
-  // so nothing can be left idle in ACTIVE.
+  // The catalogue confirms jobCatalogued only. Every other candidate returns to the queue.
+  // There is no third group, so no row stays in the active queue.
   const auto outcome =
     db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobCatalogued}, {}, false, lc);
   ASSERT_EQ(2u, outcome.selected);
@@ -117,9 +118,9 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueCompletesCataloguedCopyAndRequeue
   }
 }
 
-// With a catalogue backend that cannot serve tape-file lookups (the dummy catalogue used here
-// throws NotImplementedException), the dead-mount GC must fall back to the plain requeue:
-// nothing can be catalogued on such a backend, so there is nothing to protect.
+// The dummy catalogue here throws NotImplementedException for a tape-file query. With such a
+// backend, the dead-mount GC uses the plain requeue. That backend holds no copy, so the
+// rescue protects nothing.
 TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) {
   using namespace cta;
 
@@ -151,10 +152,11 @@ TEST_P(RelationalDBTest, archiveDeadMountGcWithoutCatalogueLookupStillRequeues) 
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
 }
 
-// The committed/selected accounting that will drive the maintd runner's sleep skipping (branch 1816): with batchSize smaller than
-// the backlog, the first batch is FULL (selected == batchSize) with committed progress so the loop
-// keeps going; the next batch is SHORT (selected < batchSize) which ends the drain; the final batch
-// is EMPTY so the mount's heartbeat may retire. Never deferred on the happy path.
+// The counts in committed and selected drive the sleep of the maintd runner (branch 1816).
+// batchSize is smaller than the backlog here. The first batch is full, with selected ==
+// batchSize, and it commits progress, so the loop continues. The next batch is short, with
+// selected < batchSize, and the drain stops. The last batch is empty, so the heartbeat of the
+// mount can go away. No batch is deferred.
 TEST_P(RelationalDBTest, archiveDeadMountGcDrainsFullThenShortThenEmptyBatch) {
   using namespace cta;
 
@@ -210,11 +212,11 @@ TEST_P(RelationalDBTest, archiveDeadMountGcDrainsFullThenShortThenEmptyBatch) {
   }
 }
 
-// A confirmed-catalogued copy of a USER MULTI-COPY request must go through the group settlement,
-// not a blind status flip: with its sibling still unfinished (requeued for a fresh transfer here),
-// the replayed copy parks at AJS_WaitReplicasBeforeReportingSuccessToDisk, exactly where the live
-// session's own bookkeeping would have left it, and the sibling's eventual settlement resolves the
-// group.
+// A confirmed copy of a user multi-copy request must go through the group settlement, and not
+// through a direct status change. Its sibling is not finished here, because the test requeues
+// it for a new transfer. The replayed copy therefore parks at
+// AJS_WaitReplicasBeforeReportingSuccessToDisk, where the bookkeeping of a live session also
+// leaves it. The settlement of the sibling then completes the group.
 TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSiblingSettles) {
   using namespace cta;
 
@@ -268,7 +270,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
               rset.columnString("STATUS"));
   }
   {
-    // The unconfirmed sibling transfers again on a fresh mount; its later settlement is what
+    // The unconfirmed sibling transfers again on a fresh mount. Its later settlement is what
     // resolves the parked copy's group.
     auto stmt = conn.createStmt("SELECT STATUS, MOUNT_ID FROM ARCHIVE_PENDING_QUEUE WHERE JOB_ID = :JOB_ID");
     stmt.bindUint64(":JOB_ID", jobSibling);
@@ -279,9 +281,9 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueParksConfirmedMultiCopyUntilSibli
   }
 }
 
-// A confirmed-catalogued REPACK copy replays through updateRepackJobSuccess(): a single-copy
-// repack job settles straight to ReadyForDeletion, so the repack success sweep can collect it and
-// credit the request, never a second tape write.
+// A confirmed repack copy replays through updateRepackJobSuccess(). A single-copy repack job
+// settles at ReadyForDeletion, so the repack success sweep collects it and counts it for the
+// request. There is no second tape write.
 TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
   using namespace cta;
 
@@ -333,9 +335,9 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueReplaysCataloguedCopy) {
   ASSERT_EQ(cta::to_string(cta::schedulerdb::ArchiveJobStatus::ReadyForDeletion), rset.columnString("STATUS"));
 }
 
-// A copy confirmed catalogued on a tape OTHER than the one the row targeted has its row VID
-// corrected to the actual tape before completion, so the success sweep (which groups archived
-// counts/bytes by the row VID) credits the real destination, not the never-written target.
+// The catalogue holds this copy on a tape that is not the target of the row. The rescue
+// writes the real tape in the VID of the row before the completion. The success sweep groups
+// the archived counts and bytes by that VID, so it counts the real destination.
 TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedTape) {
   using namespace cta;
 
@@ -393,11 +395,11 @@ TEST_P(RelationalDBTest, repackArchiveDeadMountRescueCorrectsVidToTheCataloguedT
   ASSERT_EQ("V-ORPHAN-RPK-REAL", rset.columnString("VID"));
 }
 
-// A mount's heartbeat, the only dead-mount discovery record, must be retired only once the mount
-// owns no more rows: the NOT EXISTS guard sees every row, locked ones included, so a
-// cleanup pass that returned zero merely because rows were SKIP-LOCKED (or rolled back) cannot
-// strand them. Covers both the per-mount (cleanMountLastFetchTimes) and age-based
-// (cleanOldMountLastFetchTimes) retirement paths.
+// The heartbeat of a mount is the only record that finds a dead mount. It goes away only
+// after the mount owns no row. The NOT EXISTS guard reads every row, also a locked row. A
+// cleanup pass that returns zero, because SKIP LOCKED hid the rows or because it rolled back,
+// therefore keeps the heartbeat. This test covers both paths, cleanMountLastFetchTimes() for
+// one mount and cleanOldMountLastFetchTimes() for the age.
 TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   using namespace cta;
 
@@ -446,10 +448,11 @@ TEST_P(RelationalDBTest, mountHeartbeatRetiredOnlyWhenQueueEmpty) {
   EXPECT_FALSE(ageBased.hasBacklog());
 }
 
-// A pending-cleanup pass whose every row is locked elsewhere returns selected == 0, not deferred:
-// SKIP LOCKED makes the page look empty) and the routine then requests heartbeat retirement, so the
-// SQL NOT EXISTS guard, which sees locked rows, is what keeps the heartbeat. Once the lock is
-// released, the next pass recovers the job and only then may the heartbeat retire.
+// Another session holds every row of this pending-cleanup pass. SKIP LOCKED makes the page
+// look empty, so the pass returns selected == 0 and not a deferred result. The routine then
+// asks for the end of the heartbeat. The NOT EXISTS guard in the SQL reads the locked rows
+// and keeps the heartbeat. After the release of the lock, the next pass recovers the job, and
+// only then can the heartbeat go away.
 TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
   using namespace cta;
 
@@ -514,7 +517,7 @@ TEST_P(RelationalDBTest, pendingCleanupSkipsLockedRowAndRecoversItNextPass) {
 
   conn1.rollback();
 
-  // Next pass recovers the job (mount pin cleared); only then does the heartbeat retire.
+  // Next pass recovers the job (mount pin cleared). Only then does the heartbeat retire.
   const auto recovered =
     db.getRelationalDB().handleInactiveMountPendingQueues({mountId}, 100, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_EQ(1u, recovered.selected);
@@ -590,10 +593,11 @@ TEST_P(RelationalDBTest, oldFailedJobsAreDeletedAfterRetention) {
   ASSERT_FALSE(rset.next());
 }
 
-// Both retention routines are batch bounded, so they must report a FULL batch while rows remain:
-// that is the only signal that lets the maintd runner (branch 1816) skip the sleep and re-run them in
-// the same cycle instead of deleting at most batch_size rows per cycle. Walks a backlog down to
-// empty one batch at a time and checks the reported outcome at each step.
+// Both retention routines work in batches, so they must report a full batch while rows
+// remain. That report is the only signal that lets the maintd runner (branch 1816) skip the
+// sleep and run them again in the same cycle. Without it, each cycle deletes at most
+// batch_size rows. This test takes a backlog to empty, one batch at a time, and checks the
+// result of each step.
 TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) {
   using namespace cta;
 
@@ -676,11 +680,12 @@ TEST_P(RelationalDBTest, retentionRoutinesReportFullBatchesWhileBacklogRemains) 
   EXPECT_EQ(0u, hbRset.columnUint64("N"));
 }
 
-// Retention runs one table per batch, with one routine per table, so a table whose delete fails
-// defers only its own drain. If the four tables shared one batch outcome, a single broken table
-// would set deferred and throttle every healthy table to one batch per cycle, which on the daily
-// maintenance cadence lets their backlog grow without bound. The failure is injected by renaming
-// the retrieve table out of the way, which is safe because every test gets its own schema.
+// The retention works on one table for each batch, with one routine for each table. A table
+// whose delete fails therefore defers its own drain only. With one result for the four
+// tables, one broken table sets the deferred flag and limits every healthy table to one batch
+// for each cycle. On the daily cadence of the maintenance, their backlog then grows without
+// limit. The test makes the failure with a new name for the retrieve table. That is safe,
+// because every test has its own schema.
 TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   using namespace cta;
 
@@ -714,7 +719,7 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   EXPECT_FALSE(broken.moreToDo);
   EXPECT_FALSE(broken.hasBacklog());
 
-  // The healthy table is untouched by that failure: it reports a full batch and keeps draining.
+  // That failure does not affect the healthy table. It reports a full batch and continues.
   const auto healthyFirst =
     db.getRelationalDB().deleteOldFailedQueues(3600, 2, cta::schedulerdb::QueueUseCase::Archive, lc);
   EXPECT_FALSE(healthyFirst.deferred);
@@ -737,9 +742,10 @@ TEST_P(RelationalDBTest, aFailingRetentionTableDoesNotThrottleAHealthyOne) {
   conn.createStmt("ALTER TABLE RETRIEVE_FAILED_QUEUE_HIDDEN RENAME TO RETRIEVE_FAILED_QUEUE").executeNonQuery();
 }
 
-// A confirmed job that changed between the catalogue read and the lock (e.g. requeued and
-// re-dispatched onto a live attempt on a different tape) must NOT be settled by the stale result:
-// the under-lock revalidation checks the original VID, so a row now on a different VID is skipped.
+// A confirmed job can change between the catalogue read and the lock. A mount can requeue it
+// and dispatch it again, on another tape. The rescue must not settle such a job with the old
+// result. The check under the lock reads the first VID, so it leaves out a row with another
+// VID.
 TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
   using namespace cta;
 
@@ -763,7 +769,7 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsRedispatchedConfirmedJob) {
     stmt.bindUint64(":J", jobId);
     stmt.executeNonQuery();
   }
-  // Rescue still believes the job is confirmed-catalogued; revalidation must drop it.
+  // Rescue still believes the job is confirmed-catalogued. Revalidation must drop it.
   db.getRelationalDB().rescueOrphanedArchiveJobs({deadMountId}, identities, {jobId}, {}, false, lc);
 
   auto conn = db.getRelationalDB().getConn();
@@ -813,8 +819,9 @@ TEST_P(RelationalDBTest, archiveDeadMountRescueSkipsConfirmedJobOnAnotherMount) 
   ASSERT_EQ(liveMountId, rset.columnUint64("MOUNT_ID"));  // the live attempt is left intact
 }
 
-// The retrieve side of the dead-mount GC: no catalogue is involved (a re-read is always safe), so
-// an orphaned RJS_ToTransfer row goes straight back to RETRIEVE_PENDING_QUEUE for a new mount.
+// The retrieve side of the dead-mount GC uses no catalogue, because a second read is always
+// safe. An orphaned RJS_ToTransfer row therefore returns to RETRIEVE_PENDING_QUEUE for a new
+// mount.
 TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
   using namespace cta;
 
@@ -861,8 +868,9 @@ TEST_P(RelationalDBTest, retrieveDeadMountGcRequeuesTransferJobs) {
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
 }
 
-// The pending-queue half of the dead-mount GC: a job requeued to its own (now dead) mount with
-// retries left would never be claimed by anyone else, so the routine frees it by nulling MOUNT_ID.
+// The pending-queue part of the dead-mount GC. A job that returned to the queue with its own
+// mount, and with retries left, waits for a mount that is now dead. No other mount claims it,
+// so the routine clears its MOUNT_ID.
 TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) {
   using namespace cta;
 
@@ -907,9 +915,10 @@ TEST_P(RelationalDBTest, archiveDeadMountGcPendingQueueReleasesMountPinnedJobs) 
   ASSERT_FALSE(rset.columnOptionalUint64("MOUNT_ID").has_value());
 }
 
-// Pending-queue drain accounting: committed == selected == rows whose MOUNT_ID was cleared, so a
-// full batch signals a backlog and the short/empty batch ends the drain. Mirrors the active-queue
-// drain test for the MOUNT_ID-null path.
+// The counts of the pending-queue drain. committed and selected both hold the number of rows
+// whose MOUNT_ID the routine cleared. A full batch therefore means that more work waits, and
+// a short batch or an empty batch ends the drain. This test is the pending-queue version of
+// the active-queue drain test.
 TEST_P(RelationalDBTest, archivePendingDeadMountGcDrainsFullThenShortThenEmptyBatch) {
   using namespace cta;
 

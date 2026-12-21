@@ -20,17 +20,16 @@
 
 namespace cta::schedulerdb {
 
-/**
- * The transactional half of the dead-mount archive rescue, behind
- * RelationalDB::rescueOrphanedArchiveJobs(), whose declaration carries the caller-facing contract.
- * One instance performs one rescue: construct it with the page the caller fetched and reconciled,
- * call run() once, discard it. The constructor reference parameters must outlive run().
- *
- * The structure enforces the rescue's central invariant: every phase works off the member state
- * built from the candidates passed in, so nothing here can scan in rows the catalogue was never
- * asked about. run() holds the phases in one transaction; a throw anywhere rolls the whole rescue
- * back and the page is re-found on a later pass.
- */
+/// The transactional part of the dead-mount archive rescue, behind
+/// RelationalDB::rescueOrphanedArchiveJobs(). That declaration holds the contract for the
+/// caller. One instance does one rescue. Construct it with the page that the caller fetched
+/// and reconciled. Call run() one time, and destroy the instance. The reference parameters of
+/// the constructor must live longer than run().
+///
+/// The class keeps the central rule of the rescue. Every phase uses the member state from
+/// the candidates of the caller, so no phase can read a row that the catalogue never saw.
+/// run() holds the phases in one transaction. A throw rolls the whole rescue back, and a
+/// later pass finds the page again.
 class DeadMountArchiveRescue {
 public:
   DeadMountArchiveRescue(rdbms::ConnPool& connPool,
@@ -59,8 +58,8 @@ private:
   /// Sort the revalidated confirmations into single-copy, user multi-copy and repack replays.
   void buildConfirmedBuckets();
 
-  /// Point a revalidated row at the tape the catalogue really holds the copy on, before the replay
-  /// settles it, so the success sweep credits the right destination.
+  /// Writes on a checked row the tape that the catalogue holds the copy on. This runs before
+  /// the replay settles the row, so that the success sweep counts the correct destination.
   void applyVidCorrections(Transaction& txn);
 
   /// Requeue the unconfirmed bucket, re-selected by id and revalidated under FOR UPDATE SKIP

@@ -430,10 +430,10 @@ public:
    * Requeues a dead mount's unfinished transfers back to the pending queue, so another mount can
    * take them. Jobs already being reported are left alone; the reporting cleanup owns those.
    *
-   * An archive queue is reconciled against the catalogue first, because an archive job can be
-   * orphaned after its tape write and catalogue update already succeeded: requeueing such a job
-   * would write the copy a second time. A retrieve job has no catalogue write to lose, so it is
-   * requeued directly (docs: pgsched garbage-collection.md,
+   * An archive queue goes to the catalogue first. An archive job can lose its mount after its
+   * tape write and its catalogue update succeed. A requeue of such a job writes the copy a
+   * second time. A retrieve job has no catalogue write, so it returns to the queue directly
+   * (docs: pgsched garbage-collection.md,
    * "Archive jobs are reconciled against the catalogue before requeueing").
    */
   RunOutcome handleInactiveMountActiveQueues(const std::vector<uint64_t>& deadMountIds,
@@ -441,10 +441,8 @@ public:
                                              schedulerdb::QueueUseCase useCase,
                                              log::LogContext& lc);
 
-  /**
-   * Identity of an orphaned archive job (dead mount, still at its transfer status): everything
-   * needed to check the catalogue for a tape write whose scheduler bookkeeping was lost.
-   */
+  /// Identity of an orphaned archive job (dead mount, still at its transfer status): everything
+  /// needed to check the catalogue for a tape write whose scheduler bookkeeping was lost.
   struct OrphanedArchiveJobIdentity {
     uint64_t jobId = 0;
     uint64_t archiveFileId = 0;
@@ -455,70 +453,65 @@ public:
     uint32_t requestJobCount = 1;
   };
 
-  /**
-   * Plain, lock-free read of the dead mounts' archive jobs still at their transfer status
-   * (IS_REPORTING FALSE), with the columns needed to reconcile them against the catalogue.
-   * Runs outside any transaction so the later catalogue lookup never holds scheduler row locks.
-   * Pages by (LAST_UPDATE_TIME, JOB_ID), so rows a rescue pass deferred, whose LAST_UPDATE_TIME it
-   * touched, rotate to the back of the page and cannot starve later jobs.
-   *
-   * A read failure propagates: the caller must not treat it as "no jobs left", or the mount's
-   * heartbeat is retired and the jobs are stranded for good.
-   */
+  /// Reads the archive jobs of the dead mounts that are at their transfer status, with
+  /// IS_REPORTING FALSE. The read takes no lock, and returns the columns that the catalogue
+  /// check needs. It runs outside a transaction, so the later catalogue query holds no
+  /// scheduler row lock. The pages use (LAST_UPDATE_TIME, JOB_ID). A rescue pass writes
+  /// LAST_UPDATE_TIME on a row that it defers, so that row moves to the end and leaves space
+  /// for other jobs.
+  ///
+  /// A read failure goes to the caller. The caller must not read it as "no job left". The
+  /// heartbeat of the mount would go away, and the jobs would stay in the queue for ever.
   std::vector<OrphanedArchiveJobIdentity> fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& deadMountIds,
                                                                             size_t batchSize,
                                                                             bool isRepack,
                                                                             log::LogContext& lc);
 
-  /**
-   * Batched catalogue check for orphaned archive jobs: one getArchiveFileByIds() query for the
-   * whole page, keyed on the immutable ARCHIVE_FILE_ID rather than the mutable DISK_FILE_ID, which
-   * CTA can change independently of the tape copies. Returns the JOB_IDs to complete; every other
-   * candidate requeues. The rule, by whether COPY_NB is catalogued:
-   *  - catalogued on the repack source VID (repack only): the replacement write never committed,
-   *    so the job is not returned and requeues to be re-driven;
-   *  - catalogued on any other tape: the copy is durably on tape, so the job is returned and its
-   *    completion replayed. When that tape is not the one the row targeted, the actual catalogue
-   *    VID is recorded in vidCorrections so the completion credits the real tape;
-   *  - not catalogued at all: the write never happened, so the job is not returned and requeues.
-   *
-   * Completing in place is a recovery policy, not a necessity: the catalogue can replace a
-   * catalogued copy, so a requeue would also work, but it would spend a second tape write on an
-   * already durable copy and recycle a good one. Recovery therefore accepts the existing
-   * placement: the job's stored destination pool is not re-imposed, and a catalogued tape in a
-   * different pool is reported with a WARN rather than rewritten. There is deliberately no "leave
-   * for an operator" outcome, so nothing stays in ACTIVE indefinitely.
-   *
-   * @param vidCorrections  OUT: confirmed JOB_ID to actual catalogue VID, populated only when it
-   *                        differs from the VID the row targeted.
-   */
+  /// Asks the catalogue about the orphaned archive jobs of one page, with one
+  /// getArchiveFileByIds() query. The query uses ARCHIVE_FILE_ID, which never changes. It does
+  /// not use DISK_FILE_ID, because CTA can change that id and keep the tape copies. The
+  /// function returns the JOB_IDs to complete. Every other candidate returns to the queue. The
+  /// rule uses the copy number in the catalogue:
+  ///  - On the repack source VID, for repack only: the replacement write never committed, so
+  ///    the function does not return the job, and the job returns to the queue.
+  ///  - On another tape: the copy is on tape, so the function returns the job and the caller
+  ///    replays its completion. If that tape is not the target of the row, the function writes
+  ///    the catalogue VID in vidCorrections. The completion then counts the real tape.
+  ///  - Not in the catalogue: no drive wrote the copy, so the job returns to the queue.
+  ///
+  /// The completion in place is a policy, and not a need. The catalogue can replace a copy, so
+  /// a requeue also works. A requeue costs a second tape write for a copy that is already on
+  /// tape, and recycles a good copy. The recovery therefore keeps the tape of the copy. It
+  /// ignores the destination pool of the job, and reports a tape in another pool with a
+  /// warning. There is no third result, so no row stays in the active queue.
+  ///
+  /// @param vidCorrections  OUT: confirmed JOB_ID to actual catalogue VID, populated only when it
+  ///                        differs from the VID the row targeted.
   std::set<uint64_t> lookupCataloguedOrphanCopies(const std::vector<OrphanedArchiveJobIdentity>& candidates,
                                                   std::map<uint64_t, std::string>& vidCorrections,
                                                   log::LogContext& lc);
 
-  /**
-   * The transactional half of the archive dead-mount rescue, acting only on the candidates the
-   * caller fetched and reconciled, never on rows outside that page: a fresh LIMIT scan here could
-   * pull in jobs the catalogue was never asked about and requeue an already catalogued copy.
-   *
-   * The page is partitioned in memory, then each bucket takes its own guards: unconfirmed
-   * candidates are re-selected by id, revalidated under FOR UPDATE SKIP LOCKED and requeued to
-   * PENDING; confirmed ones replay the completion transition, with every affected multi-copy group
-   * pre-locked in the canonical order first, so a requeued and a replayed sibling of one group
-   * cannot deadlock a concurrent live settlement. Every candidate ends up requeued or completed,
-   * and a crash at any point rolls the whole transaction back to the rows' original ACTIVE state,
-   * where the next pass finds them again.
-   *
-   * @param vidCorrections  confirmed JOB_ID to actual catalogue VID, from
-   *                        lookupCataloguedOrphanCopies(), applied to the row before its completion
-   *                        is replayed.
-   *
-   * @return RunOutcome: selected == candidates.size(), never 0 for a non-empty page, so the caller
-   *         cannot retire the heartbeat while jobs may remain; committed == rows requeued plus
-   *         completions replayed; deferred when the transaction rolled back.
-   *
-   * Implemented by schedulerdb::DeadMountArchiveRescue, one method per phase.
-   */
+  /// The transactional part of the archive dead-mount rescue. It uses the candidates that the
+  /// caller fetched and reconciled, and no other row. A new LIMIT scan here could read jobs
+  /// that the catalogue never saw. It could then requeue a copy that is already on tape.
+  ///
+  /// The code sorts the page in memory, and each group has its own guards. The function
+  /// selects the jobs of the requeue group by id again. It checks them under FOR UPDATE SKIP
+  /// LOCKED, and moves them to the pending queue. For the confirmed group it replays the
+  /// completion. It locks every multi-copy group in the canonical order first. A requeued
+  /// sibling and a replayed sibling of one group then cannot deadlock a live settlement. Every
+  /// candidate returns to the queue or completes. A crash rolls the whole transaction back.
+  /// The rows keep their first state in the active queue, and the next pass finds them again.
+  ///
+  /// @param vidCorrections  confirmed JOB_ID to actual catalogue VID, from
+  ///                        lookupCataloguedOrphanCopies(), applied to the row before its completion
+  ///                        is replayed.
+  ///
+  /// @return RunOutcome: selected == candidates.size(), never 0 for a non-empty page, so the caller
+  ///         cannot retire the heartbeat while jobs may remain. Committed == rows requeued plus
+  ///         completions replayed. Deferred when the transaction rolled back.
+  ///
+  /// Implemented by schedulerdb::DeadMountArchiveRescue, one method per phase.
   RunOutcome rescueOrphanedArchiveJobs(const std::vector<uint64_t>& deadMountIds,
                                        const std::vector<OrphanedArchiveJobIdentity>& candidates,
                                        const std::set<uint64_t>& confirmedJobIds,

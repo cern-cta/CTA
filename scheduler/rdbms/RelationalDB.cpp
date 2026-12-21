@@ -2604,19 +2604,20 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
   const bool isRepack =
     useCase == schedulerdb::QueueUseCase::RepackArchive || useCase == schedulerdb::QueueUseCase::RepackRetrieve;
   if (isArchive) {
-    // An archive job can be orphaned AFTER its tape write and catalogue update succeeded: only the
-    // scheduler bookkeeping write failed (even through retryWithBackoff()), the session ended, and
-    // the row is still at AJS_ToTransferFor*. Requeueing such a job writes the copy to tape again,
-    // the catalogue rejects the duplicate, and an archived file ends in ARCHIVE_FAILED_QUEUE. So
-    // reconcile against the catalogue first, with a batched lookup taken outside any scheduler row
-    // locks, and replay the completion transition for confirmed copies instead of requeueing them.
+    // An archive job can lose its mount after its tape write and its catalogue update succeed.
+    // Only the scheduler bookkeeping write failed, also through retryWithBackoff(), the session
+    // ended, and the row is at AJS_ToTransferFor*. A requeue of such a job writes the copy to tape
+    // a second time. The catalogue refuses the second copy, and an archived file ends in
+    // ARCHIVE_FAILED_QUEUE. The code therefore asks the catalogue first, with one batched lookup
+    // outside every scheduler row lock. For a confirmed copy it replays the completion, and does
+    // not requeue the job.
     std::vector<OrphanedArchiveJobIdentity> candidates;
     try {
       candidates = fetchOrphanedArchiveJobIdentities(deadMountIds, batchSize, isRepack, lc);
     } catch (exception::Exception& ex) {
-      // A failed read says nothing about whether jobs remain. Returning 0 here would let the
-      // caller retire the mount's heartbeat, the only record by which future sweeps find dead
-      // mounts, and strand the jobs for good. Defer instead.
+      // A failed read gives no information about the jobs. A return of 0 here lets the caller
+      // delete the heartbeat of the mount. That heartbeat is the only record that a later sweep uses
+      // to find a dead mount, and the jobs stay in the queue for ever. Defer instead.
       log::ScopedParamContainer(lc)
         .add(semconv::log::exceptionMessage, ex.getMessageValue())
         .log(log::ERROR,
@@ -2649,8 +2650,8 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       return outcome;
     }
     outcome = rescueOrphanedArchiveJobs(deadMountIds, candidates, confirmedJobIds, vidCorrections, isRepack, lc);
-    // The rescue acts on exactly the page fetched above, so a page that came back full is the
-    // backlog signal. Only this function knows the batch size, so the flag is set here.
+    // The rescue uses the page from the fetch above, so a full page means that more work waits.
+    // Only this function knows the batch size, so it sets the flag.
     outcome.moreToDo = outcome.selected == batchSize;
     return outcome;
   }
@@ -2742,9 +2743,10 @@ RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& dea
     WITH TMP_INACTIVE_MOUNT_IDS(MOUNT_ID) AS (
       SELECT unnest(ARRAY[
   )SQL";
-  // Repack jobs also carry the repack source VID (REPACK_REQUEST_TRACKING.VID) so reconciliation can
-  // tell a copy still on the source tape (replacement never written -> requeue) from one on this
-  // mount's destination tape (write committed -> replay completion). The user queue has no
+  // A repack job also carries the source VID of the repack, REPACK_REQUEST_TRACKING.VID. The
+  // reconciliation then separates two cases. A copy on the source tape means that no drive wrote
+  // the new copy, so the job returns to the queue. A copy on the destination tape of this mount
+  // means that the write committed, so the code replays the completion. The user queue has no
   // REPACK_REQUEST_ID.
   const std::string sourceVidSelect = isRepack ? "rr.VID AS SOURCE_VID" : "CAST(NULL AS VARCHAR(20)) AS SOURCE_VID";
   const std::string sourceVidJoin =
@@ -2793,11 +2795,13 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
     return confirmedJobIds;
   }
 
-  // One batched catalogue query, keyed on the immutable ARCHIVE_FILE_ID, not on DISK_FILE_ID: CTA
-  // can change a file's disk file id independently of its tape copies, so a copy that was actually
-  // written (archive file id and copy number unchanged) would vanish from a disk-file-id query and
-  // get requeued for a duplicate tape write the catalogue rejects. Archive files with no tape copies
-  // are simply absent from the result (never written -> requeue). Runs outside any scheduler lock.
+  // One batched catalogue query, on ARCHIVE_FILE_ID, which never changes. It does not use
+  // DISK_FILE_ID, because CTA can change the disk file id of a file and keep its tape copies.
+  // A copy that a drive wrote keeps its archive file id and copy number. A query on the disk
+  // file id would not find it. The job would return to the queue and write the copy a second
+  // time, and the catalogue would refuse that copy. An archive file with no tape copy is not
+  // in the result, so its job returns to the queue. This query runs outside every scheduler
+  // lock.
   std::set<uint64_t> archiveFileIds;
   for (const auto& c : candidates) {
     archiveFileIds.insert(c.archiveFileId);
@@ -2819,12 +2823,13 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
       if (static_cast<uint32_t>(tapeFile.copyNb) != candidate.copyNb) {
         continue;
       }
-      // COPY_NB is catalogued. A repack copy still on the source tape means the replacement write
-      // never committed, so it requeues and is not confirmed. Any other tape means copy N is
-      // durably on tape -> confirm; if it is a tape other than the one this mount targeted, record
-      // the actual VID so the completion credits the real tape, not the never-written target. A user
-      // archive has no source tape and, by catalogue UNIQUE(ARCHIVE_FILE_ID, COPY_NB) plus
-      // reconcile-before-requeue, can only be catalogued on its own VID, so it always confirms.
+      // The catalogue holds COPY_NB. For repack, a copy on the source tape means that the
+      // replacement write never committed, so the job returns to the queue. Every other tape means
+      // that copy N is on tape, so the code confirms the job. For a tape other than the target of
+      // this mount, the code records the real VID, so that the completion counts the real tape. A
+      // user archive has no source tape. The catalogue holds UNIQUE(ARCHIVE_FILE_ID, COPY_NB), and
+      // the code reconciles before it requeues, so such a copy is only ever on its own VID and
+      // always confirms.
       if (!candidate.sourceVid.empty() && tapeFile.vid == candidate.sourceVid) {
         log::ScopedParamContainer(lc)
           .add("jobId", candidate.jobId)
@@ -2856,12 +2861,14 @@ std::set<uint64_t> RelationalDB::lookupCataloguedOrphanCopies(const std::vector<
     // archive file exists but COPY_NB absent -> the write never happened -> requeue.
   }
 
-  // Placement check, batched and diagnostic-only: a confirmed copy may sit on a tape whose pool
-  // differs from the job's stored destination pool (route edited between attempts, or the tape
-  // moved pools). Completing in place is a recovery policy, not a necessity: the catalogue can replace
-  // a copy (recycle log + delete in the replacement transaction), but relocating an already-durable
-  // copy would cost a second tape write and recycle a good one, so the mismatch is surfaced for
-  // the operator, never rewritten automatically. Guarded: a failure here must not defer the batch.
+  // A batched check on the placement, for information only. A confirmed copy sometimes sits on
+  // a tape whose pool is not the destination pool of the job. An operator can edit the route
+  // between
+  // two attempts, or move the tape to another pool. The completion in place is a policy, and
+  // not a need. The catalogue can replace a copy, with a recycle log and a delete in the
+  // replacement transaction. A move of a copy that is already on tape needs a second tape write
+  // and recycles a good copy. The code therefore logs the difference for the operator, and
+  // writes nothing. A failure here must not defer the batch.
   if (!confirmedCatalogueVids.empty()) {
     try {
       std::set<std::string, std::less<>> vids;

@@ -77,11 +77,12 @@ RunOutcome DeadMountArchiveRescue::run(log::LogContext& lc) {
 }
 
 void DeadMountArchiveRescue::partitionCandidates() {
-  // Partition in memory over exactly the candidates the catalogue was asked about (a fresh scan
-  // could requeue an unchecked copy); every candidate is either confirmed or requeued, never left
-  // for an operator. The catalogue verdict can be stale by lock time, so the buckets are built
-  // only from rows that REVALIDATE under the lock (docs: pgsched garbage-collection.md,
-  // catalogue reconciliation).
+  // Sort the candidates in memory, and use only the candidates that went to the catalogue. A
+  // new scan here could requeue a copy that the catalogue never saw. Every candidate ends in
+  // one of the two groups, and none waits for an operator. The answer of the catalogue is
+  // sometimes out of date at lock time. Each group therefore takes only the rows that the code
+  // checks again under the lock (docs: pgsched garbage-collection.md, catalogue
+  // reconciliation).
   for (const auto& candidate : m_candidates) {
     if (m_confirmedJobIds.count(candidate.jobId) != 0) {
       m_confirmedJobVids.emplace_back(candidate.jobId, candidate.vid);
@@ -100,11 +101,11 @@ void DeadMountArchiveRescue::partitionCandidates() {
 }
 
 void DeadMountArchiveRescue::preLockTouchedGroups(Transaction& txn) {
-  // Pre-lock every affected group's rows in the canonical order before touching either bucket.
-  // Otherwise the requeue bucket could lock a higher-id sibling first, then the replay's group
-  // lock would ask for a lower-id sibling, the reverse of the order a concurrent live settlement
-  // uses, deadlocking (AB-BA). Taken in the established order, the later per-row requeue and the
-  // replay's own group locks are re-entrant, and no settler can interleave in reverse.
+  // Lock the rows of every group in the canonical order, before any write to the two groups.
+  // Without that lock, the requeue group can take a sibling with a higher id first. The replay
+  // then asks for a sibling with a lower id. A live settlement uses the opposite order, and the
+  // two deadlock. With the canonical order, the later requeue of each row and the group locks
+  // of the replay take the same rows again at no cost. No settlement comes between them.
   if (!m_groupLockJobIds.empty()) {
     if (m_isRepack) {
       postgres::ArchiveJobQueueRow::lockOrphanRepackGroupsForRescue(txn, m_groupLockJobIds);
@@ -115,11 +116,11 @@ void DeadMountArchiveRescue::preLockTouchedGroups(Transaction& txn) {
 }
 
 void DeadMountArchiveRescue::revalidateConfirmedUnderLock(Transaction& txn) {
-  // Revalidate the confirmed jobs UNDER the lock before any correction or replay (see the note
-  // above the confirmedJobVids build): only rows still owned by a dead mount, still at the transfer
-  // status, still not reporting, and still on their original VID are the SAME attempt we
-  // reconciled; anything else is a live new attempt and is left for a later pass. SKIP LOCKED drops
-  // a row held elsewhere.
+  // Check the confirmed jobs again under the lock, before any correction or replay. See the
+  // note above the build of confirmedJobVids. A row is the same attempt under four conditions.
+  // A dead mount owns it, its status is the transfer status, IS_REPORTING is false, and its VID
+  // has not changed. Every other row is a new attempt, and waits for a later pass. SKIP LOCKED
+  // leaves out a row that another session holds.
   if (!m_confirmedJobVids.empty()) {
     std::string sql = "SELECT a.JOB_ID FROM " + m_queueTypePrefix + "ACTIVE_QUEUE a JOIN (VALUES ";
     for (size_t i = 0; i < m_confirmedJobVids.size(); ++i) {
@@ -164,9 +165,9 @@ void DeadMountArchiveRescue::buildConfirmedBuckets() {
 }
 
 void DeadMountArchiveRescue::applyVidCorrections(Transaction& txn) {
-  // Correct the VID of any revalidated copy found catalogued on a tape OTHER than the one it
-  // targeted, before the completion replay settles it: the success sweep groups archived counts and
-  // bytes by the row's VID, so without this it would credit a tape that never received the copy.
+  // Write the correct VID on a checked copy that the catalogue holds on another tape, before
+  // the replay settles it. The success sweep groups the archived counts and bytes by the VID of
+  // the row. Without this correction it counts a tape that never received the copy.
   std::vector<std::pair<uint64_t, std::string>> vidFixes;
   for (const auto& [jobId, vid] : m_vidCorrections) {
     if (m_revalidatedConfirmed.count(jobId) != 0) {
@@ -198,9 +199,10 @@ void DeadMountArchiveRescue::applyVidCorrections(Transaction& txn) {
 }
 
 uint64_t DeadMountArchiveRescue::requeueUnconfirmed(Transaction& txn) {
-  // Requeue bucket: re-select BY ID, revalidating mount, status and IS_REPORTING under
-  // FOR UPDATE SKIP LOCKED: a row that moved on or is held elsewhere simply drops out and is
-  // examined again on a later pass, never requeued unchecked.
+  // The requeue group selects the rows by id again, and checks the mount, the status and
+  // IS_REPORTING under FOR UPDATE SKIP LOCKED. A row that changed, or that another session
+  // holds, leaves the group. A later pass reads it again, and no row returns to the queue
+  // without a check.
   uint64_t nrequeued = 0;
   if (!m_requeueCandidateIdList.empty()) {
     std::string sql = R"SQL(
@@ -238,11 +240,11 @@ uint64_t DeadMountArchiveRescue::requeueUnconfirmed(Transaction& txn) {
 }
 
 uint64_t DeadMountArchiveRescue::replayCompletions(Transaction& txn) {
-  // Completion replays. Single-copy is a guarded in-place flip (mount + status revalidated in
-  // the statement itself); multi-copy and repack go through the settlement functions, whose group
-  // locks were already taken above in the canonical order, re-entrant here, so their monotonic
-  // guards make a replay of an already-settled group a no-op, and a row that moved on no longer
-  // matches.
+  // The completion replays. A single-copy job changes in place, and the statement checks the
+  // mount and the status itself. A multi-copy job and a repack job go through the settlement
+  // functions. The locks of their groups are already taken above, in the canonical order, so
+  // these calls take them again at no cost. The guards in those functions make a replay of a
+  // settled group do nothing, and a row that changed no longer matches.
   uint64_t ncompleted = 0;
   if (!m_confirmedSingleCopyIdList.empty()) {
     std::string sql = R"SQL(

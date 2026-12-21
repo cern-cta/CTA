@@ -994,18 +994,16 @@ VALUES )SQL";
    */
   static uint64_t updateMultiCopyJobSuccess(Transaction& txn, const std::vector<std::string>& jobIDs);
 
-  /**
-   * Row-lock, in the canonical order, every row of every multi-copy group that any of the given
-   * JOB_IDs belongs to. The dead-mount rescue calls this before it touches either its requeue or
-   * its completion-replay bucket, so a requeued sibling and a replayed sibling of one group are
-   * never locked in the reverse of the order a concurrent live settlement uses, which would
-   * deadlock. The group key is ARCHIVE_REQUEST_ID for user multi-copy and
-   * (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) for repack, mirroring lockArchiveRequestGroupRows() and
-   * lockRepackGroupRows() exactly.
-   *
-   * @param txn      Transaction to use, which holds the locks until commit or abort
-   * @param jobIDs   JOB_IDs, as decimal strings, of the multi-copy candidates to pre-lock
-   */
+  /// Locks, in the canonical order, every row of every multi-copy group of the given JOB_IDs.
+  /// The dead-mount rescue calls this before it writes to its requeue group or to its
+  /// completion group. A requeued sibling and a replayed sibling of one group then never take
+  /// their locks in the opposite order to a live settlement, which would deadlock. The key of a
+  /// group is ARCHIVE_REQUEST_ID for a user multi-copy request, and (REPACK_REQUEST_ID,
+  /// ARCHIVE_FILE_ID) for repack. These are the keys of lockArchiveRequestGroupRows() and
+  /// lockRepackGroupRows().
+  ///
+  /// @param txn      Transaction to use, which holds the locks until commit or abort
+  /// @param jobIDs   JOB_IDs, as decimal strings, of the multi-copy candidates to pre-lock
   static void lockOrphanArchiveGroupsForRescue(Transaction& txn, const std::vector<std::string>& jobIDs);
 
   /// The repack counterpart of lockOrphanArchiveGroupsForRescue().
