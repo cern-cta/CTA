@@ -15,10 +15,6 @@ The catalogued copy used by the reconciliation tests is a REAL file archived thr
 
 These tests need the cleanup routines to run on a fast cadence - see the test-dead-mount-gc CI
 job, which deploys them with second-scale sleepIntervalSecs/ageForCollectionSecs.
-
-The seeded rows use mount ids of the form 9876500NN and archive file ids of the form 42000990NN.
-Both are arbitrary. They are far outside the range a CI instance reaches, and each test uses its
-own, so two tests never share a heartbeat row or a file id.
 """
 
 import json
@@ -129,6 +125,8 @@ def test_dead_mount_archive_job_with_catalogued_copy_is_completed_not_rewritten(
     empty_tape_pool: str,
 ) -> None:
     """A catalogued copy must have its completion replayed, never be requeued for a second write."""
+    # Mount ids 9876500NN and seeded archive file ids 42000990NN: arbitrary, far above what a CI
+    # instance reaches, and one per test, so two tests never share a heartbeat row or a file id.
     mount_id = 987650001
     job_id = seed_archive_active_job(
         scheduler_postgres,

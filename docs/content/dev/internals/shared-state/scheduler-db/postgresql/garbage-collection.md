@@ -49,12 +49,12 @@ The steps:
 - **Lookup** makes one `getArchiveFileByIds()` query for the whole batch, outside every
 scheduler row lock. The write never committed in two cases: the catalogue holds no such copy
 number, or it holds a repack copy on the repack **source** tape only. Every other tape
-confirms the copy.
+confirms the copy, and the lookup keeps that tape with the job for the two steps below.
 - **Requeue** restores the job to the pending queue with `MOUNT_ID` cleared: a fresh transfer, as before.
 - **Replay** writes the transition of the dead session, through the settlement functions a live
-session uses: the status change to `AJS_ToReportToUserForSuccess`,
-`updateMultiCopyJobSuccess()` or `updateRepackJobSuccess()`. Their updates only move a status
-forward, so a replay of a settled group does nothing.
+  session uses: the status change to `AJS_ToReportToUserForSuccess`,
+  `updateMultiCopyJobSuccess()` or `updateRepackJobSuccess()`. Their updates only move a status
+  forward, so a replay of a settled group does nothing.
 
 Every orphan returns to the queue or completes, so no job stays in the active table and no
 result waits for an operator. The defer in the diagram is a retry of the whole batch, after a
@@ -64,15 +64,15 @@ stays, and the next pass finds the batch again.
 Three rules keep this reconciliation correct:
 
 - **The key is `ARCHIVE_FILE_ID`**, which never changes, and not the `DISK_FILE_ID` of the row.
-CTA can change a disk file id and keep the tape copies. A query on that id reports a written
-copy as lost, and the job then writes it a second time.
+  CTA can change a disk file id and keep the tape copies. A query on that id reports a written
+  copy as lost, and the job then writes it a second time.
 - **The `VID` of the row changes** when the catalogue holds the copy on another tape than the
-target. The success sweep then counts the tape that holds the copy.
+  target. The success sweep then counts the tape that holds the copy.
 - **The copy stays on its tape.** The catalogued tape can belong to another pool than the
-destination of the job, after an edit of a route or a move of a tape. A second write for a
-copy that is already on tape costs a mount, and recycles a good copy. The recovery therefore
-logs each difference, and the operator decides. Repack moves the copies off the source tape.
-It does not promise a pool for each copy.
+  destination of the job, after an edit of a route or a move of a tape. A second write for a
+  copy that is already on tape costs a mount, and recycles a good copy. The recovery therefore
+  logs each difference, and the operator decides. Repack moves the copies off the source tape.
+  It does not promise a pool for each copy.
 
 One recovery transaction can write two siblings of a group, one in each bucket. It therefore
 locks every group first, in the canonical `(request id, JOB_ID)` order that the settlement

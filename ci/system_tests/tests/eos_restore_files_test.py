@@ -23,6 +23,7 @@ import pytest
 
 from system_tests.helpers.hosts import CtaAdminApiHost, CtaCliHost, EosClientHost, EosMgmHost
 from system_tests.helpers.hosts.disk.eos_constants import EOS_GRPC_PORT
+from system_tests.helpers.utils import lookup_tape_files
 from system_tests.helpers.utils.timeout import Timeout
 
 # The namespace keytab maps the gRPC key to this EOS user, which must be allowed to
@@ -170,14 +171,9 @@ def _archive_and_delete(
     finally:
         eos_client.exec(f"rm -f {source_path}", throw_on_failure=False)
 
-    file_info = json.loads(eos_client.file_info(disk_instance_name, file_path, json_output=True))
-    disk_file_id = str(int(file_info["fxid"], 16))
-    tape_files = json.loads(
-        cta_cli.exec_with_output(
-            f"cta-admin --json tf ls --fxid {file_info['fxid']} -i {shlex.quote(disk_instance_name)}"
-        )
-    )
-    assert len(tape_files) == copies, f"Expected {copies} tape file(s) for {file_path}, got {len(tape_files)}"
+    lookup = lookup_tape_files(eos_client, cta_cli, disk_instance_name, file_path, expected_copies=copies)
+    disk_file_id = lookup.disk_file_id
+    tape_files = lookup.tape_files
 
     eos_client.delete_file(disk_instance_name, file_path)
 

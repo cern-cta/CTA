@@ -14,6 +14,7 @@ import pytest
 
 from system_tests.helpers.error_expectations import ErrorExpectations
 from system_tests.helpers.hosts import CtaCliHost, CtaRmcdHost, CtaTapedHost, EosClientHost
+from system_tests.helpers.utils import lookup_tape_files
 
 # =========================================================================
 #  Helpers
@@ -93,15 +94,8 @@ def find_tape_files(
 ) -> list[dict[str, Any]]:
     tape_files = []
     for archived_file in archived_files:
-        # Resolve the EOS fxid before looking up its corresponding tape file
-        file_info = json.loads(eos_client.file_info(disk_instance_name, archived_file.path, json_output=True))
-        result = json.loads(
-            cta_cli.exec_with_output(
-                f"cta-admin --json tf ls --fxid {file_info['fxid']} -i {shlex.quote(disk_instance_name)}"
-            )
-        )
-        assert len(result) == 1
-        tape_files.append(result[0]["tf"])
+        lookup = lookup_tape_files(eos_client, cta_cli, disk_instance_name, archived_file.path, expected_copies=1)
+        tape_files.append(lookup.tape_files[0]["tf"])
     return tape_files
 
 
