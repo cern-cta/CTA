@@ -82,6 +82,7 @@ Follow the relevant [coding conventions](docs/content/dev/guides/conventions/cod
 For C++ changes, apply `clang-format` and run `clang-format --dry-run -Werror <files...>` before finishing; the tool is available in the build container.
 Formatting rules are defined by `.clang-format`.
 For Python and Rust changes, follow the [Python](docs/content/dev/guides/conventions/coding/python.md) and [Rust](docs/content/dev/guides/conventions/coding/rust.md) validation guidance.
+For GitLab CI changes, follow [GitLab CI Conventions](docs/content/dev/guides/conventions/gitlab.md).
 Consult [.gitlab/ci/lint.gitlab-ci.yml](.gitlab/ci/lint.gitlab-ci.yml) for the current CI checks and their environments.
 
 ### Verifying Helm charts (`ci/orchestration/helm/`)

@@ -156,6 +156,7 @@ publish-images-private:
       optional: true # Present on tags; branch publication does not publish RPMs.
     - job: check-image-sizes
       artifacts: false
+      optional: true # Sanitizer builds skip the size check.
     - job: build-cta-images
       artifacts: false
       parallel:
@@ -184,6 +185,7 @@ publish-images-public:
       artifacts: true
     - job: check-image-sizes
       artifacts: false
+      optional: true # Sanitizer builds skip the size check.
     - job: build-cta-images
       artifacts: false
       parallel:

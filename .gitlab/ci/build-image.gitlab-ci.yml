@@ -264,6 +264,7 @@ check-image-sizes:
       optional: true
   rules:
     - !reference [.rules, skip-cta-build]
+    - !reference [.rules, skip-with-sanitizers]
     - when: on_success
   image: $IMAGE_PYTHON
   variables:

@@ -61,6 +61,9 @@ report-pipeline:
 #  Release reports
 # =========================================================================
 
+# Regression pipelines include this file but omit release.gitlab-ci.yml.
+# Without optional needs, GitLab rejects the pipeline because publish-rpms-internal is missing,
+# even though report-release only runs on release tags.
 .release-report:
   allow_failure: true
   stage: report
@@ -79,6 +82,7 @@ report-release:
   needs:
     - job: $[[ matrix.REPORT_JOB ]]
       artifacts: false
+      optional: true
   parallel:
     matrix:
       - REPORT_JOB: ["publish-rpms-internal"]
@@ -97,6 +101,7 @@ report-release-stable:
   needs:
     - job: $[[ matrix.REPORT_JOB ]]
       artifacts: false
+      optional: true
   rules:
     - !reference [.rules, skip-prereleases]
     - !reference [.rules, always-on-release-tag]
@@ -112,6 +117,7 @@ report-images-private:
   needs:
     - job: publish-images-private
       artifacts: false
+      optional: true
       parallel:
         matrix:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]
@@ -125,6 +131,7 @@ report-images-public:
   needs:
     - job: publish-images-public
       artifacts: false
+      optional: true
       parallel:
         matrix:
           - TARGET_NAME: ["$[[ matrix.TARGET_NAME ]]"]

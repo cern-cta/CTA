@@ -35,7 +35,8 @@ def test_gate_covers_production_matrix_and_publication() -> None:
     )
     _, jobs = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     for name in ("publish-images-private", "publish-images-public"):
-        assert "check-image-sizes" in {item["job"] for item in jobs[name]["needs"] if not item.get("optional")}
+        needs = {item["job"]: item for item in jobs[name]["needs"]}
+        assert needs["check-image-sizes"]["optional"] is True
 
 
 @pytest.fixture

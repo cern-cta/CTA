@@ -132,9 +132,12 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
     _, release = yaml.load_all((ci / "release.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
     jobs = []
     for name in ("report-release", "report-release-stable"):
-        assert reports[name]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False}]
+        assert reports[name]["needs"] == [{"job": "$[[ matrix.REPORT_JOB ]]", "artifacts": False, "optional": True}]
         jobs.extend(job for row in reports[name]["parallel"]["matrix"] for job in row["REPORT_JOB"])
     assert len(jobs) == len(set(jobs))
+    # Optional needs would otherwise hide a renamed publisher.
+    _, system_tests = yaml.load_all((ci / "system-test.gitlab-ci.yml").read_text(), Loader=GitLabLoader)
+    assert set(jobs) <= release.keys() | system_tests.keys()
 
     # Each reporter must wait for the exact publisher instance it queries through the API.
     for destination in ("private", "public"):
@@ -145,6 +148,7 @@ def test_reporters_depend_on_individual_jobs_including_every_image_instance() ->
             {
                 "job": publisher,
                 "artifacts": False,
+                "optional": True,
                 "parallel": {"matrix": [{"TARGET_NAME": ["$[[ matrix.TARGET_NAME ]]"]}]},
             }
         ]
