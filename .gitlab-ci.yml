@@ -447,7 +447,6 @@ include:
   - local: .gitlab/ci/sbom.gitlab-ci.yml
     rules:
       - *default-pipeline
-  # GitLab validates reporter dependencies even when tag rules exclude the jobs.
   - local: .gitlab/ci/release.gitlab-ci.yml
     rules: &release-and-report
       - *skip-merge-train
@@ -466,6 +465,9 @@ include:
       - if: *maintenance-pipeline
     inputs:
       pipeline-type: $[[ inputs.pipeline-type ]]
+  # Reporting has various dependencies on the release stage
+  # To prevent breaking the pipeline, always ensure we include both files
+  # Exclusions happen at the job level instead of stage level
   - local: .gitlab/ci/report.gitlab-ci.yml
     rules: *release-and-report
   - local: .gitlab/ci/.post.gitlab-ci.yml
