@@ -147,3 +147,10 @@ args:
 {{- toYaml . -}}
 {{- end -}}
 {{- end -}}
+
+{{- define "cta.extraInitContainers" -}}
+{{- with concat .root.Values.extraInitContainers .values.extraInitContainers }}
+initContainers:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
