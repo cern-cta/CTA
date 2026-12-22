@@ -269,19 +269,17 @@ SIM_LIB_1/
 ## Persistence
 
 Each drive holds the entire contents of its loaded tape in memory.
-Allow enough memory for all tapes that the drives on a host can load at the same time.
+Allow enough memory for all tapes loaded on the host and enough disk space for one temporary cartridge copy per drive.
 
-By default, the drive saves pending changes to the `.tape` file on each tape flush and on unload.
-Set `save_tape_on_flush = false` for a media type to save changes only on unload.
-The stress and scale tests use this setting to avoid rewriting the entire tape on each flush.
+By default, the drive saves pending changes on each flush and on unload.
+CTA records the tape copies in the catalogue after the flush succeeds.
+If the tape daemon stops before completing a batch, the drive ignores that batch on the next load.
+CTA has not yet recorded those copies, and files from earlier successful flushes remain readable.
 
-With this setting, `flush()` returns successfully without saving the changes to disk.
-CTA can then record files in the catalogue while their contents are still only in memory.
-If the tape daemon exits unexpectedly before unload, the drive loses those files and recalls from that tape fail.
-Set `save_tape_on_flush = true` for tests that simulate unexpected termination of the tape daemon.
-
-Each save writes the full cartridge to a temporary file and renames it over the previous file.
-Allow enough free disk space for one temporary copy per drive that can save concurrently.
+The stress and scale tests set `save_tape_on_flush = false` to save changes only on unload.
+With this setting, a flush succeeds while the new files are still only in memory.
+If the tape daemon stops before unload, the catalogue can refer to missing tape copies and recalls from those copies fail.
+Keep `save_tape_on_flush = true` for tests that simulate unexpected termination of the tape daemon.
 
 ## Interrupted moves
 

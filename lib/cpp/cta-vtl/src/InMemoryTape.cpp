@@ -8,7 +8,9 @@
 #include "common/exception/Errnum.hpp"
 #include "common/exception/Exception.hpp"
 
+#include <algorithm>
 #include <sstream>
+#include <utility>
 
 namespace cta::vtl {
 
@@ -23,6 +25,7 @@ uint64_t InMemoryTape::getRemainingSpace(uint32_t pos) const {
 
 void InMemoryTape::loadBlocks(std::vector<Block> blocks) {
   m_blocks = std::move(blocks);
+  markClean();
   rewind();
 }
 
@@ -71,11 +74,17 @@ void InMemoryTape::spaceFileMarksForward(size_t count) {
   m_currentPosition = position;
 }
 
+void InMemoryTape::resizeForWrite(size_t count) {
+  // A write replaces everything from the current position to the end of the tape.
+  m_blocks.resize(m_currentPosition + count);
+  m_firstModifiedBlock = std::min<size_t>(m_firstModifiedBlock, m_currentPosition);
+}
+
 void InMemoryTape::writeFileMarks(size_t count) {
   if (count == 0) {
     return;
   }
-  m_blocks.resize(m_currentPosition + count);
+  resizeForWrite(count);
   for (size_t i = 0; i < count; ++i) {
     m_blocks.at(m_currentPosition).data.clear();
     m_blocks.at(m_currentPosition).remainingSpaceAfter = getRemainingSpace(m_currentPosition);
@@ -84,13 +93,15 @@ void InMemoryTape::writeFileMarks(size_t count) {
 }
 
 void InMemoryTape::writeBlock(const void* data, size_t count) {
-  if (count > getRemainingSpace(m_currentPosition)) {
+  const auto remaining = getRemainingSpace(m_currentPosition);
+  if (count > remaining) {
     throw cta::exception::Errnum(ENOSPC, "Error in cta::vtl::InMemoryTape::writeBlock");
   }
-  const uint64_t remainingSpaceAfterBlock = getRemainingSpace(m_currentPosition) - count;
-  m_blocks.resize(m_currentPosition + 1);
-  m_blocks.at(m_currentPosition).data.assign(static_cast<const char*>(data), count);
-  m_blocks.at(m_currentPosition).remainingSpaceAfter = remainingSpaceAfterBlock;
+
+  // Copy the payload before resizing so a failed allocation leaves the tape intact.
+  Block block {.data = std::string(static_cast<const char*>(data), count), .remainingSpaceAfter = remaining - count};
+  resizeForWrite(1);
+  m_blocks.at(m_currentPosition) = std::move(block);
   m_currentPosition++;
 }
 
@@ -141,15 +152,15 @@ void InMemoryTape::readFileMark(const std::string& context) {
   m_currentPosition++;
 }
 
-bool InMemoryTape::isAtBOT() {
+bool InMemoryTape::isAtBOT() const {
   return m_currentPosition == 0;
 }
 
-bool InMemoryTape::isAtEOD() {
+bool InMemoryTape::isAtEOD() const {
   return m_currentPosition == m_blocks.size();
 }
 
-bool InMemoryTape::isTapeBlank() {
+bool InMemoryTape::isTapeBlank() const {
   return m_blocks.empty();
 }
 

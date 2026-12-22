@@ -7,6 +7,7 @@
 
 #include "common/exception/Exception.hpp"
 #include "vtl/InMemoryTape.hpp"
+#include "vtl/TapePersistence.hpp"
 #include "vtl/VirtualLibraryConfig.hpp"
 #include "vtl/VirtualLibraryLayout.hpp"
 
@@ -75,7 +76,7 @@ public:
   /// Persist the mounted cartridge only when its media type enables save_tape_on_flush.
   void flush();
 
-  void writeFileMarks(size_t count);
+  void writeFileMarks(size_t count) { session().m_tape.writeFileMarks(count); }
 
   void readFileMark(const std::string& ctx) { session().m_tape.readFileMark(ctx); }
 
@@ -88,10 +89,14 @@ public:
 private:
   /// State owned by a drive's open cartridge session; filesystem markers describe physical state.
   struct VirtualTapeSession {
-    std::filesystem::path m_path;
+    VirtualTapeSession(const std::filesystem::path& path, const VirtualMediaTypeConfig& info)
+        : m_persistence(path),
+          m_tape(m_persistence.load(info.capacity_bytes)),
+          m_simulation(info.simulation) {}
+
+    TapePersistence m_persistence;
     InMemoryTape m_tape;
     VirtualMediaSimulationConfig m_simulation;
-    bool m_dirty = false;
     Transfers m_transfers {};
     // A default timestamp means no file header has been transferred in this session.
     std::chrono::steady_clock::time_point m_lastWriteTime {};
@@ -111,16 +116,6 @@ private:
 
   /// Sleep for the remaining file interval; idle time does not accumulate throttle debt.
   static void throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last);
-
-  // Magic word and format version written at the beginning of each .tape file.
-  static constexpr uint32_t k_magic = 0x43544150;  // 'CTAP'
-  static constexpr uint32_t k_version = 2;
-
-  // Save pending changes via an atomic tmp+rename; clear the dirty flag only after publication succeeds.
-  static void savePendingChanges(VirtualTapeSession& session);
-
-  // Prepare cartridge contents without modifying the active session; an empty file is a blank tape.
-  static InMemoryTape loadTape(const std::filesystem::path& tapePath, uint64_t capacity);
 
   // Load shared media-type definitions; throws if missing or invalid.
   void parseMediaTypes();

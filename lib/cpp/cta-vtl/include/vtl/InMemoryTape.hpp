@@ -44,19 +44,28 @@ public:
   void readFileMark(const std::string& context);
 
   // Tape state queries
-  bool isAtBOT();
-  bool isAtEOD();
-  bool isTapeBlank();
+  bool isAtBOT() const;
+  bool isAtEOD() const;
+  bool isTapeBlank() const;
 
-  // Persistence accessors.
+  // Block contents and modification tracking.
   const std::vector<Block>& blocks() const { return m_blocks; }
 
   void loadBlocks(std::vector<Block> blocks);
 
+  /// Return the first modified block index, or the block count if the tape is clean.
+  size_t firstModifiedBlock() const { return m_firstModifiedBlock; }
+
+  /// Mark the current contents as unmodified.
+  void markClean() { m_firstModifiedBlock = m_blocks.size(); }
+
 private:
   std::vector<Block> m_blocks;
+  size_t m_firstModifiedBlock = 0;
   uint32_t m_currentPosition = 0;
   uint64_t m_capacity;
+
+  void resizeForWrite(size_t count);
 
   uint64_t getRemainingSpace(uint32_t pos) const;
 };
