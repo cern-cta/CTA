@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Apply after virtual-tapes-stress-scale.yaml for the 10 M file workshop profile.
+virtualTapeLibrary:
+  mediaTypes:
+    SIM_TEST:
+      # The workshop rate: 100 drives x 50 Hz caps the aggregate ramp at 5 kHz, which the
+      # frontend and the EOS MGM absorbed in the measured run. The end to end rate is
+      # report bound anyway. Capacity stays at 200 000 files per tape: each drive's 10 M
+      # fair share is 100 000, so no tape fills.
+      maxWriteRateHz: 50
+      maxReadRateHz: 50

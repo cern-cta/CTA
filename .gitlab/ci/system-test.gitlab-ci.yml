@@ -532,6 +532,23 @@ stress-scale-test:
     STRESS_VIRTUAL_LIBRARY_VALUES: presets/infra/virtual-tapes-stress-scale.yaml
     STRESS_VIRTUAL_DRIVE_VALUES: presets/cta/tests/virtual-drives-scale.yaml
 
+# The 10 million file workshop profile: the scale test with the measured overlay settings.
+# 24 hours, because 10M files archive and retrieve at a report-bound 1 to 2 kHz end to end.
+stress-scale-10m-test:
+  extends: stress-scale-test
+  timeout: 24 hours
+  variables:
+    RUNNER_SCRIPT_TIMEOUT: 23h30m
+    NAMESPACE: stress-10m-${CI_JOB_ID}
+    STRESS_CTA_VALUES: >-
+      presets/cta/tests/stress-scale.yaml
+      presets/cta/tests/stress-scale-10m.yaml
+    STRESS_TEST_CONFIG: config/stress-scale-10m.toml
+    STRESS_VIRTUAL_LIBRARY_VALUES: >-
+      presets/infra/virtual-tapes-stress-scale.yaml
+      presets/infra/virtual-tapes-stress-scale-10m.yaml
+      presets/infra/catalogue-scale.yaml
+
 # Scale run with deliberate failures: tape overruns, injected drive faults and killed pods.
 # The final assertions query the scheduler queues, so the job only exists for pgsched. It
 # needs the virtual drives (the fault injection lives there); keep use_virtual_drives on.

@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The 10 M file scale profile from the workshop run
+# (experimental/1764-1775-fakedrive-pgsched-reports). Pass together with
+# presets/cta/tests/stress-scale-10m.yaml and the virtual-tapes-stress-scale-10m and
+# catalogue-scale infrastructure presets. Replaces config/stress-scale.toml, so the EOS WFE
+# pacing is restated here.
+
+# 200 x 50 000 = 10 M files, within the EOS-safe 50 000 files per directory.
+num_dirs          = 200
+num_files_per_dir = 50000
+
+# Phase boundaries can be quiet for one full mount-delay window (up to 90 s): give the
+# no-progress abort 120 s instead of the default 30 s.
+max_no_progress_intervals = 12
+
+# Process larger workflow batches less often; same values as config/stress-scale.toml.
+eos_wfe_ntx           = 100000
+eos_wfe_interval_secs = 15
+
+[prequeue]
+
+  # The workshop numbers: queue 90% of the files before the drives come up, so every drive
+  # has a deep backlog from its first mount. The timeout is that threshold at the observed
+  # 1 kHz EOS queueing rate with a 1.2 margin.
+  enabled                      = true
+  num_files_to_put_drives_up   = 9000000
+  timeout_to_put_drives_up_sec = 10800
+  check_interval_sec           = 120

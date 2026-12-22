@@ -65,6 +65,10 @@ spec:
       containers:
         - name: postgres
           image: {{ $.Values.postgres.image | quote }}
+          {{- with $db.maxConnections }}
+          # The image default of 100 is too small when every taped pod holds a connection.
+          args: ["-c", "max_connections={{ . }}"]
+          {{- end }}
           securityContext:
             allowPrivilegeEscalation: false
           ports:

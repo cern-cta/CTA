@@ -39,6 +39,13 @@ Workload parameters live under `ci/system_tests/config/`. `test_params.toml` def
 
 Use the configuration and `ci/system_tests/tests/stress_test.py` from the tested revision for exact values. These settings influence performance but do not establish a guaranteed processing rate.
 
+## Scale profiles
+
+The manual `stress-scale-test` job runs 2 million files on 100 virtual drives in 4 libraries by default.
+The manual `stress-scale-10m-test` job runs the 10 million file profile of the workshop runs, with a 24 hour budget.
+Its overlays also stack onto `stress-scale-test` through the `STRESS_TEST_CONFIG`, `STRESS_CTA_VALUES` and `STRESS_VIRTUAL_LIBRARY_VALUES` variables.
+The preset comments give the reasoning for each setting, including the catalogue connection budget at 100 drives.
+
 ## Failure-scenario run
 
 The manual `stress-scale-fail-test` job repeats the scale workload on the PostgreSQL scheduler with deliberate failures: tapes that overrun during a fetch, drive faults injected for a fraction of the files, and a tape daemon and a disk-report pod killed mid-run. Every failure class is individually recoverable, so the test tolerates zero missing files and asserts that the scheduler queues drain completely. See the docstring of `ci/system_tests/tests/stress_scale_fail_test.py` for the reasoning and `presets/infra/virtual-tapes-stress-scale-fail.yaml` for the injection settings.

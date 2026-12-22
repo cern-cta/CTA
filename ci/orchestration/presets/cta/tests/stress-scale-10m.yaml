@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Apply after stress-scale.yaml for the 10 M file workshop profile
+# (pair with config/stress-scale-10m.toml and the 10m infrastructure preset).
+taped:
+  config:
+    transfers:
+      # The workshop's final batch shape. One fetch bounds the heartbeat gap that
+      # userActiveQueueCleanup.ageForCollectionSecs must clear, for BOTH mount types, so the
+      # archive and retrieve fetch values stay identical: 4000 files at 50 Hz is an 80 s gap
+      # against the 900 s age. One archive flush is one XRootD report call; 8000 bounds the
+      # per-job fallback when that one call fails. Retrieval has no flush.
+      archive:
+        fetchMaxFiles: 4000
+        flushMaxFiles: 8000
+      retrieve:
+        fetchMaxFiles: 4000
+
+maintd:
+  routines:
+    # The workshop cleanup cadence: the age clears the 80 s healthy fetch gap with a wide
+    # margin, and the batch bounds one cleanup transaction.
+    userActiveQueueCleanup: &tenMCleanup
+      config:
+        sleepIntervalSecs: 10
+        batchSize: 12000
+        ageForCollectionSecs: 900
+    userPendingQueueCleanup: *tenMCleanup

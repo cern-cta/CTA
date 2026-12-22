@@ -425,6 +425,11 @@
           "$ref": "#/definitions/stringMap",
           "description":
             "Additional Secret files rendered with .connection.host, database, username, password and uri. Generated PostgreSQL credential keys cannot be overridden."
+        },
+        "maxConnections": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Overrides the server max_connections (image default 100)."
         }
       },
       "additionalProperties": false

@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# At 100 drives the in-namespace catalogue needs more than the image default of 100
+# connections: taped holds 1 per pod (hardcoded, see taped/TapedApp.cpp), maintd 1 per
+# routine pod and the admin and workflow APIs 5 each, about 117 in total. 200 leaves room
+# for tools pods and replica changes.
+postgres:
+  instances:
+    ci-catalogue-db:
+      maxConnections: 200
