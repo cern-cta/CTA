@@ -89,7 +89,7 @@ virtualTapeLibrary:
       maxWriteRateHz: 0
       maxReadRateHz: 0
       # Also save on flush; tapes always save on unload.
-      persistOnFlush: true
+      saveTapeOnFlush: true
 
   # Logical names are preserved; PVC/Job names use lowercase with underscores replaced by hyphens.
   # Each library gets a PVC, a library.toml and blank cartridge files.

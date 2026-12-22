@@ -22,7 +22,7 @@ protected:
   struct SimulationSettings {
     uint32_t maxWriteRateHz = 0;
     uint32_t maxReadRateHz = 0;
-    bool persistOnFlush = true;
+    bool saveTapeOnFlush = true;
   };
 
   void writeConfiguration(uint64_t capacityBytes, const SimulationSettings& settings) {
@@ -38,7 +38,7 @@ protected:
           << "[media_types.simulation]\n"
           << "max_write_rate_hz = " << settings.maxWriteRateHz << "\n"
           << "max_read_rate_hz = " << settings.maxReadRateHz << "\n"
-          << "persist_on_flush = " << (settings.persistOnFlush ? "true" : "false") << "\n";
+          << "save_tape_on_flush = " << (settings.saveTapeOnFlush ? "true" : "false") << "\n";
   }
 
   TempFile m_tempFile;

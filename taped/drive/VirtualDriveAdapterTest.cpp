@@ -49,7 +49,7 @@ TEST_F(VirtualDriveAdapterTest, FactoryCanSkipMountDelayAndRecoverInterruptedTra
   const cta::common::dataStructures::DriveInfo driveInfo(m_drive,
                                                          "localhost",
                                                          m_lib,
-                                                         "virtual:" + m_baseDir.string(),
+                                                         "virtual://" + m_baseDir.string(),
                                                          "smc0");
   auto changer =
     cta::mediachanger::createMediaChanger(driveInfo, "localhost", 0, 1, 1, log, /*simulateMountDelay=*/false);

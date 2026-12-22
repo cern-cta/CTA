@@ -13,8 +13,8 @@ namespace cta::common::dataStructures {
 std::string DriveInfo::virtualBaseDirectory() const {
   const auto path = virtualPath(devFilename);
   if (!path || !path->starts_with('/')) {
-    throw cta::exception::UserError("Expected an absolute virtual library path such as virtual:/var/lib/cta/vtl, got '"
-                                    + devFilename + "'");
+    throw cta::exception::UserError(
+      "Expected an absolute virtual library path such as virtual:///var/lib/cta/vtl, got '" + devFilename + "'");
   }
   return std::string(*path);
 }

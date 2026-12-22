@@ -118,7 +118,7 @@ TEST_F(VirtualDriveTest, RejectsBlockSizeBeyondCartridgeFileBeforeAllocating) {
 }
 
 TEST_F(VirtualDriveTest, FlushDefersPersistenceUntilUnloadWhenDisabled) {
-  writeConfiguration(k_defaultCapacity, {.persistOnFlush = false});
+  writeConfiguration(k_defaultCapacity, {.saveTapeOnFlush = false});
   const std::string vid = "ST0003";
   mountBlankTape(vid);  // on-disk file starts empty (blank tape)
 
@@ -134,8 +134,8 @@ TEST_F(VirtualDriveTest, FlushDefersPersistenceUntilUnloadWhenDisabled) {
   EXPECT_GT(fs::file_size(path), 0u);
 }
 
-TEST_F(VirtualDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
-  writeConfiguration(k_defaultCapacity, {.persistOnFlush = true});
+TEST_F(VirtualDriveTest, FlushSavesTapeWhenEnabled) {
+  writeConfiguration(k_defaultCapacity, {.saveTapeOnFlush = true});
   const std::string vid = "ST0004";
   mountBlankTape(vid);
 
@@ -160,7 +160,7 @@ TEST_F(VirtualDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
 }
 
 TEST_F(VirtualDriveTest, FileMarkWritesPersistAfterSuccessfulFlush) {
-  writeConfiguration(k_defaultCapacity, {.persistOnFlush = true});
+  writeConfiguration(k_defaultCapacity, {.saveTapeOnFlush = true});
   const std::string vid = "ST0004";
   mountBlankTape(vid);
 
@@ -215,7 +215,7 @@ TEST_F(VirtualDriveTest, MediaTypeConfigurationDefaults) {
   ASSERT_EQ(1, media.media_types.size());
   EXPECT_EQ(0, media.media_types[0].simulation.max_write_rate_hz);
   EXPECT_EQ(0, media.media_types[0].simulation.max_read_rate_hz);
-  EXPECT_TRUE(media.media_types[0].simulation.persist_on_flush);
+  EXPECT_TRUE(media.media_types[0].simulation.save_tape_on_flush);
 }
 
 TEST_F(VirtualDriveTest, DriveRejectsDuplicateMediaTypeNames) {

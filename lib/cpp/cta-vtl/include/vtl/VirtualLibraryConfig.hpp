@@ -19,7 +19,7 @@ namespace cta::vtl {
 struct VirtualMediaSimulationConfig {
   uint32_t max_write_rate_hz = 0;
   uint32_t max_read_rate_hz = 0;
-  bool persist_on_flush = true;
+  bool save_tape_on_flush = true;
 
   static constexpr std::size_t memberCount() { return 3; }
 };

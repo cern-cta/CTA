@@ -72,7 +72,7 @@ public:
 
   void spaceFileMarksForward(size_t count) { session().m_tape.spaceFileMarksForward(count); }
 
-  /// Persist the mounted cartridge only when its media type enables persist_on_flush.
+  /// Persist the mounted cartridge only when its media type enables save_tape_on_flush.
   void flush();
 
   void writeFileMarks(size_t count);

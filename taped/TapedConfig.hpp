@@ -86,7 +86,7 @@ struct DriveConfig final {
     } else if (const auto path = cta::common::dataStructures::DriveInfo::virtualPath(device);
                path && !path->starts_with('/')) {
       result.addError("device",
-                      "expected an absolute virtual library path such as virtual:/var/lib/cta/vtl, got '" + device
+                      "expected an absolute virtual library path such as virtual:///var/lib/cta/vtl, got '" + device
                         + "'");
     }
     if (control_path.empty()) {

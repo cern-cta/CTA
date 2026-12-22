@@ -7,7 +7,7 @@ virtualTapeLibrary:
   mediaTypes:
     SIM_TEST:
       # Save only on unload to avoid rewriting the entire tape on each flush.
-      persistOnFlush: false
+      saveTapeOnFlush: false
       capacityBytes: 29760080
       maxWriteRateHz: 1000
       maxReadRateHz: 1000

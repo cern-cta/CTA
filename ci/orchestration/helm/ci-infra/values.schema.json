@@ -213,7 +213,7 @@
               "maxReadRateHz": {
                 "$ref": "#/definitions/uint32"
               },
-              "persistOnFlush": {
+              "saveTapeOnFlush": {
                 "type": "boolean"
               }
             },

@@ -90,7 +90,7 @@ void VirtualDrive::unloadTape() {
 
 void VirtualDrive::flush(void) {
   auto& current = session();
-  if (current.m_simulation.persist_on_flush) {
+  if (current.m_simulation.save_tape_on_flush) {
     savePendingChanges(current);
   }
 }

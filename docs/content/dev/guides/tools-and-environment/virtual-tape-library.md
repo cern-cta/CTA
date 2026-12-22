@@ -90,7 +90,7 @@ max_write_rate_hz = 0
 # Maximum number of files per second to read. 0 means no read limit
 max_read_rate_hz = 0      
 # Save pending changes on each tape flush
-persist_on_flush = true   
+save_tape_on_flush = true
 ```
 
 ### Configure a library
@@ -126,14 +126,13 @@ done
 ### Configure drives
 
 Set `device` in both [tape daemon](../../../ops/deploy-and-configure/configuration/tape-daemon.md) configurations to the same library root.
-Use `virtual:` followed by an absolute local path.
-CTA also accepts `virtual:///var/lib/cta/vtl` for the same directory.
+Use `virtual://` followed by an absolute local path.
 Relative paths and hostnames are invalid.
 
 ```toml
 [drive]
 name = "drive1"
-device = "virtual:/var/lib/cta/vtl"
+device = "virtual:///var/lib/cta/vtl"
 logical_library_name = "SIM_LIB_1"
 control_path = "bogus"             # Unused for virtual libraries
 ```
@@ -275,13 +274,13 @@ Each drive holds the entire contents of its loaded tape in memory.
 Allow enough memory for all tapes that the drives on a host can load at the same time.
 
 By default, the drive saves pending changes to the `.tape` file on each tape flush and on unload.
-Set `persist_on_flush = false` for a media type to save changes only on unload.
+Set `save_tape_on_flush = false` for a media type to save changes only on unload.
 The stress and scale tests use this setting to avoid rewriting the entire tape on each flush.
 
 With this setting, `flush()` returns successfully without saving the changes to disk.
 CTA can then record files in the catalogue while their contents are still only in memory.
 If the tape daemon exits unexpectedly before unload, the drive loses those files and recalls from that tape fail.
-Set `persist_on_flush = true` for tests that simulate unexpected termination of the tape daemon.
+Set `save_tape_on_flush = true` for tests that simulate unexpected termination of the tape daemon.
 
 Each save writes the full cartridge to a temporary file and renames it over the previous file.
 Allow enough free disk space for one temporary copy per drive that can save concurrently.
