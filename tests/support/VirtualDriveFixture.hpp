@@ -8,6 +8,7 @@
 #include "tests/support/TempFile.hpp"
 #include "vtl/VirtualMediaChanger.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -28,8 +29,7 @@ protected:
     const auto confDir = m_baseDir / "config" / m_lib;
     fs::create_directories(confDir);
     std::ofstream f(confDir / "library.toml");
-    f << "[library]\n"
-      << "changer_timeout_ms = 0\n";
+    f << "[library]\n";
     std::ofstream media(m_baseDir / "config" / "media-types.toml");
     media << "[[media_types]]\n"
           << "name = \"SIM_TEST\"\n"
@@ -80,7 +80,7 @@ protected:
   }
 
   void remountTape(const std::string& vid) const {
-    cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+    cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
     changer.dismountTape(vid);
     changer.mountTape(vid);
   }

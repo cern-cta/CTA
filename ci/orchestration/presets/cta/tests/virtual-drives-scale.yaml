@@ -3,6 +3,9 @@
 
 # Pair with the infrastructure virtual-tapes-stress and virtual-tapes-stress-scale presets.
 taped:
+  config:
+    rmcd:
+      requestTimeoutSecs: 900
   virtualLibraries:
     - name: SIM_LIB_1
       replicas: 25

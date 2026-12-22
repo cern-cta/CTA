@@ -56,8 +56,8 @@ void recoverCartridge(const cta::vtl::VirtualLibraryLayout& layout) {
 /// Releases the robot when the guard goes out of scope.
 class ChangerGuard {
 public:
-  ChangerGuard(const cta::vtl::VirtualLibraryLayout& layout, uint32_t timeoutMs)
-      : ChangerGuard(layout.changerLockPath(), timeoutMs) {
+  ChangerGuard(const cta::vtl::VirtualLibraryLayout& layout, std::chrono::seconds timeout)
+      : ChangerGuard(layout.changerLockPath(), timeout) {
     // Delegate lock acquisition so the destructor runs even if cartridge recovery throws.
     recoverCartridge(layout);
   }
@@ -93,9 +93,9 @@ private:
 
   const std::filesystem::path m_lockPath;
 
-  ChangerGuard(std::filesystem::path lockPath, uint32_t timeoutMs) : m_lockPath(std::move(lockPath)) {
-    constexpr int kRetryMs = 50;
-    for (uint64_t waited = 0;; waited += kRetryMs) {
+  ChangerGuard(std::filesystem::path lockPath, std::chrono::seconds timeout) : m_lockPath(std::move(lockPath)) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    for (;;) {
       const int error = tryLock();
       if (error == 0) {
         return;
@@ -104,11 +104,11 @@ private:
         throw cta::exception::Exception("VirtualMediaChanger: cannot acquire changer lock at " + m_lockPath.string()
                                         + ": " + std::strerror(error));
       }
-      if (waited >= timeoutMs) {
-        throw cta::exception::Exception("VirtualMediaChanger: timeout (" + std::to_string(timeoutMs)
-                                        + " ms) waiting for changer lock at " + m_lockPath.string());
+      if (std::chrono::steady_clock::now() >= deadline) {
+        throw cta::exception::Exception("VirtualMediaChanger: timeout (" + std::to_string(timeout.count())
+                                        + " s) waiting for changer lock at " + m_lockPath.string());
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(kRetryMs));
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
   }
 };
@@ -120,11 +120,12 @@ namespace cta::vtl {
 VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
                                          std::string logicalLibrary,
                                          std::filesystem::path baseDir,
+                                         std::chrono::seconds lockTimeout,
                                          bool simulateMountDelay)
     : m_driveName(std::move(driveName)),
-      m_layout(std::move(baseDir), std::move(logicalLibrary)) {
+      m_layout(std::move(baseDir), std::move(logicalLibrary)),
+      m_lockTimeout(lockTimeout) {
   const auto config = runtime::loadFromToml<VirtualLibraryFileConfig>(m_layout.configFile().string());
-  m_changerTimeoutMs = config.library.changer_timeout_ms;
   if (simulateMountDelay) {
     m_mountDurationMinMs = config.library.mount_duration_min_ms;
     m_mountDurationMaxMs = config.library.mount_duration_max_ms;
@@ -135,7 +136,7 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
 }
 
 void VirtualMediaChanger::dismountTape(const std::string& vid) {
-  const ChangerGuard guard(m_layout, m_changerTimeoutMs);
+  const ChangerGuard guard(m_layout, m_lockTimeout);
 
   std::filesystem::path drivePath;
   if (vid.empty()) {
@@ -172,7 +173,7 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
   const auto changerTape = m_layout.changerTapePath(vid);
   const auto drivePath = m_layout.driveTapePath(m_driveName, vid);
 
-  const ChangerGuard guard(m_layout, m_changerTimeoutMs);
+  const ChangerGuard guard(m_layout, m_lockTimeout);
   for (const auto& drive : std::filesystem::directory_iterator(m_layout.drivesDirectory())) {
     if (drive.is_directory()) {
       const auto tapePath = m_layout.driveTapePath(drive.path().filename().string(), vid);

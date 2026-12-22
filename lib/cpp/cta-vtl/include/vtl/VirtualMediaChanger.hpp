@@ -7,6 +7,7 @@
 
 #include "vtl/VirtualLibraryLayout.hpp"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <random>
@@ -21,6 +22,7 @@ public:
   VirtualMediaChanger(std::string driveName,
                       std::string logicalLibrary,
                       std::filesystem::path baseDir,
+                      std::chrono::seconds lockTimeout,
                       bool simulateMountDelay = true);
 
   void mountTape(const std::string& vid);
@@ -31,7 +33,7 @@ public:
 private:
   std::string m_driveName;
   VirtualLibraryLayout m_layout;
-  uint32_t m_changerTimeoutMs = 30'000;
+  std::chrono::seconds m_lockTimeout;
   uint32_t m_mountDurationMinMs = 0;
   uint32_t m_mountDurationMaxMs = 0;
   std::mt19937 m_rng {std::random_device {}()};

@@ -14,7 +14,6 @@ virtualTapeLibrary:
     SIM_LIB_1:
       mountDurationMinMs: 5000
       mountDurationMaxMs: 90000
-      changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S0
@@ -22,7 +21,6 @@ virtualTapeLibrary:
     SIM_LIB_2:
       mountDurationMinMs: 5000
       mountDurationMaxMs: 90000
-      changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S1
@@ -30,7 +28,6 @@ virtualTapeLibrary:
     SIM_LIB_3:
       mountDurationMinMs: 5000
       mountDurationMaxMs: 90000
-      changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S2
@@ -38,7 +35,6 @@ virtualTapeLibrary:
     SIM_LIB_4:
       mountDurationMinMs: 5000
       mountDurationMaxMs: 90000
-      changerTimeoutMs: 900000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S3

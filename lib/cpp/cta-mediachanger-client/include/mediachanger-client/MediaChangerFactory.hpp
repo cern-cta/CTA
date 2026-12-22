@@ -16,6 +16,7 @@
 namespace cta::mediachanger {
 
 /// Select the virtual changer for virtual: devices, DMC for dummy slots, or RMC for SCSI slots.
+/// requestTimeoutSecs limits RMC network I/O or the wait for the virtual changer lock.
 /// simulateMountDelay controls only virtual transport timing; hardware changers ignore it.
 /// Invalid hardware slots throw.
 /// The changer type is fixed at construction; RMC accepts drive ordinals per operation.
@@ -23,7 +24,7 @@ namespace cta::mediachanger {
 std::unique_ptr<MediaChangerProxy> createMediaChanger(const common::dataStructures::DriveInfo& driveInfo,
                                                       const std::string& rmcHost,
                                                       uint16_t rmcPort,
-                                                      uint32_t netTimeout,
+                                                      uint32_t requestTimeoutSecs,
                                                       uint32_t maxRqstAttempts,
                                                       log::Logger& log,
                                                       bool simulateMountDelay = true);

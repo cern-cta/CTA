@@ -106,7 +106,7 @@ struct RmcdConfig final {
   std::string host = "localhost";
   /// TCP port used for RMCD requests.
   uint16_t port = 5014;
-  /// Timeout in seconds for network reads and writes to RMCD; expiry fails the current operation.
+  /// Timeout in seconds for RMCD network I/O or for acquiring the virtual changer lock.
   uint32_t request_timeout_secs = 600;
   /// Maximum attempts for retriable RMC requests; network errors, protocol errors and timeouts are not retried.
   uint32_t request_attempts = 10;

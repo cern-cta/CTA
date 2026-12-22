@@ -9,6 +9,8 @@
 #include "mediachanger-client/MediaChangerProxy.hpp"
 #include "vtl/VirtualMediaChanger.hpp"
 
+#include <chrono>
+
 namespace cta::mediachanger {
 
 /// @brief Bind the virtual changer to one drive and use the same mount operation for both access modes.
@@ -16,7 +18,9 @@ namespace cta::mediachanger {
 /// See lib/cpp/cta-vtl/README.md for why the factories use adapters.
 class VirtualMediaChangerAdapter final : public MediaChangerProxy {
 public:
-  VirtualMediaChangerAdapter(const common::dataStructures::DriveInfo& drive, bool simulateMountDelay);
+  VirtualMediaChangerAdapter(const common::dataStructures::DriveInfo& drive,
+                             std::chrono::seconds lockTimeout,
+                             bool simulateMountDelay);
 
   void mountTapeReadOnly(const std::string& vid, const LibrarySlot&) override;
   void mountTapeReadWrite(const std::string& vid, const LibrarySlot&) override;

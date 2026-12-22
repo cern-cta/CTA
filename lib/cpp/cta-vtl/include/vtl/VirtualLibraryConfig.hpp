@@ -93,9 +93,8 @@ struct VirtualLibraryConfig {
   // Equal bounds give a fixed duration; both zero disable the delay.
   uint32_t mount_duration_min_ms = 0;
   uint32_t mount_duration_max_ms = 0;
-  uint32_t changer_timeout_ms = 30'000;
 
-  static constexpr std::size_t memberCount() { return 3; }
+  static constexpr std::size_t memberCount() { return 2; }
 
   runtime::ValidationResult validate() const {
     runtime::ValidationResult result;

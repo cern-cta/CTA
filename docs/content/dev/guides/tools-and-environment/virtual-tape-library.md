@@ -28,7 +28,7 @@ The examples use `/var/lib/cta/vtl/`.
 ├── config/
 │   ├── media-types.toml        # Capacity and simulation settings for each media type
 │   └── SIM_LIB_1/              # Logical library name in the CTA catalogue
-│       ├── library.toml        # Mount duration and changer timeout
+│       ├── library.toml        # Mount duration
 │       └── tapes/
 │           ├── A0001.toml      # Media type of cartridge A0001
 │           ├── A0002.toml      # Media type of cartridge A0002
@@ -85,9 +85,12 @@ cartridge = "GENERIC"
 capacity_bytes = 67108864  # 64 MiB
 
 [media_types.simulation]
-max_write_rate_hz = 0     # No write limit
-max_read_rate_hz = 0      # No read limit
-persist_on_flush = true   # Save pending changes on each tape flush
+# Maximum number of files per second to write. 0 means no write limit
+max_write_rate_hz = 0     
+# Maximum number of files per second to read. 0 means no read limit
+max_read_rate_hz = 0      
+# Save pending changes on each tape flush
+persist_on_flush = true   
 ```
 
 ### Configure a library
@@ -99,13 +102,14 @@ mkdir -p config/SIM_LIB_1/tapes
 mkdir -p contents/SIM_LIB_1/slots
 ```
 
-Set the mount delay and the maximum wait for the changer in `config/SIM_LIB_1/library.toml`.
+Set the mount delay in `config/SIM_LIB_1/library.toml`.
 
 ```toml
 [library]
+# Minimum number of seconds a mount takes 
 mount_duration_min_ms = 5000
+# Maximum number of seconds a mount takes
 mount_duration_max_ms = 5000  # Equal bounds give a fixed 5 s mount delay
-changer_timeout_ms = 30000    # Wait up to 30 s for the robot
 ```
 
 ### Provision tapes
@@ -205,6 +209,10 @@ It takes an exclusive `flock` on this file for each move, including the simulate
 The lock is released when the move ends or the process exits.
 Leave the file in place so all processes lock the same file.
 Drives can transfer data concurrently once the changer has loaded their tapes.
+
+Both `cta-taped` and `cta-tape-label` use `rmcd.request_timeout_secs` from the tape daemon configuration to limit the wait for the lock.
+The default is 600 seconds per mount or dismount.
+The simulated mount delay starts after the changer acquires the lock.
 
 ### Mount
 

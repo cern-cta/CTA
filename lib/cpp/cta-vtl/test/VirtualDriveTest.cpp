@@ -25,11 +25,12 @@ TEST_F(VirtualDriveTest, ConstructionThrowsIfConfMissing) {
   const fs::path badBase = m_baseDir / "nonexistent";
   fs::create_directories(badBase / "contents" / m_lib / "drives" / m_drive);
   EXPECT_THROW(VirtualDrive(m_drive, m_lib, badBase), cta::exception::UserError);
-  EXPECT_THROW(cta::vtl::VirtualMediaChanger(m_drive, m_lib, badBase), cta::exception::UserError);
+  EXPECT_THROW(cta::vtl::VirtualMediaChanger(m_drive, m_lib, badBase, std::chrono::seconds {0}),
+               cta::exception::UserError);
 }
 
 TEST_F(VirtualDriveTest, MissingDriveDirectoryIsAnError) {
-  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   VirtualDrive drive(m_drive, m_lib, m_baseDir);
   fs::remove(driveDir());
 
@@ -40,7 +41,7 @@ TEST_F(VirtualDriveTest, MissingDriveDirectoryIsAnError) {
 }
 
 TEST_F(VirtualDriveTest, AmbiguousDriveContentsRequireRecovery) {
-  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   VirtualDrive drive(m_drive, m_lib, m_baseDir);
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   mountBlankTape("ST0001");

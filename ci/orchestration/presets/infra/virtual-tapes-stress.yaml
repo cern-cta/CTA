@@ -18,7 +18,6 @@ virtualTapeLibrary:
     SIM_LIB_1:
       mountDurationMinMs: 15000
       mountDurationMaxMs: 30000
-      changerTimeoutMs: 600000
       tapes:
         - mediaType: SIM_TEST
           vidPrefix: S0

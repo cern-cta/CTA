@@ -241,11 +241,6 @@
               "mountDurationMaxMs": {
                 "$ref": "#/definitions/uint32"
               },
-              "changerTimeoutMs": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 2147483647
-              },
               "volumeName": {
                 "type": "string"
               },

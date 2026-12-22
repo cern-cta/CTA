@@ -100,8 +100,6 @@ virtualTapeLibrary:
       # Equal bounds give a fixed duration; both zero disable the delay. Maximum must be >= minimum.
       mountDurationMinMs: 0
       mountDurationMaxMs: 0
-      # Maximum wait to acquire the robot, including other mounts' transport delays.
-      changerTimeoutMs: 30000
       # Optional binding to a particular PersistentVolume.
       volumeName: ""
       tapes:

@@ -104,7 +104,7 @@ TEST_F(VirtualDriveAdapterTest, ChangerAndDrivePreserveTapeAcrossSessions) {
 }
 
 TEST_F(VirtualDriveAdapterTest, LoadedStateSurvivesDriveObjectsAndRemounts) {
-  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   mountBlankTape("ST0001");
   VirtualDriveAdapter drive(m_drive, m_lib, m_baseDir);
   drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
@@ -129,7 +129,7 @@ TEST_F(VirtualDriveAdapterTest, LoadedStateSurvivesDriveObjectsAndRemounts) {
 }
 
 TEST_F(VirtualDriveAdapterTest, CleanupClearsOrphanedLoadedMarker) {
-  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   std::ofstream(driveDir() / ".loaded");
   VirtualDriveAdapter drive(m_drive, m_lib, m_baseDir);
   EXPECT_FALSE(drive.hasTapeInPlace());
@@ -166,7 +166,7 @@ TEST_F(VirtualDriveAdapterTest, FailedSaveKeepsTapeLoadedForRetry) {
 }
 
 TEST_F(VirtualDriveAdapterTest, CleanupClearsInterruptedMountReservation) {
-  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir);
+  cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   writeTapeMetadata("ST0001");
   std::ofstream(slotsDir() / "ST0001.tape");

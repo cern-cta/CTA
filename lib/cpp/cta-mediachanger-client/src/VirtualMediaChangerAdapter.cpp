@@ -8,8 +8,9 @@
 namespace cta::mediachanger {
 
 VirtualMediaChangerAdapter::VirtualMediaChangerAdapter(const common::dataStructures::DriveInfo& drive,
+                                                       std::chrono::seconds lockTimeout,
                                                        bool simulateMountDelay)
-    : m_changer(drive.driveName, drive.logicalLibrary, drive.virtualBaseDirectory(), simulateMountDelay) {}
+    : m_changer(drive.driveName, drive.logicalLibrary, drive.virtualBaseDirectory(), lockTimeout, simulateMountDelay) {}
 
 void VirtualMediaChangerAdapter::mountTapeReadOnly(const std::string& vid, const LibrarySlot&) {
   m_changer.mountTape(vid);

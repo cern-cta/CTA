@@ -32,6 +32,5 @@ data:
     [library]
     mount_duration_min_ms = {{ dig "mountDurationMinMs" 0 $library | int64 }}
     mount_duration_max_ms = {{ dig "mountDurationMaxMs" 0 $library | int64 }}
-    changer_timeout_ms = {{ dig "changerTimeoutMs" 30000 $library | int64 }}
 {{- end }}
 {{- end }}
