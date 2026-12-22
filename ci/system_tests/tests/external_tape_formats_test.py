@@ -33,9 +33,9 @@ def external_tape_formats_path(cta_rmcd: CtaRmcdHost) -> Path:
     # runs so we don't bother cleaning it up manually
     cta_rmcd.exec("sudo microdnf install -y git git-lfs")
     cta_rmcd.exec("git lfs install --skip-repo")
-    cta_rmcd.exec(f"git clone https://gitlab.cern.ch/cta/ci/external-tape-formats {external_tape_formats_path}")
-    # TODO: remove this once https://gitlab.cern.ch/cta/ci/external-tape-formats/-/merge_requests/2 is merged
-    cta_rmcd.exec(f"cd {external_tape_formats_path} && git checkout add-enstore-tapes")
+    cta_rmcd.exec(
+        f"git clone --branch main https://gitlab.cern.ch/cta/ci/external-tape-formats {external_tape_formats_path}"
+    )
 
     return external_tape_formats_path
 
