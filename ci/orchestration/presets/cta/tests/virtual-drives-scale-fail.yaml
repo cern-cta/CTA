@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Pair with the infrastructure virtual-tapes-stress and virtual-tapes-stress-scale-fail presets.
+# No timeout overrides, unlike virtual-drives-scale.yaml: the worst case here is
+# (25 - 1) x 5 s of queued mounts plus one move, far below the default rmcd
+# requestTimeoutSecs (600 s) that the changer lock reuses.
+taped:
+  virtualLibraries:
+    - name: SIM_FAIL
+      replicas: 25
+      existingClaim: ci-virtual-tapes-sim-fail

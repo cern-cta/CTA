@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# 100,000 files keep the failure run well under the scale run's duration while still producing
+# roughly 2,000 injected faults per direction and about 25 tape overruns.
+num_dirs          = 20
+num_files_per_dir = 5000
+
+# The deliberate dead mount stalls all progress until the cleanup age (240 s in
+# presets/cta/tests/stress-scale-fail.yaml) plus one routine pass. The no-progress abort must
+# outlast that stall: 30 s x 15 = 450 s.
+check_archive_interval_sec = 30
+max_no_progress_intervals  = 15
+
+# Process larger workflow batches less often; same reasoning as config/stress-scale.toml.
+eos_wfe_ntx           = 100000
+eos_wfe_interval_secs = 15
+
+[prequeue]
+
+  # Drives come up halfway through the queueing, so transfers, queueing and the disruptions
+  # overlap the way they would in production.
+  enabled                      = true
+  num_files_to_put_drives_up   = 50000
+  timeout_to_put_drives_up_sec = 1200
+  check_interval_sec           = 30

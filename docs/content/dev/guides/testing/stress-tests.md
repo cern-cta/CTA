@@ -24,7 +24,7 @@ Running `cta-dev test stress` locally does not automatically reproduce the dedic
 ## Stress configuration
 
 The stress environment reduces storage and logging overhead while providing enough concurrency to sustain the workload.
-Both stress jobs use [virtual drives](system-tests.md#virtual-drives-for-stress-tests) by default.
+The stress jobs use [virtual drives](system-tests.md#virtual-drives-for-stress-tests) by default.
 For mhvtl host preparation, see [cta-ci-node-setup](https://gitlab.cern.ch/cta/ci/cta-ci-node-setup#faster-mhvtl-performance).
 
 The following overrides live under `ci/orchestration/presets/` and are applied on top of the normal deployment configuration:
@@ -38,6 +38,10 @@ The following overrides live under `ci/orchestration/presets/` and are applied o
 Workload parameters live under `ci/system_tests/config/`. `test_params.toml` defines file counts and sizes, concurrency, batching, progress checks, and completion tolerances. The PostgreSQL scheduler uses `test_pgsched_params.toml`, which enables prequeueing: drives remain down while work accumulates, reducing the effect of request-generation bottlenecks. It also uses a dedicated scheduler configuration maintained on the runner.
 
 Use the configuration and `ci/system_tests/tests/stress_test.py` from the tested revision for exact values. These settings influence performance but do not establish a guaranteed processing rate.
+
+## Failure-scenario run
+
+The manual `stress-scale-fail-test` job repeats the scale workload on the PostgreSQL scheduler with deliberate failures: tapes that overrun during a fetch, drive faults injected for a fraction of the files, and a tape daemon and a disk-report pod killed mid-run. Every failure class is individually recoverable, so the test tolerates zero missing files and asserts that the scheduler queues drain completely. See the docstring of `ci/system_tests/tests/stress_scale_fail_test.py` for the reasoning and `presets/infra/virtual-tapes-stress-scale-fail.yaml` for the injection settings.
 
 ## Monitor and evaluate
 

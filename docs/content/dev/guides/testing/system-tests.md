@@ -68,7 +68,7 @@ A replacement pod can have the same name and a different device.
 
 ## Virtual drives for stress tests
 
-The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives by default.
+The `stress-test` job and the manual `stress-scale-test` and `stress-scale-fail-test` jobs use filesystem-backed virtual drives by default.
 See [Choose tape drives](ci/pipelines.md#choose-tape-drives) to change the backend for a pipeline or a single job.
 
 To run the stress suite locally:

@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Failure-scenario companion of virtual-tapes-stress-scale.yaml. One library on purpose: the
+# spent-fault markers live on the library volume, so one library makes the at-most-once
+# guarantee of the injection hold for every drive that can retry a file.
+virtualTapeLibrary:
+  enabled: true
+  mediaTypes:
+    SIM_FAIL:
+      cartridge: GENERIC
+      # A killed taped pod must not lose files that were already reported after a flush.
+      persistOnFlush: true
+      # VOL1 plus 4,000 files at 496 logical bytes each. One taped fetch holds up to 20,000
+      # files (stress-scale.yaml), so most mounts overrun the tape and requeue the remainder.
+      capacityBytes: 1984080
+      maxWriteRateHz: 250
+      maxReadRateHz: 250
+      # Each file spends at most one fault per direction, so the retry budgets (2 archive
+      # attempts, 6 retrieve attempts) never run out from injection alone. taped treats a
+      # write fault like any real drive error: the session ends, the failed file keeps its
+      # one spent retry, and the rest of the fetch requeues unchanged. The write rate is
+      # therefore low, about 50 aborted sessions over 100,000 files. A read fault fails only
+      # the one file and the mount continues, so the read rate stays high.
+      transferFailureRate: 0.0005
+      retrieveFailureRate: 0.02
+  libraries:
+    # Drop the base library of virtual-tapes-stress.yaml: this run deploys no drives for it,
+    # and its volume and tapes would only waste init time.
+    SIM_LIB_1: null
+    SIM_FAIL:
+      # 25 drives serialize on one robot. The worst queue, 24 mounts of 5 s plus one move,
+      # stays far below the 600 s default of rmcd requestTimeoutSecs, which the changer lock
+      # reuses. virtual-drives-scale-fail.yaml therefore overrides no timeouts.
+      mountDurationMinMs: 1000
+      mountDurationMaxMs: 5000
+      tapes:
+        - mediaType: SIM_FAIL
+          vidPrefix: F0
+          count: 100

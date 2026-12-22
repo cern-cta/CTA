@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Apply after stress-scale.yaml. Only retunes the recovery cadence: the run deliberately
+# creates a dead mount and a stuck report batch, and the test waits for both within minutes.
+maintd:
+  routines:
+    # ArchiveInactiveMountActiveQueueRoutine, RetrieveInactiveMountActiveQueueRoutine and
+    # ResubmitInactiveReportingRoutine share this age (RoutineRunnerFactory.cpp).
+    userActiveQueueCleanup:
+      config:
+        ageForCollectionSecs: 240
+    userPendingQueueCleanup:
+      config:
+        ageForCollectionSecs: 240
