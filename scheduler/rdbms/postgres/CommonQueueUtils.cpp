@@ -22,6 +22,17 @@ std::string getQueueType(bool isActive, bool isRepack, bool isArchive) {
   return cta::schedulerdb::queueType(useCase, isActive ? QueueStage::Active : QueueStage::Pending);
 }
 
+std::string joinMountIds(const std::vector<uint64_t>& mountIds) {
+  std::string list;
+  for (size_t i = 0; i < mountIds.size(); ++i) {
+    if (i > 0) {
+      list += ", ";
+    }
+    list += std::to_string(mountIds[i]);
+  }
+  return list;
+}
+
 uint64_t updateMountQueueLastFetch(Transaction& txn,
                                    uint64_t mountId,
                                    bool isActive,

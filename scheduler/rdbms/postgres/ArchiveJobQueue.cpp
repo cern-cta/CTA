@@ -86,6 +86,61 @@ void lockArchiveRequestGroupRows(Transaction& txn, const std::set<uint64_t>& req
 
 }  // namespace
 
+void ArchiveJobQueueRow::lockOrphanArchiveGroupsForRecovery(Transaction& txn, const std::vector<std::string>& jobIDs) {
+  if (jobIDs.empty()) {
+    return;
+  }
+  std::string ids;
+  for (const auto& piece : jobIDs) {
+    if (!ids.empty()) {
+      ids += ",";
+    }
+    ids += piece;  // decimal JOB_ID strings, generated from uint64, so safe to inline
+  }
+  // Lock every row of every ARCHIVE_REQUEST_ID group these JOB_IDs touch, in the same
+  // (ARCHIVE_REQUEST_ID, JOB_ID) order lockArchiveRequestGroupRows() uses.
+  std::string sql = "SELECT JOB_ID FROM ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE ARCHIVE_REQUEST_ID IN ("
+                    "SELECT ARCHIVE_REQUEST_ID FROM ARCHIVE_ACTIVE_QUEUE WHERE JOB_ID IN ("
+                    + ids
+                    + ")) "
+                      "ORDER BY ARCHIVE_REQUEST_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // Locking happens in the query. This only drains the result set.
+  }
+}
+
+void ArchiveJobQueueRow::lockOrphanRepackGroupsForRecovery(Transaction& txn, const std::vector<std::string>& jobIDs) {
+  if (jobIDs.empty()) {
+    return;
+  }
+  std::string ids;
+  for (const auto& piece : jobIDs) {
+    if (!ids.empty()) {
+      ids += ",";
+    }
+    ids += piece;  // decimal JOB_ID strings, generated from uint64, so safe to inline
+  }
+  // Lock every row of every (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) group these JOB_IDs touch, in the
+  // same order lockRepackGroupRows() uses.
+  std::string sql = "SELECT JOB_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE (REPACK_REQUEST_ID, ARCHIVE_FILE_ID) IN ("
+                    "SELECT REPACK_REQUEST_ID, ARCHIVE_FILE_ID FROM REPACK_ARCHIVE_ACTIVE_QUEUE "
+                    "WHERE JOB_ID IN ("
+                    + ids
+                    + ")) "
+                      "ORDER BY REPACK_REQUEST_ID, ARCHIVE_FILE_ID, JOB_ID FOR UPDATE";
+  auto stmt = txn.getConn().createStmt(sql);
+  txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbLock);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    // Locking happens in the query. This only drains the result set.
+  }
+}
+
 rdbms::Rset ArchiveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
                                                         ArchiveJobStatus newStatus,
                                                         const SchedulerDatabase::ArchiveMount::MountInfo& mountInfo,
@@ -408,7 +463,7 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
     }
   } else {
     // Lock the batch's groups in the canonical order. The UPDATE below locks in VALUES order,
-    // which can deadlock (40P01) against the settlement and rescue lockers. Lock every row, not
+    // which can deadlock (40P01) against the settlement and recovery lockers. Lock every row, not
     // only the multi-copy ones: the order applies per table, not per group. Repack cancellation
     // keeps no such order. See cancelRepack().
     std::set<std::pair<uint64_t, uint64_t>> groupKeys;
@@ -437,9 +492,9 @@ uint64_t ArchiveJobQueueRow::failTransferBatchExceedRetries(Transaction& txn,
   ))SQL";
   if (isRepack) {
     // JOB_ID is enough here, with no test on ownership or status. This code runs in the live
-    // mount session that owns these rows. Recovery touches a mount only after it is classified
+    // mount session that owns these rows. The recovery touches a mount only after it is classified
     // dead, which needs a stale heartbeat and no catalogue DRIVE_STATE session. The session id
-    // goes away after the report packer stops and the mount is destroyed. A mount that recovery
+    // goes away after the report packer stops and the mount is destroyed. A mount that the recovery
     // can touch therefore committed its last write.
     sql += R"SQL(
   UPDATE )SQL";
@@ -555,7 +610,7 @@ uint64_t ArchiveJobQueueRow::failReportBatchRequeue(Transaction& txn,
   // Only IS_REPORTING changes, so the flagging loop selects the row again. STATUS keeps its
   // value. After an EOS retry it is already a ToReport status. After a bookkeeping failure
   // (ArchiveMount::failReportBatch()) it remains AJS_ToTransferFor*, which the reporter does not
-  // select. The row then waits for the dead-mount rescue, which writes the completion to the
+  // select. The row then waits for the dead-mount recovery, which writes the completion to the
   // catalogue again.
   std::string sql = R"SQL(
   WITH per_job(job_id, total_report_retries, report_failure_log) AS (

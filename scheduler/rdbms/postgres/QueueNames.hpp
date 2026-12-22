@@ -27,6 +27,12 @@ enum class QueueStage { Active, Pending, Failed };
 /// "ARCHIVE_", "RETRIEVE_", "REPACK_ARCHIVE_", "REPACK_RETRIEVE_".
 std::string queuePrefix(QueueUseCase useCase);
 
+/// True for Archive and RepackArchive: the two queues with a catalogue write behind them.
+bool isArchiveQueue(QueueUseCase useCase);
+
+/// True for RepackArchive and RepackRetrieve.
+bool isRepackQueue(QueueUseCase useCase);
+
 /// The queue's table, e.g. ARCHIVE_FAILED_QUEUE or REPACK_RETRIEVE_PENDING_QUEUE.
 std::string queueTable(QueueUseCase useCase, QueueStage stage);
 

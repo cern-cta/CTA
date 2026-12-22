@@ -23,6 +23,14 @@ std::string queuePrefix(QueueUseCase useCase) {
   throw exception::Exception("In cta::schedulerdb::queuePrefix(): unknown QueueUseCase value.");
 }
 
+bool isArchiveQueue(QueueUseCase useCase) {
+  return useCase == QueueUseCase::Archive || useCase == QueueUseCase::RepackArchive;
+}
+
+bool isRepackQueue(QueueUseCase useCase) {
+  return useCase == QueueUseCase::RepackArchive || useCase == QueueUseCase::RepackRetrieve;
+}
+
 namespace {
 
 const char* stageSuffix(QueueStage stage) {

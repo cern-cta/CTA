@@ -50,7 +50,15 @@ A cleanup group covering several tables runs one routine per table, each with it
 Tuning by scenario:
 
 - **Backlog recovery after an incident is too slow.** Raise `soft_timeout_secs` first, so one execution works longer before yielding. Raise `batch_size` only if the per-batch overhead dominates, since it makes transactions larger and holds locks for longer.
-- **Sizing `age_for_collection_secs` for the active-queue groups.** Size it above the longest observed gap between heartbeat updates under load. Fetches and transfer reports refresh the heartbeat; between them a mount is legitimately silent for as long as it streams, so a 500 GB fetch runs about 21 minutes at 400 MB/s. Pending-queue groups can use a shorter threshold, because clearing an undispatched job's mount assignment cannot duplicate work.
+- **`age_for_collection_secs` for the active-queue groups.** Set it above the longest gap
+  between two heartbeat updates under load. A fetch and a transfer report refresh the
+  heartbeat, and between them a mount is silent while it streams. A 500 GB fetch at 400 MB/s
+  takes about 21 minutes. The catalogue session check decides if a mount is alive (see
+  [PostgreSQL Garbage Collection](../../../dev/internals/shared-state/scheduler-db/postgresql/garbage-collection.md)),
+  so this value mostly sets how long a crash recovery waits. It is also the only guard left
+  when the catalogue row goes away under a live session. Two commands do that: `cta-admin drive
+  rm --force`, and a second `cta-taped` process with the same drive name. The pending-queue groups can use a shorter
+  value, because a cleared mount id on an undispatched job cannot duplicate work.
 - **Stuck user disk reports.** They share `user_active_queue_cleanup.age_for_collection_secs`, measured from the report claim rather than the mount heartbeat. Lowering it retries abandoned reports sooner but shortens the grace period for live mounts.
 - **Failed-job retention.** `scheduler_maintenance_cleanup.age_for_deletion_secs` is how long failed jobs stay inspectable in the scheduler. Keep it longer if operations needs more time to investigate.
 

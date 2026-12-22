@@ -7,6 +7,10 @@
 
 #include "scheduler/rdbms/postgres/Transaction.hpp"
 
+#include <cstdint>
+#include <string>
+#include <vector>
+
 namespace cta::schedulerdb::postgres {
 
 /**
@@ -15,6 +19,9 @@ namespace cta::schedulerdb::postgres {
  * retirement matches on can be pinned equal by a test.
  */
 std::string getQueueType(bool isActive, bool isRepack, bool isArchive);
+
+/// The mount ids joined with commas, for an SQL ANY(ARRAY[...]) clause.
+std::string joinMountIds(const std::vector<uint64_t>& mountIds);
 
 /**
 * @brief Updates or inserts the last fetch timestamp for a mount in the archive job queue.

@@ -29,6 +29,9 @@ struct RunOutcome {
   /// A failed read, an outage or a rollback left work behind for a later cycle.
   bool deferred = false;
 
+  /// This run committed durable work.
+  bool madeProgress() const { return committed > 0; }
+
   /// Committed progress with more of the same work waiting, and nothing deferred: the caller should
   /// run another batch.
   bool hasBacklog() const { return !deferred && committed > 0 && moreToDo; }

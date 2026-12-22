@@ -6,6 +6,7 @@
 #include "scheduler/rdbms/RelationalDB.hpp"
 
 #include "catalogue/Catalogue.hpp"
+#include "common/dataStructures/ArchiveFile.hpp"
 #include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"
 #include "common/log/TimingList.hpp"
@@ -15,12 +16,14 @@
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/rdbms/ArchiveRdbJob.hpp"
 #include "scheduler/rdbms/ArchiveRequest.hpp"
+#include "scheduler/rdbms/DeadMountArchiveRecovery.hpp"
 #include "scheduler/rdbms/Helpers.hpp"
 #include "scheduler/rdbms/RepackRequest.hpp"
 #include "scheduler/rdbms/RetrieveRdbJob.hpp"
 #include "scheduler/rdbms/RetrieveRequest.hpp"
 #include "scheduler/rdbms/TapeMountDecisionInfo.hpp"
 #include "scheduler/rdbms/postgres/ArchiveJobSummary.hpp"
+#include "scheduler/rdbms/postgres/CommonQueueUtils.hpp"
 #include "scheduler/rdbms/postgres/RepackRequestTracker.hpp"
 #include "scheduler/rdbms/postgres/RetrieveJobSummary.hpp"
 #include "scheduler/rdbms/postgres/Transaction.hpp"
@@ -2579,25 +2582,77 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
                                                          size_t batchSize,
                                                          schedulerdb::QueueUseCase useCase,
                                                          log::LogContext& lc) {
-  RunOutcome outcome;
-  uint64_t njobs = 0;
   if (deadMountIds.empty()) {
+    return RunOutcome();
+  }
+  if (schedulerdb::isArchiveQueue(useCase)) {
+    return handleInactiveMountArchiveQueue(deadMountIds, batchSize, schedulerdb::isRepackQueue(useCase), lc);
+  }
+  return handleInactiveMountRetrieveQueue(deadMountIds, batchSize, useCase, lc);
+}
+
+RunOutcome RelationalDB::handleInactiveMountArchiveQueue(const std::vector<uint64_t>& deadMountIds,
+                                                         size_t batchSize,
+                                                         bool isRepack,
+                                                         log::LogContext& lc) {
+  // A job of a dead mount can have its copy on tape already, with only the scheduler
+  // bookkeeping write lost. The catalogue answers that question, and a confirmed copy gets its
+  // completion replayed instead of a second tape write (docs: pgsched garbage-collection.md,
+  // "Archive jobs are reconciled against the catalogue before requeueing").
+  RunOutcome outcome;
+  OrphanedArchiveJobPage page;
+  page.deadMountIds = deadMountIds;
+  page.isRepack = isRepack;
+  try {
+    page.candidates = fetchOrphanedArchiveJobIdentities(deadMountIds, batchSize, isRepack, lc);
+  } catch (exception::Exception& ex) {
+    // A failed read gives no information about the jobs. A return of 0 here lets the caller
+    // delete the heartbeat of the mount. That heartbeat is the only record that a later sweep uses
+    // to find a dead mount, and the jobs stay in the queue for ever. Defer instead.
+    log::ScopedParamContainer(lc)
+      .add(semconv::log::exceptionMessage, ex.getMessageValue())
+      .log(log::ERROR,
+           "In RelationalDB::handleInactiveMountArchiveQueue(): failed to read orphaned archive jobs; deferring "
+           "the batch to a later pass.");
+    outcome.deferred = true;
     return outcome;
   }
-  std::string queueTypePrefix = schedulerdb::queuePrefix(useCase);
-  const bool isArchive =
-    useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
-  const bool isRepack =
-    useCase == schedulerdb::QueueUseCase::RepackArchive || useCase == schedulerdb::QueueUseCase::RepackRetrieve;
-  // Getting the JOB IDs of dead mounts to requeue from ACTIVE to PENDING TABLE
-  std::string mount_ids_array = "";
-  for (size_t i = 0; i < deadMountIds.size(); ++i) {
-    const auto& deadMountId = deadMountIds[i];
-    mount_ids_array += std::to_string(deadMountId);
-    if (i < deadMountIds.size() - 1) {
-      mount_ids_array += ", ";
-    }
+  if (page.candidates.empty()) {
+    // A check that ran and found nothing: the caller may retire the heartbeat.
+    return outcome;
   }
+  try {
+    lookupCataloguedOrphanCopies(page.candidates, lc);
+  } catch (exception::Exception& ex) {
+    // No evidence either way: requeueing now could duplicate a tape write, so defer the whole
+    // batch to a later pass (a catalogue outage stalls every mount anyway).
+    log::ScopedParamContainer(lc)
+      .add(semconv::log::exceptionMessage, ex.getMessageValue())
+      .log(log::ERROR,
+           "In RelationalDB::handleInactiveMountArchiveQueue(): catalogue reconciliation failed; deferring the "
+           "orphaned archive job batch to a later pass.");
+    outcome.selected = page.candidates.size();
+    outcome.deferred = true;
+    return outcome;
+  }
+  outcome = recoverOrphanedArchiveJobs(page, lc);
+  // The recovery uses the page from the fetch above, so a full page means that more work waits.
+  // Only this function knows the batch size, so it sets the flag.
+  outcome.moreToDo = outcome.selected == batchSize;
+  return outcome;
+}
+
+RunOutcome RelationalDB::handleInactiveMountRetrieveQueue(const std::vector<uint64_t>& deadMountIds,
+                                                          size_t batchSize,
+                                                          schedulerdb::QueueUseCase useCase,
+                                                          log::LogContext& lc) {
+  // A retrieve writes nothing to the catalogue, so a re-read is always safe, and the jobs go
+  // straight back to the pending queue.
+  RunOutcome outcome;
+  uint64_t njobs = 0;
+  const bool isRepack = schedulerdb::isRepackQueue(useCase);
+  const std::string queueTypePrefix = schedulerdb::queuePrefix(useCase);
+  const std::string mount_ids_array = schedulerdb::postgres::joinMountIds(deadMountIds);
   schedulerdb::Transaction txn(m_connPool, lc);
   txn.takeNamedLock(queueTypePrefix + "handleInactiveMountActiveQueues");
   try {
@@ -2619,14 +2674,8 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
         FOR UPDATE SKIP LOCKED
     )SQL";
     auto stmt = txn.getConn().createStmt(sql);
-    if (isArchive) {
-      auto status = isRepack ? schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack :
-                               schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser;
-      stmt.bindString(":STATUS", to_string(status));
-    } else {
-      auto status = schedulerdb::RetrieveJobStatus::RJS_ToTransfer;
-      stmt.bindString(":STATUS", to_string(status));
-    }
+    const auto status = schedulerdb::RetrieveJobStatus::RJS_ToTransfer;
+    stmt.bindString(":STATUS", to_string(status));
     stmt.bindUint64(":LIMIT", batchSize);
     auto rset = stmt.executeQuery();
     std::list<std::string> jobIDsList;
@@ -2640,15 +2689,8 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
       .add("njobs_found", rset.getNbRowsRetrieved())
       .add("queueTypePrefix", queueTypePrefix)
       .log(cta::log::INFO, "In RelationalDB::handleInactiveMountQueues(): Selected rows for cleaning up ACTIVE table.");
-    uint64_t nrows = 0;
-    if (isArchive) {
-      auto status = isRepack ? schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack :
-                               schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser;
-      nrows = schedulerdb::postgres::ArchiveJobQueueRow::requeueJobBatch(txn, status, jobIDsList, isRepack);
-    } else {
-      auto status = schedulerdb::RetrieveJobStatus::RJS_ToTransfer;
-      nrows = schedulerdb::postgres::RetrieveJobQueueRow::requeueJobBatch(txn, status, jobIDsList, isRepack);
-    }
+    const uint64_t nrows =
+      schedulerdb::postgres::RetrieveJobQueueRow::requeueJobBatch(txn, status, jobIDsList, isRepack);
     txn.commit();
     cta::log::ScopedParamContainer(lc)
       .add("nrows_requeued", nrows)
@@ -2675,6 +2717,185 @@ RunOutcome RelationalDB::handleInactiveMountActiveQueues(const std::vector<uint6
     outcome.deferred = true;
   }
   return outcome;
+}
+
+std::vector<RelationalDB::OrphanedArchiveJobIdentity>
+RelationalDB::fetchOrphanedArchiveJobIdentities(const std::vector<uint64_t>& deadMountIds,
+                                                size_t batchSize,
+                                                bool isRepack,
+                                                log::LogContext& lc) {
+  std::vector<OrphanedArchiveJobIdentity> ret;
+  if (deadMountIds.empty()) {
+    return ret;
+  }
+  const std::string queueTypePrefix =
+    schedulerdb::queuePrefix(isRepack ? schedulerdb::QueueUseCase::RepackArchive : schedulerdb::QueueUseCase::Archive);
+  // A read failure propagates to the caller: it must not be mistaken for "no jobs left".
+  auto conn = m_connPool.getConn();
+  std::string sql = R"SQL(
+    WITH TMP_INACTIVE_MOUNT_IDS(MOUNT_ID) AS (
+      SELECT unnest(ARRAY[
+  )SQL";
+  // A repack job also carries the source VID of the repack, REPACK_REQUEST_TRACKING.VID. The
+  // reconciliation then separates two cases. A copy on the source tape means that no drive wrote
+  // the new copy, so the job returns to the queue. A copy on the destination tape of this mount
+  // means that the write committed, so the code replays the completion. The user queue has no
+  // REPACK_REQUEST_ID.
+  const std::string sourceVidSelect = isRepack ? "rr.VID AS SOURCE_VID" : "CAST(NULL AS VARCHAR(20)) AS SOURCE_VID";
+  const std::string sourceVidJoin =
+    isRepack ? "LEFT JOIN REPACK_REQUEST_TRACKING rr ON a.REPACK_REQUEST_ID = rr.REPACK_REQUEST_ID" : "";
+  sql += schedulerdb::postgres::joinMountIds(deadMountIds) + R"SQL( ]::BIGINT[]) AS MOUNT_ID
+    ) SELECT a.JOB_ID, a.ARCHIVE_FILE_ID, a.COPY_NB, a.VID, a.TAPE_POOL, a.REQUEST_JOB_COUNT, )SQL";
+  sql += sourceVidSelect + R"SQL(
+        FROM
+  )SQL";
+  sql += queueTypePrefix + R"SQL(ACTIVE_QUEUE a
+      JOIN TMP_INACTIVE_MOUNT_IDS t
+        ON a.mount_id = t.mount_id
+      )SQL";
+  sql += sourceVidJoin + R"SQL(
+      WHERE a.IS_REPORTING IS FALSE
+        AND a.STATUS = :STATUS
+      ORDER BY COALESCE(a.LAST_UPDATE_TIME, 0), a.JOB_ID
+      LIMIT :LIMIT
+  )SQL";
+  auto stmt = conn.createStmt(sql);
+  const auto status = isRepack ? schedulerdb::ArchiveJobStatus::AJS_ToTransferForRepack :
+                                 schedulerdb::ArchiveJobStatus::AJS_ToTransferForUser;
+  stmt.bindString(":STATUS", to_string(status));
+  stmt.bindUint64(":LIMIT", batchSize);
+  conn.setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbSelectInactiveMountInActiveQueue);
+  auto rset = stmt.executeQuery();
+  while (rset.next()) {
+    OrphanedArchiveJobIdentity identity;
+    identity.jobId = rset.columnUint64NoOpt("JOB_ID");
+    identity.archiveFileId = rset.columnUint64NoOpt("ARCHIVE_FILE_ID");
+    identity.copyNb = static_cast<uint32_t>(rset.columnUint64NoOpt("COPY_NB"));
+    identity.vid = rset.columnOptionalString("VID").value_or("");
+    identity.sourceVid = rset.columnOptionalString("SOURCE_VID").value_or("");
+    identity.tapePool = rset.columnOptionalString("TAPE_POOL").value_or("");
+    identity.requestJobCount = static_cast<uint32_t>(rset.columnUint64NoOpt("REQUEST_JOB_COUNT"));
+    ret.emplace_back(std::move(identity));
+  }
+  return ret;
+}
+
+void RelationalDB::lookupCataloguedOrphanCopies(std::vector<OrphanedArchiveJobIdentity>& candidates,
+                                                log::LogContext& lc) {
+  if (candidates.empty()) {
+    return;
+  }
+
+  // One batched query for the page, outside every scheduler lock. An archive file that the
+  // query does not return has no tape copy, so its job returns to the queue.
+  std::set<uint64_t> archiveFileIds;
+  for (const auto& candidate : candidates) {
+    archiveFileIds.insert(candidate.archiveFileId);
+  }
+  const auto catalogueFiles = m_catalogue.ArchiveFile()->getArchiveFileByIds(archiveFileIds);
+  std::map<uint64_t, const common::dataStructures::ArchiveFile*> byArchiveFileId;
+  for (const auto& archiveFile : catalogueFiles) {
+    byArchiveFileId[archiveFile.archiveFileID] = &archiveFile;  // list elements are stable
+  }
+  uint64_t nconfirmed = 0;
+  for (auto& candidate : candidates) {
+    const auto found = byArchiveFileId.find(candidate.archiveFileId);
+    if (found == byArchiveFileId.end()) {
+      continue;  // archive file not catalogued (never written) -> requeue
+    }
+    for (const auto& tapeFile : found->second->tapeFiles) {
+      if (static_cast<uint32_t>(tapeFile.copyNb) != candidate.copyNb) {
+        continue;
+      }
+      // A user archive has no source tape, so the first branch is repack only. The catalogue
+      // holds UNIQUE(ARCHIVE_FILE_ID, COPY_NB), and this code reconciles before it requeues, so
+      // such a copy is only ever on its own VID and always confirms.
+      if (!candidate.sourceVid.empty() && tapeFile.vid == candidate.sourceVid) {
+        log::ScopedParamContainer(lc)
+          .add("jobId", candidate.jobId)
+          .add("archiveFileId", candidate.archiveFileId)
+          .add("copyNb", candidate.copyNb)
+          .add("destinationVid", candidate.vid)
+          .add("sourceVid", candidate.sourceVid)
+          .log(log::INFO,
+               "In RelationalDB::lookupCataloguedOrphanCopies(): orphaned repack copy still on its source "
+               "tape; requeueing to re-drive the replacement write.");
+      } else {
+        candidate.cataloguedVid = tapeFile.vid;
+        ++nconfirmed;
+        if (tapeFile.vid != candidate.vid) {
+          log::ScopedParamContainer(lc)
+            .add("jobId", candidate.jobId)
+            .add("archiveFileId", candidate.archiveFileId)
+            .add("copyNb", candidate.copyNb)
+            .add("targetVid", candidate.vid)
+            .add("catalogueVid", tapeFile.vid)
+            .log(log::WARNING,
+                 "In RelationalDB::lookupCataloguedOrphanCopies(): orphaned copy catalogued on a different tape "
+                 "than targeted; completing against the actual tape - the copy is durably archived.");
+        }
+      }
+      break;
+    }
+    // archive file exists but COPY_NB absent -> the write never happened -> requeue.
+  }
+
+  // One batched check on the placement, for information only. It logs a confirmed copy whose
+  // tape belongs to another pool than the destination of the job, and writes nothing (docs:
+  // pgsched garbage-collection.md, "The copy stays on its tape"). A failure here must not defer
+  // the batch.
+  if (nconfirmed != 0) {
+    try {
+      std::set<std::string, std::less<>> vids;
+      for (const auto& candidate : candidates) {
+        if (candidate.cataloguedVid.has_value()) {
+          vids.insert(candidate.cataloguedVid.value());
+        }
+      }
+      const auto tapesByVid = m_catalogue.Tape()->getTapesByVid(vids);
+      for (const auto& candidate : candidates) {
+        if (!candidate.cataloguedVid.has_value() || candidate.tapePool.empty()) {
+          continue;
+        }
+        const auto tape = tapesByVid.find(candidate.cataloguedVid.value());
+        if (tape != tapesByVid.end() && tape->second.tapePoolName != candidate.tapePool) {
+          log::ScopedParamContainer(lc)
+            .add("jobId", candidate.jobId)
+            .add("archiveFileId", candidate.archiveFileId)
+            .add("copyNb", candidate.copyNb)
+            .add("storedDestinationPool", candidate.tapePool)
+            .add("catalogueVid", candidate.cataloguedVid.value())
+            .add("cataloguePool", tape->second.tapePoolName)
+            .log(log::WARNING,
+                 "In RelationalDB::lookupCataloguedOrphanCopies(): confirmed copy is catalogued in a different "
+                 "tape pool than the job's stored destination; completing anyway - a catalogued copy cannot be "
+                 "re-written - and surfacing the placement mismatch.");
+        }
+      }
+    } catch (exception::Exception& ex) {
+      log::ScopedParamContainer(lc)
+        .add(semconv::log::exceptionMessage, ex.getMessageValue())
+        .log(log::WARNING,
+             "In RelationalDB::lookupCataloguedOrphanCopies(): placement check skipped (tape lookup failed); "
+             "confirmed copies are completed regardless.");
+    }
+  }
+
+  if (nconfirmed != 0) {
+    log::ScopedParamContainer(lc)
+      .add("candidates", candidates.size())
+      .add("confirmedCataloguedCopies", nconfirmed)
+      .log(log::INFO,
+           "In RelationalDB::lookupCataloguedOrphanCopies(): found orphaned jobs whose tape write is already "
+           "catalogued; replaying their completion instead of requeueing.");
+  }
+}
+
+RunOutcome RelationalDB::recoverOrphanedArchiveJobs(const OrphanedArchiveJobPage& page, log::LogContext& lc) {
+  // Thin entry point: the recovery itself is schedulerdb::DeadMountArchiveRecovery, one method per
+  // phase. Kept on RelationalDB so its callers and tests have a single, stable call site.
+  schedulerdb::DeadMountArchiveRecovery recovery(m_connPool, page);
+  return recovery.run(lc);
 }
 
 RunOutcome RelationalDB::deleteOldFailedQueues(uint64_t deletionAge,
@@ -2733,11 +2954,10 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   RunOutcome outcome;
   // Abandoned reports are reset in the ACTIVE queue: that is where a claimed, unreported job sits.
   const std::string tbl = schedulerdb::queueTable(useCase, schedulerdb::QueueStage::Active);
-  const bool isArchiveQueue =
-    useCase == schedulerdb::QueueUseCase::Archive || useCase == schedulerdb::QueueUseCase::RepackArchive;
-  const std::string tbl_prefix = isArchiveQueue ? "ARCHIVE" : "RETRIEVE";
+  const bool isArchive = schedulerdb::isArchiveQueue(useCase);
+  const std::string tbl_prefix = isArchive ? "ARCHIVE" : "RETRIEVE";
   std::vector<std::string> statusVec;
-  if (isArchiveQueue) {
+  if (isArchive) {
     statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForSuccess));
     statusVec.emplace_back(to_string(schedulerdb::ArchiveJobStatus::AJS_ToReportToUserForFailure));
   } else {
@@ -2810,6 +3030,28 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   return outcome;
 }
 
+namespace {
+
+/// The SQL test that says "the mount of this heartbeat still owns a row in its queue". Both
+/// heartbeat retirements use it. A heartbeat is the only record that finds a dead mount's jobs
+/// again. It is therefore deleted only when no such row is left (docs: pgsched
+/// garbage-collection.md, "Retiring a heartbeat"). A row in a report does not count: the
+/// reporting cleanup finds it by
+/// its own LAST_UPDATE_TIME, with no heartbeat.
+std::string heartbeatOwnershipSql(schedulerdb::QueueUseCase useCase,
+                                  schedulerdb::QueueStage stage,
+                                  const std::string& heartbeatAlias) {
+  std::string sql = "EXISTS (SELECT 1 FROM " + schedulerdb::queueTable(useCase, stage)
+                    + " q WHERE q.MOUNT_ID = " + heartbeatAlias + ".MOUNT_ID";
+  if (stage == schedulerdb::QueueStage::Active) {
+    sql += " AND q.IS_REPORTING IS FALSE";
+  }
+  sql += ")";
+  return sql;
+}
+
+}  // namespace
+
 RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
   RunOutcome outcome;
   std::string sql;
@@ -2827,12 +3069,8 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
         if (!ownershipGuard.empty()) {
           ownershipGuard += "\n         OR ";
         }
-        ownershipGuard += "(mh.QUEUE_TYPE = '" + schedulerdb::queueType(useCase, stage) + "' AND EXISTS (SELECT 1 FROM "
-                          + schedulerdb::queueTable(useCase, stage) + " q WHERE q.MOUNT_ID = mh.MOUNT_ID";
-        if (stage == schedulerdb::QueueStage::Active) {
-          ownershipGuard += " AND q.IS_REPORTING IS FALSE";
-        }
-        ownershipGuard += "))";
+        ownershipGuard += "(mh.QUEUE_TYPE = '" + schedulerdb::queueType(useCase, stage) + "' AND "
+                          + heartbeatOwnershipSql(useCase, stage, "mh") + ")";
       }
     }
     sql = R"SQL(
@@ -2905,11 +3143,14 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
         SELECT unnest(ARRAY[
     )SQL";
     sql += mount_ids_array + R"SQL( ]::BIGINT[]) AS MOUNT_ID
-      ) DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
-          USING TMP_MOUNT_IDS tm
-          WHERE mf.MOUNT_ID = tm.MOUNT_ID
-            AND mf.QUEUE_TYPE = :QUEUE_TYPE
-       )SQL";
+    ) DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
+    USING TMP_MOUNT_IDS tm
+    WHERE mf.MOUNT_ID = tm.MOUNT_ID
+    AND mf.QUEUE_TYPE = :QUEUE_TYPE
+    AND NOT )SQL";
+    // The EXISTS reads every row, a locked one as well. A pass whose page was empty only because
+    // SKIP LOCKED hid the rows, or because it rolled back, therefore keeps the heartbeat.
+    sql += heartbeatOwnershipSql(useCase, stage, "mf");
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindString(":QUEUE_TYPE", queue_type);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteMountLastFetchTimes);

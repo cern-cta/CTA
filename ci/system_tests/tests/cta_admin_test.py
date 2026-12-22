@@ -1139,39 +1139,41 @@ def test_cta_admin_failedrequest_with_failed_jobs(
     # Only the columns which are NOT NULL in the schema plus the ones the listing reports are set,
     # which leaves the optional ones null: a repack job has no requester or disk file, and a null
     # must be reported as an empty field rather than abort the listing
-    archive_columns = (
-        "STATUS, MOUNT_POLICY, TAPE_POOL, PRIORITY, MIN_ARCHIVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES"
-    )
-    retrieve_columns = "STATUS, MOUNT_POLICY, VID, PRIORITY, MIN_RETRIEVE_REQUEST_AGE, ARCHIVE_FILE_ID, SIZE_IN_BYTES"
+    def archive_values(afid: int, size: int) -> dict[str, object]:
+        return {
+            "STATUS": "AJS_Failed",
+            "MOUNT_POLICY": mount_policy,
+            "TAPE_POOL": tape_pool,
+            "PRIORITY": 1,
+            "MIN_ARCHIVE_REQUEST_AGE": 0,
+            "ARCHIVE_FILE_ID": afid,
+            "SIZE_IN_BYTES": size,
+        }
+
+    def retrieve_values(afid: int, size: int) -> dict[str, object]:
+        return {
+            "STATUS": "RJS_Failed",
+            "MOUNT_POLICY": mount_policy,
+            "VID": vid,
+            "PRIORITY": 1,
+            "MIN_RETRIEVE_REQUEST_AGE": 0,
+            "ARCHIVE_FILE_ID": afid,
+            "SIZE_IN_BYTES": size,
+        }
+
     sizes = {"a": 1000, "ra": 2000, "r": 4000, "rr": 8000}
-    # object ID prefix -> (table, columns, values)
+    # object ID prefix -> (table, column values)
     seeded = {
-        "a": (
-            "ARCHIVE_FAILED_QUEUE",
-            archive_columns,
-            f"'AJS_Failed', '{mount_policy}', '{tape_pool}', 1, 0, {archive_file_id}, {sizes['a']}",
-        ),
-        "ra": (
-            "REPACK_ARCHIVE_FAILED_QUEUE",
-            archive_columns,
-            f"'AJS_Failed', '{mount_policy}', '{tape_pool}', 1, 0, {archive_file_id + 1}, {sizes['ra']}",
-        ),
-        "r": (
-            "RETRIEVE_FAILED_QUEUE",
-            retrieve_columns,
-            f"'RJS_Failed', '{mount_policy}', '{vid}', 1, 0, {archive_file_id + 2}, {sizes['r']}",
-        ),
-        "rr": (
-            "REPACK_RETRIEVE_FAILED_QUEUE",
-            retrieve_columns,
-            f"'RJS_Failed', '{mount_policy}', '{vid}', 1, 0, {archive_file_id + 3}, {sizes['rr']}",
-        ),
+        "a": ("ARCHIVE_FAILED_QUEUE", archive_values(archive_file_id, sizes["a"])),
+        "ra": ("REPACK_ARCHIVE_FAILED_QUEUE", archive_values(archive_file_id + 1, sizes["ra"])),
+        "r": ("RETRIEVE_FAILED_QUEUE", retrieve_values(archive_file_id + 2, sizes["r"])),
+        "rr": ("REPACK_RETRIEVE_FAILED_QUEUE", retrieve_values(archive_file_id + 3, sizes["rr"])),
     }
 
     job_ids: dict[str, str] = {}
     try:
-        for prefix, (table, columns, values) in seeded.items():
-            job_ids[prefix] = scheduler_postgres.insert_row(table, columns, values)
+        for prefix, (table, values) in seeded.items():
+            job_ids[prefix] = scheduler_postgres.insert_row(table, values)
 
         # The object ID prefix says which queue the job came from: a:/r: for the user jobs and
         # ra:/rr: for the repack ones
