@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <time.h>
+#include <vector>
 
 namespace cta::schedulerdb {
 
@@ -86,6 +87,17 @@ public:
    * @return number of jobs re-queued in the DB
    */
   uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, cta::log::LogContext& logContext) const override;
+  void failTransferBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
+
+  /// Fails the report for jobs whose catalogue write succeeded but whose scheduler database
+  /// update did not, the FailedReportMoveToQueue path. prepareFailReport() must have run on each
+  /// job first. A user job without report retries moves to ARCHIVE_FAILED_QUEUE. The others get
+  /// IS_REPORTING reset for another attempt. A repack job always takes the first branch, whatever
+  /// its counters say. See the definition for why.
+  void failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) override;
+
+  void releaseSameMountRequeues(log::LogContext& lc) override;
+
   void setIsRepack(log::LogContext& logContext);
 
 private:
@@ -95,28 +107,14 @@ private:
   common::dataStructures::JobQueueType m_queueType;
   std::shared_ptr<schedulerdb::JobPool<schedulerdb::ArchiveRdbJob>> m_jobPool;
   bool m_isRepack = false;
+  /// Set per pending table by failTransferBatch() when a requeued row keeps its mount pin, so
+  /// that releaseSameMountRequeues() touches only the tables that can hold one.
+  bool m_pinnedUserRequeues = false;
+  bool m_pinnedRepackRequeues = false;
 
   void recycleTransferredJobs(std::list<std::unique_ptr<SchedulerDatabase::ArchiveJob>>& jobsBatch,
                               log::LogContext& lc);
 
-  /*
-   * Refreshes MOUNT_QUEUE_LAST_FETCH for this mount so the dead-mount reclaim routine never
-   * mistakes it for inactive while still fetching OR reporting. Called from getNextJobBatch()
-   * after fetch, and from setJobBatchTransferred()/setRepackJobBatchTransferred() after a
-   * successful report. Runs in its own transaction: piggybacking onto the caller's transaction
-   * would overwrite its query-summary/row-count telemetry (see updateMountQueueLastFetch()).
-   * Non-fatal on failure.
-   *
-   * Skips the round-trip if called again within 5s (tracked by m_lastHeartbeatRefreshEpoch) -
-   * the UPSERT's own WHERE clause already makes that call a server-side no-op, but finding that
-   * out still costs a full round-trip. Matters at scale: small flushMaxFiles/fetchMaxFiles make
-   * a fetch and its following report land close together often enough for this to add up.
-   */
-  void refreshMountLivenessHeartbeat(log::LogContext& lc);
-
-  // Epoch-second of this mount's last heartbeat attempt (0 = never), set BEFORE the attempt so
-  // near-simultaneous callers from different threads only ever race to skip, never to double-call.
-  std::atomic<std::time_t> m_lastHeartbeatRefreshEpoch {0};
   /*
    * Setting a batch of REPACK mount jobs to state which informs
    * the Scheduler that they are ready for reporting

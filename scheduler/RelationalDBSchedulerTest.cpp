@@ -21,6 +21,7 @@
 #include "common/utils/Base64.hpp"
 #include "common/utils/Timer.hpp"
 #include "scheduler/ArchiveMount.hpp"
+#include "scheduler/DiskReport.hpp"
 #include "scheduler/RetrieveMount.hpp"
 #include "scheduler/Scheduler.hpp"
 #include "scheduler/SchedulerDatabase.hpp"
@@ -2164,9 +2165,15 @@ TEST_P(SchedulerTest, archive_and_retrieve_failure) {
         ASSERT_NE(0, retrieveJobList.size());
         // Validate we got the right file
         ASSERT_EQ(archiveFileId, retrieveJobList.front()->archiveFile.archiveFileID);
-        retrieveJobList.front()->transferFailed("Retrieve failed (mount " + std::to_string(mountPass) + ", attempt "
-                                                  + std::to_string(i) + ")",
-                                                lc);
+        // Simulate the transfer failing exactly as RecallReportPacker does: accumulate via
+        // prepareFailTransfer() (in-memory only), then flush through RetrieveMount::failTransferBatch().
+        retrieveJobList.front()->prepareFailTransfer("Retrieve failed (mount " + std::to_string(mountPass)
+                                                     + ", attempt " + std::to_string(i) + ")");
+        {
+          std::vector<std::unique_ptr<cta::RetrieveJob>> failBatch;
+          failBatch.push_back(std::move(retrieveJobList.front()));
+          retrieveMount->failTransferBatch(failBatch, lc);
+        }
       }
       if (mountPass == 1) {
         // Then the request should be gone
@@ -2200,6 +2207,446 @@ TEST_P(SchedulerTest, archive_and_retrieve_failure) {
     ASSERT_EQ(0, retrieveJobFailedList.size());
   }
 }
+
+TEST_P(SchedulerTest, archive_failure_same_mount_requeue_release) {
+  using namespace cta;
+
+  // An archive requeue keeps its mount pin, because many mounts of one tape pool run together.
+  // The release at the end of the session is therefore what makes the retry claimable. The
+  // retrieve case above needs no release.
+  Scheduler& scheduler = getScheduler();
+  auto& catalogue = getCatalogue();
+
+  setupDefaultCatalogue();
+#ifdef STDOUT_LOGGING
+  log::StdoutLogger dl("dummy", "unitTest");
+#else
+  log::DummyLogger dl("", "");
+#endif
+  log::LogContext lc(dl);
+
+  uint64_t archiveFileId;
+  {
+    // Queue an archive request.
+    cta::common::dataStructures::EntryLog creationLog;
+    creationLog.host = "host2";
+    creationLog.time = 0;
+    creationLog.username = "admin1";
+    cta::common::dataStructures::DiskFileInfo diskFileInfo;
+    diskFileInfo.gid = GROUP_2;
+    diskFileInfo.owner_uid = CMS_USER;
+    diskFileInfo.path = "path/to/file";
+    cta::common::dataStructures::ArchiveRequest request;
+    request.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+    request.creationLog = creationLog;
+    request.diskFileInfo = diskFileInfo;
+    request.diskFileID = "diskFileID";
+    request.fileSize = 100 * 1000 * 1000;
+    request.requester.name = s_userName;
+    request.requester.group = "userGroup";
+    request.srcURL = "srcURL";
+    request.storageClass = s_storageClassName;
+    request.archiveReportURL = "null:archive-report-url";
+    request.archiveErrorReportURL = "null:error-report-url";
+    archiveFileId = scheduler.checkAndGetNextArchiveFileId(s_diskInstance, request.storageClass, request.requester, lc);
+    scheduler.queueArchiveWithGivenId(archiveFileId, s_diskInstance, request, lc);
+  }
+  scheduler.waitSchedulerDbSubthreadsComplete();
+
+  const bool libraryIsDisabled = false;
+  std::optional<std::string> physicalLibraryName;
+  catalogue.LogicalLibrary()->createLogicalLibrary(s_adminOnAdminHost,
+                                                   s_libraryName,
+                                                   libraryIsDisabled,
+                                                   physicalLibraryName,
+                                                   "Library comment");
+  {
+    auto tape = getDefaultTape();
+    catalogue.Tape()->createTape(s_adminOnAdminHost, tape);
+  }
+  const std::string driveName = "tape_drive";
+  catalogue.Tape()->tapeLabelled(s_vid, driveName);
+
+  {
+    // Mount A pops the job and fails it once: the within-mount retry budget is not exhausted, so
+    // failTransferBatch() requeues the job pinned to mount A.
+    cta::common::dataStructures::DriveInfo driveInfo = {driveName, "myHost", s_libraryName, "dummydev", "dummyslot"};
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Down},
+      lc);
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Up},
+      lc);
+    std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::ArchiveForUser, mount->getMountType());
+    std::unique_ptr<cta::ArchiveMount> archiveMount(dynamic_cast<cta::ArchiveMount*>(mount.release()));
+    ASSERT_NE(nullptr, archiveMount.get());
+    auto archiveJobBatch = archiveMount->getNextJobBatch(1, 100 * 1000 * 1000, lc);
+    ASSERT_EQ(1, archiveJobBatch.size());
+    archiveJobBatch.front()->prepareFailTransfer("Archive failed (attempt 1)");
+    std::vector<std::unique_ptr<cta::ArchiveJob>> failBatch;
+    failBatch.push_back(std::move(archiveJobBatch.front()));
+    archiveMount->failTransferBatch(failBatch, lc);
+
+    // Pinned to mount A, the retry is invisible to the mount scheduler: no mount gets created.
+    ASSERT_EQ(nullptr, scheduler.getNextMount(s_libraryName, driveName, lc));
+
+    // End of session: the MigrationReportPacker exit path releases the pin.
+    archiveMount->releaseSameMountRequeues(lc);
+  }
+
+  {
+    // The next mount claims the retry immediately.
+    std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::ArchiveForUser, mount->getMountType());
+    std::unique_ptr<cta::ArchiveMount> archiveMount(dynamic_cast<cta::ArchiveMount*>(mount.release()));
+    ASSERT_NE(nullptr, archiveMount.get());
+    auto archiveJobBatch = archiveMount->getNextJobBatch(1, 100 * 1000 * 1000, lc);
+    ASSERT_EQ(1, archiveJobBatch.size());
+    ASSERT_EQ(archiveFileId, archiveJobBatch.front()->archiveFile.archiveFileID);
+  }
+}
+
+#ifdef CTA_PGSCHED
+// This test covers the failure path of Scheduler::reportArchiveJobsBatch() under pgsched. No
+// other test reaches it. The test archive_and_retrieve_report_failure above calls
+// SchedulerDatabase::RetrieveJob::reportFailed() on the database job, and does not use
+// Scheduler::reportArchiveJobsBatch() or Scheduler::reportRetrieveJobsBatch(). It therefore
+// never fills the local pgschedFailedReports vector, and never calls
+// failArchiveJobBatchReport() or failRetrieveJobBatchReport(). This test makes the failure as
+// other tests in this file do, with a "test://" URL (see retrieve_non_existing_file and
+// retry_archive_until_max_reached). A report URL that matches neither the EOS regex nor the
+// Null regex in disk/DiskReporterFactory.cpp makes createDiskReporter() throw. Both jobs then
+// go to pgschedFailedReports, and not to the per-job reportFailed() of the objectstore path.
+TEST_P(SchedulerTest, archive_report_failure_batch_pgsched) {
+  using namespace cta;
+
+  Scheduler& scheduler = getScheduler();
+  auto& catalogue = getCatalogue();
+
+  setupDefaultCatalogue();
+#ifdef STDOUT_LOGGING
+  log::StdoutLogger dl("dummy", "unitTest");
+#else
+  log::DummyLogger dl("", "");
+#endif
+  log::LogContext lc(dl);
+
+  // Queue two archive requests whose success-report URL is deliberately unparsable.
+  for (int i = 0; i < 2; ++i) {
+    cta::common::dataStructures::EntryLog creationLog;
+    creationLog.host = "host2";
+    creationLog.time = 0;
+    creationLog.username = "admin1";
+    cta::common::dataStructures::DiskFileInfo diskFileInfo;
+    diskFileInfo.gid = GROUP_2;
+    diskFileInfo.owner_uid = CMS_USER;
+    diskFileInfo.path = "path/to/file" + std::to_string(i);
+    cta::common::dataStructures::ArchiveRequest request;
+    request.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+    request.creationLog = creationLog;
+    request.diskFileInfo = diskFileInfo;
+    request.diskFileID = "diskFileID" + std::to_string(i);
+    request.fileSize = 100 * 1000 * 1000;
+    cta::common::dataStructures::RequesterIdentity requester;
+    requester.name = s_userName;
+    requester.group = "userGroup";
+    request.requester = requester;
+    request.srcURL = "srcURL" + std::to_string(i);
+    request.storageClass = s_storageClassName;
+    request.archiveReportURL = "test://unparsable-report-url";
+    request.archiveErrorReportURL = "null:error-report-url";
+    const uint64_t archiveFileId =
+      scheduler.checkAndGetNextArchiveFileId(s_diskInstance, request.storageClass, request.requester, lc);
+    scheduler.queueArchiveWithGivenId(archiveFileId, s_diskInstance, request, lc);
+  }
+  scheduler.waitSchedulerDbSubthreadsComplete();
+
+  // Create the environment for the migration to happen (library + tape)
+  const std::string libraryComment = "Library comment";
+  const bool libraryIsDisabled = false;
+  std::optional<std::string> physicalLibraryName;
+  catalogue.LogicalLibrary()->createLogicalLibrary(s_adminOnAdminHost,
+                                                   s_libraryName,
+                                                   libraryIsDisabled,
+                                                   physicalLibraryName,
+                                                   libraryComment);
+  {
+    auto tape = getDefaultTape();
+    catalogue.Tape()->createTape(s_adminOnAdminHost, tape);
+  }
+
+  const std::string driveName = "tape_drive";
+  catalogue.Tape()->tapeLabelled(s_vid, driveName);
+
+  {
+    // Emulate a tape server: mount, transfer both files, report them transferred to tape.
+    std::unique_ptr<cta::TapeMount> mount;
+    cta::common::dataStructures::DriveInfo driveInfo = {driveName, "myHost", s_libraryName, "dummydev", "dummyslot"};
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Down},
+      lc);
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Up},
+      lc);
+    mount.reset(scheduler.getNextMount(s_libraryName, driveName, lc).release());
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::ArchiveForUser, mount.get()->getMountType());
+    mount->reportTapeSessionState(cta::common::dataStructures::TapeSessionState::Preparing);
+    std::unique_ptr<cta::ArchiveMount> archiveMount;
+    archiveMount.reset(dynamic_cast<cta::ArchiveMount*>(mount.release()));
+    ASSERT_NE(nullptr, archiveMount.get());
+    std::list<std::unique_ptr<cta::ArchiveJob>> archiveJobBatch =
+      archiveMount->getNextJobBatch(2, 300 * 1000 * 1000, lc);
+    ASSERT_EQ(2, archiveJobBatch.size());
+    std::queue<std::unique_ptr<cta::ArchiveJob>> sDBarchiveJobBatch;
+    std::queue<cta::catalogue::TapeItemWritten> sTapeItems;
+    std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> failedToReportArchiveJobs;
+    uint64_t fSeq = 1;
+    for (auto& job : archiveJobBatch) {
+      job->tapeFile.blockId = fSeq;
+      job->tapeFile.fSeq = fSeq;
+      job->tapeFile.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+      job->tapeFile.fileSize = job->archiveFile.fileSize;
+      job->tapeFile.copyNb = 1;
+      job->validate();
+      sDBarchiveJobBatch.emplace(std::move(job));
+      ++fSeq;
+    }
+    archiveMount->reportJobsBatchTransferred(sDBarchiveJobBatch, sTapeItems, failedToReportArchiveJobs, lc);
+    ASSERT_EQ(0u, failedToReportArchiveJobs.size());
+    archiveMount->complete();
+  }
+
+  disk::DiskReporterFactory factory;
+
+  // First report attempt. The disk reporter of both jobs fails to start.
+  // reportArchiveJobsBatch() must not propagate the failure. totalReportRetries is 1, below the
+  // default maxReportRetries of 2 (schedulerdb::ArchiveRequest::REPORT_RETRIES). Both jobs
+  // therefore return to the queue, and do not go to the failed queue. This is the
+  // "under budget" group of ArchiveJobQueueRow::failReportBatchRequeue().
+  {
+    auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
+    ASSERT_EQ(2u, jobsToReport.size());
+    log::TimingList timings;
+    utils::Timer t;
+    EXPECT_NO_THROW(scheduler.reportArchiveJobsBatch(jobsToReport, factory, timings, t, lc));
+  }
+  // The jobs have not failed yet. The fetch of the second attempt below is what proves the
+  // requeue. A fetch here would set IS_REPORTING = TRUE and discard the jobs, and the second
+  // fetch would find nothing.
+  ASSERT_EQ(0u, scheduler.getArchiveJobsFailedSummary(lc).totalFiles);
+
+  // Second report attempt. The fetch returns both requeued jobs, which proves the requeue of the
+  // first attempt. totalReportRetries then reaches 2, the value of maxReportRetries, for both
+  // jobs in one batched call. This is the "exceeded" group of
+  // ArchiveJobQueueRow::failReportBatchExceedRetries(). It moves both jobs to
+  // ARCHIVE_FAILED_QUEUE together, which proves that the batch call handled them.
+  {
+    auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
+    ASSERT_EQ(2u, jobsToReport.size());
+    log::TimingList timings;
+    utils::Timer t;
+    EXPECT_NO_THROW(scheduler.reportArchiveJobsBatch(jobsToReport, factory, timings, t, lc));
+  }
+  ASSERT_EQ(0u, scheduler.getNextArchiveJobsToReportBatch(10, lc).size());
+  ASSERT_EQ(2u, scheduler.getArchiveJobsFailedSummary(lc).totalFiles);
+}
+
+// Retrieve-side mirror of archive_report_failure_batch_pgsched above: exercises
+// Scheduler::reportRetrieveJobsBatch()'s pgsched failure-accumulation path
+// (prepareFailReport() plus one batched failRetrieveJobBatchReport() call), which, like the
+// archive side, no other test reaches.
+TEST_P(SchedulerTest, retrieve_report_failure_batch_pgsched) {
+  using namespace cta;
+
+  Scheduler& scheduler = getScheduler();
+  auto& catalogue = getCatalogue();
+
+  setupDefaultCatalogue();
+#ifdef STDOUT_LOGGING
+  log::StdoutLogger dl("dummy", "unitTest");
+#else
+  log::DummyLogger dl("", "");
+#endif
+  log::LogContext lc(dl);
+
+  disk::DiskReporterFactory factory;
+
+  // Create the environment for the migration to happen (library + tape)
+  const std::string libraryComment = "Library comment";
+  const bool libraryIsDisabled = false;
+  std::optional<std::string> physicalLibraryName;
+  catalogue.LogicalLibrary()->createLogicalLibrary(s_adminOnAdminHost,
+                                                   s_libraryName,
+                                                   libraryIsDisabled,
+                                                   physicalLibraryName,
+                                                   libraryComment);
+  {
+    auto tape = getDefaultTape();
+    catalogue.Tape()->createTape(s_adminOnAdminHost, tape);
+  }
+
+  const std::string driveName = "tape_drive";
+  catalogue.Tape()->tapeLabelled(s_vid, driveName);
+
+  // Archive two files (with a GOOD report URL) so they are actually on tape and retrievable.
+  std::vector<uint64_t> archiveFileIds;
+  for (int i = 0; i < 2; ++i) {
+    cta::common::dataStructures::EntryLog creationLog;
+    creationLog.host = "host2";
+    creationLog.time = 0;
+    creationLog.username = "admin1";
+    cta::common::dataStructures::DiskFileInfo diskFileInfo;
+    diskFileInfo.gid = GROUP_2;
+    diskFileInfo.owner_uid = CMS_USER;
+    diskFileInfo.path = "path/to/file" + std::to_string(i);
+    cta::common::dataStructures::ArchiveRequest request;
+    request.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+    request.creationLog = creationLog;
+    request.diskFileInfo = diskFileInfo;
+    request.diskFileID = "diskFileID" + std::to_string(i);
+    request.fileSize = 100 * 1000 * 1000;
+    cta::common::dataStructures::RequesterIdentity requester;
+    requester.name = s_userName;
+    requester.group = "userGroup";
+    request.requester = requester;
+    request.srcURL = "srcURL" + std::to_string(i);
+    request.storageClass = s_storageClassName;
+    request.archiveReportURL = "null:archive-report-url";
+    request.archiveErrorReportURL = "null:error-report-url";
+    const uint64_t archiveFileId =
+      scheduler.checkAndGetNextArchiveFileId(s_diskInstance, request.storageClass, request.requester, lc);
+    scheduler.queueArchiveWithGivenId(archiveFileId, s_diskInstance, request, lc);
+    archiveFileIds.push_back(archiveFileId);
+  }
+  scheduler.waitSchedulerDbSubthreadsComplete();
+
+  {
+    cta::common::dataStructures::DriveInfo driveInfo = {driveName, "myHost", s_libraryName, "dummydev", "dummyslot"};
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Down},
+      lc);
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Up},
+      lc);
+    std::unique_ptr<cta::TapeMount> mount;
+    mount.reset(scheduler.getNextMount(s_libraryName, driveName, lc).release());
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::ArchiveForUser, mount.get()->getMountType());
+    mount->reportTapeSessionState(cta::common::dataStructures::TapeSessionState::Preparing);
+    std::unique_ptr<cta::ArchiveMount> archiveMount;
+    archiveMount.reset(dynamic_cast<cta::ArchiveMount*>(mount.release()));
+    ASSERT_NE(nullptr, archiveMount.get());
+    std::list<std::unique_ptr<cta::ArchiveJob>> archiveJobBatch =
+      archiveMount->getNextJobBatch(2, 300 * 1000 * 1000, lc);
+    ASSERT_EQ(2, archiveJobBatch.size());
+    std::queue<std::unique_ptr<cta::ArchiveJob>> sDBarchiveJobBatch;
+    std::queue<cta::catalogue::TapeItemWritten> sTapeItems;
+    std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> failedToReportArchiveJobs;
+    uint64_t fSeq = 1;
+    for (auto& job : archiveJobBatch) {
+      job->tapeFile.blockId = fSeq;
+      job->tapeFile.fSeq = fSeq;
+      job->tapeFile.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+      job->tapeFile.fileSize = job->archiveFile.fileSize;
+      job->tapeFile.copyNb = 1;
+      job->validate();
+      sDBarchiveJobBatch.emplace(std::move(job));
+      ++fSeq;
+    }
+    archiveMount->reportJobsBatchTransferred(sDBarchiveJobBatch, sTapeItems, failedToReportArchiveJobs, lc);
+    ASSERT_EQ(0u, failedToReportArchiveJobs.size());
+    archiveMount->complete();
+    auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
+    ASSERT_EQ(2u, jobsToReport.size());
+    log::TimingList archiveTimings;
+    utils::Timer archiveTimer;
+    scheduler.reportArchiveJobsBatch(jobsToReport, factory, archiveTimings, archiveTimer, lc);
+    ASSERT_EQ(0u, scheduler.getNextArchiveJobsToReportBatch(10, lc).size());
+  }
+
+  // Queue two retrieve requests for those files, with a deliberately unparsable success-report
+  // URL (same mechanism as the archive-side test above).
+  for (const auto archiveFileId : archiveFileIds) {
+    cta::common::dataStructures::EntryLog creationLog;
+    creationLog.host = "host2";
+    creationLog.time = 0;
+    creationLog.username = "admin1";
+    cta::common::dataStructures::DiskFileInfo diskFileInfo;
+    diskFileInfo.gid = GROUP_2;
+    diskFileInfo.owner_uid = CMS_USER;
+    diskFileInfo.path = "path/to/file";
+    cta::common::dataStructures::RetrieveRequest request;
+    request.archiveFileID = archiveFileId;
+    request.creationLog = creationLog;
+    request.diskFileInfo = diskFileInfo;
+    request.dstURL = "dstURL" + std::to_string(archiveFileId);
+    request.errorReportURL = "null:";
+    request.retrieveReportURL = "test://unparsable-report-url";
+    request.requester.name = s_userName;
+    request.requester.group = "userGroup";
+    scheduler.queueRetrieve("disk_instance", request, lc);
+  }
+  scheduler.waitSchedulerDbSubthreadsComplete();
+
+  {
+    // Emulate a tape server: mount, transfer both retrievals successfully.
+    std::unique_ptr<cta::TapeMount> mount;
+    mount.reset(scheduler.getNextMount(s_libraryName, driveName, lc).release());
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount.get()->getMountType());
+    std::unique_ptr<cta::RetrieveMount> retrieveMount;
+    retrieveMount.reset(dynamic_cast<cta::RetrieveMount*>(mount.release()));
+    ASSERT_NE(nullptr, retrieveMount.get());
+    retrieveMount->reportTapeSessionState(cta::common::dataStructures::TapeSessionState::Preparing);
+    auto jobBatch = retrieveMount->getNextJobBatch(2, 300 * 1000 * 1000, lc);
+    ASSERT_EQ(2u, jobBatch.size());
+    std::queue<std::unique_ptr<cta::RetrieveJob>> jobQueue;
+    for (auto& job : jobBatch) {
+      job->asyncSetSuccessful();
+      jobQueue.push(std::move(job));
+    }
+    retrieveMount->setJobBatchTransferred(jobQueue, lc);
+  }
+
+  // First report attempt: both jobs' disk reporter fails to launch, so they are requeued rather
+  // than failed (the "under budget" bucket, totalReportRetries=1 < default maxReportRetries=2).
+  {
+    auto jobsToReport = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
+    ASSERT_EQ(2u, jobsToReport.size());
+    log::TimingList timings;
+    utils::Timer t;
+    EXPECT_NO_THROW(scheduler.reportRetrieveJobsBatch(jobsToReport, factory, timings, t, lc));
+  }
+  // The jobs have not failed yet. The fetch of the second attempt below is what proves the
+  // requeue. A fetch here would set IS_REPORTING = TRUE and discard the jobs, and the second
+  // fetch would find nothing.
+  ASSERT_EQ(0u, scheduler.getNextRetrieveJobsFailedBatch(10, lc).size());
+
+  // Second report attempt: the fetch returning both requeued jobs proves the first attempt's
+  // "under budget" requeue. Then totalReportRetries reaches 2 == maxReportRetries for both jobs
+  // within one batched call, the "exceeded" bucket, which moves both to the failed queue
+  // together.
+  {
+    auto jobsToReport = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
+    ASSERT_EQ(2u, jobsToReport.size());
+    log::TimingList timings;
+    utils::Timer t;
+    EXPECT_NO_THROW(scheduler.reportRetrieveJobsBatch(jobsToReport, factory, timings, t, lc));
+  }
+  ASSERT_EQ(0u, scheduler.getNextRetrieveJobsToReportBatch(10, lc).size());
+  ASSERT_EQ(2u, scheduler.getNextRetrieveJobsFailedBatch(10, lc).size());
+}
+#endif  // CTA_PGSCHED
 
 TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
   using namespace cta;
@@ -2417,9 +2864,17 @@ TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
         ASSERT_NE(0, retrieveJobList.size());
         // Validate we got the right file
         ASSERT_EQ(archiveFileId, retrieveJobList.front()->archiveFile.archiveFileID);
-        retrieveJobList.front()->transferFailed("Retrieve failed (mount " + std::to_string(mountPass) + ", attempt "
-                                                  + std::to_string(i) + ") on root://diskserver//file?cap.msg=secret",
-                                                lc);
+        // Simulate the transfer failing exactly as RecallReportPacker does: accumulate via
+        // prepareFailTransfer() (in-memory only), then flush through RetrieveMount::failTransferBatch().
+        // The reason embeds a URL with a capability, which the failure report must redact.
+        retrieveJobList.front()->prepareFailTransfer("Retrieve failed (mount " + std::to_string(mountPass)
+                                                     + ", attempt " + std::to_string(i)
+                                                     + ") on root://diskserver//file?cap.msg=secret");
+        {
+          std::vector<std::unique_ptr<cta::RetrieveJob>> failBatch;
+          failBatch.push_back(std::move(retrieveJobList.front()));
+          retrieveMount->failTransferBatch(failBatch, lc);
+        }
       }
       if (mountPass == 1) {
         // Then the request should be gone
@@ -2435,11 +2890,19 @@ TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
     // The failed queue should be empty
     auto retrieveJobFailedList = scheduler.getNextRetrieveJobsFailedBatch(10, lc);
     ASSERT_EQ(0, retrieveJobFailedList.size());
-    // The failure should be on the jobs to report queue
-    auto retrieveJobToReportList = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
-    ASSERT_EQ(1, retrieveJobToReportList.size());
-    // The report carries the latest failure, without the capability in the URL query string
-    const std::string reportURL = retrieveJobToReportList.front()->exceptionThrowingReportURL();
+    // The failure is now in the queue of jobs to report. The fetch goes through the
+    // SchedulerDatabase level, so that the test can pass the raw pointer to
+    // failRetrieveJobBatchReport() below. scheduler.getNextRetrieveJobsToReportBatch() puts each
+    // job in a cta::RetrieveJob, whose SchedulerDatabase::RetrieveJob member is private.
+    auto& db = getSchedulerDB();
+    auto retrieveJobToReportList = db.getNextRetrieveJobsToReportBatch(10, lc);
+    ASSERT_EQ(1u, retrieveJobToReportList.size());
+    // The report carries the latest failure, without the capability in the URL query string. Built
+    // from the same inputs RetrieveJob::exceptionThrowingReportURL() feeds to the helper for a
+    // FailureReport.
+    const std::string reportURL =
+      cta::disk_system::failureReportURL(retrieveJobToReportList.front()->retrieveRequest.errorReportURL,
+                                         retrieveJobToReportList.front()->errorMessageLog);
     const std::string urlPrefix = "null:?mgm.errmsg=";
     ASSERT_TRUE(reportURL.starts_with(urlPrefix)) << reportURL;
     const std::string reportedFailure = cta::utils::base64decode(reportURL.substr(urlPrefix.size()));
@@ -2447,16 +2910,26 @@ TEST_P(SchedulerTest, archive_and_retrieve_report_failure) {
               reportedFailure.find("Retrieve failed (mount 1, attempt 2) on root://diskserver//file"))
       << reportedFailure;
     EXPECT_EQ(std::string::npos, reportedFailure.find("cap.msg")) << reportedFailure;
-    // Fail the report
-    retrieveJobToReportList.front()->reportFailed("Report failed once", lc);
+    // Fail the report exactly as Scheduler::reportRetrieveJobsBatch() does under pgsched:
+    // accumulate via prepareFailReport() (in-memory only), then flush through
+    // RelationalDB::failRetrieveJobBatchReport().
+    retrieveJobToReportList.front()->prepareFailReport("Report failed once");
+    {
+      std::vector<cta::SchedulerDatabase::RetrieveJob*> failBatch {retrieveJobToReportList.front().get()};
+      db.failRetrieveJobBatchReport(failBatch, lc);
+    }
     // Job should still be on the report queue
-    retrieveJobToReportList = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
-    ASSERT_EQ(1, retrieveJobToReportList.size());
+    retrieveJobToReportList = db.getNextRetrieveJobsToReportBatch(10, lc);
+    ASSERT_EQ(1u, retrieveJobToReportList.size());
     // Fail the report again
-    retrieveJobToReportList.front()->reportFailed("Report failed twice", lc);
+    retrieveJobToReportList.front()->prepareFailReport("Report failed twice");
+    {
+      std::vector<cta::SchedulerDatabase::RetrieveJob*> failBatch {retrieveJobToReportList.front().get()};
+      db.failRetrieveJobBatchReport(failBatch, lc);
+    }
     // Job should be gone from the report queue
-    retrieveJobToReportList = scheduler.getNextRetrieveJobsToReportBatch(10, lc);
-    ASSERT_EQ(0, retrieveJobToReportList.size());
+    retrieveJobToReportList = db.getNextRetrieveJobsToReportBatch(10, lc);
+    ASSERT_EQ(0u, retrieveJobToReportList.size());
   }
 
   {
@@ -2554,7 +3027,14 @@ TEST_P(SchedulerTest, retry_archive_until_max_reached) {
       ASSERT_NE(0, archiveJobList.size());
       // Validate we got the right file
       ASSERT_EQ(archiveFileId, archiveJobList.front()->archiveFile.archiveFileID);
-      archiveJobList.front()->transferFailed("Archive failed", lc);
+      // Simulate the transfer failing exactly as MigrationReportPacker does: accumulate via
+      // prepareFailTransfer() (in-memory only), then flush through ArchiveMount::failTransferBatch().
+      archiveJobList.front()->prepareFailTransfer("Archive failed");
+      {
+        std::vector<std::unique_ptr<cta::ArchiveJob>> failBatch;
+        failBatch.push_back(std::move(archiveJobList.front()));
+        archiveMount->failTransferBatch(failBatch, lc);
+      }
     }
     // Then the request should be gone
     ASSERT_EQ(0, archiveMount->getNextJobBatch(1, 100 * 1000 * 1000, lc).size());

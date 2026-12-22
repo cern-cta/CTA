@@ -14,6 +14,7 @@
 #include <list>
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace cta::tape::daemon {
 
@@ -251,6 +252,19 @@ private:
    * The skipped files (or placeholders list)
    */
   std::queue<cta::catalogue::TapeItemWritten> m_skippedFiles;
+
+#ifdef CTA_PGSCHED
+  static constexpr size_t FAILED_JOBS_BATCH_MAX = 600;
+
+  // Jobs already prepared by prepareFailTransfer(), waiting for their batch. Worker thread only,
+  // so no lock. WorkerThread::run() flushes it on every way out of the main loop.
+  std::vector<std::unique_ptr<cta::ArchiveJob>> m_failedArchiveJobs;
+
+  void flushFailedJobs(cta::log::LogContext& lc);
+
+  // Report m_successfulArchiveJobs and m_skippedFiles to the mount. No-op if both are empty.
+  void reportSuccessfulJobsBatch(cta::log::LogContext& lc);
+#endif
 };
 
 }  // namespace cta::tape::daemon

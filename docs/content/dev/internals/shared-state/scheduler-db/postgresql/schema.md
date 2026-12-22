@@ -95,7 +95,7 @@ The diagram shows typical table sizes (orange). The pending tables are by far th
 | Outcome | Where the row goes |
 | --- | --- |
 | Transfer OK | Stays in ACTIVE, marked to report success; deleted once reported. |
-| Failed, retries left in this mount | Back to PENDING, keeping this `MOUNT_ID`. |
+| Failed, retries left in this mount | Archive: back to PENDING, keeping this `MOUNT_ID`. Retrieve: back to PENDING with `MOUNT_ID = NULL`. |
 | Failed, this mount's retries used up | Back to PENDING with `MOUNT_ID = NULL`. |
 | Failed, all retries used up | Stays in ACTIVE, marked to report failure. |
 | Report could not be delivered after all report retries | FAILED table; operator tools can requeue it to PENDING. |

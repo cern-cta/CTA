@@ -202,6 +202,14 @@ public:
     * @param logContext
     */
   virtual void requeueJobBatch(std::vector<std::unique_ptr<cta::RetrieveJob>>& jobs, log::LogContext& logContext);
+
+#ifdef CTA_PGSCHED
+  /// Fails a set of retrieve jobs. The call goes to failTransferBatch() of the database mount.
+  /// prepareFailTransfer() must have run on each job, to update its memory state.
+  /// @param failedJobs The jobs to fail
+  /// @param lc log context
+  virtual void failTransferBatch(std::vector<std::unique_ptr<cta::RetrieveJob>>& failedJobs, cta::log::LogContext& lc);
+#endif
   /**
   * Re-queues batch of jobs
   * Serves PGSCHED purpose only

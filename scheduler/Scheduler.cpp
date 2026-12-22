@@ -3099,6 +3099,18 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
                                        log::LogContext& lc) {
   utils::Timer ttel;
 
+#ifdef CTA_PGSCHED
+  // A report that cannot be delivered is written in one batch at the end, with
+  // prepareFailReport() and failArchiveJobBatchReport(). The tape session uses the same pair. The
+  // single-job ArchiveJob::reportFailed() runs on objectstore only.
+  struct PgschedFailedReport {
+    cta::ArchiveJob* job;
+    std::string reason;
+  };
+
+  std::vector<PgschedFailedReport> pgschedFailedReports;
+#endif
+
   // Create the reporters
   struct JobAndReporter {
     std::unique_ptr<disk::DiskReporter> reporter;
@@ -3135,6 +3147,9 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
         .add("reportType", j->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
       lc.log(log::ERROR, "In Scheduler::reportArchiveJobsBatch(): failed to launch reporter.");
+#ifdef CTA_PGSCHED
+      pgschedFailedReports.push_back({j.get(), ex.getMessageValue()});
+#else
       try {
         j->reportFailed(ex.getMessageValue(), lc);
       } catch (const cta::exception::NoSuchObject& ex) {
@@ -3145,6 +3160,7 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
                "In Scheduler::reportArchiveJobsBatch(): failed to reportFailed the job because it does not exist in "
                "the objectstore.");
       }
+#endif
     }
   }
   timingList.insertAndReset("asyncReportLaunchTime", t);
@@ -3159,6 +3175,9 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
         .add("reportType", current.archiveJob->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
       lc.log(log::ERROR, "In Scheduler::reportArchiveJobsBatch(): failed to report.");
+#ifdef CTA_PGSCHED
+      pgschedFailedReports.push_back({current.archiveJob, ex.getMessageValue()});
+#else
       try {
         current.archiveJob->reportFailed(ex.getMessageValue(), lc);
       } catch (const cta::exception::NoSuchObject& ex) {
@@ -3169,6 +3188,7 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
                "In Scheduler::reportArchiveJobsBatch(): failed to reportFailed the current job because it does not "
                "exist in the objectstore.");
       }
+#endif
     }
   }
   std::list<SchedulerDatabase::ArchiveJob*> reportedDbJobs;
@@ -3176,6 +3196,29 @@ void Scheduler::reportArchiveJobsBatch(std::list<std::unique_ptr<ArchiveJob>>& a
     reportedDbJobs.push_back(j->m_dbJob.get());
   }
   timingList.insertAndReset("reportCompletionTime", t);
+#ifdef CTA_PGSCHED
+  // One statement per group, instead of one round trip per job. If this throws, the jobs keep
+  // their report status and stay owned by this mount, and the reporting cleanup routine
+  // collects them.
+  if (!pgschedFailedReports.empty()) {
+    std::vector<cta::SchedulerDatabase::ArchiveJob*> failedDbJobs;
+    failedDbJobs.reserve(pgschedFailedReports.size());
+    for (auto& f : pgschedFailedReports) {
+      f.job->prepareFailReport(f.reason);
+      failedDbJobs.push_back(f.job->m_dbJob.get());
+    }
+    try {
+      m_db.failArchiveJobBatchReport(failedDbJobs, lc);
+    } catch (const cta::exception::Exception& ex) {
+      cta::log::ScopedParamContainer params(lc);
+      params.add(semconv::log::exceptionMessage, ex.getMessageValue());
+      lc.log(log::ERROR,
+             "In Scheduler::reportArchiveJobsBatch(): failArchiveJobBatchReport threw; the jobs keep their report "
+             "status and are "
+             "recovered by the reporting cleanup routine.");
+    }
+  }
+#endif
   utils::Timer tscheddb;
   uint64_t scheddbReportedJobCount = reportedDbJobs.size();
   m_db.setArchiveJobBatchReported(reportedDbJobs, timingList, t, lc);
@@ -3260,6 +3303,16 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
                                         log::LogContext& lc) {
   utils::Timer ttel;
 
+#ifdef CTA_PGSCHED
+  // As on the archive side, the reports that cannot be delivered are written in one batch below.
+  struct PgschedFailedReport {
+    cta::RetrieveJob* job;
+    std::string reason;
+  };
+
+  std::vector<PgschedFailedReport> pgschedFailedReports;
+#endif
+
   // Create the reporters
   struct JobAndReporter {
     std::unique_ptr<disk::DiskReporter> reporter;
@@ -3294,7 +3347,11 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
         .add("reportType", j->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
       lc.log(log::ERROR, "In Scheduler::reportRetrieveJobsBatch(): failed to launch reporter.");
+#ifdef CTA_PGSCHED
+      pgschedFailedReports.push_back({j.get(), ex.getMessageValue()});
+#else
       j->reportFailed(ex.getMessageValue(), lc);
+#endif
     }
   }
   timingList.insertAndReset("asyncReportLaunchTime", t);
@@ -3309,7 +3366,11 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
         .add("reportType", current.retrieveJob->reportType())
         .add(semconv::log::exceptionMessage, ex.getMessageValue());
       lc.log(log::ERROR, "In Scheduler::reportRetrieveJobsBatch(): failed to report.");
+#ifdef CTA_PGSCHED
+      pgschedFailedReports.push_back({current.retrieveJob, ex.getMessageValue()});
+#else
       current.retrieveJob->reportFailed(ex.getMessageValue(), lc);
+#endif
     }
   }
   timingList.insertAndReset("reportCompletionTime", t);
@@ -3318,6 +3379,29 @@ void Scheduler::reportRetrieveJobsBatch(std::list<std::unique_ptr<RetrieveJob>>&
     reportedDbJobs.push_back(j->m_dbJob.get());
   }
   uint64_t scheddbReportedJobCount = reportedDbJobs.size();
+#ifdef CTA_PGSCHED
+  // One statement per group, instead of one round trip per job. If this throws, the jobs keep
+  // their report status and stay owned by this mount, and the reporting cleanup routine
+  // collects them.
+  if (!pgschedFailedReports.empty()) {
+    std::vector<cta::SchedulerDatabase::RetrieveJob*> failedDbJobs;
+    failedDbJobs.reserve(pgschedFailedReports.size());
+    for (auto& f : pgschedFailedReports) {
+      f.job->prepareFailReport(f.reason);
+      failedDbJobs.push_back(f.job->m_dbJob.get());
+    }
+    try {
+      m_db.failRetrieveJobBatchReport(failedDbJobs, lc);
+    } catch (const cta::exception::Exception& ex) {
+      cta::log::ScopedParamContainer params(lc);
+      params.add(semconv::log::exceptionMessage, ex.getMessageValue());
+      lc.log(log::ERROR,
+             "In Scheduler::reportRetrieveJobsBatch(): failRetrieveJobBatchReport threw; the jobs keep their report "
+             "status and are "
+             "recovered by the reporting cleanup routine.");
+    }
+  }
+#endif
   utils::Timer tscheddb;
   m_db.setRetrieveJobBatchReportedToUser(reportedDbJobs, timingList, t, lc);
   auto ttel_scheddb = tscheddb.msecs();

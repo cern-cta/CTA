@@ -18,6 +18,7 @@
 #include "scheduler/testingMocks/MockArchiveMount.hpp"
 #include "taped/drive/DriveInterface.hpp"
 
+#include <algorithm>
 #include <catalogue/Catalogue.hpp>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -340,7 +341,11 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerFailure) 
   std::string temp = log.getLog();
   ASSERT_NE(std::string::npos, temp.find(error_msg));
   ASSERT_EQ(1, tam.completes);
+#ifndef CTA_PGSCHED
+  // In pgsched mode, transferFailed() is never called: the packer
+  // accumulates jobs and delegates to failTransferBatch() instead.
   ASSERT_EQ(1, job3failures);
+#endif
 }
 
 TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerBadFile) {
@@ -505,4 +510,644 @@ TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerBadFile) 
   ASSERT_EQ(0, migratedFileSmallCompletes);
   ASSERT_EQ(0, migratedNullFileCompletes);
 }
+
+#ifdef CTA_PGSCHED
+
+class MockArchiveJobWithPrepare : public cta::MockArchiveJob {
+public:
+  int prepareCount = 0;
+
+  MockArchiveJobWithPrepare(cta::ArchiveMount* am, cta::catalogue::Catalogue& catalogue)
+      : cta::MockArchiveJob(am, catalogue) {}
+
+  void prepareFailTransfer(const std::string&) override { prepareCount++; }
+};
+
+class MockArchiveMountWithBatch : public cta::MockArchiveMount {
+public:
+  int flushCount = 0;
+  size_t lastBatchSize = 0;
+  int successCount = 0;
+  int failureCount = 0;
+  int skippedFilesCount = 0;
+  int totalPrepareCount = 0;  // sum of prepareCount across all jobs seen in failTransferBatch
+  int flushesBeforeRelease = -1;
+
+  void releaseSameMountRequeues(cta::log::LogContext& lc) override {
+    cta::MockArchiveMount::releaseSameMountRequeues(lc);
+    flushesBeforeRelease = flushCount;
+  }
+
+  // With this field set, reportJobsBatchTransferred() throws this exception type and does not
+  // report the jobs.
+  enum class ThrowMode { None, CatalogueUpdate, MoveToQueue };
+  ThrowMode throwMode = ThrowMode::None;
+
+  explicit MockArchiveMountWithBatch(cta::catalogue::Catalogue& catalogue);
+
+  void
+  reportJobsBatchTransferred(std::queue<std::unique_ptr<cta::ArchiveJob>>& successfulArchiveJobs,
+                             std::queue<cta::catalogue::TapeItemWritten>& skippedFiles,
+                             std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>& failedToReportArchiveJobs,
+                             cta::log::LogContext& lc) override {
+    while (!successfulArchiveJobs.empty()) {
+      if (auto* mj = dynamic_cast<cta::MockArchiveJob*>(successfulArchiveJobs.front().get())) {
+        mj->reportJobSucceeded();
+      }
+      successCount++;
+      successfulArchiveJobs.pop();
+    }
+    while (!skippedFiles.empty()) {
+      skippedFilesCount++;
+      skippedFiles.pop();
+    }
+    if (throwMode == ThrowMode::CatalogueUpdate) {
+      throw cta::ArchiveMount::FailedReportCatalogueUpdate("simulated catalogue update failure");
+    }
+    if (throwMode == ThrowMode::MoveToQueue) {
+      throw cta::ArchiveMount::FailedReportMoveToQueue("simulated move-to-queue failure");
+    }
+  }
+
+  void failTransferBatch(std::vector<std::unique_ptr<cta::ArchiveJob>>& jobs, cta::log::LogContext&) override {
+    flushCount++;
+    lastBatchSize = jobs.size();
+    failureCount += static_cast<int>(jobs.size());
+    for (auto& j : jobs) {
+      if (auto* mj = dynamic_cast<MockArchiveJobWithPrepare*>(j.get())) {
+        totalPrepareCount += mj->prepareCount;
+      }
+    }
+  }
+};
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedAccumulateSmallBatch) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedAccumulateSmallBatch", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // 3 failed jobs, well below FAILED_JOBS_BATCH_MAX, so no mid-session flush
+  for (int i = 0; i < 3; i++) {
+    std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+    const cta::exception::Exception ex("failure " + std::to_string(i));
+    const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+    mrp.reportFailedJob(std::move(job), ex, lc, failure);
+  }
+
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  // reportFlush takes the error path, because m_failedJobReported is true. There is no
+  // pending success, so it does not call reportJobsBatchTransferred(). It calls
+  // flushFailedJobs(), which makes one failTransferBatch() call with the 3 jobs. The end of
+  // the session then finds no failed job
+  ASSERT_EQ(1, tam.flushCount);
+  ASSERT_EQ(3, tam.failureCount);
+  ASSERT_EQ(0, tam.successCount);
+  ASSERT_EQ(1, tam.completes);
+  // The exit path of the worker must release the mount pins of the requeued retries one
+  // time, and after the last flush. An earlier release leaves the last batch pinned
+  ASSERT_EQ(1, tam.sameMountRequeueReleases);
+  ASSERT_EQ(1, tam.flushesBeforeRelease);
+}
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedBatchSizeFlush) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedBatchSizeFlush", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // Send 601 failed jobs: the 600th triggers an immediate mid-session flush,
+  // leaving 1 job accumulated. 600 matches FAILED_JOBS_BATCH_MAX in MigrationReportPacker.
+  for (int i = 0; i < 601; i++) {
+    std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+    const cta::exception::Exception ex("failure " + std::to_string(i));
+    const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+    mrp.reportFailedJob(std::move(job), ex, lc, failure);
+  }
+
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);  // flushes remaining 1 job
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed,
+                         lc);  // flushFailedJobs called again but empty → no-op
+  mrp.waitThread();
+
+  // Two flushes. The first one happens during the session, at the batch size of 600. The
+  // second one happens at reportFlush, which takes the error path and calls flushFailedJobs()
+  // for the last job
+  ASSERT_EQ(2, tam.flushCount);
+  ASSERT_EQ(601, tam.failureCount);
+  ASSERT_EQ(0, tam.successCount);
+  ASSERT_EQ(1, tam.completes);
+}
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedEndOfSessionFlush) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedEndOfSessionFlush", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // 3 failed jobs and no reportFlush at all, so reportEndOfSession has to flush them.
+  // This verifies the guarantee: even if the tape drive never produces a flush event
+  // (e.g. the session aborts before any tape block is committed), failures are not lost.
+  for (int i = 0; i < 3; i++) {
+    std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+    const cta::exception::Exception ex("failure " + std::to_string(i));
+    const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+    mrp.reportFailedJob(std::move(job), ex, lc, failure);
+  }
+
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  // One flush at end-of-session with all 3 accumulated jobs
+  ASSERT_EQ(1, tam.flushCount);
+  ASSERT_EQ(3, tam.failureCount);
+  ASSERT_EQ(0, tam.successCount);
+  ASSERT_EQ(1, tam.completes);
+}
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSuccessPiggybackOnFlush) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedSuccessPiggybackOnFlush", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // A realistic case: the session reports 3 successful jobs and 3 failed jobs before the tape
+  // block flush. In pgsched mode a file failure does not end the session. The successful jobs
+  // must still go to the catalogue, with the batch of failures.
+  for (int i = 0; i < 3; i++) {
+    std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+    mrp.reportCompletedJob(std::move(job), lc);
+  }
+  for (int i = 0; i < 3; i++) {
+    std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+    const cta::exception::Exception ex("failure " + std::to_string(i));
+    const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+    mrp.reportFailedJob(std::move(job), ex, lc, failure);
+  }
+
+  // One tape flush. The failures set m_failedJobReported to true, so ReportFlush::execute()
+  // takes the error path. In pgsched mode it still calls reportJobsBatchTransferred() for the
+  // 3 pending successes, and then flushFailedJobs() for the 3 failures.
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed,
+                         lc);  // both accumulators empty → no additional calls
+  mrp.waitThread();
+
+  // Single flush reported both 3 successes and 3 failures. End-of-session is clean
+  ASSERT_EQ(1, tam.flushCount);
+  ASSERT_EQ(3, tam.failureCount);
+  ASSERT_EQ(3, tam.successCount);
+  ASSERT_EQ(1, tam.completes);
+}
+
+// In pgsched mode, reportFileNotArchived() adds the job to m_failedArchiveJobs, with
+// prepareFailTransfer() and failTransferBatch(). It does not call transferFailed(). It also
+// adds the file to m_skippedFiles, so that the next flush writes the tape catalogue record.
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSkippedJobAccumulated) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedSkippedJobAccumulated", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // 3 skipped jobs, below FAILED_JOBS_BATCH_MAX, so no mid-session flush.
+  for (int i = 0; i < 3; i++) {
+    std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+    auto& raw = static_cast<MockArchiveJobWithPrepare&>(*job);
+    raw.tapeFile.fSeq = static_cast<uint64_t>(i + 1);
+    raw.tapeFile.vid = "VTEST001";
+    const std::string failureMsg = "skipped " + std::to_string(i);
+    const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+    mrp.reportFileNotArchived(std::move(job), failureMsg, lc, failure);
+  }
+
+  // A flush causes reportJobsBatchTransferred (for the skipped tape records) and
+  // flushFailedJobs (for the accumulated pgsched failure batch).
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  // The code calls prepareFailTransfer() one time for each of the 3 skipped jobs. The mock
+  // counts the calls in totalPrepareCount, inside failTransferBatch(), before it destroys the
+  // jobs.
+  ASSERT_EQ(3, tam.totalPrepareCount);
+  // The code calls failTransferBatch() one time, at the flush in reportFlush, with the 3
+  // skipped jobs.
+  ASSERT_EQ(1, tam.flushCount);
+  ASSERT_EQ(3, tam.failureCount);
+  // The tape catalogue records in m_skippedFiles go to reportJobsBatchTransferred(). The mock
+  // counts them in skippedFilesCount.
+  ASSERT_EQ(3, tam.skippedFilesCount);
+  ASSERT_EQ(1, tam.completes);
+}
+
+// Verify that once m_failedArchiveJobs reaches FAILED_JOBS_BATCH_MAX the packer
+// triggers an immediate mid-session failTransferBatch flush, keeping the
+// accumulator bounded.  Uses skipped jobs as the source of failures.
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedSkippedJobBatchMaxFlush) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedSkippedJobBatchMaxFlush", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // Send FAILED_JOBS_BATCH_MAX + 1 = 601 skipped jobs: the 600th triggers an
+  // immediate mid-session flush (leaving 1 job in the accumulator).
+  for (int i = 0; i < 601; i++) {
+    auto* raw = new MockArchiveJobWithPrepare(&tam, *m_catalogue);
+    raw->tapeFile.fSeq = static_cast<uint64_t>(i + 1);
+    raw->tapeFile.vid = "VTEST001";
+    std::unique_ptr<cta::ArchiveJob> job(raw);
+    const std::string msg = "skipped " + std::to_string(i);
+    const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+    mrp.reportFileNotArchived(std::move(job), msg, lc, failure);
+  }
+
+  // reportEndOfSession flushes the remaining 1 job. Total: 2 calls, 601 jobs.
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  ASSERT_EQ(2, tam.flushCount);
+  ASSERT_EQ(601, tam.failureCount);
+  ASSERT_EQ(1, tam.completes);
+}
+
+// reportJobsBatchTransferred() throws FailedReportCatalogueUpdate. The exception leaves the
+// worker thread and ends the session. The pgsched path calls failTransferBatch() with the
+// queue of failed jobs, and does not fail them one by one. In this test
+// failedToReportArchiveJobs is always empty, because there is no database job. The test
+// therefore checks the exception and the absence of a crash.
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCatalogueUpdateFailurePropagates) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+  tam.throwMode = MockArchiveMountWithBatch::ThrowMode::CatalogueUpdate;
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedCatalogueUpdateFailurePropagates", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // Queue a completed job, then flush: reportJobsBatchTransferred will throw.
+  std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+  mrp.reportCompletedJob(std::move(job), lc);
+
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+  // The worker thread stops after the exception. Push the end-of-session report, so that the
+  // queue releases waitThread(). The thread drains that report and does not run it.
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  // The worker thread logs the exception.
+  const std::string logOutput = log.getLog();
+  ASSERT_NE(std::string::npos, logOutput.find("Received a CTA exception while reporting archive mount results"))
+    << "Expected CTA exception log from worker thread; got: " << logOutput;
+}
+
+// Verify that when reportJobsBatchTransferred throws FailedReportMoveToQueue the
+// exception propagates correctly and the pgsched path calls failReportBatch(queue).
+// Same limitations as the CatalogueUpdate test above apply.
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedMoveToQueueFailurePropagates) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+  tam.throwMode = MockArchiveMountWithBatch::ThrowMode::MoveToQueue;
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedMoveToQueueFailurePropagates", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  std::unique_ptr<cta::ArchiveJob> job(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+  mrp.reportCompletedJob(std::move(job), lc);
+
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  const std::string logOutput = log.getLog();
+  ASSERT_NE(std::string::npos, logOutput.find("Received a CTA exception while reporting archive mount results"))
+    << "Expected CTA exception log from worker thread; got: " << logOutput;
+}
+
+// In the error path, with m_failedJobReported true, the code also catches a
+// FailedReportMoveToQueue from reportJobsBatchTransferred(). flushFailedJobs() still writes
+// the batch of failures.
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedMoveToQueueFailureInErrorRecovery) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+  tam.throwMode = MockArchiveMountWithBatch::ThrowMode::MoveToQueue;
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedMoveToQueueFailureInErrorRecovery", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  std::unique_ptr<cta::ArchiveJob> failedJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+  const cta::exception::Exception ex("test failure");
+  const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+  mrp.reportFailedJob(std::move(failedJob), ex, lc, failure);
+
+  std::unique_ptr<cta::ArchiveJob> successJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+  mrp.reportCompletedJob(std::move(successJob), lc);
+
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  const std::string logOutput = log.getLog();
+  ASSERT_NE(std::string::npos, logOutput.find("failed to report successful jobs; proceeding to flush failed jobs"))
+    << "Expected error-recovery absorption log; got: " << logOutput;
+  ASSERT_EQ(1, tam.flushCount);
+  ASSERT_EQ(1, tam.failureCount);
+  ASSERT_EQ(1, tam.completes);
+  // The error-recovery exit also releases the mount pins, after the flush
+  ASSERT_EQ(1, tam.sameMountRequeueReleases);
+  ASSERT_EQ(1, tam.flushesBeforeRelease);
+}
+
+// In the error path, with m_failedJobReported true, the code catches a catalogue update
+// failure from reportJobsBatchTransferred() and logs it at ERROR level. flushFailedJobs()
+// then runs, and no failed job is lost.
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, MigrationReportPackerPgschedCatalogueFailureInErrorRecovery) {
+  MockArchiveMountWithBatch tam(*m_catalogue);
+  tam.throwMode = MockArchiveMountWithBatch::ThrowMode::CatalogueUpdate;
+
+  cta::log::StringLogger log("dummy", "MigrationReportPackerPgschedCatalogueFailureInErrorRecovery", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  daemon::TapeSessionTracker mrpTracker;
+  daemon::MigrationReportPacker mrp(&tam, lc, mrpTracker);
+  mrp.startThreads();
+
+  // One failed job sets m_failedJobReported=true. ReportFlush then takes the
+  // error-recovery path which absorbs reportSuccessfulJobsBatch exceptions.
+  std::unique_ptr<cta::ArchiveJob> failedJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+  const cta::exception::Exception ex("test failure");
+  const auto failure = mrpTracker.recordFailure(daemon::TapeSessionFailure::FileNotArchived);
+  mrp.reportFailedJob(std::move(failedJob), ex, lc, failure);
+
+  // One pending successful job. reportJobsBatchTransferred() throws for it, and the error
+  // path catches the exception.
+  std::unique_ptr<cta::ArchiveJob> successJob(new MockArchiveJobWithPrepare(&tam, *m_catalogue));
+  mrp.reportCompletedJob(std::move(successJob), lc);
+
+  const drive::compressionStats stats;
+  mrp.reportFlush(stats, lc);
+  mrp.reportEndOfSession(daemon::MigrationReportPacker::SessionEndReason::Completed, lc);
+  mrp.waitThread();
+
+  const std::string logOutput = log.getLog();
+  // ReportFlush::execute() logs the catalogue failure at ERROR level.
+  ASSERT_NE(std::string::npos, logOutput.find("failed to report successful jobs; proceeding to flush failed jobs"))
+    << "Expected error-recovery absorption log; got: " << logOutput;
+  // flushFailedJobs() still writes the failed job.
+  ASSERT_EQ(1, tam.flushCount);
+  ASSERT_EQ(1, tam.failureCount);
+  ASSERT_EQ(1, tam.completes);
+  // The error-recovery exit also releases the mount pins, after the flush
+  ASSERT_EQ(1, tam.sameMountRequeueReleases);
+  ASSERT_EQ(1, tam.flushesBeforeRelease);
+}
+
+// --- Real (unmocked) ArchiveMount batch-wrapper coverage ---
+//
+// The pgsched tests above use MockArchiveMountWithBatch. That mock replaces
+// cta::ArchiveMount::failTransferBatch() and failReportBatch(), so the real bodies in
+// scheduler/ArchiveMount.cpp never run. The tests below put a minimal fake
+// SchedulerDatabase::ArchiveMount in a real cta::ArchiveMount, and cover those bodies.
+
+// Minimal SchedulerDatabase::ArchiveJob fake: records prepareFailTransfer()/prepareFailReport()
+// calls (count and the failure reason passed), nothing else.
+class FakeSchedDbArchiveJob : public cta::SchedulerDatabase::ArchiveJob {
+public:
+  int prepareFailTransferCalls = 0;
+  int prepareFailReportCalls = 0;
+  std::string lastFailureReason;
+
+  void failTransfer(const std::string&, cta::log::LogContext&) override {
+    throw cta::exception::Exception("FakeSchedDbArchiveJob::failTransfer() should not be called by these tests");
+  }
+
+  void failReport(const std::string&, cta::log::LogContext&) override {
+    throw cta::exception::Exception("FakeSchedDbArchiveJob::failReport() should not be called by these tests");
+  }
+
+  void prepareFailTransfer(const std::string& failureReason) override {
+    prepareFailTransferCalls++;
+    lastFailureReason = failureReason;
+  }
+
+  void prepareFailReport(const std::string& failureReason) override {
+    prepareFailReportCalls++;
+    lastFailureReason = failureReason;
+  }
+
+  void bumpUpTapeFileCount(uint64_t) override {}
+
+  void initialize(const cta::rdbms::Rset&, bool) override {}
+
+  bool releaseToPool() override { return false; }
+};
+
+// Minimal SchedulerDatabase::ArchiveMount fake. It records the call count of
+// failTransferBatch() and failReportBatch(). It also records the raw pointers in order, with
+// a copy of the prepare counters and the reason of each job, taken at call time. Use the copy
+// in the assertions. The queue overloads of cta::ArchiveMount own their jobs, and destroy
+// them before they return. The test can compare its own pointers. It must not read them.
+class FakeSchedDbArchiveMount : public cta::SchedulerDatabase::ArchiveMount {
+public:
+  struct JobSnapshot {
+    const cta::SchedulerDatabase::ArchiveJob* job;
+    int prepareFailTransferCalls;
+    int prepareFailReportCalls;
+    std::string lastFailureReason;
+  };
+
+  std::vector<cta::SchedulerDatabase::ArchiveJob*> lastFailTransferBatch;
+  int failTransferBatchCalls = 0;
+  std::vector<cta::SchedulerDatabase::ArchiveJob*> lastFailReportBatch;
+  int failReportBatchCalls = 0;
+  int releaseSameMountRequeuesCalls = 0;
+  std::vector<JobSnapshot> lastBatchSnapshots;
+
+  const MountInfo& getMountInfo() override { return mountInfo; }
+
+  std::list<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>
+  getNextJobBatch(uint64_t, uint64_t, cta::log::LogContext&) override {
+    return {};
+  }
+
+  void reportTapeSessionState(cta::common::dataStructures::TapeSessionState, time_t) override {}
+
+  void setTapeSessionStats(const cta::tape::daemon::TapeTransferStats&) override {}
+
+  void setJobBatchTransferred(std::list<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>>&,
+                              cta::log::LogContext&) override {}
+
+  uint64_t requeueJobBatch(const std::list<std::string>&, cta::log::LogContext&) const override { return 0; }
+
+  void failTransferBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, cta::log::LogContext&) override {
+    failTransferBatchCalls++;
+    lastFailTransferBatch = batch;
+    snapshotBatch(batch);
+  }
+
+  void failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, cta::log::LogContext&) override {
+    failReportBatchCalls++;
+    lastFailReportBatch = batch;
+    snapshotBatch(batch);
+  }
+
+  void releaseSameMountRequeues(cta::log::LogContext&) override { releaseSameMountRequeuesCalls++; }
+
+private:
+  void snapshotBatch(const std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch) {
+    lastBatchSnapshots.clear();
+    for (auto* job : batch) {
+      if (const auto* fake = dynamic_cast<const FakeSchedDbArchiveJob*>(job)) {
+        lastBatchSnapshots.push_back(
+          {job, fake->prepareFailTransferCalls, fake->prepareFailReportCalls, fake->lastFailureReason});
+      }
+    }
+  }
+};
+
+MockArchiveMountWithBatch::MockArchiveMountWithBatch(cta::catalogue::Catalogue& catalogue)
+    : cta::MockArchiveMount(catalogue) {
+  m_dbMount = std::make_unique<FakeSchedDbArchiveMount>();
+  m_dbMount->mountInfo.drive = "test-drive";
+}
+
+// Gives access to the protected (catalogue, dbMount) constructor of cta::ArchiveMount. The test
+// can then put a FakeSchedDbArchiveMount in a real mount and keep the methods under test.
+// MockArchiveMount and MockArchiveMountWithBatch both replace failTransferBatch() instead.
+class ArchiveMountWithRealDbDelegate : public cta::ArchiveMount {
+public:
+  ArchiveMountWithRealDbDelegate(cta::catalogue::Catalogue& catalogue,
+                                 std::unique_ptr<cta::SchedulerDatabase::ArchiveMount> dbMount)
+      : cta::ArchiveMount(catalogue, std::move(dbMount)) {}
+};
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailTransferBatchVectorOverloadDelegatesToDbMount) {
+  auto dbMountUP = std::make_unique<FakeSchedDbArchiveMount>();
+  auto* dbMount = dbMountUP.get();
+  ArchiveMountWithRealDbDelegate mount(*m_catalogue, std::move(dbMountUP));
+
+  std::vector<std::unique_ptr<cta::ArchiveJob>> failedJobs;
+  std::vector<cta::SchedulerDatabase::ArchiveJob*> expectedDbJobPtrs;
+  for (int i = 0; i < 3; i++) {
+    auto dbJob = std::make_unique<FakeSchedDbArchiveJob>();
+    expectedDbJobPtrs.push_back(dbJob.get());
+    failedJobs.push_back(std::make_unique<cta::ArchiveJob>(&mount, *m_catalogue, std::move(dbJob)));
+  }
+
+  cta::log::StringLogger log("dummy", "ArchiveMountFailTransferBatchVectorOverload", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  mount.failTransferBatch(failedJobs, lc);
+
+  // The real body takes the m_dbJob pointer of each cta::ArchiveJob. It then passes that vector
+  // to the database mount, without a change. This test covers the whole path.
+  ASSERT_EQ(1, dbMount->failTransferBatchCalls);
+  ASSERT_EQ(expectedDbJobPtrs, dbMount->lastFailTransferBatch);
+}
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailTransferBatchQueueOverloadPreparesAndDelegates) {
+  auto dbMountUP = std::make_unique<FakeSchedDbArchiveMount>();
+  auto* dbMount = dbMountUP.get();
+  ArchiveMountWithRealDbDelegate mount(*m_catalogue, std::move(dbMountUP));
+
+  std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> dbJobs;
+  std::vector<FakeSchedDbArchiveJob*> rawFakes;
+  for (int i = 0; i < 3; i++) {
+    auto dbJob = std::make_unique<FakeSchedDbArchiveJob>();
+    rawFakes.push_back(dbJob.get());
+    dbJobs.push(std::move(dbJob));
+  }
+
+  cta::log::StringLogger log("dummy", "ArchiveMountFailTransferBatchQueueOverload", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  const std::string reason = "simulated catalogue update failure";
+  mount.failTransferBatch(dbJobs, reason, lc);
+
+  // The real body calls prepareFailTransfer(reason) on every job of the queue. It then passes
+  // the raw pointers to the database mount in one call, and destroys the jobs before it returns.
+  // The assertions therefore use the copy that the fake mount made at call time. The test only
+  // compares the pointer values in rawFakes, and does not read through them.
+  ASSERT_EQ(1, dbMount->failTransferBatchCalls);
+  ASSERT_EQ(3u, dbMount->lastFailTransferBatch.size());
+  ASSERT_EQ(3u, dbMount->lastBatchSnapshots.size());
+  for (auto* fake : rawFakes) {
+    const auto it = std::find_if(dbMount->lastBatchSnapshots.begin(),
+                                 dbMount->lastBatchSnapshots.end(),
+                                 [fake](const auto& snap) { return snap.job == fake; });
+    ASSERT_NE(it, dbMount->lastBatchSnapshots.end());
+    EXPECT_EQ(1, it->prepareFailTransferCalls);
+    EXPECT_EQ(0, it->prepareFailReportCalls);
+    EXPECT_EQ(reason, it->lastFailureReason);
+  }
+}
+
+TEST_F(cta_tape_daemon_MigrationReportPackerTest, ArchiveMountFailReportBatchQueueOverloadPreparesAndDelegates) {
+  auto dbMountUP = std::make_unique<FakeSchedDbArchiveMount>();
+  auto* dbMount = dbMountUP.get();
+  ArchiveMountWithRealDbDelegate mount(*m_catalogue, std::move(dbMountUP));
+
+  std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> dbJobs;
+  std::vector<FakeSchedDbArchiveJob*> rawFakes;
+  for (int i = 0; i < 2; i++) {
+    auto dbJob = std::make_unique<FakeSchedDbArchiveJob>();
+    rawFakes.push_back(dbJob.get());
+    dbJobs.push(std::move(dbJob));
+  }
+
+  cta::log::StringLogger log("dummy", "ArchiveMountFailReportBatchQueueOverload", cta::log::DEBUG);
+  cta::log::LogContext lc(log);
+  const std::string reason = "simulated move-to-queue failure";
+  mount.failReportBatch(dbJobs, reason, lc);
+
+  // The real body calls prepareFailReport(reason) on every job of the queue. It then passes the
+  // raw pointers to the database mount in one call, and destroys the jobs before it returns. The
+  // assertions therefore use the copy that the fake mount made at call time. The test only
+  // compares the pointer values in rawFakes, and does not read through them.
+  ASSERT_EQ(1, dbMount->failReportBatchCalls);
+  ASSERT_EQ(2u, dbMount->lastFailReportBatch.size());
+  ASSERT_EQ(2u, dbMount->lastBatchSnapshots.size());
+  for (auto* fake : rawFakes) {
+    const auto it = std::find_if(dbMount->lastBatchSnapshots.begin(),
+                                 dbMount->lastBatchSnapshots.end(),
+                                 [fake](const auto& snap) { return snap.job == fake; });
+    ASSERT_NE(it, dbMount->lastBatchSnapshots.end());
+    EXPECT_EQ(1, it->prepareFailReportCalls);
+    EXPECT_EQ(0, it->prepareFailTransferCalls);
+    EXPECT_EQ(reason, it->lastFailureReason);
+  }
+}
+
+#endif  // CTA_PGSCHED
+
 }  // namespace unitTests

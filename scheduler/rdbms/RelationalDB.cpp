@@ -428,6 +428,92 @@ bool RelationalDB::trimEmptyToReportQueue(const std::string& queueName, log::Log
   throw cta::exception::NotImplementedException();
 }
 
+void RelationalDB::failArchiveJobBatchReport(std::vector<SchedulerDatabase::ArchiveJob*>& batch, log::LogContext& lc) {
+  if (batch.empty()) {
+    return;
+  }
+
+  // No isRepack split either, unlike ArchiveMount::failReportBatch():
+  // getNextArchiveJobsToReportBatch() returns user jobs only, since repack never reports to a
+  // disk system.
+  std::vector<schedulerdb::postgres::ArchiveJobQueueRow*> exceed, requeue;
+  for (auto* dbJob : batch) {
+    auto* rdbJob = dynamic_cast<schedulerdb::ArchiveRdbJob*>(dbJob);
+    if (!rdbJob) {
+      throw exception::Exception(
+        "In RelationalDB::failArchiveJobBatchReport(): unexpected job type (not ArchiveRdbJob)");
+    }
+    auto* row = &rdbJob->m_jobRow;
+    const bool isExceed = (dbJob->reportType == SchedulerDatabase::ArchiveJob::ReportType::NoReportRequired
+                           || row->totalReportRetries >= row->maxReportRetries);
+    (isExceed ? exceed : requeue).push_back(row);
+  }
+
+  {
+    cta::log::ScopedParamContainer params(lc);
+    params.add("batchSize", batch.size()).add("nExceededRetries", exceed.size()).add("nRequeued", requeue.size());
+    lc.log(log::INFO, "In RelationalDB::failArchiveJobBatchReport(): processing failed archive report batch.");
+  }
+
+  schedulerdb::Transaction txn(m_connPool, lc);
+  try {
+    if (!requeue.empty()) {
+      schedulerdb::postgres::ArchiveJobQueueRow::failReportBatchRequeue(txn, requeue, false);
+    }
+    if (!exceed.empty()) {
+      schedulerdb::postgres::ArchiveJobQueueRow::failReportBatchExceedRetries(txn, exceed, false);
+    }
+    txn.commit();
+  } catch (...) {
+    txn.abort();
+    throw;
+  }
+}
+
+// No isRepack split, because no repack job reaches this batch: its only feed is
+// getNextRetrieveJobsToReportBatch(), which selects RJS_ToReportToUser{Success,Failure} and builds
+// every job with isRepack=false. A repack retrieve failure is counted instead, in
+// getNextFailedRetrieveRepackReportBatch()'s FILE_COUNT/FILE_BYTES totals.
+void RelationalDB::failRetrieveJobBatchReport(std::vector<SchedulerDatabase::RetrieveJob*>& batch,
+                                              log::LogContext& lc) {
+  if (batch.empty()) {
+    return;
+  }
+
+  std::vector<schedulerdb::postgres::RetrieveJobQueueRow*> exceed, requeue;
+  for (auto* dbJob : batch) {
+    auto* rdbJob = dynamic_cast<schedulerdb::RetrieveRdbJob*>(dbJob);
+    if (!rdbJob) {
+      throw exception::Exception(
+        "In RelationalDB::failRetrieveJobBatchReport(): unexpected job type (not RetrieveRdbJob)");
+    }
+    auto* row = &rdbJob->m_jobRow;
+    const bool isExceed = (dbJob->reportType == SchedulerDatabase::RetrieveJob::ReportType::NoReportRequired
+                           || row->totalReportRetries >= row->maxReportRetries);
+    (isExceed ? exceed : requeue).push_back(row);
+  }
+
+  {
+    cta::log::ScopedParamContainer params(lc);
+    params.add("batchSize", batch.size()).add("nExceededRetries", exceed.size()).add("nRequeued", requeue.size());
+    lc.log(log::INFO, "In RelationalDB::failRetrieveJobBatchReport(): processing failed retrieve report batch.");
+  }
+
+  schedulerdb::Transaction txn(m_connPool, lc);
+  try {
+    if (!requeue.empty()) {
+      schedulerdb::postgres::RetrieveJobQueueRow::failReportBatchRequeue(txn, requeue);
+    }
+    if (!exceed.empty()) {
+      schedulerdb::postgres::RetrieveJobQueueRow::failReportBatchExceedRetries(txn, exceed);
+    }
+    txn.commit();
+  } catch (...) {
+    txn.abort();
+    throw;
+  }
+}
+
 void RelationalDB::setArchiveJobBatchReported(std::list<SchedulerDatabase::ArchiveJob*>& jobsBatch,
                                               log::TimingList& timingList,
                                               utils::Timer& t,

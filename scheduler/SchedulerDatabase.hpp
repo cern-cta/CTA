@@ -228,6 +228,22 @@ public:
      * @return number of jobs re-queued in the DB
      */
     virtual uint64_t requeueJobBatch(const std::list<std::string>& jobIDsList, log::LogContext& logContext) const = 0;
+
+#ifdef CTA_PGSCHED
+    /// Fails a batch of transfers. prepareFailTransfer() must have run on each job.
+    virtual void failTransferBatch(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
+
+    /// Batch-fail reporting for jobs whose catalogue write succeeded but whose scheduler-DB
+    /// state update failed (the FailedReportMoveToQueue path). prepareFailReport() must have run
+    /// on each job first.
+    virtual void failReportBatch(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
+
+    /// Clears the mount pin that failTransferBatch() left on requeued jobs, so that any mount can
+    /// claim them. Called at the end of the session reports. Before that, the pin sends the retry
+    /// back to this mount, which still runs.
+    virtual void releaseSameMountRequeues(log::LogContext& lc) = 0;
+#endif
+
     virtual ~ArchiveMount() = default;
     uint64_t nbFilesCurrentlyOnTape;
   };
@@ -258,6 +274,12 @@ public:
     cta::common::dataStructures::TapeFile tapeFile;
     virtual void failTransfer(const std::string& failureReason, log::LogContext& lc) = 0;
     virtual void failReport(const std::string& failureReason, log::LogContext& lc) = 0;
+#ifdef CTA_PGSCHED
+    /// In-memory accumulate (failure log + retry counters) for a later failTransferBatch().
+    virtual void prepareFailTransfer(const std::string& failureReason) = 0;
+    /// In-memory accumulate (report-failure log + report-retry counter) for a later batch call.
+    virtual void prepareFailReport(const std::string& failureReason) = 0;
+#endif
     virtual void bumpUpTapeFileCount(uint64_t newFileCount) = 0;
     virtual void initialize(const rdbms::Rset& resultSet, bool jobIsRepack) = 0;
     virtual bool releaseToPool() = 0;
@@ -321,6 +343,12 @@ public:
                                           log::TimingList& timingList,
                                           utils::Timer& t,
                                           log::LogContext& lc) = 0;
+
+#ifdef CTA_PGSCHED
+  /// Fails the disk report for a batch of jobs. prepareFailReport() must have run on each job.
+  /// Report retries exhausted -> ARCHIVE_FAILED_QUEUE. Otherwise requeued with IS_REPORTING=FALSE.
+  virtual void failArchiveJobBatchReport(std::vector<ArchiveJob*>& batch, log::LogContext& lc) = 0;
+#endif
 
   /*============ Retrieve  management: user side ============================*/
 
@@ -625,6 +653,10 @@ public:
     virtual void addDiskSystemToSkip(const DiskSystemToSkip& diskSystemToSkip) = 0;
     virtual void
     putQueueToSleep(const std::string& diskSystemName, const uint64_t sleepTime, log::LogContext& logContext) = 0;
+#ifdef CTA_PGSCHED
+    /// Fails a batch of transfers. prepareFailTransfer() must have run on each job.
+    virtual void failTransferBatch(std::vector<RetrieveJob*>& batch, log::LogContext& lc) = 0;
+#endif
     virtual ~RetrieveMount() = default;
     uint64_t nbFilesCurrentlyOnTape;
   };
@@ -657,6 +689,12 @@ public:
     virtual void asyncSetSuccessful() = 0;
     virtual void failTransfer(const std::string& failureReason, log::LogContext& lc) = 0;
     virtual void failReport(const std::string& failureReason, log::LogContext& lc) = 0;
+#ifdef CTA_PGSCHED
+    /// In-memory accumulate (failure log + retry counters, VID rotation) for failTransferBatch().
+    virtual void prepareFailTransfer(const std::string& failureReason) = 0;
+    /// In-memory accumulate (report-failure log + report-retry counter) for a later batch call.
+    virtual void prepareFailReport(const std::string& failureReason) = 0;
+#endif
     virtual void abort(const std::string& abortReason, log::LogContext& lc) = 0;
     virtual void initialize(const rdbms::Rset& resultSet, bool jobIsRepack) = 0;
     virtual bool releaseToPool() = 0;
@@ -838,6 +876,12 @@ public:
                                                  log::TimingList& timingList,
                                                  utils::Timer& t,
                                                  log::LogContext& lc) = 0;
+
+#ifdef CTA_PGSCHED
+  /// Fails the disk report for a batch of jobs. prepareFailReport() must have run on each job.
+  /// Report retries exhausted -> RETRIEVE_FAILED_QUEUE. Otherwise requeued with IS_REPORTING=FALSE.
+  virtual void failRetrieveJobBatchReport(std::vector<RetrieveJob*>& batch, log::LogContext& lc) = 0;
+#endif
 
   /**
    * Get the summary (file count and total size) of all the failed retrieve jobs,

@@ -14,6 +14,7 @@
 
 #include <memory>
 #include <utility>
+#include <vector>
 
 namespace cta::tape::daemon {
 
@@ -222,6 +223,15 @@ private:
    * The time limit for successful reports to trigger flush.
    */
   const double RECALL_REPORT_PACKER_FLUSH_TIME = 180;
+
+#ifdef CTA_PGSCHED
+  static constexpr size_t FAILED_JOBS_BATCH_MAX = 600;
+
+  // Jobs already prepared by prepareFailTransfer(), waiting for their batch. Worker thread only,
+  // so no lock. WorkerThread::run() flushes it on every way out of the main loop.
+  std::vector<std::unique_ptr<cta::RetrieveJob>> m_failedRetrieveJobs;
+  void flushFailedJobs(cta::log::LogContext& lc);
+#endif
 };
 
 }  // namespace cta::tape::daemon

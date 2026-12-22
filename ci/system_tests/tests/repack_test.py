@@ -1753,3 +1753,27 @@ def test_allow_expected_errors(error_expectations: ErrorExpectations) -> None:
     # Rest of the error is "root://ctaeos//eos/ctaeos/repack/ULT101/ directory" However, we just do a partial match to
     # prevent having to specify the exact dir
     error_expectations.allow_message("In OStoreDB::RepackArchiveReportBatch::report(): failed to remove the root://")
+    # Transient, not a CTA fault: EOS occasionally reports size 0 for a freshly written file, so
+    # DiskReadTask's check against the size the client gave rejects it. The job is retried and
+    # succeeds, but the ERROR line stays in the log. The thousand-file archives this suite starts
+    # from are enough to hit it; client_test.py and client_gfal_test.py carry the same pair.
+    error_expectations.expect(
+        {
+            "program": "cta-taped",
+            "message": "Exception while reading a file",
+            "exception_message": "Mismatch between size given by the client and the real one",
+        },
+        count=None,
+    )
+    # The consequence of the above: one recovered transfer leaves the otherwise completed archive
+    # session reporting status=error, because that site logs at ERROR whenever the session saw any
+    # failure, retried or not.
+    error_expectations.expect(
+        {
+            "program": "cta-taped",
+            "message": "Reported end of archive session to client",
+            "status": "error",
+            "terminationReason": "completed",
+        },
+        count=None,
+    )

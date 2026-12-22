@@ -103,7 +103,9 @@ else()
     batching/OpportunisticQueueBatcherTest.cpp
     rdbms/RelationalDBTestFixture.cpp
     rdbms/RelationalDBTest.cpp
+    rdbms/RelationalDBFailureBatchTest.cpp
     rdbms/postgres/QueueNamesTest.cpp
+    rdbms/RelationalDBMultiCopySettlementTest.cpp
     rdbms/TemporaryPostgresInstanceTest.cpp)
 endif()
 

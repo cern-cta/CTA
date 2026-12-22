@@ -31,24 +31,24 @@ public:
   explicit RetrieveRdbJob(rdbms::ConnPool& connPool);
   explicit RetrieveRdbJob(rdbms::ConnPool& connPool, const rdbms::Rset& rset, bool rowFromRepack);
 
-  /*
-   * Sets the status of the job as failed in the Scheduler DB
-   *
-   * @param failureReason  The reason of the failure as string
-   * @param lc             The log context
-   *
-   * @return void
-   */
+  /// Declared by the base class, never called under pgsched: transfers fail in batches, through
+  /// prepareFailTransfer() and RetrieveMount::failTransferBatch(). Throws NotImplementedException.
   void failTransfer(const std::string& failureReason, log::LogContext& lc) override;
 
-  /*
-   * Sets the status of the report of the retrieve job to failed in Scheduler DB
-   *
-   * @param failureReason   The failure reason as string
-   * @param lc              The log context
-   *
-   * @return void
-   */
+#ifdef CTA_PGSCHED
+  /// Records the failure in memory for the next failTransferBatch(). Appends to the failure log
+  /// and increments the retry counts. Moves the job to an alternate VID when it has no more
+  /// retries on this tape.
+  void prepareFailTransfer(const std::string& failureReason) override;
+
+  /// Records the failure in memory for the next failRetrieveJobBatchReport(): appends to
+  /// reportFailureLogs and increments totalReportRetries.
+  void prepareFailReport(const std::string& failureReason) override;
+#endif
+
+  /// Declared by the base class, never called under pgsched: reports fail in batches, through
+  /// prepareFailReport() and RelationalDB::failRetrieveJobBatchReport(). Throws
+  /// NotImplementedException.
   void failReport(const std::string& failureReason, log::LogContext& lc) override;
 
   /**
@@ -89,36 +89,10 @@ public:
    */
   void reset();
 
-  /**
-   * Handles the case when the job has exceeded its total retry limit.
-   * Marks the job for failure reporting and updates its status in the database.
-   *
-   * @param txn The transaction context for database operations.
-   * @param lc The logging context for structured logging.
-   * @param reason The textual explanation for the failure.
-   */
-  void handleExceedTotalRetries(cta::schedulerdb::Transaction& txn,
-                                log::LogContext& lc,
-                                [[maybe_unused]] const std::string& reason);
-
-  /**
-   * Requeues the job to a new/same (keepMountId) mount after a failure.
-   * Resets mount-related retry counters and updates the job in the DB.
-   *
-   * @param txn The transaction context for database operations.
-   * @param lc The logging context for structured logging.
-   * @param reason The textual explanation for the failure.
-   * @param keepMountId If false, job will be requeued with NULL as Mount ID, otherwise same Mount ID will be kept
-   */
-  void requeueJobToMount(cta::schedulerdb::Transaction& txn,
-                         log::LogContext& lc,
-                         [[maybe_unused]] const std::string& reason,
-                         bool keepMountId);
-
   postgres::RetrieveJobQueueRow m_jobRow;  // Job data is encapsulated in this member
-  bool m_jobOwned = false;
+  /// The mount that holds the job, from the row. Written to LAST_MOUNT_WITH_FAILURE on a
+  /// transfer failure. The retry counting does not read it: a retrieve counts per tape.
   uint64_t m_mountId = 0;
-  std::string m_tapePool = "";
   rdbms::ConnPool& m_connPool;
 
   void abort(const std::string& abortReason, log::LogContext& lc) override;

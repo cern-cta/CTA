@@ -199,6 +199,12 @@ public:
 
   bool releaseToPool() override { return true; }
 
+#ifdef CTA_PGSCHED
+  void prepareFailTransfer(const std::string& failureReason) override { (void) failureReason; }
+
+  void prepareFailReport(const std::string& failureReason) override { (void) failureReason; }
+#endif  // CTA_PGSCHED
+
 private:
   std::atomic<unsigned int>& m_counter;
 };
@@ -243,6 +249,21 @@ public:
                               cta::log::LogContext&) override {}
 
   uint64_t requeueJobBatch(const std::list<std::string>&, cta::log::LogContext&) const override { return 0; }
+
+#ifdef CTA_PGSCHED
+  void failTransferBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, cta::log::LogContext& lc) override {
+    (void) batch;
+    (void) lc;
+  }
+
+  void failReportBatch(std::vector<cta::SchedulerDatabase::ArchiveJob*>& batch, cta::log::LogContext& lc) override {
+    (void) batch;
+    (void) lc;
+  }
+
+  // A report packer calls this at the end of every session, so it does nothing here.
+  void releaseSameMountRequeues(cta::log::LogContext&) override {}
+#endif  // CTA_PGSCHED
 };
 
 template<typename Base>

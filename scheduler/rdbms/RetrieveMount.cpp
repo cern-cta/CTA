@@ -81,6 +81,15 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
           retVector.emplace_back(std::move(job));
           retVector.back()->initialize(queuedJobs, m_isRepack);
         }
+        // Write the dead-mount heartbeat in the same transaction as the dispatch. A crash
+        // between the move and a separate heartbeat write leaves active rows whose mount has no
+        // discovery record. The dead-mount cleanup can never find such rows.
+        postgres::updateMountQueueLastFetch(txn,
+                                            mountInfo.mountId,
+                                            true /* isActive */,
+                                            m_isRepack,
+                                            false /* isArchive */,
+                                            false /* recordTelemetry: the dispatch owns this txn's telemetry */);
         txn.setRowCountForTelemetry(queuedJobs.getNbRowsRetrieved());
         txn.commit();
         params.add("queuedJobCount", retVector.size());
@@ -108,7 +117,6 @@ RetrieveMount::getNextJobBatch(uint64_t filesRequested, uint64_t bytesRequested,
     timings.addToLog(logParams);
     lc.log(cta::log::INFO, "In RetrieveMount::getNextJobBatch(): Finished fetching new jobs for execution.");
   }
-  refreshMountLivenessHeartbeat(lc);
   return ret;
 }
 
@@ -204,6 +212,11 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
       uint64_t nrows = schedulerdb::postgres::RetrieveJobQueueRow::updateJobStatus(txn, newStatus, jobIDs, m_isRepack);
 
       if (nrows != jobIDs.size()) {
+        // Some jobs are gone at this point, cancelled or deleted. A repack cancellation, for
+        // example, deletes the queue rows of its jobs. The code therefore logs the difference
+        // and continues. The rows that the statement did update are true successes and must
+        // commit. A return here would roll the whole batch back, cancel those reports, and give
+        // the rows to the dead-mount collector.
         log::ScopedParamContainer(lc)
           .add("updatedRows", nrows)
           .add("jobListSize", jobIDs.size())
@@ -211,12 +224,16 @@ void RetrieveMount::updateRetrieveJobStatusWrapper(const std::vector<std::string
           .log(log::ERROR,
                "In RetrieveMount::updateRetrieveJobStatusWrapper(): Failed to update all jobs to target status. "
                "Could be due to previous job cancellation.");
-        // For some cancelled/deleted jobs (e.g. repack) which were cancelled and
-        // do not exist anymore in the DB we need to ignore these errors.
-        // This is why we are not aborting the txn here and letting it silently
-        // ignore these cases.
-        return;
       }
+      // Refresh the dead-mount heartbeat in this transaction, so a mount that only reports stays
+      // discoverable. See ArchiveMount's equivalent.
+      postgres::updateMountQueueLastFetch(
+        txn,
+        mountInfo.mountId,
+        true /* isActive */,
+        m_isRepack,
+        false /* isArchive */,
+        false /* recordTelemetry: this transaction's own statement owns its telemetry */);
       txn.commit();
       log::ScopedParamContainer(lc)
         .add("rowUpdateCount", nrows)
@@ -271,41 +288,12 @@ void RetrieveMount::setJobBatchTransferred(std::list<std::unique_ptr<SchedulerDa
   if (!jobIDs_reportToUser.empty()) {
     updateRetrieveJobStatusWrapper(jobIDs_reportToUser, RetrieveJobStatus::RJS_ToReportToUserForSuccess, lc);
   }
-  // Refresh this mount's liveness heartbeat here too, not just on fetch (getNextJobBatch()) - see
-  // refreshMountLivenessHeartbeat()'s own comment for the race this closes and why it is gated.
-  refreshMountLivenessHeartbeat(lc);
+  // updateRetrieveJobStatusWrapper() above refreshes the heartbeat in its own transaction, so a
+  // mount that only reports stays discoverable. This function needs no second connection.
   // After processing - we free the memory object
   // in case the flush and DB update failed, we still want to clean the jobs from memory
   // (they need to be garbage collected in case of a crash)
   recycleTransferredJobs(jobsBatch, lc);
-}
-
-void RetrieveMount::refreshMountLivenessHeartbeat(log::LogContext& lc) {
-  // Mirrors the UPSERT's own 5s self-throttle (updateMountQueueLastFetch()'s WHERE clause) but
-  // client-side, to skip the round-trip itself rather than pay for one that is a guaranteed
-  // server-side no-op - see ArchiveMount::refreshMountLivenessHeartbeat()'s equivalent comment.
-  const std::time_t now = cta::utils::getCurrentEpochTime();
-  const std::time_t last = m_lastHeartbeatRefreshEpoch.exchange(now);
-  if (now - last < 5) {
-    return;
-  }
-  cta::schedulerdb::Transaction txn(m_connPool, lc);
-  try {
-    auto nmountrows = postgres::updateMountQueueLastFetch(txn,
-                                                          mountInfo.mountId,
-                                                          true /* isActive */,
-                                                          m_isRepack,
-                                                          false /* isArchive */);
-    txn.commit();
-    if (nmountrows < 1) {
-      lc.log(cta::log::WARNING, "In postgres::updateMountQueueLastFetch(): did not update any row.");
-    }
-  } catch (exception::Exception& ex) {
-    cta::log::ScopedParamContainer params(lc);
-    params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::WARNING, "In postgres::updateMountQueueLastFetch(): failed to update table.");
-    txn.abort();
-  }
 }
 
 void RetrieveMount::addDiskSystemToSkip(const DiskSystemToSkip& diskSystemToSkip) {
@@ -333,6 +321,58 @@ void RetrieveMount::putQueueToSleep(const std::string& diskSystemName, const uin
              "transaction. ");
       txn.abort();
     }
+  }
+}
+
+void RetrieveMount::failTransferBatch(std::vector<cta::SchedulerDatabase::RetrieveJob*>& batch, log::LogContext& lc) {
+  if (batch.empty()) {
+    return;
+  }
+
+  std::vector<postgres::RetrieveJobQueueRow*> exceedUser, exceedRepack, requeueUser, requeueRepack;
+  for (auto* dbJob : batch) {
+    auto* rdbJob = dynamic_cast<RetrieveRdbJob*>(dbJob);
+    if (!rdbJob) {
+      throw exception::Exception("In RetrieveMount::failTransferBatch(): unexpected job type (not RetrieveRdbJob)");
+    }
+    auto* row = &rdbJob->m_jobRow;
+    const bool exceed = row->totalRetries >= row->maxTotalRetries;
+    if (exceed) {
+      (rdbJob->isRepack ? exceedRepack : exceedUser).push_back(row);
+    } else {
+      (rdbJob->isRepack ? requeueRepack : requeueUser).push_back(row);
+    }
+  }
+
+  {
+    cta::log::ScopedParamContainer params(lc);
+    params.add("batchSize", batch.size())
+      .add("nExceededRetries", exceedUser.size() + exceedRepack.size())
+      .add("nRequeued", requeueUser.size() + requeueRepack.size());
+    lc.log(log::INFO, "In RetrieveMount::failTransferBatch(): processing failed retrieve job batch.");
+  }
+
+  cta::schedulerdb::Transaction txn(m_connPool, lc);
+  try {
+    uint64_t totalRows = 0;
+    totalRows += postgres::RetrieveJobQueueRow::failTransferBatchExceedRetries(txn, exceedUser, false);
+    totalRows += postgres::RetrieveJobQueueRow::failTransferBatchExceedRetries(txn, exceedRepack, true);
+    totalRows += postgres::RetrieveJobQueueRow::failTransferBatchRequeue(txn, requeueUser, false);
+    totalRows += postgres::RetrieveJobQueueRow::failTransferBatchRequeue(txn, requeueRepack, true);
+    // A mount that reports only failures stays alive, so refresh its heartbeat here as well.
+    postgres::updateMountQueueLastFetch(
+      txn,
+      mountInfo.mountId,
+      true /* isActive */,
+      m_isRepack,
+      false /* isArchive */,
+      false /* recordTelemetry: this transaction's own statement owns its telemetry */);
+    txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbFailTransferBatchRetrieve);
+    txn.setRowCountForTelemetry(totalRows);
+    txn.commit();
+  } catch (...) {
+    txn.abort();
+    throw;
   }
 }
 

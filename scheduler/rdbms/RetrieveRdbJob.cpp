@@ -5,22 +5,13 @@
 
 #include "scheduler/rdbms/RetrieveRdbJob.hpp"
 
-#include "common/exception/Exception.hpp"
 #include "common/exception/NotImplementedException.hpp"
-#include "scheduler/rdbms/postgres/RetrieveJobQueue.hpp"
-#include "scheduler/rdbms/postgres/Transaction.hpp"
-// includes for debug timings only below
-#include "common/log/TimingList.hpp"
-#include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
+#include "scheduler/rdbms/postgres/RetrieveJobQueue.hpp"
 
 namespace cta::schedulerdb {
 
-RetrieveRdbJob::RetrieveRdbJob(rdbms::ConnPool& connPool)
-    : m_jobOwned((m_jobRow.mountId.value_or(0) != 0)),
-      m_mountId(m_jobRow.mountId.value_or(0)),
-      m_tapePool(m_jobRow.tapePool),
-      m_connPool(connPool) {
+RetrieveRdbJob::RetrieveRdbJob(rdbms::ConnPool& connPool) : m_connPool(connPool) {
   // Copying relevant data from RetrieveJobQueueRow to RetrieveRdbJob
   archiveFile = cta::common::dataStructures::ArchiveFile();
   reset();
@@ -30,6 +21,9 @@ void RetrieveRdbJob::initialize(const rdbms::Rset& rset, bool jobIsRepack) {
   // we can safely move the values from m_jobRow since any further DB
   // operations are based on jobID if performed directly on this job/row itself
   m_jobRow = rset;
+  // The mount that holds this job. The retry counting ignores it, because a retrieve counts its
+  // retries per tape. A transfer failure records it in LAST_MOUNT_WITH_FAILURE for the operator.
+  m_mountId = m_jobRow.mountId.value_or(0);
   // Copying relevant data from RetrieveJobQueueRow to RetrieveRdbJob
   jobID = m_jobRow.jobId;
   retrieveRequest.requester.name = std::move(m_jobRow.requesterName);
@@ -97,6 +91,7 @@ RetrieveRdbJob::RetrieveRdbJob(rdbms::ConnPool& connPool, const rdbms::Rset& rse
 
 void RetrieveRdbJob::reset() {
   jobID = 0;
+  m_mountId = 0;
 
   archiveFile.archiveFileID = 0;
   archiveFile.diskFileId.clear();
@@ -138,154 +133,56 @@ void RetrieveRdbJob::reset() {
   reportType = ReportType::NoReportRequired;
 }
 
-void RetrieveRdbJob::handleExceedTotalRetries(cta::schedulerdb::Transaction& txn,
-                                              log::LogContext& lc,
-                                              [[maybe_unused]] const std::string& reason) {
-  if (m_jobRow.status != RetrieveJobStatus::RJS_ToTransfer) {
-    lc.log(log::WARNING,
-           std::string("RetrieveRdbJob::handleExceedTotalRetries(): Unexpected status: ") + to_string(m_jobRow.status)
-             + std::string(". Assuming ToTransfer anyway and changing status to RJS_ToReportToUserForFailure."));
-  }
-
-  try {
-    uint64_t nrows = m_jobRow.updateFailedJobStatus(txn, isRepack);
-    txn.commit();
-    if (nrows != 1) {
-      lc.log(log::WARNING,
-             "RetrieveRdbJob::handleExceedTotalRetries(): ArchiveJobQueueRow::updateFailedJobStatus() failed; job not "
-             "found (possibly deleted).");
-    }
-    reportType = ReportType::FailureReport;
-  } catch (const exception::Exception& ex) {
-    cta::log::ScopedParamContainer params(lc);
-    params.add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::WARNING, "Failed to update job status for reporting failure. Aborting transaction.");
-    txn.abort();
-  }
-}
-
-void RetrieveRdbJob::requeueJobToMount(cta::schedulerdb::Transaction& txn,
-                                       log::LogContext& lc,
-                                       [[maybe_unused]] const std::string& reason,
-                                       bool keepMountId) {
-  std::string log_msg = "In RetrieveRdbJob::requeueJobToMount(): requeueFailedJob() to same mount";
-  if (!keepMountId) {
-    log_msg = "In RetrieveRdbJob::requeueJobToMount(): requeueFailedJob() to new mount";
-    // requeue by changing status, reset the mount_id to NULL and updating all other stat fields
-    // change VID if alternate exists trying to fetch the file from another tape !
-    m_jobRow.retriesWithinMount = 0;
-    auto [newVid, index] = cta::utils::selectNextString(m_jobRow.vid, m_jobRow.alternateVids);
-    std::vector<std::string> alternateCopyNbsVec = cta::utils::splitStringToVector(m_jobRow.alternateCopyNbs);
-    std::vector<std::string> alternateFSeqVec = cta::utils::splitStringToVector(m_jobRow.alternateFSeq);
-    std::vector<std::string> alternateBlockIdVec = cta::utils::splitStringToVector(m_jobRow.alternateBlockId);
-    m_jobRow.copyNb = static_cast<uint8_t>(std::stoi(alternateCopyNbsVec[index]));
-    m_jobRow.fSeq = static_cast<uint64_t>(std::stoi(alternateFSeqVec[index]));
-    m_jobRow.blockId = static_cast<uint64_t>(std::stoi(alternateBlockIdVec[index]));
-    m_jobRow.vid = newVid;
-  }
-  try {
-    // requeue to the same mount simply by moving it to PENDING QUEUE and updating all other stat fields
-    uint64_t nrows = m_jobRow.requeueFailedJob(txn, RetrieveJobStatus::RJS_ToTransfer, keepMountId, isRepack);
-    txn.commit();
-    if (nrows != 1) {
-      lc.log(log::ERROR, log_msg + std::string(" failed. Job not found in DB."));
-    }
-    // since requeueing, we do not report and we do not
-    // set reportType to a particular value here
-  } catch (const exception::Exception& ex) {
-    lc.log(log::ERROR, log_msg + std::string(" failed. Aborting txn: " + ex.getMessageValue()));
-    txn.abort();
-  }
-}
-
-void RetrieveRdbJob::failTransfer(const std::string& failureReason, log::LogContext& lc) {
-  log::ScopedParamContainer(lc)
-    .add("jobID", jobID)
-    .add("archiveFile.archiveFileID", archiveFile.archiveFileID)
-    .add("mountId", m_mountId)
-    .add("tapePool", m_tapePool)
-    .add("failureReason", m_jobRow.failureLogs.value_or(""));
-  lc.log(log::INFO, "In schedulerdb::RetrieveRdbJob::failTransfer(): received failed job to be reported.");
+#ifdef CTA_PGSCHED
+void RetrieveRdbJob::prepareFailTransfer(const std::string& failureReason) {
   m_jobRow.updateJobRowFailureLog(failureReason);
   m_jobRow.updateRetryCounts(m_mountId);
-
-  cta::schedulerdb::Transaction txn(m_connPool, lc);
-  // here we either decide if we report the failure to user or requeue the job
-  if (m_jobRow.totalRetries >= m_jobRow.maxTotalRetries) {
-    handleExceedTotalRetries(txn, lc, failureReason);
-    return;
-  }
-  // Decide if we want the job to have a chance to come back to this mount (requeue) or not.
-  if (m_jobRow.retriesWithinMount >= m_jobRow.maxRetriesWithinMount) {
-    requeueJobToMount(txn, lc, failureReason, false /* keepMountId */);
-  } else {
-    requeueJobToMount(txn, lc, failureReason, true /* keepMountId */);
+  // The job has used its retries on this tape but still has total retries left, so move it to
+  // another tape if it has one. The counter goes back to 0 for the new tape.
+  if (m_jobRow.totalRetries < m_jobRow.maxTotalRetries
+      && m_jobRow.retriesWithinMount >= m_jobRow.maxRetriesWithinMount) {
+    m_jobRow.retriesWithinMount = 0;
+    // Move the job only when the file has another tape. selectNextString() returns the current VID
+    // with index 0 when it has none. AddCopiesOnly repack rows also have empty alternate lists, so
+    // that index points outside the coordinate vectors. A row that stays on its tape still goes
+    // back to the queue, with its source coordinates.
+    auto [newVid, index] = cta::utils::selectNextString(m_jobRow.vid, m_jobRow.alternateVids);
+    if (newVid != m_jobRow.vid) {
+      std::vector<std::string> alternateCopyNbsVec = cta::utils::splitStringToVector(m_jobRow.alternateCopyNbs);
+      std::vector<std::string> alternateFSeqVec = cta::utils::splitStringToVector(m_jobRow.alternateFSeq);
+      std::vector<std::string> alternateBlockIdVec = cta::utils::splitStringToVector(m_jobRow.alternateBlockId);
+      if (index < alternateCopyNbsVec.size() && index < alternateFSeqVec.size() && index < alternateBlockIdVec.size()) {
+        // Parse the three values before the assignment. A throw in the middle of the assignment
+        // leaves the row with the coordinates of two tapes.
+        const auto newCopyNb = static_cast<uint8_t>(std::stoul(alternateCopyNbsVec[index]));
+        const uint64_t newFSeq = std::stoull(alternateFSeqVec[index]);
+        const uint64_t newBlockId = std::stoull(alternateBlockIdVec[index]);
+        m_jobRow.copyNb = newCopyNb;
+        m_jobRow.fSeq = newFSeq;
+        m_jobRow.blockId = newBlockId;
+        m_jobRow.vid = newVid;
+      }
+    }
   }
 }
 
-void RetrieveRdbJob::failReport(const std::string& failureReason, log::LogContext& lc) {
-  lc.log(log::WARNING, "In schedulerdb::RetrieveRdbJob::failReport(): passes as half-dummy implementation !");
+void RetrieveRdbJob::prepareFailReport(const std::string& failureReason) {
+  // true: append to the report failure log and count a report retry, not a transfer one.
   m_jobRow.updateJobRowFailureLog(failureReason, true);
-  log::ScopedParamContainer(lc)
-    .add("jobID", jobID)
-    .add("archiveFile.archiveFileID", archiveFile.archiveFileID)
-    .add("mountId", m_mountId)
-    .add("tapePool", m_tapePool)
-    .add("reportFailureReason", m_jobRow.reportFailureLogs.value_or(""))
-    .log(log::INFO, "In schedulerdb::RetrieveRdbJob::failReport(): reporting failed.");
-  cta::schedulerdb::Transaction txn(m_connPool, lc);
-  try {
-    cta::utils::Timer t;
-    uint64_t nrowsdeleted = 0;
-    if (reportType == ReportType::NoReportRequired || m_jobRow.totalReportRetries >= m_jobRow.maxReportRetries) {
-      // the job will be moved to FAILED_QUEUE table, and delted from the ACTIVE_QUEUE.
-      uint64_t nrows = m_jobRow.updateJobStatusForFailedReport(txn, RetrieveJobStatus::ReadyForDeletion);
-      nrowsdeleted = nrows;
-      if (nrows != 1) {
-        log::ScopedParamContainer(lc)
-          .add("jobID", jobID)
-          .add("archiveFile.archiveFileID", archiveFile.archiveFileID)
-          .add("mountId", m_mountId)
-          .add("tapePool", m_tapePool)
-          .add("reportFailureReason", m_jobRow.reportFailureLogs.value_or(""))
-          .log(
-            log::WARNING,
-            "In schedulerdb::RetrieveJobQueueRow::updateJobStatusForFailedReport(): reporting failed terminally, but "
-            "no job was found in the DB (possibly deleted by frontend cancelRetrieveJob() call in the meantime).");
-      }
-      // requeue job to failure table !
-    } else {
-      // Status is unchanged, but we reset the IS_REPORTING flag to FALSE
-      m_jobRow.isReporting = false;
-      uint64_t nrows = m_jobRow.updateJobStatusForFailedReport(txn, m_jobRow.status);
-      if (nrows != 1) {
-        log::ScopedParamContainer(lc)
-          .add("jobID", jobID)
-          .add("archiveFile.archiveFileID", archiveFile.archiveFileID)
-          .add("mountId", m_mountId)
-          .add("tapePool", m_tapePool)
-          .add("reportFailureReason", m_jobRow.reportFailureLogs.value_or(""))
-          .log(
-            log::WARNING,
-            "In schedulerdb::RetrieveJobQueueRow::updateJobStatusForFailedReport(): requeue reporting did not succeed, "
-            "no job was found in the DB (possibly deleted by frontend cancelRetrieveJob() call in the meantime).");
-      }
-    }
-    txn.commit();
-    if (reportType == ReportType::NoReportRequired || m_jobRow.totalReportRetries >= m_jobRow.maxReportRetries) {
-      log::ScopedParamContainer(lc)
-        .add("rowDeletionCount", nrowsdeleted)
-        .add("rowDeletionTime", t.secs())
-        .log(log::INFO, "In schedulerdb::RetrieveJobQueueRow::updateJobStatusForFailedReport(): deleted jobs");
-    }
-  } catch (exception::Exception& ex) {
-    log::ScopedParamContainer(lc).add(semconv::log::exceptionMessage, ex.getMessageValue());
-    lc.log(cta::log::WARNING,
-           "In schedulerdb::RetrieveRdbJob::failReport(): failed to update job status for failed "
-           "report case. Aborting the transaction.");
-    txn.abort();
-  }
-  return;
+}
+#endif
+
+void RetrieveRdbJob::failTransfer([[maybe_unused]] const std::string& failureReason,
+                                  [[maybe_unused]] log::LogContext& lc) {
+  throw cta::exception::NotImplementedException(
+    "RetrieveRdbJob::failTransfer(): not supported under pgsched; use prepareFailTransfer() + "
+    "RetrieveMount::failTransferBatch() instead.");
+}
+
+void RetrieveRdbJob::failReport([[maybe_unused]] const std::string& failureReason,
+                                [[maybe_unused]] log::LogContext& lc) {
+  throw cta::exception::NotImplementedException(
+    "RetrieveRdbJob::failReport(): not supported under pgsched; use prepareFailReport() instead.");
 }
 
 void RetrieveRdbJob::abort(const std::string& abortReason, log::LogContext& lc) {

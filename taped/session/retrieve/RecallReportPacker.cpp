@@ -7,6 +7,7 @@
 
 #include "common/exception/NoSuchObject.hpp"
 #include "common/log/Logger.hpp"
+#include "common/semconv/Logging.hpp"
 #include "common/utils/Timer.hpp"
 #include "common/utils/utils.hpp"
 
@@ -65,6 +66,19 @@ RecallReportPacker::RecallReportPacker(cta::RetrieveMount* retrieveMount,
 //------------------------------------------------------------------------------
 RecallReportPacker::~RecallReportPacker() {
   cta::threading::MutexLocker ml(m_producterProtection);
+#ifdef CTA_PGSCHED
+  // A job that remains here is lost. The caller must wait for the thread before it
+  // destroys this object, and WorkerThread::run() writes m_failedRetrieveJobs before it
+  // returns. This destructor only logs, because a write here needs a join, and a
+  // destructor must not join.
+  try {
+    if (!m_failedRetrieveJobs.empty()) {
+      cta::log::ScopedParamContainer(m_lc)
+        .add("failedJobsLostInQueue", m_failedRetrieveJobs.size())
+        .log(cta::log::WARNING, "In RecallReportPacker::~RecallReportPacker(): failed jobs lost in queue.");
+    }
+  } catch (...) {}
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -153,6 +167,9 @@ void RecallReportPacker::ReportSuccessful::execute(RecallReportPacker& parent) {
 //ReportEndofSession::execute
 //------------------------------------------------------------------------------
 void RecallReportPacker::ReportEndofSession::execute(RecallReportPacker& reportPacker) {
+#ifdef CTA_PGSCHED
+  reportPacker.flushFailedJobs(reportPacker.m_lc);
+#endif
   if (!reportPacker.completionHasDiagnostics()) {
     reportPacker.m_lc.log(cta::log::INFO, "Nominal RecallReportPacker::EndofSession has been reported");
   } else {
@@ -173,6 +190,9 @@ bool RecallReportPacker::ReportEndofSession::goingToEnd() {
 //ReportEndofSessionWithErrors::execute
 //------------------------------------------------------------------------------
 void RecallReportPacker::ReportEndofSessionWithErrors::execute(RecallReportPacker& parent) {
+#ifdef CTA_PGSCHED
+  parent.flushFailedJobs(parent.m_lc);
+#endif
   if (parent.m_failedJobReported) {
     parent.m_lc.log(cta::log::ERROR, m_message);
   } else {
@@ -200,6 +220,20 @@ void RecallReportPacker::ReportError::execute(RecallReportPacker& reportPacker) 
     reportPacker.m_lc.log(cta::log::ERROR,
                           "In RecallReportPacker::ReportError::execute(): failing retrieve job after exception.");
   }
+#ifdef CTA_PGSCHED
+  const auto fileId = m_failedRetrieveJob->archiveFile.archiveFileID;
+  try {
+    m_failedRetrieveJob->prepareFailTransfer(m_failureLog);
+    reportPacker.m_failedRetrieveJobs.push_back(std::move(m_failedRetrieveJob));
+    if (reportPacker.m_failedRetrieveJobs.size() >= RecallReportPacker::FAILED_JOBS_BATCH_MAX) {
+      reportPacker.flushFailedJobs(reportPacker.m_lc);
+    }
+  } catch (const cta::exception::Exception& ex) {
+    cta::log::ScopedParamContainer params(reportPacker.m_lc);
+    params.add(cta::semconv::log::exceptionMessage, ex.getMessageValue()).add("fileId", fileId);
+    reportPacker.m_lc.log(cta::log::ERROR, "In RecallReportPacker::ReportError::execute(): prepareFailTransfer threw.");
+  }
+#else
   try {
     m_failedRetrieveJob->transferFailed(m_failureLog, reportPacker.m_lc);
   } catch (const cta::exception::NoSuchObject& ex) {
@@ -218,6 +252,7 @@ void RecallReportPacker::ReportError::execute(RecallReportPacker& reportPacker) 
       "In RecallReportPacker::ReportError::execute(): call to m_failedRetrieveJob->failed() threw an exception.");
     reportPacker.m_lc.logBacktrace(cta::log::INFO, ex.backtrace());
   }
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -337,6 +372,22 @@ void RecallReportPacker::WorkerThread::run() {
     m_parent.m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
   }
 
+#ifdef CTA_PGSCHED
+  // This call does nothing after a usual end of session, because both end-of-session reports
+  // write the batch. It covers every other exit from the loop. The call runs on the worker
+  // thread, while m_retrieveMount is alive, so no failed job is lost without a log.
+  try {
+    m_parent.flushFailedJobs(m_parent.m_lc);
+  } catch (...) {
+    m_parent.m_lc.log(cta::log::ERROR,
+                      "In RecallReportPacker::WorkerThread::run(): exit-path flushFailedJobs() threw; "
+                      "failed jobs will be rescued by GC.");
+  }
+
+  // No pin to release here, unlike MigrationReportPacker. A retrieve requeue leaves MOUNT_ID
+  // empty, so the next mount of this VID claims the row immediately.
+#endif
+
   // Drain the fifo in case we got an exception
   if (!endFound) {
     while (true) {
@@ -361,6 +412,31 @@ void RecallReportPacker::WorkerThread::run() {
 }
 
 //------------------------------------------------------------------------------
+//flushFailedJobs()
+//------------------------------------------------------------------------------
+#ifdef CTA_PGSCHED
+void RecallReportPacker::flushFailedJobs(cta::log::LogContext& lc) {
+  // Worker-thread only, like all this class's accumulators, so no locking is needed.
+  if (m_failedRetrieveJobs.empty()) {
+    return;
+  }
+  cta::log::ScopedParamContainer params(lc);
+  params.add("failedJobsBatchSize", m_failedRetrieveJobs.size());
+  lc.log(cta::log::INFO, "In RecallReportPacker::flushFailedJobs(): flushing batch of failed retrieve jobs.");
+  try {
+    m_retrieveMount->failTransferBatch(m_failedRetrieveJobs, lc);
+  } catch (const cta::exception::Exception& ex) {
+    cta::log::ScopedParamContainer exParams(lc);
+    exParams.add(cta::semconv::log::exceptionMessage, ex.getMessageValue());
+    m_tapeSessionTracker.recordFailure(TapeSessionFailure::Reporting);
+    lc.log(cta::log::ERROR,
+           "In RecallReportPacker::flushFailedJobs(): failTransferBatch threw; jobs will be rescued by GC.");
+  }
+  m_failedRetrieveJobs.clear();
+}
+#endif  // CTA_PGSCHED
+
+//------------------------------------------------------------------------------
 //completionHasDiagnostics()
 //------------------------------------------------------------------------------
 bool RecallReportPacker::completionHasDiagnostics() {
@@ -372,6 +448,11 @@ bool RecallReportPacker::completionHasDiagnostics() {
 //------------------------------------------------------------------------------
 void RecallReportPacker::fullCheckAndFinishAsyncExecute() {
   m_retrieveMount->setJobBatchTransferred(m_successfulRetrieveJobs, m_lc);
+#ifdef CTA_PGSCHED
+  // Flush the accumulated failures whenever successes flush. Any that arrive later wait for the
+  // end-of-session flush.
+  flushFailedJobs(m_lc);
+#endif
 }
 
 //------------------------------------------------------------------------------
