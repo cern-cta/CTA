@@ -185,19 +185,8 @@ Check that each labelled tape is back in its slot and has a non-zero size (tape 
 ls -l /var/lib/cta/vtl/contents/SIM_LIB_1/slots/
 ```
 
-### Start the tape daemons
-
-Start each daemon in a separate terminal.
-
-```bash
-cta-taped --config /etc/cta/cta-taped-drive1.toml
-```
-
-```bash
-cta-taped --config /etc/cta/cta-taped-drive2.toml
-```
-
-Use `cta-admin drive ls` to check the [desired and reported states](../../../concepts/components/tape-daemon.md#desired-and-reported-state) of both drives.
+Once done, start the tape daemons (or put them `Up`) and the setup is ready.
+Note that you still need to add archive routes etc. to ensure data can be written to tapes, but this is outside of the scope of this walkthrough.
 
 ## Mount, unload and dismount
 
@@ -211,7 +200,6 @@ Leave the file in place so all processes lock the same file.
 Drives can transfer data concurrently once the changer has loaded their tapes.
 
 Both `cta-taped` and `cta-tape-label` use `rmcd.request_timeout_secs` from the tape daemon configuration to limit the wait for the lock.
-The default is 600 seconds per mount or dismount.
 The simulated mount delay starts after the changer acquires the lock.
 
 ### Mount
