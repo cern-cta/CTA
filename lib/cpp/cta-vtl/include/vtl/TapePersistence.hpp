@@ -12,20 +12,19 @@
 
 namespace cta::vtl {
 
-/// @brief Persists an InMemoryTape in a single .tape file for one cartridge session.
-/// Only one session may write to the cartridge at a time.
+/// @brief Persists an InMemoryTape in a single .tape file.
+/// Assumes exclusive write access for the duration of the cartridge session.
 class TapePersistence {
 public:
   explicit TapePersistence(std::filesystem::path path) : m_path(std::move(path)) {}
 
   const std::filesystem::path& path() const { return m_path; }
 
-  /// @brief Load complete batches and ignore an incomplete final append.
-  /// The file remains unchanged until the next save.
+  /// @brief Load the cartridge and establish the baseline for incremental saves.
+  /// Ignore an incomplete trailing batch.
   InMemoryTape load(uint64_t capacity);
 
-  /// @brief Append new blocks and file marks as one batch.
-  /// The first save and writes over previously saved blocks require atomic replacement of the entire file.
+  /// Save pending changes and mark the tape clean on success.
   void save(InMemoryTape& tape);
 
 private:

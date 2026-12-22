@@ -152,15 +152,15 @@ void InMemoryTape::readFileMark(const std::string& context) {
   m_currentPosition++;
 }
 
-bool InMemoryTape::isAtBOT() {
+bool InMemoryTape::isAtBOT() const {
   return m_currentPosition == 0;
 }
 
-bool InMemoryTape::isAtEOD() {
+bool InMemoryTape::isAtEOD() const {
   return m_currentPosition == m_blocks.size();
 }
 
-bool InMemoryTape::isTapeBlank() {
+bool InMemoryTape::isTapeBlank() const {
   return m_blocks.empty();
 }
 
