@@ -38,6 +38,15 @@ void HeaderChecker::checkOSM(const osm::LABEL& osmLabel, const std::string& volI
   }
 }
 
+void HeaderChecker::checkGnuTarVolume(const GnuTarHeader& header, const std::string& volId) {
+  if (header.m_strName != volId) {
+    std::ostringstream ex_str;
+    ex_str << "[HeaderChecker::checkGnuTarVolume()] - VSN of tape (" << header.m_strName
+           << ") is not the one requested (" << volId << ")";
+    throw TapeFormatError(ex_str.str());
+  }
+}
+
 bool HeaderChecker::checkHeaderNumericalField(const std::string& headerField,
                                               const uint64_t value,
                                               const HeaderBase& base) {

@@ -338,6 +338,15 @@ TEST_F(GnuTarTapeFileTest, rejectsBadChecksum) {
                cta::tape::tapeFile::TapeFormatError);
 }
 
+TEST_F(GnuTarTapeFileTest, rejectsWrongVolumeLabel) {
+  std::vector<uint8_t> archive;
+  appendMember(archive, "OTHER1", "", GnuTarHeader::TYPE_GNU_VOLUME);
+  appendMember(archive, "f1", "data", GnuTarHeader::TYPE_REGULAR);
+  writeTarTapeFile(m_drive, archive, TAR_RECORD_SIZE);
+
+  ASSERT_THROW(makeSession(), cta::tape::tapeFile::TapeFormatError);
+}
+
 TEST_F(GnuTarTapeFileTest, rejectsNonTarTape) {
   std::vector<uint8_t> notTar(TAR_RECORD_SIZE, 'Z');
   m_drive.writeBlock(notTar.data(), notTar.size());

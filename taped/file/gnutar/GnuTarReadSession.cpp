@@ -7,6 +7,7 @@
 
 #include "taped/drive/DriveInterface.hpp"
 #include "taped/file/Exceptions.hpp"
+#include "taped/file/HeaderChecker.hpp"
 #include "taped/file/gnutar/GnuTarFileHeaderStructure.hpp"
 
 #include <cstdint>
@@ -31,6 +32,12 @@ GnuTarReadSession::GnuTarReadSession(drive::DriveInterface& drive, const daemon:
   }
   if (!GnuTarHeader::hasTarMagic(data.data(), static_cast<size_t>(bytesRead))) {
     throw TapeFormatError("[GnuTarReadSession] first tape block is not a GNU/POSIX tar header");
+  }
+  // If the archive was written with "tar -V <label>", the volume label must match the VID
+  if (data[GnuTarHeader::TYPEFLAG_OFFSET] == GnuTarHeader::TYPE_GNU_VOLUME) {
+    GnuTarHeader header;
+    header.decode(data.data(), static_cast<size_t>(bytesRead));
+    HeaderChecker::checkGnuTarVolume(header, volInfo.vid);
   }
 
   // Go back to BOT: we are now at the beginning of fSeq 1 (the ReadSession defaults), which is block ID 0

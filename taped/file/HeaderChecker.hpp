@@ -25,6 +25,7 @@ class DriveInterface;
 
 namespace tapeFile {
 
+class GnuTarHeader;
 class HDR1;
 class UHL1;
 class UTL1;
@@ -71,6 +72,13 @@ public:
     * @param volId: the volume id of the tape in the drive
     */
   static void checkOSM(const osm::LABEL& osmLabel, const std::string& volId);
+
+  /**
+    * Checks the GNU tar volume header ("tar -V <label>")
+    * @param header: the decoded GNU tar volume header
+    * @param volId: the volume id of the tape in the drive
+    */
+  static void checkGnuTarVolume(const GnuTarHeader& header, const std::string& volId);
 
   using LabelFormat = cta::common::dataStructures::Label::Format;
   /// Read and validate the volume label. Return nullopt only when the format permits an absent label.
