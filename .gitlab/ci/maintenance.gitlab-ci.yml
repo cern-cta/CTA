@@ -34,11 +34,14 @@ update-dependencies:
 
 update-pipeline-image-version:
   extends: .renovate
+  # UPDATE_DEPENDENCIES omits both image jobs from the configuration.
   needs:
     - job: prepare-pipeline-image-tag
       artifacts: true
+      optional: true
     - job: build-pipeline-images
       artifacts: false
+      optional: true
   rules:
     - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '"$[[ inputs.pipeline-type ]]" == "UPDATE_PIPELINE_IMAGES" && $CI_COMMIT_BRANCH && $CI_COMMIT_BRANCH != $CI_DEFAULT_BRANCH'
