@@ -5,12 +5,12 @@
 
 #include "FileReaderFactory.hpp"
 
-#include "GnuTarFileReader.hpp"
 #include "ReadSession.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "taped/file/cta/CtaFileReader.hpp"
 #include "taped/file/enstore/EnstoreFileReader.hpp"
 #include "taped/file/enstore/EnstoreLargeFileReader.hpp"
+#include "taped/file/gnutar/GnuTarFileReader.hpp"
 #include "taped/file/osm/OsmFileReader.hpp"
 
 #include <memory>

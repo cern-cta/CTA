@@ -3,11 +3,11 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "GnuTarReadSession.hpp"
+#include "taped/file/gnutar/GnuTarReadSession.hpp"
 
-#include "Exceptions.hpp"
-#include "GnuTarFileHeaderStructure.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/gnutar/GnuTarFileHeaderStructure.hpp"
 
 #include <cstdint>
 #include <sstream>

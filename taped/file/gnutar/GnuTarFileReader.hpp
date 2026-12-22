@@ -5,9 +5,9 @@
 
 #pragma once
 
-#include "Exceptions.hpp"
-#include "FileReader.hpp"
-#include "GnuTarFileHeaderStructure.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/FileReader.hpp"
+#include "taped/file/gnutar/GnuTarFileHeaderStructure.hpp"
 
 #include <cstddef>
 #include <cstdint>

@@ -19,9 +19,9 @@ set(CTATAPEDFILE_LIBRARY_SRCS
   enstore/EnstoreLargeReadSession.cpp
   osm/OsmFileStructure.cpp
   CpioFileHeaderStructure.cpp
-  GnuTarFileHeaderStructure.cpp
-  GnuTarReadSession.cpp
-  GnuTarFileReader.cpp
+  gnutar/GnuTarFileHeaderStructure.cpp
+  gnutar/GnuTarReadSession.cpp
+  gnutar/GnuTarFileReader.cpp
   ReadSession.cpp
   ReadSessionFactory.cpp
   Structures.cpp
@@ -57,7 +57,7 @@ add_library(ctatapedfileunittests SHARED
   FileTest.cpp
   osm/OSMFileTest.cpp
   enstore/EnstoreFileTest.cpp
-  GnuTarFileTest.cpp
+  gnutar/GnuTarFileTest.cpp
 )
 
 target_include_directories(ctatapedfileunittests PRIVATE ${XROOTD_INCLUDE_DIR})
@@ -104,7 +104,7 @@ target_link_libraries(cta-test-enstore-large-reader
 )
 
 add_executable(cta-test-gnutar-reader
-  GnuTarReaderTest.cpp)
+  gnutar/GnuTarReaderTest.cpp)
 
 target_link_libraries(cta-test-gnutar-reader
   ctacommon

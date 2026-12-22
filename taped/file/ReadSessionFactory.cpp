@@ -5,11 +5,11 @@
 
 #include "ReadSessionFactory.hpp"
 
-#include "GnuTarReadSession.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "taped/file/cta/CtaReadSession.hpp"
 #include "taped/file/enstore/EnstoreLargeReadSession.hpp"
 #include "taped/file/enstore/EnstoreReadSession.hpp"
+#include "taped/file/gnutar/GnuTarReadSession.hpp"
 #include "taped/file/osm/OsmReadSession.hpp"
 
 #include <memory>

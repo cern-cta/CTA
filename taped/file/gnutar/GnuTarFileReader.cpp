@@ -3,12 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "GnuTarFileReader.hpp"
+#include "taped/file/gnutar/GnuTarFileReader.hpp"
 
-#include "ReadSession.hpp"
 #include "common/exception/InvalidArgument.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/DriveInterface.hpp"
+#include "taped/file/ReadSession.hpp"
 
 #include <algorithm>
 #include <cstring>

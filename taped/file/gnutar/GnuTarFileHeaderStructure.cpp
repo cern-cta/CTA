@@ -3,9 +3,9 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "GnuTarFileHeaderStructure.hpp"
+#include "taped/file/gnutar/GnuTarFileHeaderStructure.hpp"
 
-#include "Exceptions.hpp"
+#include "taped/file/Exceptions.hpp"
 
 #include <cstring>
 #include <sstream>

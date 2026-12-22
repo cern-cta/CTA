@@ -5,7 +5,7 @@
 
 #pragma once
 
-#include "ReadSession.hpp"
+#include "taped/file/ReadSession.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 namespace cta::tape::tapeFile {

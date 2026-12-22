@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-#include "Exceptions.hpp"
-#include "FileReader.hpp"
-#include "FileReaderFactory.hpp"
-#include "GnuTarFileHeaderStructure.hpp"
-#include "ReadSession.hpp"
-#include "ReadSessionFactory.hpp"
 #include "common/dataStructures/LabelFormat.hpp"
 #include "scheduler/RetrieveJob.hpp"
 #include "taped/drive/FakeDrive.hpp"
+#include "taped/file/Exceptions.hpp"
+#include "taped/file/FileReader.hpp"
+#include "taped/file/FileReaderFactory.hpp"
+#include "taped/file/ReadSession.hpp"
+#include "taped/file/ReadSessionFactory.hpp"
+#include "taped/file/gnutar/GnuTarFileHeaderStructure.hpp"
 #include "taped/session/VolumeInfo.hpp"
 
 #include <algorithm>
