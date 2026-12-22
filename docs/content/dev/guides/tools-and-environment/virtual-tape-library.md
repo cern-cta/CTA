@@ -87,7 +87,7 @@ capacity_bytes = 67108864  # 64 MiB
 [media_types.simulation]
 max_write_rate_hz = 0     # No write limit
 max_read_rate_hz = 0      # No read limit
-persist_on_flush = true   # Save pending changes on each tape flush (default)
+persist_on_flush = true   # Save pending changes on each tape flush
 ```
 
 ### Configure a library
@@ -175,7 +175,7 @@ done
 `cta-tape-label` creates the changer and drive directories as needed.
 It skips the simulated mount delay but still waits if another drive is using the changer.
 
-Check that each labelled tape is back in its slot and has a non-zero size.
+Check that each labelled tape is back in its slot and has a non-zero size (tape labelling writes the volume header).
 
 ```bash
 ls -l /var/lib/cta/vtl/contents/SIM_LIB_1/slots/
