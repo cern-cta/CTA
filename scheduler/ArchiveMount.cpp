@@ -379,7 +379,7 @@ void cta::ArchiveMount::reportJobsBatchTransferred(
     // the usual cause is a temporary database problem, so retry it here. The delays are short: the
     // report worker waits only while the session publishes Unmounting, for at most
     // mounts.unmount_timeout_secs. If the retries fail, the files stay on tape and in the
-    // catalogue (docs: pgsched failure-handling.md, "Retrying the write before the fallback").
+    // catalogue (docs: pgsched failure-handling.md, "Retrying the write before falling back").
     //
     // PostgreSQL scheduler only: the objectstore setJobBatchTransferred() is not known to be safe
     // to retry.

@@ -147,15 +147,16 @@ recovers them. A repack retrieve sends no report, so it has no report retries.
 
 Two numbers are easy to mistake for each other:
 
-- `flushMaxFiles` counts the **successful** jobs for the report to the disk system. Each mount
-  type has its own value, and the scale tests use a higher one.
+- `transfers.archive.flush_max_files` caps one flush batch at 200 files by default. Each flush
+reports the **successful** jobs of its batch to the disk system, and the scale tests raise
+the value.
 - `FAILED_JOBS_BATCH_MAX` counts **failed** jobs waiting to be written to the scheduler database. It
   is a compile-time constant of 600, the same in every deployment.
 
 The two numbers control different things, and no rule makes them equal. One limits a call to the
 disk system. The other limits one `UPDATE`.
 
-Only one of the two numbers changed until now. If a deployment makes `flushMaxFiles` much larger,
+Only one of the two numbers changed until now. If a deployment makes `flush_max_files` much larger,
 make this one larger too. With many failures, the scheduler must not make more and smaller
 database round trips than the success path. There is no problem today, because the periodic
 `ReportFlush` also writes the failed jobs.
