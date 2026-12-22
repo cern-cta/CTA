@@ -187,9 +187,18 @@ TEST_F(VirtualDriveTest, RemountUsesCurrentMediaCapacity) {
   writer.unloadTape();
   remountTape("ST0001");
 
-  writeConfiguration(4, {});
+  writeConfiguration(2, {});
   VirtualDrive tooSmall(m_drive, m_lib, m_baseDir);
-  EXPECT_THROW(tooSmall.openTape(), cta::exception::Exception);
+  try {
+    tooSmall.openTape();
+    FAIL() << "Expected the tape to exceed the configured capacity";
+  } catch (const cta::exception::UserError& e) {
+    const auto message = e.getMessageValue();
+    EXPECT_NE(message.find("ST0001"), std::string::npos);
+    EXPECT_NE(message.find("contains 5 bytes"), std::string::npos);
+    EXPECT_NE(message.find("capacity of 2 bytes"), std::string::npos);
+    EXPECT_NE(message.find("capacity_bytes"), std::string::npos);
+  }
 
   writeConfiguration(6, {});
   VirtualDrive reader(m_drive, m_lib, m_baseDir);
