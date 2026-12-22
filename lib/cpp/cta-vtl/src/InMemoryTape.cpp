@@ -9,6 +9,7 @@
 #include "common/exception/Exception.hpp"
 
 #include <sstream>
+#include <utility>
 
 namespace cta::vtl {
 
@@ -84,13 +85,15 @@ void InMemoryTape::writeFileMarks(size_t count) {
 }
 
 void InMemoryTape::writeBlock(const void* data, size_t count) {
-  if (count > getRemainingSpace(m_currentPosition)) {
+  const auto remaining = getRemainingSpace(m_currentPosition);
+  if (count > remaining) {
     throw cta::exception::Errnum(ENOSPC, "Error in cta::vtl::InMemoryTape::writeBlock");
   }
-  const uint64_t remainingSpaceAfterBlock = getRemainingSpace(m_currentPosition) - count;
+
+  // Copy the payload before resizing so a failed allocation leaves the tape intact.
+  Block block {.data = std::string(static_cast<const char*>(data), count), .remainingSpaceAfter = remaining - count};
   m_blocks.resize(m_currentPosition + 1);
-  m_blocks.at(m_currentPosition).data.assign(static_cast<const char*>(data), count);
-  m_blocks.at(m_currentPosition).remainingSpaceAfter = remainingSpaceAfterBlock;
+  m_blocks.at(m_currentPosition) = std::move(block);
   m_currentPosition++;
 }
 

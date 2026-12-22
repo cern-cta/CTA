@@ -273,7 +273,7 @@ Allow enough memory for all tapes loaded on the host and enough disk space for o
 
 By default, the drive saves pending changes on each flush and on unload.
 CTA records the tape copies in the catalogue after the flush succeeds.
-If the tape daemon stops during a flush, the next load ignores the incomplete batch.
+If the tape daemon stops before completing a batch, the drive ignores that batch on the next load.
 CTA has not yet recorded those copies, and files from earlier successful flushes remain readable.
 
 The stress and scale tests set `save_tape_on_flush = false` to save changes only on unload.

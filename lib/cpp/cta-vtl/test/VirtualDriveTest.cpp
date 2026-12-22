@@ -254,18 +254,28 @@ TEST_F(VirtualDriveTest, RejectsCorruptFinalBatch) {
   drive.writeBlock("data", 4);
   drive.flush();
 
-  VirtualDrive reader(m_drive, m_lib, m_baseDir);
-  std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
-  file.seekp(-1, std::ios::end);
-  file.put(0).flush();
-  ASSERT_TRUE(file);
-  EXPECT_THROW(reader.openTape(), cta::exception::Exception);
+  const auto expectCorruption = [&](std::streamoff offset, const char* diagnostic) {
+    std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+    char original;
+    file.seekg(offset).get(original);
+    ASSERT_TRUE(file);
+    file.seekp(offset).put(original ^ 0x40).flush();
+    ASSERT_TRUE(file);
 
-  // A damaged size must not disguise a corrupt batch as an interrupted append.
-  file.seekp(static_cast<std::streamoff>(start));
-  file.put('x').flush();
-  ASSERT_TRUE(file);
-  EXPECT_THROW(reader.openTape(), cta::exception::Exception);
+    VirtualDrive reader(m_drive, m_lib, m_baseDir);
+    try {
+      reader.openTape();
+      ADD_FAILURE() << "Expected " << diagnostic;
+    } catch (const cta::exception::Exception& e) {
+      EXPECT_NE(e.getMessageValue().find(diagnostic), std::string::npos) << e.getMessageValue();
+    }
+    file.seekp(offset).put(original).flush();
+    ASSERT_TRUE(file);
+  };
+
+  expectCorruption(static_cast<std::streamoff>(fs::file_size(path) - 1), "invalid batch commit marker");
+  // Increasing the length must not disguise a corrupt batch as an interrupted append.
+  expectCorruption(static_cast<std::streamoff>(start), "invalid batch header");
 }
 
 TEST_F(VirtualDriveTest, FailedAppendKeepsPendingBlocksForRetry) {
