@@ -149,8 +149,8 @@ std::optional<std::string> HeaderChecker::checkVolumeLabel(drive::DriveInterface
   };
 
   // GNU tar has no mandatory volume label. If the archive was created with "tar -V <label>", the first header is a
-  // GNU volume header carrying the label; otherwise an empty VSN is returned and the caller must skip the VSN check.
-  auto gnuTarLabel = [](drive::DriveInterface& drive) {
+  // GNU volume header carrying the label; otherwise no label is returned (std::nullopt).
+  auto gnuTarLabel = [](drive::DriveInterface& drive) -> std::optional<std::string> {
     std::vector<uint8_t> data(GnuTarHeader::MAX_TAPE_BLOCK_SIZE);
     const auto bytesRead = drive.readBlock(data.data(), data.size());
     if (bytesRead < static_cast<ssize_t>(GnuTarHeader::BLOCKSIZE)) {
@@ -160,7 +160,10 @@ std::optional<std::string> HeaderChecker::checkVolumeLabel(drive::DriveInterface
     if (header.decode(data.data(), static_cast<size_t>(bytesRead)) == 0) {
       throw TapeFormatError("GNU tar tape starts with an empty archive");
     }
-    return header.isVolume() ? header.m_strName : std::string();
+    if (!header.isVolume()) {
+      return std::nullopt;
+    }
+    return header.m_strName;
   };
 
   try {
