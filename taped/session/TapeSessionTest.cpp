@@ -2533,6 +2533,7 @@ TEST_P(TapeSessionTest, TapeSessionWrongRecall) {
 
   // 0) Prepare the logger for everyone
   cta::log::StringLogger logger("dummy", "tapedUnitTest", cta::log::DEBUG);
+  logger.setLogFormat("json");
   cta::log::LogContext logContext(logger);
 
   setupDefaultCatalogue();
@@ -2741,42 +2742,47 @@ TEST_P(TapeSessionTest, TapeSessionWrongRecall) {
   // 9) Check the session git the correct VID
   ASSERT_EQ(s_vid, sess.getVid());
 
-  // 10) Check the remote files exist and have the correct size
-  std::string temp = logger.getLog();
-  ASSERT_NE(std::string::npos, logger.getLog().find("trying to position beyond the end of data"));
+  const auto logToCheck = logger.getLog();
+  ASSERT_NE(std::string::npos, logToCheck.find("trying to position beyond the end of data"));
 
-  // 11) Check logs for drive statistics
-  std::string logToCheck = logger.getLog();
   auto logLines = cta::utils::splitStringToVector(logToCheck, '\n');
 
-  // Check if any of the lines contains all of these substrings
   ASSERT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
     return cta::utils::containsAllSubStrings(line,
                                              {
-                                               R"(firmwareVersion="123A")",
-                                               R"(serialNumber="123456")",
-                                               R"(mountTotalCorrectedReadErrors="5")",
-                                               R"(mountTotalReadBytesProcessed="4096")",
-                                               R"(mountTotalUncorrectedReadErrors="1")",
-                                               R"(mountTotalNonMediumErrorCounts="2")",
+                                               R"("event_name":"tape_mount_statistics")",
+                                               R"("thread":"TapeRead")",
+                                               R"("mountId":")",
+                                               R"("tapeVid":")",
+                                               R"("tapePool":")",
+                                               R"("vo":")",
+                                               R"("driveManufacturer":"ACME Ind")",
+                                               R"("driveType":"Fake Drv")",
+                                               R"("firmwareVersion":"123A")",
+                                               R"("serialNumber":"123456")",
+                                               R"("mountTotalCorrectedReadErrors":5)",
+                                               R"("mountTotalReadBytesProcessed":4096)",
+                                               R"("mountTotalUncorrectedReadErrors":1)",
+                                               R"("mountTotalNonMediumErrorCounts":2)",
                                              });
   }));
 
   ASSERT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
     return cta::utils::containsAllSubStrings(line,
                                              {
-                                               R"(firmwareVersion="123A")",
-                                               R"(serialNumber="123456")",
-                                               R"(lifetimeMediumEfficiencyPrct="100.0")",
-                                               R"(mountReadEfficiencyPrct="100.0")",
-                                               R"(mountWriteEfficiencyPrct="100.0")",
-                                               R"(mountReadTransients="10)",
-                                               R"(mountServoTemps="10")",
-                                               R"(mountServoTransients="5")",
-                                               R"(mountTemps="100")",
-                                               R"(mountTotalReadRetries="25")",
-                                               R"(mountTotalWriteRetries="25")",
-                                               R"(mountWriteTransients="10")",
+                                               R"("event_name":"tape_drive_statistics")",
+                                               R"("firmwareVersion":"123A")",
+                                               R"("serialNumber":"123456")",
+                                               R"("lifetimeMediumEfficiencyPrct":100.0)",
+                                               R"("mountReadEfficiencyPrct":100.0)",
+                                               R"("mountWriteEfficiencyPrct":100.0)",
+                                               R"("mountReadTransients":10)",
+                                               R"("mountServoTemps":10)",
+                                               R"("mountServoTransients":5)",
+                                               R"("mountTemps":100)",
+                                               R"("mountTotalReadRetries":25)",
+                                               R"("mountTotalWriteRetries":25)",
+                                               R"("mountWriteTransients":10)",
                                              });
   }));
 }
@@ -4369,13 +4375,22 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
     ASSERT_EQ(1000, afs.fileSize);
   }
 
-  // Check logs for drive statistics
+  // FakeDrive reports mount and drive counters but has no volume statistics.
+  EXPECT_EQ(1, countLogMessages(logToCheck, "SCSI Statistics could not be acquired from drive"));
+  EXPECT_EQ(0, countLogMessages(logToCheck, R"(event_name="tape_volume_statistics")"));
   auto logLines = cta::utils::splitStringToVector(logToCheck, '\n');
 
-  // Check if any of the lines contains all of these substrings
+  EXPECT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
+    return cta::utils::containsAllSubStrings(
+      line,
+      {"SCSI Statistics could not be acquired from drive", R"(statistics_type="tape_volume_statistics")"});
+  }));
+
   ASSERT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
     return cta::utils::containsAllSubStrings(line,
                                              {
+                                               R"(event_name="tape_mount_statistics")",
+                                               R"(thread="TapeWrite")",
                                                R"(firmwareVersion="123A")",
                                                R"(serialNumber="123456")",
                                                R"(mountTotalCorrectedWriteErrors="5")",
@@ -4388,6 +4403,7 @@ TEST_P(TapeSessionTest, TapeSessionGooddayMigration) {
   ASSERT_TRUE(std::ranges::any_of(logLines, [](std::string_view line) {
     return cta::utils::containsAllSubStrings(line,
                                              {
+                                               R"(event_name="tape_drive_statistics")",
                                                R"(firmwareVersion="123A")",
                                                R"(serialNumber="123456")",
                                                R"(lifetimeMediumEfficiencyPrct="100.0")",

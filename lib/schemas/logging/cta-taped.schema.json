@@ -19,6 +19,51 @@
       "then": {
         "$ref": "#/$defs/tape_session_finished"
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_name": {
+            "const": "tape_mount_statistics"
+          }
+        },
+        "required": [
+          "event_name"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/tape_mount_statistics"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_name": {
+            "const": "tape_drive_statistics"
+          }
+        },
+        "required": [
+          "event_name"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/tape_drive_statistics"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_name": {
+            "const": "tape_volume_statistics"
+          }
+        },
+        "required": [
+          "event_name"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/tape_volume_statistics"
+      }
     }
   ],
   "properties": {
@@ -43,8 +88,230 @@
     "serviceEvent": {
       "enum": [
         "putting_tape_drive_down",
-        "tape_session_finished"
+        "tape_session_finished",
+        "tape_mount_statistics",
+        "tape_drive_statistics",
+        "tape_volume_statistics"
       ]
+    },
+    "scsiContext": {
+      "description": "Mount and drive identity shared by SCSI statistics records.",
+      "required": [
+        "mountId",
+        "tapeVid",
+        "tapePool",
+        "vo",
+        "thread",
+        "driveManufacturer",
+        "driveType",
+        "firmwareVersion",
+        "serialNumber"
+      ],
+      "properties": {
+        "mountId": {
+          "type": "string"
+        },
+        "tapeVid": {
+          "type": "string"
+        },
+        "tapePool": {
+          "type": "string"
+        },
+        "vo": {
+          "type": "string"
+        },
+        "thread": {
+          "enum": [
+            "TapeRead",
+            "TapeWrite"
+          ]
+        },
+        "driveManufacturer": {
+          "type": "string"
+        },
+        "driveType": {
+          "type": "string"
+        },
+        "firmwareVersion": {
+          "type": "string"
+        },
+        "serialNumber": {
+          "type": "string"
+        }
+      }
+    },
+    "tape_mount_statistics": {
+      "description": "Read counters for retrieval, write counters for archival and non-medium errors where supported.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/scsiContext"
+        }
+      ],
+      "properties": {
+        "mountTotalCorrectedReadErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalCorrectedWriteErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalNonMediumErrorCounts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalReadBytesProcessed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalUncorrectedReadErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalUncorrectedWriteErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalWriteBytesProcessed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "tape_drive_statistics": {
+      "description": "Drive quality percentages, retries and temporary errors reported by supported SCSI pages.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/scsiContext"
+        }
+      ],
+      "properties": {
+        "lifetimeDriveEfficiencyPrct": {
+          "type": "number"
+        },
+        "lifetimeInterfaceEfficiency0Prct": {
+          "type": "number"
+        },
+        "lifetimeInterfaceEfficiency1Prct": {
+          "type": "number"
+        },
+        "lifetimeLibraryEfficiencyPrct": {
+          "type": "number"
+        },
+        "lifetimeMediumEfficiencyPrct": {
+          "type": "number"
+        },
+        "lifetimeReadEfficiencyPrct": {
+          "type": "number"
+        },
+        "lifetimeWriteEfficiencyPrct": {
+          "type": "number"
+        },
+        "mountDriveEfficiencyPrct": {
+          "type": "number"
+        },
+        "mountInterfaceEfficiency0Prct": {
+          "type": "number"
+        },
+        "mountInterfaceEfficiency1Prct": {
+          "type": "number"
+        },
+        "mountLibraryEfficiencyPrct": {
+          "type": "number"
+        },
+        "mountMediumEfficiencyPrct": {
+          "type": "number"
+        },
+        "mountReadBackCheckQualityIndexPrct": {
+          "type": "number"
+        },
+        "mountReadEfficiencyPrct": {
+          "type": "number"
+        },
+        "mountReadTransients": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountServoTemps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Temporary servo errors during the mount."
+        },
+        "mountServoTransients": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTemps": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Temporary data errors during the mount."
+        },
+        "mountTotalReadRetries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountTotalWriteRetries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mountWriteEfficiencyPrct": {
+          "type": "number"
+        },
+        "mountWriteTransients": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "tape_volume_statistics": {
+      "description": "Cartridge history and validity reported by the volume statistics page.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/scsiContext"
+        }
+      ],
+      "properties": {
+        "lifetimeBOTPasses": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cumulative passes over the beginning of the tape."
+        },
+        "lifetimeMOTPasses": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cumulative passes over the middle of the tape."
+        },
+        "lifetimeVolumeMounts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lifetimeVolumeRecoveredReadErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lifetimeVolumeRecoveredWriteErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lifetimeVolumeUnrecoveredReadErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lifetimeVolumeUnrecoveredWriteErrors": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "validity": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Validity flag reported by the drive for the volume statistics page."
+        },
+        "volumeManufacturingDate": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Cartridge manufacturing date reported as an integer in YYYYMMDD format."
+        }
+      }
     },
     "tape_session_finished": {
       "description": "Final session summary after cleanup and reporting.",

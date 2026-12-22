@@ -80,13 +80,15 @@ As the tape worker finishes, the daemon queries the drive for SCSI statistics be
 These hardware diagnostics complement the [tape session failure counters](#tape-session-counters); they are emitted in separate log records rather than only in the final session summary.
 They help distinguish problems associated with the drive, cartridge, or interface, including errors the hardware recovered without failing a transfer.
 
-| Log message | What it records | Example fields |
-| --- | --- | --- |
-| `Logging mount general statistics` | Corrected and uncorrected errors and bytes processed for the session's transfer direction: read statistics for retrieval, write statistics for archival. Also includes non-medium errors reported by the drive. | `mountTotalCorrectedReadErrors`, `mountTotalUncorrectedReadErrors`, `mountTotalReadBytesProcessed`; corresponding `Write` fields for archival; `mountTotalNonMediumErrorCounts`. |
-| `Logging drive statistics` | Drive-reported quality and efficiency indicators, retry counts, and transient errors. Depending on the drive, quality indicators cover the drive, medium, interfaces, library, and read/write operations, for the current mount or over its lifetime. | `mountDriveEfficiencyPrct`, `mountMediumEfficiencyPrct`, `mountReadEfficiencyPrct`, `mountWriteEfficiencyPrct`, `lifetimeMediumEfficiencyPrct`, `mountTotalReadRetries`, `mountTotalWriteRetries`, `mountReadTransients`, `mountWriteTransients`, `mountServoTransients`. |
-| `Logging volume statistics` | Cartridge history: lifetime mount counts, recovered and unrecovered read/write errors, manufacturing date, and passes over the beginning or middle of the tape where supported. | `lifetimeVolumeMounts`, `lifetimeVolumeRecoveredReadErrors`, `lifetimeVolumeUnrecoveredReadErrors`, corresponding `Write` fields, `volumeManufacturingDate`, `lifetimeBOTPasses`, `lifetimeMOTPasses`, `validity`. |
+| Event name | Log message | What it records | Example fields |
+| --- | --- | --- | --- |
+| `tape_mount_statistics` | `Logging mount general statistics` | Corrected and uncorrected errors and bytes processed for the session's transfer direction: read statistics for retrieval, write statistics for archival. Also includes non-medium errors reported by the drive. | `mountTotalCorrectedReadErrors`, `mountTotalUncorrectedReadErrors`, `mountTotalReadBytesProcessed`; corresponding `Write` fields for archival; `mountTotalNonMediumErrorCounts`. |
+| `tape_drive_statistics` | `Logging drive statistics` | Drive-reported quality and efficiency indicators, retry counts, and transient errors. Depending on the drive, quality indicators cover the drive, medium, interfaces, library, and read/write operations, for the current mount or over its lifetime. | `mountDriveEfficiencyPrct`, `mountMediumEfficiencyPrct`, `mountReadEfficiencyPrct`, `mountWriteEfficiencyPrct`, `lifetimeMediumEfficiencyPrct`, `mountTotalReadRetries`, `mountTotalWriteRetries`, `mountReadTransients`, `mountWriteTransients`, `mountServoTransients`. |
+| `tape_volume_statistics` | `Logging volume statistics` | Cartridge history: lifetime mount counts, recovered and unrecovered read/write errors, manufacturing date, and passes over the beginning or middle of the tape where supported. | `lifetimeVolumeMounts`, `lifetimeVolumeRecoveredReadErrors`, `lifetimeVolumeUnrecoveredReadErrors`, corresponding `Write` fields, `volumeManufacturingDate`, `lifetimeBOTPasses`, `lifetimeMOTPasses`, `validity`. |
 
-The records include `driveManufacturer`, `driveType`, `firmwareVersion`, and `serialNumber`, alongside the tape session's log context.
+Use `mountId` to correlate these events with `tape_session_finished`.
+The `thread` field identifies the transfer direction (`TapeRead` or `TapeWrite`).
+Each record includes `tapeVid`, `tapePool`, `vo`, `tapeDrive`, `driveManufacturer`, `driveType`, `firmwareVersion`, and `serialNumber`.
 The available fields and their interpretation depend on the drive model and supported SCSI log pages; the examples above are not guaranteed on every drive.
 Fields prefixed with `mount` describe the current mount, while `lifetime` fields describe cumulative history and must not be treated as errors newly introduced by this session.
 Efficiency fields ending in `Prct` are percentages reported or derived from the drive's quality indicators, not the daemon's measured transfer throughput.
@@ -95,6 +97,7 @@ Collecting a nonzero hardware error or retry count does not itself mark the tape
 The session's recorded operation failures determine its outcome; corrected hardware errors can coexist with a successful session.
 These statistics are collected before physical cleanup and therefore do not describe the outcome of the subsequent unload or unmount.
 
-Collection is best effort: an unavailable statistics group produces `SCSI Statistics could not be acquired from drive`, and a failed query can produce an `Exception in logging ... statistics` message.
+When a statistics group is unavailable, the daemon logs `SCSI Statistics could not be acquired from drive` with the corresponding event name in `statistics_type` (for example, `tape_volume_statistics`).
+A failed query can produce an `Exception in logging ... statistics` message.
 The daemon still attempts the other groups and physical cleanup when a statistics query fails.
 Missing statistics do not mean that the corresponding counters were zero.

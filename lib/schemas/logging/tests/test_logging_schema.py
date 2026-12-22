@@ -91,3 +91,43 @@ def test_event_requirements(validator: Draft202012Validator) -> None:
     for event in ("putting_tape_drive_down", "putting_tape_drive_up"):
         assert not validator.is_valid(dict(record("cta-admin-api"), event_name=event))
     assert not validator.is_valid(dict(record("cta-taped"), event_name="tape_session_finished"))
+
+
+@pytest.mark.parametrize(
+    ("event", "sample"),
+    [
+        ("tape_mount_statistics", {"mountTotalReadBytesProcessed": 4096, "mountTotalNonMediumErrorCounts": 0}),
+        ("tape_drive_statistics", {"mountReadEfficiencyPrct": 99.5, "mountTotalReadRetries": 1}),
+        ("tape_volume_statistics", {"volumeManufacturingDate": 20260101, "validity": 1}),
+    ],
+)
+def test_scsi_statistics(validator: Draft202012Validator, event: str, sample: dict[str, float]) -> None:
+    """Statistics events require shared context and validate each metric when present."""
+    context = {
+        "mountId": "123",
+        "tapeVid": "V00001",
+        "tapePool": "pool",
+        "vo": "test",
+        "thread": "TapeRead",
+        "driveManufacturer": "IBM",
+        "driveType": "3592",
+        "firmwareVersion": "123A",
+        "serialNumber": "123456",
+    }
+    base = {**record("cta-taped"), **context, "event_name": event}
+    validator.validate(base)
+    metrics = SCHEMA["$defs"]["cta-taped"]["$defs"][event]["properties"]
+    for metric in metrics:
+        value = 99.5 if metric.endswith("Prct") else 1
+        entry = {**base, metric: value}
+        if "Write" in metric:
+            entry["thread"] = "TapeWrite"
+        validator.validate(entry)
+        assert not validator.is_valid({**entry, metric: str(value)})
+        if not metric.endswith("Prct"):
+            assert not validator.is_valid({**entry, metric: -1})
+
+    entry = {**base, **sample}
+    validator.validate(entry)
+    for field in context:
+        assert not validator.is_valid({k: v for k, v in entry.items() if k != field})

@@ -531,6 +531,7 @@ void TapeWriteSingleThread::logSCSIMetrics() {
     std::map<std::string, uint32_t> scsi_nonmedium_metrics_hash = m_drive.getTapeNonMediumErrors();
     appendMetricsToScopedParams(scopedContainer, scsi_nonmedium_metrics_hash);
     logSCSIStats("Logging mount general statistics",
+                 semconv::log::EventNameValues::kTapeMountStatistics,
                  scsi_write_metrics_hash.size() + scsi_nonmedium_metrics_hash.size());
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
@@ -547,7 +548,9 @@ void TapeWriteSingleThread::logSCSIMetrics() {
     appendMetricsToScopedParams(scopedContainer, scsi_quality_metrics_hash);
     std::map<std::string, uint32_t> scsi_drive_metrics_hash = m_drive.getDriveStats();
     appendMetricsToScopedParams(scopedContainer, scsi_drive_metrics_hash);
-    logSCSIStats("Logging drive statistics", scsi_quality_metrics_hash.size() + scsi_drive_metrics_hash.size());
+    logSCSIStats("Logging drive statistics",
+                 semconv::log::EventNameValues::kTapeDriveStatistics,
+                 scsi_quality_metrics_hash.size() + scsi_drive_metrics_hash.size());
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());
@@ -560,7 +563,9 @@ void TapeWriteSingleThread::logSCSIMetrics() {
     appendDriveAndTapeInfoToScopedParams(scopedContainer);
     std::map<std::string, uint32_t> scsi_metrics_hash = m_drive.getVolumeStats();
     appendMetricsToScopedParams(scopedContainer, scsi_metrics_hash);
-    logSCSIStats("Logging volume statistics", scsi_metrics_hash.size());
+    logSCSIStats("Logging volume statistics",
+                 semconv::log::EventNameValues::kTapeVolumeStatistics,
+                 scsi_metrics_hash.size());
   } catch (const exception::Exception& ex) {
     log::ScopedParamContainer scoped(m_logContext);
     scoped.add(semconv::log::exceptionMessage, ex.getMessageValue());

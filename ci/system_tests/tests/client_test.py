@@ -1580,6 +1580,8 @@ class TestRuntimeDeployment:
 
         # The client suite does not deliberately stop services or trigger failed probes.
         optional_events = {"program_stopping", "program_stopped", "liveness_probe_failed"}
+        # The mhVTL drive supplies no SCSI statistics.
+        optional_events.update({"tape_mount_statistics", "tape_drive_statistics", "tape_volume_statistics"})
         required_events = defined_events - optional_events
         missing_events = required_events - observed_events
         assert not missing_events, f"Missing log events: {sorted(missing_events)}"
