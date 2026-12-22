@@ -4,6 +4,7 @@
  */
 
 #include "scheduler/rdbms/RelationalDBTestFixture.hpp"
+#include "scheduler/rdbms/postgres/RetrieveJobQueue.hpp"
 
 #include <algorithm>
 #include <list>
@@ -517,6 +518,22 @@ TEST_P(RelationalDBTest, retrieveFailTransferBatchRequeue_withinMountExhausted) 
     ASSERT_TRUE(rset.next());
     ASSERT_EQ(0u, rset.columnUint64("CNT"));
   }
+}
+
+// A retrieve counts its retries per tape, not per mount. A failure under a new mount of the
+// same tape must not reset the count. With a reset, a job could use every total retry on one
+// bad tape and never move to the tape of its alternate copy.
+TEST(RetrieveRetryCounting, retryCountContinuesAcrossMountsOfTheSameTape) {
+  cta::schedulerdb::postgres::RetrieveJobQueueRow row;
+  row.updateRetryCounts(101);
+  EXPECT_EQ(1u, row.retriesWithinMount);
+  EXPECT_EQ(1u, row.totalRetries);
+  EXPECT_EQ(101u, row.lastMountWithFailure);
+
+  row.updateRetryCounts(202);  // the same tape, mounted in another drive session
+  EXPECT_EQ(2u, row.retriesWithinMount);
+  EXPECT_EQ(2u, row.totalRetries);
+  EXPECT_EQ(202u, row.lastMountWithFailure);
 }
 
 // A user retrieve keeps within-mount retries after its first failure. The archive side keeps

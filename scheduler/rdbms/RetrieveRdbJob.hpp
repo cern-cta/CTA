@@ -90,9 +90,9 @@ public:
   void reset();
 
   postgres::RetrieveJobQueueRow m_jobRow;  // Job data is encapsulated in this member
-  bool m_jobOwned = false;
+  /// The mount that holds the job, from the row. Written to LAST_MOUNT_WITH_FAILURE on a
+  /// transfer failure. The retry counting does not read it: a retrieve counts per tape.
   uint64_t m_mountId = 0;
-  std::string m_tapePool = "";
   rdbms::ConnPool& m_connPool;
 
   void abort(const std::string& abortReason, log::LogContext& lc) override;

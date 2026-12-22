@@ -11,11 +11,7 @@
 
 namespace cta::schedulerdb {
 
-RetrieveRdbJob::RetrieveRdbJob(rdbms::ConnPool& connPool)
-    : m_jobOwned((m_jobRow.mountId.value_or(0) != 0)),
-      m_mountId(m_jobRow.mountId.value_or(0)),
-      m_tapePool(m_jobRow.tapePool),
-      m_connPool(connPool) {
+RetrieveRdbJob::RetrieveRdbJob(rdbms::ConnPool& connPool) : m_connPool(connPool) {
   // Copying relevant data from RetrieveJobQueueRow to RetrieveRdbJob
   archiveFile = cta::common::dataStructures::ArchiveFile();
   reset();
@@ -25,6 +21,9 @@ void RetrieveRdbJob::initialize(const rdbms::Rset& rset, bool jobIsRepack) {
   // we can safely move the values from m_jobRow since any further DB
   // operations are based on jobID if performed directly on this job/row itself
   m_jobRow = rset;
+  // The mount that holds this job. The retry counting ignores it, because a retrieve counts its
+  // retries per tape. A transfer failure records it in LAST_MOUNT_WITH_FAILURE for the operator.
+  m_mountId = m_jobRow.mountId.value_or(0);
   // Copying relevant data from RetrieveJobQueueRow to RetrieveRdbJob
   jobID = m_jobRow.jobId;
   retrieveRequest.requester.name = std::move(m_jobRow.requesterName);
@@ -92,6 +91,7 @@ RetrieveRdbJob::RetrieveRdbJob(rdbms::ConnPool& connPool, const rdbms::Rset& rse
 
 void RetrieveRdbJob::reset() {
   jobID = 0;
+  m_mountId = 0;
 
   archiveFile.archiveFileID = 0;
   archiveFile.diskFileId.clear();

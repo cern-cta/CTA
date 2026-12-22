@@ -843,11 +843,10 @@ public:
    */
   void updateJobRowFailureLog(const std::string& reason, bool is_report_log = false);
 
-  /**
-   * Updates the retry counters for the current mount and globally.
-   * Increments the number of retries and updates the last failed mount accordingly.
-   */
-  void updateRetryCounts(uint64_t mountId);
+  /// Counts one more failed transfer attempt. A retrieve counts its retries per tape, so
+  /// RETRIES_WITHIN_MOUNT holds the attempts on the current VID, whatever mount made them.
+  /// LAST_MOUNT_WITH_FAILURE takes the given mount id for the operator only.
+  void updateRetryCounts(uint64_t failingMountId);
 
 #ifdef CTA_PGSCHED
   /// Updates the jobs that have no more total retries. Sets the status of each one in the active
