@@ -100,9 +100,9 @@ TEST_F(VirtualDriveTest, RejectsBlockSizeBeyondCartridgeFileBeforeAllocating) {
 
   const auto path = driveDir() / "ST0001.tape";
   {
-    // Corrupt the first block size after the magic and version, leaving the payload intact.
+    // Corrupt the first block size after the file and batch headers, leaving the payload intact.
     std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
-    file.seekp(2 * sizeof(uint32_t));
+    file.seekp(2 * sizeof(uint32_t) + 2 * sizeof(uint64_t));
     const uint64_t size = std::numeric_limits<uint64_t>::max();
     file.write(reinterpret_cast<const char*>(&size), sizeof(size));
     ASSERT_TRUE(file);
@@ -153,13 +153,15 @@ TEST_F(VirtualDriveTest, FlushSavesTapeWhenEnabled) {
   EXPECT_EQ(payload, persisted);
 
   // Successful flushes leave no pending changes, including after zero-count file mark writes.
-  fs::create_directory(driveDir() / (vid + ".tape.tmp"));
+  const auto path = driveDir() / (vid + ".tape");
+  const auto savedSize = fs::file_size(path);
   drv.writeFileMarks(0);
-  EXPECT_NO_THROW(drv.flush());
-  EXPECT_NO_THROW(drv.unloadTape());
+  drv.flush();
+  drv.unloadTape();
+  EXPECT_EQ(savedSize, fs::file_size(path));
 }
 
-TEST_F(VirtualDriveTest, FileMarkWritesPersistAfterSuccessfulFlush) {
+TEST_F(VirtualDriveTest, AppendsFileMarksAfterSuccessfulFlush) {
   writeConfiguration(k_defaultCapacity, {.saveTapeOnFlush = true});
   const std::string vid = "ST0004";
   mountBlankTape(vid);
@@ -168,13 +170,124 @@ TEST_F(VirtualDriveTest, FileMarkWritesPersistAfterSuccessfulFlush) {
   drive.openTape();
   drive.writeFileMarks(1);
   drive.flush();
+
+  // Appending must preserve the original file even when a full rewrite would produce the same tape.
+  const auto path = driveDir() / (vid + ".tape");
+  fs::create_hard_link(path, driveDir() / "original");
   drive.writeFileMarks(1);
   drive.unloadTape();
+  EXPECT_TRUE(fs::equivalent(path, driveDir() / "original"));
 
   remountTape(vid);
   drive.openTape();
   EXPECT_NO_THROW(drive.readFileMark("flushed file mark"));
   EXPECT_NO_THROW(drive.readFileMark("file mark written after flush"));
+}
+
+TEST_F(VirtualDriveTest, OverwritesSavedBlockWithoutChangingBlockCount) {
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.openTape();
+  drive.writeFileMarks(1);
+  drive.writeBlock("a", 1);
+  drive.flush();
+
+  drive.positionToLogicalObject(1);
+  drive.writeBlock("b", 1);
+  drive.flush();
+
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
+  reader.openTape();
+  reader.readFileMark("preserved file mark");
+  char data;
+  reader.readExactBlock(&data, 1, "replacement");
+  EXPECT_EQ('b', data);
+  EXPECT_TRUE(reader.isAtEOD());
+}
+
+TEST_F(VirtualDriveTest, RecoversOnlyCompleteBatchesAndReplacesInterruptedTailOnAppend) {
+  mountBlankTape("ST0001");
+  const auto path = driveDir() / "ST0001.tape";
+  VirtualDrive writer(m_drive, m_lib, m_baseDir);
+  writer.openTape();
+  writer.writeBlock("a", 1);
+  writer.flush();
+  const auto committed = fs::file_size(path);
+  const std::string payload(1024, 'x');
+  writer.writeBlock(payload.data(), payload.size());
+  writer.writeFileMarks(1);
+  writer.flush();
+  const auto end = fs::file_size(path);
+
+  // Interrupt the commit marker, payload and batch header respectively.
+  for (const auto length : {end - 1, committed + payload.size() / 2, committed + 1}) {
+    fs::resize_file(path, length);
+    VirtualDrive reader(m_drive, m_lib, m_baseDir);
+    reader.openTape();
+    char data;
+    reader.readExactBlock(&data, 1, "committed block");
+    EXPECT_EQ('a', data);
+    EXPECT_TRUE(reader.isAtEOD());
+    EXPECT_EQ(length, fs::file_size(path));
+  }
+
+  VirtualDrive recovered(m_drive, m_lib, m_baseDir);
+  recovered.openTape();
+  recovered.spaceToEOM();
+  recovered.writeFileMarks(1);
+  recovered.flush();
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
+  reader.openTape();
+  reader.positionToLogicalObject(1);
+  reader.readFileMark("new batch");
+  EXPECT_TRUE(reader.isAtEOD());
+}
+
+TEST_F(VirtualDriveTest, RejectsCorruptFinalBatch) {
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.openTape();
+  drive.writeFileMarks(1);
+  drive.flush();
+  const auto path = driveDir() / "ST0001.tape";
+  const auto start = fs::file_size(path);
+  drive.writeBlock("data", 4);
+  drive.flush();
+
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
+  std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
+  file.seekp(-1, std::ios::end);
+  file.put(0).flush();
+  ASSERT_TRUE(file);
+  EXPECT_THROW(reader.openTape(), cta::exception::Exception);
+
+  // A damaged size must not disguise a corrupt batch as an interrupted append.
+  file.seekp(static_cast<std::streamoff>(start));
+  file.put('x').flush();
+  ASSERT_TRUE(file);
+  EXPECT_THROW(reader.openTape(), cta::exception::Exception);
+}
+
+TEST_F(VirtualDriveTest, FailedAppendKeepsPendingBlocksForRetry) {
+  mountBlankTape("ST0001");
+  const auto path = driveDir() / "ST0001.tape";
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.openTape();
+  drive.writeFileMarks(1);
+  drive.flush();
+  drive.writeBlock("b", 1);
+
+  fs::rename(path, driveDir() / "saved");
+  EXPECT_THROW(drive.flush(), cta::exception::Exception);
+  fs::rename(driveDir() / "saved", path);
+  drive.flush();
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
+  reader.openTape();
+  reader.readFileMark("first batch");
+  char data;
+  reader.readExactBlock(&data, 1, "retried batch");
+  EXPECT_EQ('b', data);
+  EXPECT_TRUE(reader.isAtEOD());
 }
 
 TEST_F(VirtualDriveTest, RemountUsesCurrentMediaCapacity) {

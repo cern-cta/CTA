@@ -3,6 +3,7 @@
 
 add_library(cta-vtl SHARED
   src/InMemoryTape.cpp
+  src/TapePersistence.cpp
   src/VirtualDrive.cpp
   src/VirtualMediaChanger.cpp)
 add_public_headers(cta-vtl)

@@ -398,4 +398,24 @@ TEST_F(VirtualDriveAdapterTest, GetDriveStatusTracksReadinessAndPosition) {
   EXPECT_FALSE(status.eod);
 }
 
+TEST_F(VirtualDriveAdapterTest, ReportsInterruptedAppendInVolumeStatistics) {
+  mountBlankTape("ST0001");
+  VirtualDriveAdapter drive(m_drive, m_lib, m_baseDir);
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  drive.writeBlock("a", 1);
+  drive.unloadTape();
+
+  std::ofstream(driveDir() / "ST0001.tape", std::ios::app) << "partial";
+  remountTape("ST0001");
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  EXPECT_EQ(1u, drive.getVolumeStats().at("vtlIgnoredIncompleteBatch"));
+  drive.fastSpaceToEOM();
+  drive.writeBlock("b", 1);
+  drive.unloadTape();
+
+  remountTape("ST0001");
+  drive.waitUntilTapeLoaded(std::chrono::seconds(1), true);
+  EXPECT_EQ(0u, drive.getVolumeStats().at("vtlIgnoredIncompleteBatch"));
+}
+
 }  // namespace unitTests
