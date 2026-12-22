@@ -2208,6 +2208,160 @@ TEST_P(SchedulerTest, archive_and_retrieve_failure) {
   }
 }
 
+TEST_P(SchedulerTest, retrieve_failure_requeue_claimable_by_next_mount) {
+  using namespace cta;
+
+  // A failure in the last batch of a session returns to the queue after the last fetch of the
+  // mount. The retry must therefore not depend on that mount. The requeue leaves MOUNT_ID empty,
+  // a claim selects on the VID, and the next mount of the tape takes the job at once.
+  Scheduler& scheduler = getScheduler();
+  auto& catalogue = getCatalogue();
+
+  setupDefaultCatalogue();
+#ifdef STDOUT_LOGGING
+  log::StdoutLogger dl("dummy", "unitTest");
+#else
+  log::DummyLogger dl("", "");
+#endif
+  log::LogContext lc(dl);
+
+  uint64_t archiveFileId;
+  {
+    // Queue an archive request.
+    cta::common::dataStructures::EntryLog creationLog;
+    creationLog.host = "host2";
+    creationLog.time = 0;
+    creationLog.username = "admin1";
+    cta::common::dataStructures::DiskFileInfo diskFileInfo;
+    diskFileInfo.gid = GROUP_2;
+    diskFileInfo.owner_uid = CMS_USER;
+    diskFileInfo.path = "path/to/file";
+    cta::common::dataStructures::ArchiveRequest request;
+    request.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+    request.creationLog = creationLog;
+    request.diskFileInfo = diskFileInfo;
+    request.diskFileID = "diskFileID";
+    request.fileSize = 100 * 1000 * 1000;
+    request.requester.name = s_userName;
+    request.requester.group = "userGroup";
+    request.srcURL = "srcURL";
+    request.storageClass = s_storageClassName;
+    request.archiveReportURL = "null:archive-report-url";
+    request.archiveErrorReportURL = "null:error-report-url";
+    archiveFileId = scheduler.checkAndGetNextArchiveFileId(s_diskInstance, request.storageClass, request.requester, lc);
+    scheduler.queueArchiveWithGivenId(archiveFileId, s_diskInstance, request, lc);
+  }
+  scheduler.waitSchedulerDbSubthreadsComplete();
+
+  // Create the environment for the migration to happen (library + tape)
+  const bool libraryIsDisabled = false;
+  std::optional<std::string> physicalLibraryName;
+  catalogue.LogicalLibrary()->createLogicalLibrary(s_adminOnAdminHost,
+                                                   s_libraryName,
+                                                   libraryIsDisabled,
+                                                   physicalLibraryName,
+                                                   "Library comment");
+  {
+    auto tape = getDefaultTape();
+    catalogue.Tape()->createTape(s_adminOnAdminHost, tape);
+  }
+  const std::string driveName = "tape_drive";
+  catalogue.Tape()->tapeLabelled(s_vid, driveName);
+
+  {
+    // Archive the file, so that a retrieve can read it
+    cta::common::dataStructures::DriveInfo driveInfo = {driveName, "myHost", s_libraryName, "dummydev", "dummyslot"};
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Down},
+      lc);
+    cta::TapeDrivesCatalogueState(catalogue).reportDriveState(
+      driveInfo,
+      {.state = cta::common::dataStructures::ReportedDriveState::Up},
+      lc);
+    std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::ArchiveForUser, mount->getMountType());
+    std::unique_ptr<cta::ArchiveMount> archiveMount(dynamic_cast<cta::ArchiveMount*>(mount.release()));
+    ASSERT_NE(nullptr, archiveMount.get());
+    auto archiveJobBatch = archiveMount->getNextJobBatch(1, 100 * 1000 * 1000, lc);
+    ASSERT_EQ(1, archiveJobBatch.size());
+    std::unique_ptr<ArchiveJob> archiveJob = std::move(archiveJobBatch.front());
+    archiveJob->tapeFile.blockId = 1;
+    archiveJob->tapeFile.fSeq = 1;
+    archiveJob->tapeFile.checksumBlob.insert(cta::checksum::ADLER32, 0x1234abcd);
+    archiveJob->tapeFile.fileSize = archiveJob->archiveFile.fileSize;
+    archiveJob->tapeFile.copyNb = 1;
+    archiveJob->validate();
+    std::queue<std::unique_ptr<cta::ArchiveJob>> sDBarchiveJobBatch;
+    std::queue<cta::catalogue::TapeItemWritten> sTapeItems;
+    std::queue<std::unique_ptr<cta::SchedulerDatabase::ArchiveJob>> failedToReportArchiveJobs;
+    sDBarchiveJobBatch.emplace(std::move(archiveJob));
+    archiveMount->reportJobsBatchTransferred(sDBarchiveJobBatch, sTapeItems, failedToReportArchiveJobs, lc);
+    archiveMount->complete();
+  }
+  {
+    // Report the successful archiving to the disk system
+    auto jobsToReport = scheduler.getNextArchiveJobsToReportBatch(10, lc);
+    ASSERT_NE(0, jobsToReport.size());
+    disk::DiskReporterFactory factory;
+    log::TimingList timings;
+    utils::Timer t;
+    scheduler.reportArchiveJobsBatch(jobsToReport, factory, timings, t, lc);
+  }
+
+  {
+    // Queue the retrieve
+    cta::common::dataStructures::EntryLog creationLog;
+    creationLog.host = "host2";
+    creationLog.time = 0;
+    creationLog.username = "admin1";
+    cta::common::dataStructures::DiskFileInfo diskFileInfo;
+    diskFileInfo.gid = GROUP_2;
+    diskFileInfo.owner_uid = CMS_USER;
+    diskFileInfo.path = "path/to/file";
+    cta::common::dataStructures::RetrieveRequest request;
+    request.archiveFileID = archiveFileId;
+    request.creationLog = creationLog;
+    request.diskFileInfo = diskFileInfo;
+    request.dstURL = "dstURL";
+    request.errorReportURL = "null:";
+    request.requester.name = s_userName;
+    request.requester.group = "userGroup";
+    scheduler.queueRetrieve("disk_instance", request, lc);
+    scheduler.waitSchedulerDbSubthreadsComplete();
+  }
+
+  {
+    // Mount A takes the job and fails it one time. The job still has within-mount retries, so
+    // failTransferBatch() returns it to the queue. Mount A then ends, and does not take it again.
+    std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount->getMountType());
+    std::unique_ptr<cta::RetrieveMount> retrieveMount(dynamic_cast<cta::RetrieveMount*>(mount.release()));
+    ASSERT_NE(nullptr, retrieveMount.get());
+    auto retrieveJobList = retrieveMount->getNextJobBatch(1, 100 * 1000 * 1000, lc);
+    ASSERT_EQ(1, retrieveJobList.size());
+    retrieveJobList.front()->prepareFailTransfer("Retrieve failed (attempt 1)");
+    std::vector<std::unique_ptr<cta::RetrieveJob>> failBatch;
+    failBatch.push_back(std::move(retrieveJobList.front()));
+    retrieveMount->failTransferBatch(failBatch, lc);
+  }
+
+  {
+    // The mount scheduler sees the requeued job at once, and the next mount claims it. Mount A
+    // does nothing at the end of its session.
+    std::unique_ptr<cta::TapeMount> mount(scheduler.getNextMount(s_libraryName, driveName, lc));
+    ASSERT_NE(nullptr, mount.get());
+    ASSERT_EQ(cta::common::dataStructures::MountType::Retrieve, mount->getMountType());
+    std::unique_ptr<cta::RetrieveMount> retrieveMount(dynamic_cast<cta::RetrieveMount*>(mount.release()));
+    ASSERT_NE(nullptr, retrieveMount.get());
+    auto retrieveJobList = retrieveMount->getNextJobBatch(1, 100 * 1000 * 1000, lc);
+    ASSERT_EQ(1, retrieveJobList.size());
+    ASSERT_EQ(archiveFileId, retrieveJobList.front()->archiveFile.archiveFileID);
+  }
+}
+
 TEST_P(SchedulerTest, archive_failure_same_mount_requeue_release) {
   using namespace cta;
 

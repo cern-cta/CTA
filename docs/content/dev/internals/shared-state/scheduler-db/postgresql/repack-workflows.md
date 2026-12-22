@@ -12,7 +12,11 @@ Repack expansion selects the copies to write; the PostgreSQL scheduler records t
 | `AddCopiesOnly` | The missing copies required by the storage class. |
 | `MoveAndAddCopies` | The copy on the repacked tape and any missing copies required by the storage class. |
 
-Missing copies are found by comparing the storage class's required copy count with the file's catalogue copies, and routed via the archive routes — which must map distinct copy numbers to distinct tape pools, or expansion rejects the request. `AddCopiesOnly` skips files that already have enough copies and leaves existing copies in place.
+The expansion compares the copy count of the storage class with the copies in the catalogue,
+and finds the copies that the file needs. The archive routes give the destination of each new
+copy. Two copy numbers must map to two different tape pools, or the expansion refuses the
+request. `AddCopiesOnly` passes over a file that has enough copies, and leaves the copies on
+tape.
 
 ## Queue the retrieve and archive jobs
 
@@ -24,7 +28,11 @@ flowchart LR
     T -- "ALTERNATE_INSERT:<br>every other destination copy" --> Q
 ```
 
-The retrieve row identifies the source copy by VID, file sequence and block ID. For `AddCopiesOnly` the source copy is outside the destination set, so the subrequest's internal job list can be empty — it still carries normal retry limits. Reading copy 1 to add copies 2 and 3 queues two archive jobs, each with `REQUEST_JOB_COUNT` 2; `BASE_INSERT` fires only for the Move* types, where the source copy is itself rewritten.
+The retrieve row names the source copy with its VID, file sequence and block ID. For
+`AddCopiesOnly` the source copy is not a destination, so the job list of the subrequest is
+sometimes empty. The row still carries the usual retry limits. A read of copy 1 that adds copies 2 and 3
+queues two archive jobs, each one with `REQUEST_JOB_COUNT` 2. `BASE_INSERT` runs for the Move
+types only, where the repack writes the source copy again.
 
 ## Complete a multi-copy request
 
@@ -40,18 +48,45 @@ stateDiagram-v2
 
 A sibling still being written is never touched by another copy's settlement; only the last report moves the whole group to `ReadyForDeletion`, which is what allows the source file's deletion from the disk buffer.
 
-!!! warning "One job per sibling group per reported batch"
-
-    The completeness check counts each settled sibling once per target row in the batch, so two targets from one group would inflate the count and the group would never complete. This holds today because a batch comes from one mount, a mount serves one tape pool, and distinct copy numbers never share a tape pool. Deduplicate the sibling count before relaxing that routing rule.
-
-!!! note "Limits of the current settlement"
-
-    The invariant does not serialize two mounts settling different siblings of one group concurrently — each can read the other's copy as unfinished and park, stranding the group short of `ReadyForDeletion`. The completeness count is success-only, and the failed-archive sweep deletes its jobs' source buffer files without consulting sibling state. The broader settlement rework addressing these limits is prepared on the failure-batching branch.
+Two mounts that settle two copies of one group at the same time run one after the other. The
+statement locks the rows of the group in a fixed order before it reads the state of the
+group. Neither mount therefore reads the copy of the other as unfinished, and neither parks.
+The count uses distinct jobs, so one batch with two copies of the same file cannot make the
+group look complete. A group with successes and failures goes to the failure sweep. That
+sweep takes the whole group, and does not delete the source file of one copy.
 
 ## Record progress
 
 Retrieved files and bytes are counted from the completed retrieve rows; a user-provided file already in the disk buffer has no retrieve mount ID and contributes only to archive work. Archive totals come from the rows actually inserted into the archive queue.
 
-The retrieve-to-archive transform and its progress update commit in one transaction, and the progress statement locks the tracking row `FOR NO KEY UPDATE`: the same transaction's child-queue inserts hold `FOR KEY SHARE` locks on that row through their foreign keys, which `FOR UPDATE` conflicts with — two workers on the same repack request would deadlock.
+The change from retrieve to archive and its progress update commit in one transaction, so a
+crash leaves no job without its counts.
+
+When one copy of a multi-copy file fails for ever, the whole group leaves the queue. That
+group can hold a copy that reached tape. Each row counts for its own result: a failure for the
+failure counters, a success for the archived counters. The counts for each destination tape
+commit with them, so they always agree with the total of the request.
+
+The counters work per archive copy, and not per file, because the expansion counts the archive
+total of a request per copy. A failed recall therefore counts one prevented archive job for
+each destination copy. With a count per file, a request with a failed multi-copy recall stays
+below its total for ever, and never completes.
 
 A per-file subrequest creation failure only increments the request's failure counters. Check `FAILED_TO_CREATE_ARCHIVE_REQ` when testing expansion, since the expansion call returns normally after recording it.
+
+## Cancellation
+
+`cancelRepack` deletes the tracking row of the request, in every state, also for a request that
+runs. The cascade of the foreign keys then removes the rows of that request from every repack
+queue table. A session that still runs then finds no row to update. It logs the mismatch and
+continues. The buffer files stay on disk.
+
+A cancel and a report routine can reach the same rows in opposite orders. PostgreSQL then ends
+one of the two with a deadlock error. Neither side loses work:
+
+- `cta-admin repack rm` is synchronous. The operator sees the error and runs the command again.
+- A report routine that loses rolls back in full, and the next cycle runs it again.
+
+To prevent the deadlock, a cancel must lock every row of the request, in the canonical order,
+before it deletes a row. That lock is expensive, and it does not cover every case. Jobs move
+between the queue tables while the lock takes them one table at a time.

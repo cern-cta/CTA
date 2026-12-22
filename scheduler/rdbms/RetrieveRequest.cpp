@@ -6,6 +6,7 @@
 #include "scheduler/rdbms/RetrieveRequest.hpp"
 
 #include "common/exception/NotImplementedException.hpp"
+#include "common/exception/UserError.hpp"
 
 namespace cta::schedulerdb {
 
@@ -107,12 +108,22 @@ std::unique_ptr<postgres::RetrieveJobQueueRow> RetrieveRequest::makeJobRow() con
     if (copyNb == 0) {
       continue;
     }
+    // REPACK_REARCHIVE_COPY_NBS and REPACK_REARCHIVE_TAPE_POOLS are comma-separated lists.
+    // string_to_array() pairs them by position at the change from retrieve to archive. A ',' in a
+    // pool name splits that name and moves every later destination to the wrong pool. The code
+    // therefore refuses the row.
+    const std::string& destinationPool = m_repackInfo.archiveRouteMap.at(copyNb);
+    if (destinationPool.find(',') != std::string::npos) {
+      throw exception::UserError("In RetrieveRequest::makeJobRow(): destination tape pool name '" + destinationPool
+                                 + "' contains ',', which is unsupported in the repack rearchive routing list; rename "
+                                   "the tape pool before repacking to it.");
+    }
     if (!copyNbsToRearchiveString.empty()) {
       copyNbsToRearchiveString += ",";
       tapePoolsForReparchiveCopyNbsString += ",";
     }
     copyNbsToRearchiveString += std::to_string(copyNb);
-    tapePoolsForReparchiveCopyNbsString += m_repackInfo.archiveRouteMap.at(copyNb);
+    tapePoolsForReparchiveCopyNbsString += destinationPool;
   }
   log::ScopedParamContainer(m_lc)
     .add("copyNbsToRearchiveString", copyNbsToRearchiveString)

@@ -25,6 +25,21 @@ struct RepackRequestProgress {
   uint64_t rearchiveBytes = 0;
 };
 
+/// The failure counts of one repack request for one destination tape, for
+/// updateRepackRequestsFailures(). A side uses the fields that apply to it: preventedArchiveReqs
+/// for retrieve, archived* for archive.
+struct RepackRequestFailures {
+  uint64_t reqId = 0;
+  /// The destination tape of the archived counts, as in RepackRequestProgress. Empty for counts
+  /// that reached no tape: every retrieve count, and every failed archive copy.
+  std::string vid;
+  uint64_t failedFiles = 0;
+  uint64_t failedBytes = 0;
+  uint64_t preventedArchiveReqs = 0;
+  uint64_t archivedFiles = 0;
+  uint64_t archivedBytes = 0;
+};
+
 struct RepackRequestTrackingRow {
   uint64_t repackReqId = 0;
   std::string vid;
@@ -502,11 +517,21 @@ struct RepackRequestTrackingRow {
                                                    const uint64_t failedBytesToRetrieve,
                                                    const uint64_t failedToCreateArchiveReq);
 
-  static uint64_t updateRepackRequestFailuresBatch(Transaction& txn,
-                                                   const std::vector<uint64_t>& reqIds,
-                                                   const std::vector<uint64_t>& failedFiles,
-                                                   const std::vector<uint64_t>& failedBytes,
-                                                   bool isRetrieve);
+  /// Adds the failure counts of a batch of repack requests. On the archive side it also adds the
+  /// archived counts of the successful copies that moved with them, to the request and to each
+  /// destination tape. One statement does all of it. The completeness calculation then reads the
+  /// final numbers one time, and the counts of the tapes cannot disagree with the total of the
+  /// request (docs: pgsched repack-workflows.md, "Record progress").
+  ///
+  /// The caller sorts the moved rows by STATUS and fills both counts. The side decides which
+  /// fields apply: archived* for archive, preventedArchiveReqs for retrieve. The other fields
+  /// stay at 0.
+  ///
+  /// @param updates    One entry per (repack request, destination tape) pair in this batch. An
+  ///                   entry with an empty vid writes no destination row.
+  /// @param isRetrieve Credit the retrieve-side counters instead of the archive-side ones
+  static uint64_t
+  updateRepackRequestsFailures(Transaction& txn, const std::vector<RepackRequestFailures>& updates, bool isRetrieve);
 };
 
 }  // namespace cta::schedulerdb::postgres

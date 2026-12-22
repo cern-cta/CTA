@@ -106,6 +106,8 @@ else()
     rdbms/RelationalDBFailureBatchTest.cpp
     rdbms/postgres/QueueNamesTest.cpp
     rdbms/RelationalDBMultiCopySettlementTest.cpp
+    rdbms/RelationalDBRepackReportTest.cpp
+    rdbms/RelationalDBRepackLockOrderTest.cpp
     rdbms/TemporaryPostgresInstanceTest.cpp)
 endif()
 

@@ -49,7 +49,6 @@ rdbms::Rset RetrieveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
   sql += R"SQL(
       WHERE VID = :VID
       AND STATUS = :STATUS
-      AND (MOUNT_ID IS NULL OR MOUNT_ID = :SAME_MOUNT_ID)
       )SQL";
   sql += sql_dsn_exclusion_part;
   sql += R"SQL(
@@ -199,7 +198,6 @@ rdbms::Rset RetrieveJobQueueRow::moveJobsToDbActiveQueue(Transaction& txn,
   stmt.bindString(":STATUS", to_string(newStatus));
   stmt.bindUint32(":LIMIT", limit);
   stmt.bindUint64(":MOUNT_ID", mountInfo.mountId);
-  stmt.bindUint64(":SAME_MOUNT_ID", mountInfo.mountId);
   size_t j = 1;
   for (const auto& dsn : noSpaceDiskSystemNames) {
     std::string plch = std::string(":") + dsn + std::to_string(j);
@@ -1366,6 +1364,12 @@ uint64_t RetrieveJobQueueRow::moveJobBatchToFailedQueueTable(Transaction& txn,
 }
 
 rdbms::Rset RetrieveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Transaction& txn, uint64_t limit) {
+  // PREVENTED_ARCHIVE_COPIES counts destination copies, and not files. A failed recall stops
+  // one archive job for each entry of REPACK_REARCHIVE_COPY_NBS. The expansion counted
+  // TOTAL_FILES_TO_ARCHIVE in the same way, because Scheduler::expandRepackRequest() adds one
+  // for each copy number. A count of FAILED_TO_CREATE_ARCHIVE_REQ from the file count FILE_COUNT
+  // leaves a request with a failed multi-copy recall below TOTAL_FILES_TO_ARCHIVE. That request
+  // never completes.
   std::string sql = R"SQL(
     WITH MOVED_ROWS AS (
         DELETE FROM REPACK_RETRIEVE_ACTIVE_QUEUE
@@ -1387,7 +1391,9 @@ rdbms::Rset RetrieveJobQueueRow::moveFailedRepackJobBatchToFailedQueueTable(Tran
     SELECT
         REPACK_REQUEST_ID,
         COUNT(*) AS FILE_COUNT,
-        SUM(SIZE_IN_BYTES) AS FILE_BYTES
+        SUM(SIZE_IN_BYTES) AS FILE_BYTES,
+        SUM(COALESCE(CARDINALITY(STRING_TO_ARRAY(REPACK_REARCHIVE_COPY_NBS, ',')), 0))
+          AS PREVENTED_ARCHIVE_COPIES
     FROM INSERTED_ROWS
     GROUP BY REPACK_REQUEST_ID
   )SQL";

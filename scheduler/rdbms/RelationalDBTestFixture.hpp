@@ -70,6 +70,36 @@ void queueTripleCopyArchiveJob(cta::SchedulerDatabase& db,
                                const std::string& suffix,
                                time_t creationTime);
 
+/// Inserts a fixture row directly into REPACK_ARCHIVE_PENDING_QUEUE. Driving a repack archive job
+/// to this point through the scheduler would need a full tape session.
+void insertRepackArchivePendingJob(cta::rdbms::Conn& conn,
+                                   uint64_t repackRequestId,
+                                   uint64_t archiveFileId,
+                                   const std::string& tapePool,
+                                   uint64_t sizeInBytes,
+                                   uint16_t totalRetries,
+                                   uint16_t maxTotalRetries,
+                                   uint16_t totalReportRetries,
+                                   uint16_t maxReportRetries,
+                                   uint16_t copyNb = 1,
+                                   uint32_t requestJobCount = 1);
+
+/// Creates a real repack archive mount on destVid for the ArchiveForRepack potential mount of
+/// tapePool, which requires a row already queued there, e.g. by insertRepackArchivePendingJob().
+std::unique_ptr<cta::SchedulerDatabase::ArchiveMount> createRepackArchiveMount(cta::SchedulerDatabase& db,
+                                                                               cta::log::LogContext& lc,
+                                                                               const std::string& tapePool,
+                                                                               const std::string& destVid);
+
+// Queues a repack request of the given type and returns its REPACK_REQUEST_ID. The repack
+// queue tables have a foreign key on REPACK_REQUEST_ID, so the request must exist before the
+// insert of a repack job row.
+uint64_t queueRepackAndGetId(cta::RelationalDBTestWrapper& db,
+                             cta::log::LogContext& lc,
+                             const std::string& vid,
+                             cta::common::dataStructures::RepackInfo::Type type,
+                             const cta::common::dataStructures::MountPolicy& mountPolicy);
+
 /**
  * This structure is used to parameterize RelationalDB database tests.
  */
