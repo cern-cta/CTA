@@ -142,7 +142,7 @@ Keep suite files directly under `ci/system_tests/tests/`, named `<suite>_test.py
 - Test one behaviour at a time. Prefer independent, repeatable tests that create their own resources and do not modify objects owned by other tests.
 - Where a workflow shares expensive setup, keep ordering dependencies explicit and check the state the test relies on. Reordering or filtering such tests can break the flow.
 - Clean up resources within the test or its fixtures where practical; otherwise, cover them in teardown. Account for interrupted runs when preparing the next run.
-- Use shared [pytest fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html) for test setup and the `env` host interfaces for service operations. Run `cta-admin` through `env.cta_cli`. Use the common `env.disk_client` and `env.disk_instance` interfaces for portable disk-system operations, and integration-specific helpers when testing EOS-specific behaviour.
+- Use shared [pytest fixtures](https://docs.pytest.org/en/stable/how-to/fixtures.html) for test setup and the `env` host interfaces for service operations. Run `cta-admin` through the `cta_tools_cli` fixture and direct catalogue commands through `cta_tools_backend`. Use the common `env.disk_client` and `env.disk_instance` interfaces for portable disk-system operations, and integration-specific helpers when testing EOS-specific behaviour.
 - Put reusable service operations in the corresponding host helper. Pass parameters such as file count and size rather than hardcoding assumptions.
 - Prefer Python for control flow. Use remote shell scripts when needed, for example to avoid excessive remote calls, and place them under `tests/remote_scripts/<hostname>/`.
 

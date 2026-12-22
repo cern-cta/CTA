@@ -12,10 +12,11 @@ from .connections.k8s_connection import K8sConnection
 from .connections.remote_connection import RemoteConnection
 from .connections.ssh_connection import SSHConnection
 from .hosts.cta_admin_api_host import CtaAdminApiHost
-from .hosts.cta_cli_host import CtaCliHost
 from .hosts.cta_maintd_host import CtaMaintdHost
 from .hosts.cta_rmcd_host import CtaRmcdHost
 from .hosts.cta_taped_host import CtaTapedHost
+from .hosts.cta_tools_backend_host import CtaToolsBackendHost
+from .hosts.cta_tools_cli_host import CtaToolsCliHost
 from .hosts.cta_workflow_api_host import CtaWorkflowApiHost
 from .hosts.disk.dcache_client_host import DCacheClientHost
 from .hosts.disk.dcache_host import DCacheHost
@@ -32,7 +33,7 @@ class TestEnv:
 
     def __init__(
         self,
-        cta_cli_conns: Sequence[RemoteConnection] = [],
+        cta_tools_cli_conns: Sequence[RemoteConnection] = [],
         cta_admin_api_conns: Sequence[RemoteConnection] = [],
         cta_workflow_api_conns: Sequence[RemoteConnection] = [],
         cta_rmcd_conns: Sequence[RemoteConnection] = [],
@@ -43,8 +44,12 @@ class TestEnv:
         dcache_client_conns: Sequence[RemoteConnection] = [],
         dcache_conns: Sequence[RemoteConnection] = [],
         scheduler_postgres_conns: Sequence[RemoteConnection] = [],
+        cta_tools_backend_conns: Sequence[RemoteConnection] = (),
     ) -> None:
-        self.cta_cli: Sequence[CtaCliHost] = [CtaCliHost(conn) for conn in cta_cli_conns]
+        self.cta_tools_backend: Sequence[CtaToolsBackendHost] = [
+            CtaToolsBackendHost(conn) for conn in cta_tools_backend_conns
+        ]
+        self.cta_tools_cli: Sequence[CtaToolsCliHost] = [CtaToolsCliHost(conn) for conn in cta_tools_cli_conns]
         self.cta_admin_api: Sequence[CtaAdminApiHost] = [CtaAdminApiHost(conn) for conn in cta_admin_api_conns]
         self.cta_workflow_api: Sequence[CtaWorkflowApiHost] = [
             CtaWorkflowApiHost(conn) for conn in cta_workflow_api_conns
@@ -122,7 +127,10 @@ class TestEnv:
         except ApiException as e:
             raise RuntimeError(f"Failed to query namespace {namespace}: {e}") from e
         return TestEnv(
-            cta_cli_conns=TestEnv.get_k8s_connections_by_selector(
+            cta_tools_backend_conns=TestEnv.get_k8s_connections_by_selector(
+                namespace, "app.kubernetes.io/name=cta-tools,app.kubernetes.io/component=backend", "backend"
+            ),
+            cta_tools_cli_conns=TestEnv.get_k8s_connections_by_selector(
                 namespace, "app.kubernetes.io/name=cta-tools,app.kubernetes.io/component=cli", "cli"
             ),
             cta_admin_api_conns=TestEnv.get_k8s_connections_by_selector(
@@ -161,6 +169,11 @@ class TestEnv:
 
         The file contains connection details for each host. For example:
 
+        cta_tools_backend:
+          - k8s:
+              namespace: dev
+              selector: app.kubernetes.io/name=cta-tools,app.kubernetes.io/component=backend
+              container: backend
         eos_client:
           - k8s:
               namespace: dev
@@ -177,6 +190,10 @@ class TestEnv:
             raise RuntimeError("Install pyyaml to use TestEnv.from_config()") from error
         with path.open() as f:
             connection_config: dict[str, list[dict[str, dict[str, str]]]] = yaml.safe_load(f)
+
+        # Older connection files named the CLI host cta_cli.
+        if "cta_tools_cli" not in connection_config and "cta_cli" in connection_config:
+            connection_config["cta_tools_cli"] = connection_config["cta_cli"]
 
         def create_connections(
             config_data: dict[str, list[dict[str, dict[str, str]]]],
@@ -202,7 +219,12 @@ class TestEnv:
             return connections
 
         return TestEnv(
-            cta_cli_conns=create_connections(connection_config, "cta_cli"),
+            cta_tools_backend_conns=(
+                create_connections(connection_config, "cta_tools_backend")
+                if "cta_tools_backend" in connection_config
+                else []
+            ),
+            cta_tools_cli_conns=create_connections(connection_config, "cta_tools_cli"),
             cta_admin_api_conns=create_connections(connection_config, "cta_admin_api"),
             cta_workflow_api_conns=create_connections(connection_config, "cta_workflow_api"),
             cta_rmcd_conns=create_connections(connection_config, "cta_rmcd"),

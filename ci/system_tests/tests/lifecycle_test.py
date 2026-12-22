@@ -15,7 +15,7 @@ import pytest
 from _pytest.fixtures import SubRequest
 
 from system_tests.helpers.connections.k8s_connection import K8sConnection
-from system_tests.helpers.hosts import CtaCliHost, CtaTapedHost, EosClientHost
+from system_tests.helpers.hosts import CtaTapedHost, CtaToolsCliHost, EosClientHost
 from system_tests.helpers.restart_expectations import RestartExpectations
 
 # The main goal of these tests are to ensure that CTA behaves correctly to different signals:
@@ -162,7 +162,7 @@ def _assert_tape_session_drained(
 
 
 @pytest.fixture
-def isolated_taped(cta_taped: CtaTapedHost, cta_cli: CtaCliHost) -> Iterator[CtaTapedHost]:
+def isolated_taped(cta_taped: CtaTapedHost, cta_tools_cli: CtaToolsCliHost) -> Iterator[CtaTapedHost]:
     """Hold other drives Down for the test and restore desired drive states afterward."""
     if not isinstance(cta_taped.conn, K8sConnection):
         pytest.skip("Busy taped lifecycle checks require Kubernetes")
@@ -184,14 +184,14 @@ def isolated_taped(cta_taped: CtaTapedHost, cta_cli: CtaCliHost) -> Iterator[Cta
                 "Deploy with --cta-values presets/cta/tests/lifecycle.yaml before running this suite."
             )
 
-    drives = json.loads(cta_cli.exec_with_output("cta-admin --json drive ls"))
+    drives = json.loads(cta_tools_cli.exec_with_output("cta-admin --json drive ls"))
     with ExitStack() as cleanup:
         for drive in drives:
             if drive["desiredDriveState"] == "UP":
-                cleanup.callback(cta_cli.set_drive_up, drive["driveName"], wait=False)
+                cleanup.callback(cta_tools_cli.set_drive_up, drive["driveName"], wait=False)
         # Stop test work before restoring the original desired states.
-        cleanup.callback(cta_cli.set_all_drives_down)
-        cta_cli.set_all_drives_down()
+        cleanup.callback(cta_tools_cli.set_all_drives_down)
+        cta_tools_cli.set_all_drives_down()
         yield cta_taped
 
 
@@ -319,7 +319,7 @@ class TestGracefulRestart:
         self,
         operation: str,
         isolated_taped: CtaTapedHost,
-        cta_cli: CtaCliHost,
+        cta_tools_cli: CtaToolsCliHost,
         eos_client: EosClientHost,
         disk_instance_name: str,
         test_dir: Path,
@@ -339,7 +339,7 @@ class TestGracefulRestart:
             return seconds
 
         def queued_file_count() -> int:
-            queues = json.loads(cta_cli.exec_with_output("cta-admin --json showqueues"))
+            queues = json.loads(cta_tools_cli.exec_with_output("cta-admin --json showqueues"))
             mount_type = "ARCHIVE_FOR_USER" if operation == "archive" else "RETRIEVE"
             return sum(int(q["queuedFiles"]) for q in queues if q["mountType"] == mount_type)
 
@@ -358,11 +358,11 @@ class TestGracefulRestart:
                 + shlex.quote(f"seq 0 {len(files) - 1} | xargs -P 4 -n 1 bash -c {shlex.quote(upload_command)} _")
             )
             if operation == "retrieve":
-                cta_cli.set_drive_up(drive_name, wait=False)
+                cta_tools_cli.set_drive_up(drive_name, wait=False)
                 eos_client.wait_for_directory_eviction(
                     disk_instance_name, directory, wait_timeout_secs=remaining_secs()
                 )
-                cta_cli.set_drive_down(drive_name)
+                cta_tools_cli.set_drive_down(drive_name)
                 eos_client.retrieve_files(disk_instance_name, files, wait=False)
 
             # Wait for asynchronous EOS workflows to enqueue the full backlog before allowing a mount.
@@ -382,12 +382,12 @@ class TestGracefulRestart:
                 restart_expectations,
                 timeout_secs=min(120, remaining_secs()),
                 file_transferred_log_message=file_transferred_log_message,
-                start_transfers=lambda: cta_cli.set_drive_up(drive_name, wait=False),
+                start_transfers=lambda: cta_tools_cli.set_drive_up(drive_name, wait=False),
             )
             _assert_tape_session_drained(records, file_transferred_log_message, submitted_file_count=len(files))
             assert queued_file_count() > 0, "SIGTERM drained the entire scheduler queue instead of stopping fetching"
             # SIGTERM requests Down; explicitly authorize the restarted daemon to finish the backlog.
-            cta_cli.set_drive_up(drive_name, wait=False)
+            cta_tools_cli.set_drive_up(drive_name, wait=False)
             if operation == "archive":
                 eos_client.wait_for_directory_eviction(
                     disk_instance_name, directory, wait_timeout_secs=remaining_secs()

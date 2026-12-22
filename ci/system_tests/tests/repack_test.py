@@ -15,7 +15,7 @@ from typing import Annotated, Any
 import pytest
 
 from system_tests.helpers.error_expectations import ErrorExpectations
-from system_tests.helpers.hosts import CtaCliHost, CtaTapedHost, EosClientHost, EosMgmHost
+from system_tests.helpers.hosts import CtaTapedHost, CtaToolsCliHost, EosClientHost, EosMgmHost
 from system_tests.helpers.test_config import TestConfig
 from system_tests.helpers.utils import Timeout, wait_for_condition
 from system_tests.helpers.utils.temp_resources import TempDiskInstanceSpace, TempDiskSystem
@@ -88,7 +88,7 @@ def repack_buffer_dir(
 
 
 def _submit_repack_request(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     vid_to_repack: str,
     disk_instance_name: str,
     repack_buffer_dir: Path,
@@ -107,19 +107,19 @@ def _submit_repack_request(
     """
     repack_timeout_secs = 120
 
-    config_str = ", ".join(f"{k}={v}" for k, v in locals().items() if k != "cta_cli")
+    config_str = ", ".join(f"{k}={v}" for k, v in locals().items() if k != "cta_tools_cli")
     print(f"\nTesting with the following options: {config_str}\n")
 
     assert not (add_copies_only and move_only)  # Mutually exclusive
 
     print(f"Deleting existing repack request for VID {vid_to_repack}")
-    cta_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
 
     print(f"Marking the tape {vid_to_repack} as full before Repacking it")
-    cta_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full true")
+    cta_tools_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full true")
 
     recycle_tape_file_json = json.loads(
-        cta_cli.exec_with_output(f"cta-admin --json recycletf ls --vid {vid_to_repack}")
+        cta_tools_cli.exec_with_output(f"cta-admin --json recycletf ls --vid {vid_to_repack}")
     )
     nb_recycle_tape_file_prev = len(recycle_tape_file_json)
 
@@ -129,7 +129,7 @@ def _submit_repack_request(
     extra_repack_options: list[str] = []
     total_files_on_tape = None
     if max_files_to_select is not None:
-        total_files_on_tape = cta_cli.get_number_of_files_on_tape(vid_to_repack)
+        total_files_on_tape = cta_tools_cli.get_number_of_files_on_tape(vid_to_repack)
         assert max_files_to_select <= total_files_on_tape
         print(f"Partial repack covering {max_files_to_select}/{total_files_on_tape} files from tape {vid_to_repack}")
         extra_repack_options.append(f"--maxfilestoselect {max_files_to_select}")
@@ -141,7 +141,7 @@ def _submit_repack_request(
         extra_repack_options.append("--nr")
 
     repack_options_str: str = " ".join(extra_repack_options)
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin repack add --mountpolicy {mount_policy_name} --vid {vid_to_repack} "
         f"--bufferurl root://{disk_instance_name}/{repack_buffer_dir} {repack_options_str}"
     )
@@ -157,7 +157,7 @@ def _submit_repack_request(
         while not t.expired:
             with contextlib.suppress(json.JSONDecodeError, IndexError, KeyError):
                 repack_ls_json = json.loads(
-                    cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}")
+                    cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}")
                 )
                 repack_request = repack_ls_json[0]
                 if repack_request["status"] in ("Complete", "Failed"):
@@ -166,15 +166,15 @@ def _submit_repack_request(
         else:
             print(f"Timed out after {repack_timeout_secs} seconds waiting for tape {vid_to_repack} to be repacked")
             print("Result of show queues")
-            print(cta_cli.exec_with_output("cta-admin sq"))
+            print(cta_tools_cli.exec_with_output("cta-admin sq"))
             print("Result of dr ls")
-            print(cta_cli.exec_with_output("cta-admin dr ls"))
+            print(cta_tools_cli.exec_with_output("cta-admin dr ls"))
             print("Result of Repack ls")
-            print(cta_cli.exec_with_output(f"cta-admin repack ls --vid {vid_to_repack}"))
+            print(cta_tools_cli.exec_with_output(f"cta-admin repack ls --vid {vid_to_repack}"))
 
             try:
                 repack_ls_json = json.loads(
-                    cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}")
+                    cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}")
                 )
                 destination_infos = repack_ls_json[0].get("destinationInfos", [])
                 if len(destination_infos) != 0:
@@ -187,7 +187,9 @@ def _submit_repack_request(
 
             raise TimeoutError(f"Repack of tape {vid_to_repack} failed to finish within {repack_timeout_secs} seconds")
 
-    recycletf_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json recycletf ls --vid {vid_to_repack}"))
+    recycletf_ls_json = json.loads(
+        cta_tools_cli.exec_with_output(f"cta-admin --json recycletf ls --vid {vid_to_repack}")
+    )
     destination_infos = repack_request.get("destinationInfos", [])
     # Check for Repack Failure status
     if repack_request.get("status") == "Failed":
@@ -209,7 +211,7 @@ def _submit_repack_request(
         if selected_all:
             # AddCopiesOnly leaves the original copies on the source tape.
             expected_remaining = total_files_on_tape if add_copies_only else 0
-            assert cta_cli.get_number_of_files_on_tape(vid_to_repack) == expected_remaining
+            assert cta_tools_cli.get_number_of_files_on_tape(vid_to_repack) == expected_remaining
 
     if len(destination_infos) != 0:
         print(f"{'DestinationVID':<15}\t{'NbFiles':<10}\t{'totalSize'}")
@@ -250,18 +252,20 @@ def _submit_repack_request(
     print(f"Repack request on VID {vid_to_repack} succeeded\n")
 
 
-def _files_in_repack_order(cta_cli: CtaCliHost, vid: str) -> list[dict[str, Any]]:
+def _files_in_repack_order(cta_tools_cli: CtaToolsCliHost, vid: str) -> list[dict[str, Any]]:
     """Return files in ascending fSeq order.
 
     Expansion takes the first --maxfilestoselect files in this order. Record their archive IDs before
     submission so cleanup can remove exactly the copies added by this repack.
     """
-    tape_files: list[dict[str, Any]] = json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
+    tape_files: list[dict[str, Any]] = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
     tape_files.sort(key=lambda tf: int(tf["tf"]["fSeq"]))
     return tape_files
 
 
-def _remove_tape_file_copies(cta_cli: CtaCliHost, vid: str, disk_instance: str, archive_ids: list[str]) -> None:
+def _remove_tape_file_copies(
+    cta_tools_cli: CtaToolsCliHost, vid: str, disk_instance: str, archive_ids: list[str]
+) -> None:
     """Remove the given archive files' copies from `vid`, verifying they are actually gone.
 
     Used by the add-copies tests to take back the extra copies they wrote, so those files do not
@@ -279,17 +283,20 @@ def _remove_tape_file_copies(cta_cli: CtaCliHost, vid: str, disk_instance: str, 
     # Nothing of ours on the tape (the repack never wrote the copies, or they are already gone):
     # skip the four state transitions and the per-id rm noise entirely.
     on_tape = {
-        str(tf["af"]["archiveId"]) for tf in json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
+        str(tf["af"]["archiveId"])
+        for tf in json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
     }
     targeted_ids = sorted(set(archive_ids) & on_tape)
     if not targeted_ids:
         return
-    tape_ls: list[dict[str, Any]] = json.loads(cta_cli.exec_with_output(f"cta-admin --json tape ls --vid '{vid}'"))
+    tape_ls: list[dict[str, Any]] = json.loads(
+        cta_tools_cli.exec_with_output(f"cta-admin --json tape ls --vid '{vid}'")
+    )
     original_state = str(tape_ls[0]["state"])
     try:
-        cta_cli.transition_tape_state(vid, "REPACKING_DISABLED")
+        cta_tools_cli.transition_tape_state(vid, "REPACKING_DISABLED")
         for archive_id in targeted_ids:
-            result = cta_cli.exec(
+            result = cta_tools_cli.exec(
                 f"cta-admin tf rm -v {vid} -i {disk_instance} -I {archive_id} -r 'Test cleanup: added copy'",
                 capture_output=True,
                 throw_on_failure=False,
@@ -297,9 +304,10 @@ def _remove_tape_file_copies(cta_cli: CtaCliHost, vid: str, disk_instance: str, 
             if not result.success:
                 print(f"tf rm of archive id {archive_id} from {vid} failed: {result.stderr}")
     finally:
-        cta_cli.transition_tape_state(vid, original_state)
+        cta_tools_cli.transition_tape_state(vid, original_state)
     remaining_ids = {
-        str(tf["af"]["archiveId"]) for tf in json.loads(cta_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
+        str(tf["af"]["archiveId"])
+        for tf in json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tf ls --vid {vid}"))
     }
     leftovers = sorted(set(archive_ids) & remaining_ids)
     if leftovers:
@@ -314,17 +322,17 @@ def _remove_tape_file_copies(cta_cli: CtaCliHost, vid: str, disk_instance: str, 
 # =========================================================================
 
 
-def test_create_repack_vo(cta_cli: CtaCliHost, repack_vo_name: str, disk_instance_name: str) -> None:
-    cta_cli.exec(
+def test_create_repack_vo(cta_tools_cli: CtaToolsCliHost, repack_vo_name: str, disk_instance_name: str) -> None:
+    cta_tools_cli.exec(
         f"cta-admin virtualorganization add --vo {repack_vo_name} --readmaxdrives 1 "
         f'--writemaxdrives 1 --diskinstance {disk_instance_name} --isrepackvo true --comment "vo '
         f'for repack"'
     )
 
 
-def test_create_repack_mount_policy(cta_cli: CtaCliHost, repack_mp_name: str) -> None:
+def test_create_repack_mount_policy(cta_tools_cli: CtaToolsCliHost, repack_mp_name: str) -> None:
     # This mount policy is for repack: IT MUST CONTAIN THE `repack` STRING IN IT TO ALLOW MOUNTING DISABLED TAPES
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin mountpolicy add --name {repack_mp_name} --archivepriority 2 "
         f"--minarchiverequestage 1 --retrievepriority 2 --minretrieverequestage 1 --comment "
         f'"repack mountpolicy for ctasystest"'
@@ -333,9 +341,9 @@ def test_create_repack_mount_policy(cta_cli: CtaCliHost, repack_mp_name: str) ->
 
 # Apparently the tests flip out if you have multiple drives doing work, so for now we keep a single drive doing the work
 # In a similar vein, be careful changing the order of the tests, because thing may break unexpectedly
-def test_set_single_drive_up(cta_cli: CtaCliHost, cta_taped: CtaTapedHost) -> None:
-    cta_cli.set_all_drives_down()
-    cta_cli.set_drive_up(cta_taped.drive_name)
+def test_set_single_drive_up(cta_tools_cli: CtaToolsCliHost, cta_taped: CtaTapedHost) -> None:
+    cta_tools_cli.set_all_drives_down()
+    cta_tools_cli.set_drive_up(cta_taped.drive_name)
 
 
 def test_archive_1_file(
@@ -354,27 +362,27 @@ def test_archive_1_file(
 
 
 def test_repack_move_only_with_backpressure(
-    cta_cli: CtaCliHost, repack_buffer_dir: Path, repack_mp_name: str, disk_instance_name: str
+    cta_tools_cli: CtaToolsCliHost, repack_buffer_dir: Path, repack_mp_name: str, disk_instance_name: str
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
 
     resource = f"repackBuffer_{uuid.uuid4().hex}"
 
     def queue_sleeping() -> bool:
-        queues = json.loads(cta_cli.exec_with_output("cta-admin --json sq"))
+        queues = json.loads(cta_tools_cli.exec_with_output("cta-admin --json sq"))
         return any(q.get("vid") == vid_to_repack and q.get("sleepingForSpace") is True for q in queues)
 
     def release_backpressure() -> None:
         print(f"Waiting for the retrieve queue for {vid_to_repack} to sleep for space")
         wait_for_condition(queue_sleeping, timeout_secs=120)
-        cta_cli.exec(f"cta-admin ds ch -n {resource} -f 1")
+        cta_tools_cli.exec(f"cta-admin ds ch -n {resource} -f 1")
 
     # Only this run's buffer should be subject to the high free-space requirement.
     with (
-        TempDiskInstanceSpace(cta_cli, resource, disk_instance_name, refresh_interval=5),
+        TempDiskInstanceSpace(cta_tools_cli, resource, disk_instance_name, refresh_interval=5),
         TempDiskSystem(
-            cta_cli,
+            cta_tools_cli,
             resource,
             disk_instance_name,
             resource,
@@ -384,7 +392,7 @@ def test_repack_move_only_with_backpressure(
         ),
     ):
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -393,24 +401,24 @@ def test_repack_move_only_with_backpressure(
             on_submitted=release_backpressure,
         )
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-    cta_cli.reclaim_tape(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.reclaim_tape(vid_to_repack)
 
 
 def test_repack_non_repacking_tape(
-    cta_cli: CtaCliHost, repack_buffer_dir: Path, repack_mp_name: str, disk_instance_name: str
+    cta_tools_cli: CtaToolsCliHost, repack_buffer_dir: Path, repack_mp_name: str, disk_instance_name: str
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
 
     # We may want to parameterize this test in the future to remove some of this duplication and improve test
     # granularity
     # However, we need to ensure that we reuse the same tape in that case
-    cta_cli.modify_tape_state(vid_to_repack, "DISABLED")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "DISABLED")
     print(f"Launching the repack request test on VID {vid_to_repack} with DISABLED state")
     with pytest.raises(RuntimeError):
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -418,11 +426,11 @@ def test_repack_non_repacking_tape(
         )
         print("The repack command should have failed as the tape is DISABLED")
 
-    cta_cli.modify_tape_state(vid_to_repack, "BROKEN")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "BROKEN")
     print(f"Launching the repack request test on VID {vid_to_repack} with BROKEN state")
     with pytest.raises(RuntimeError):
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -430,11 +438,11 @@ def test_repack_non_repacking_tape(
         )
         print("The repack command should have failed as the tape is BROKEN")
 
-    cta_cli.modify_tape_state(vid_to_repack, "EXPORTED")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "EXPORTED")
     print(f"Launching the repack request test on VID {vid_to_repack} with EXPORTED state")
     with pytest.raises(RuntimeError):
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -442,11 +450,11 @@ def test_repack_non_repacking_tape(
         )
         print("The repack command should have failed as the tape is EXPORTED")
 
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
     print(f"Launching the repack request test on VID {vid_to_repack} with ACTIVE state")
     with pytest.raises(RuntimeError):
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -454,19 +462,19 @@ def test_repack_non_repacking_tape(
         )
         print("The repack command should have failed as the tape is ACTIVE")
 
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f"Launching the repack request test on VID {vid_to_repack} with REPACKING state")
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
         mount_policy_name=repack_mp_name,
     )
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-    cta_cli.reclaim_tape(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.reclaim_tape(vid_to_repack)
 
 
 def test_archive_1000_files(
@@ -485,20 +493,20 @@ def test_archive_1000_files(
 
 
 def test_repack_move_only_subset_of_files(
-    cta_cli: CtaCliHost, repack_buffer_dir: Path, repack_mp_name: str, disk_instance_name: str
+    cta_tools_cli: CtaToolsCliHost, repack_buffer_dir: Path, repack_mp_name: str, disk_instance_name: str
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
-    total_files_on_tape = cta_cli.get_number_of_files_on_tape(vid_to_repack)
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
+    total_files_on_tape = cta_tools_cli.get_number_of_files_on_tape(vid_to_repack)
     assert total_files_on_tape > 2
     number_of_files_to_repack = int(total_files_on_tape / 2)  # Number that covers only some of the files on tape
 
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(
         f'Launching the repack test "just move", with '
         f"{number_of_files_to_repack}/{total_files_on_tape} files, on VID {vid_to_repack}"
     )
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
@@ -507,19 +515,19 @@ def test_repack_move_only_subset_of_files(
         max_files_to_select=number_of_files_to_repack,
     )
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
     with pytest.raises(RuntimeError):
-        cta_cli.reclaim_tape(vid_to_repack)
+        cta_tools_cli.reclaim_tape(vid_to_repack)
         print("The reclaim command should have failed because the tape should still contain files")
 
-    total_files_on_tape = cta_cli.get_number_of_files_on_tape(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    total_files_on_tape = cta_tools_cli.get_number_of_files_on_tape(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(
         f'Launching the repack test "just move", with the remainder {total_files_on_tape} files, on VID {vid_to_repack}'
     )
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
@@ -528,9 +536,9 @@ def test_repack_move_only_subset_of_files(
         max_files_to_select=total_files_on_tape,
     )
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-    cta_cli.reclaim_tape(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.reclaim_tape(vid_to_repack)
 
 
 # Why 1152? No one knows...
@@ -600,20 +608,20 @@ def _assert_repack_sessions_report_repack_vo(cta_taped: CtaTapedHost, repack_vo_
 
 
 def test_repack_move_only(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     cta_taped: CtaTapedHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
     repack_vo_name: str,
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f'Launching the repack test "just move" on VID {vid_to_repack}')
     try:
         with _assert_repack_sessions_report_repack_vo(cta_taped, repack_vo_name):
             _submit_repack_request(
-                cta_cli,
+                cta_tools_cli,
                 vid_to_repack=vid_to_repack,
                 disk_instance_name=disk_instance_name,
                 repack_buffer_dir=repack_buffer_dir,
@@ -625,9 +633,9 @@ def test_repack_move_only(
         # these would leave the tape REPACKING with the request still queued and break the
         # order-dependent tests that follow. A cleanup failure here does not mask the assertion -
         # Python chains both exceptions in the traceback.
-        cta_cli.remove_repack_request(vid_to_repack)
-        cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-        cta_cli.reclaim_tape(vid_to_repack)
+        cta_tools_cli.remove_repack_request(vid_to_repack)
+        cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+        cta_tools_cli.reclaim_tape(vid_to_repack)
 
 
 def _stage_repack_files(
@@ -658,16 +666,16 @@ def _stage_repack_files(
 
 
 def test_repack_with_user_provided_files(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     repack_buffer_dir: Path,
     repack_mp_name: str,
     disk_instance_name: str,
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
     number_of_user_provided_files = 10
-    tape_files = json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
+    tape_files = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
     assert len(tape_files) > number_of_user_provided_files
     _stage_repack_files(
         eos_client,
@@ -677,10 +685,10 @@ def test_repack_with_user_provided_files(
         tape_files[:number_of_user_provided_files],
     )
 
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f"Launching a repack request on VID {vid_to_repack}")
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
@@ -688,7 +696,7 @@ def test_repack_with_user_provided_files(
         move_only=True,
     )
 
-    repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+    repack_ls_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
     repack_request = repack_ls_json[0]
     user_provided_files = int(repack_request["userProvidedFiles"])
     archived_files = int(repack_request["archivedFiles"])
@@ -702,19 +710,19 @@ def test_repack_with_user_provided_files(
     assert retrieved_files == total_files_to_retrieve
     assert archived_files == total_files_to_archive
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-    cta_cli.reclaim_tape(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.reclaim_tape(vid_to_repack)
 
 
 def test_repack_just_add_copies_when_all_copies_already_present(
-    cta_cli: CtaCliHost, disk_instance_name: str, repack_buffer_dir: Path, repack_mp_name: str
+    cta_tools_cli: CtaToolsCliHost, disk_instance_name: str, repack_buffer_dir: Path, repack_mp_name: str
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f'Launching the repack test "just add copies" on VID {vid_to_repack} with all copies already on CTA')
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
@@ -722,7 +730,7 @@ def test_repack_just_add_copies_when_all_copies_already_present(
         add_copies_only=True,
     )
 
-    repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+    repack_ls_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
     repack_request = repack_ls_json[0]
     archived_files = int(repack_request["archivedFiles"])
     retrieved_files = int(repack_request["retrievedFiles"])
@@ -734,24 +742,24 @@ def test_repack_just_add_copies_when_all_copies_already_present(
     assert retrieved_files == 0
     assert nb_destination_vids == 0
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
 
 
 def test_repack_cancellation(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
     postgres_scheduler_enabled: bool,
 ) -> None:
-    cta_cli.set_all_drives_down()
+    cta_tools_cli.set_all_drives_down()
 
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f"Launching the repack request test on VID {vid_to_repack}")
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
@@ -760,26 +768,26 @@ def test_repack_cancellation(
         submit_only=True,  # immediately return after repack request has been submitted; no waiting
     )
 
-    cta_cli.wait_for_repack_request_launch(vid_to_repack)
-    cta_cli.wait_for_repack_request_expansion(vid_to_repack)
+    cta_tools_cli.wait_for_repack_request_launch(vid_to_repack)
+    cta_tools_cli.wait_for_repack_request_expansion(vid_to_repack)
 
-    nb_files_in_queue = cta_cli.count_files_in_queue(vid_to_repack)
+    nb_files_in_queue = cta_tools_cli.count_files_in_queue(vid_to_repack)
     print(f"Expansion finished with the following number of files in the retrieve queue: {nb_files_in_queue}")
     if postgres_scheduler_enabled:
         assert nb_files_in_queue > 0
 
-    cta_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
 
     print(
         f"Checking if the Retrieve queue of the VID {vid_to_repack} contains the Retrieve "
         f"Requests created from the Repack Request expansion"
     )
     nb_files_on_tape_to_repack = len(
-        json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
+        json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
     )
     print(f"Number of files on tape {vid_to_repack}: {nb_files_on_tape_to_repack}")
 
-    nb_files_in_queue = cta_cli.count_files_in_queue(vid_to_repack)
+    nb_files_in_queue = cta_tools_cli.count_files_in_queue(vid_to_repack)
     print(f"After repack request deletion, number of files in the retrieve queue: {nb_files_in_queue}")
     if postgres_scheduler_enabled:
         assert nb_files_in_queue == 0
@@ -788,14 +796,14 @@ def test_repack_cancellation(
         assert nb_files_in_queue == nb_files_on_tape_to_repack
 
     # The following add-copies tests can select a destination tape in another library.
-    cta_cli.set_all_drives_up(wait=False)
-    cta_cli.wait_for_queue_to_empty(vid_to_repack)
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.set_all_drives_up(wait=False)
+    cta_tools_cli.wait_for_queue_to_empty(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
 
 
 def test_repack_just_add_copies_with_missing_copy(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -826,11 +834,11 @@ def test_repack_just_add_copies_with_missing_copy(
     # A tape whose files all still have ONE copy: a 2-copy file gets numberOfAdditionalCopies ==
     # 0 and AddCopiesOnly drops its subrequest, so a tape touched by an earlier add-copies test
     # would expand to nothing. Same helper, same reason, as test_repack_move_and_add_copies.
-    vid_to_repack = cta_cli.get_first_vid_with_single_copy_files()
+    vid_to_repack = cta_tools_cli.get_first_vid_with_single_copy_files()
 
     # Destination must be ACTIVE, not merely non-full: the catalogue requires ACTIVE to mount a
     # tape for writing, and the new pool's only tape is this one.
-    all_tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
+    all_tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
     dest_tape = next(
         t for t in all_tapes if t["vid"] != vid_to_repack and not t.get("full", False) and t.get("state") == "ACTIVE"
     )
@@ -842,7 +850,7 @@ def test_repack_just_add_copies_with_missing_copy(
     original_source_full = "true" if source_tape.get("full", False) else "false"
 
     # Earlier repacks may leave fewer files than the limit. Submit only the number actually selected.
-    tape_files = _files_in_repack_order(cta_cli, vid_to_repack)
+    tape_files = _files_in_repack_order(cta_tools_cli, vid_to_repack)
     files_on_tape = len(tape_files)
     selected_files = tape_files[:files_to_select]
     added_copy_archive_ids = [str(tf["af"]["archiveId"]) for tf in selected_files]
@@ -864,36 +872,36 @@ def test_repack_just_add_copies_with_missing_copy(
             if not added_copies_verified_removed:
                 print(f"Keeping tapepool {second_tape_pool}: the added copies were not verified removed")
                 return
-            cta_cli.exec(f"cta-admin tapepool rm --name {second_tape_pool}")
+            cta_tools_cli.exec(f"cta-admin tapepool rm --name {second_tape_pool}")
 
         def remove_temp_archive_route() -> None:
             if not added_copies_verified_removed:
                 print("Keeping the copy-2 archive route: the added copies were not verified removed")
                 return
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 2 --archiveroutetype DEFAULT"
             )
 
         def remove_added_copies() -> None:
             nonlocal added_copies_verified_removed
-            _remove_tape_file_copies(cta_cli, dest_vid, disk_instance_name, added_copy_archive_ids)
+            _remove_tape_file_copies(cta_tools_cli, dest_vid, disk_instance_name, added_copy_archive_ids)
             added_copies_verified_removed = True
 
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin tapepool add --name {second_tape_pool} --vo vo --partialtapesnumber 2 "
             f"--comment 'Temp {second_tape_pool} tapepool'"
         )
         cleanup.callback(remove_temp_tape_pool)
 
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 2 --tapepool "
             f"{second_tape_pool} --archiveroutetype DEFAULT --comment 'ArchiveRoute2'"
         )
         cleanup.callback(remove_temp_archive_route)
 
-        cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 2")
+        cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 2")
         cleanup.callback(
-            lambda: cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 1")
+            lambda: cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 1")
         )
         print(
             f"Raised storage class {cta_storage_class} from 1 required copy to 2 for all files in the class. "
@@ -910,11 +918,13 @@ def test_repack_just_add_copies_with_missing_copy(
         # The new pool has no tapes, so the copy-2 archive job would have nowhere to mount - move
         # the selected tape in and restore it afterwards (pattern of the pool-routing tests).
         print(f"Moving {dest_vid} -> {second_tape_pool} to give the new copy somewhere to mount")
-        cta_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {second_tape_pool}")
-        cleanup.callback(lambda: cta_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {original_dest_pool}"))
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {second_tape_pool}")
+        cleanup.callback(
+            lambda: cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {original_dest_pool}")
+        )
 
-        cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
-        cleanup.callback(lambda: cta_cli.modify_tape_state(vid_to_repack, "ACTIVE"))
+        cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
+        cleanup.callback(lambda: cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE"))
         # Let maintd's retrieve-queue statistics cache (and any refresh already in flight when the
         # state changed) observe REPACKING before expansion: selectBestVid4Retrieve() classifies by
         # the cached tape state, a stale ACTIVE rejects the tape for repack, and then every
@@ -922,7 +932,9 @@ def test_repack_just_add_copies_with_missing_copy(
         time.sleep(3)
         # Submitting below is what marks the tape full - registered before that call so the
         # restore runs even if submission never gets that far.
-        cleanup.callback(lambda: cta_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full {original_source_full}"))
+        cleanup.callback(
+            lambda: cta_tools_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full {original_source_full}")
+        )
 
         # Take the added copies back off the destination tape; must run before the copy-2 route
         # removal, and is registered before the repack so a partial repack is covered too. From
@@ -933,11 +945,11 @@ def test_repack_just_add_copies_with_missing_copy(
         # A plain lambda would return ExitStack.callback()'s own return value (it returns the
         # callback, to work as a decorator), which does not match on_submitted's () -> None.
         def register_repack_request_cleanup() -> None:
-            cleanup.callback(lambda: cta_cli.remove_repack_request(vid_to_repack))
+            cleanup.callback(lambda: cta_tools_cli.remove_repack_request(vid_to_repack))
 
         print(f'Launching the repack test "just add copies" on VID {vid_to_repack} with a genuinely missing copy')
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -947,7 +959,7 @@ def test_repack_just_add_copies_with_missing_copy(
             on_submitted=register_repack_request_cleanup,
         )
 
-        repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+        repack_ls_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
         # Full dump: when this test fails on a counter, every other counter is the diagnosis.
         print(json.dumps(repack_ls_json, indent=2))
         repack_request = repack_ls_json[0]
@@ -959,14 +971,14 @@ def test_repack_just_add_copies_with_missing_copy(
         assert archived_files > 0
         assert retrieved_files > 0
 
-        dest_pools = _get_dest_tape_pools(cta_cli, vid_to_repack)
+        dest_pools = _get_dest_tape_pools(cta_tools_cli, vid_to_repack)
         assert second_tape_pool in dest_pools, (
             f"Expected the new copy to land in {second_tape_pool!r}; got destination pools {dest_pools!r}."
         )
 
 
 def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     disk_instance_name: str,
@@ -991,10 +1003,10 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
     # the selector, not an assert afterwards, so a one-file tape is skipped rather than failing
     # the test while a suitable tape exists. Single-copy for the same reason as the test above,
     # which runs just before this one and leaves its own source tape's files at 2 copies.
-    vid_to_repack = cta_cli.get_first_vid_with_single_copy_files(min_files=2)
+    vid_to_repack = cta_tools_cli.get_first_vid_with_single_copy_files(min_files=2)
 
     # Destination tape and original source full flag, as in the test above.
-    all_tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
+    all_tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
     dest_tape = next(
         t for t in all_tapes if t["vid"] != vid_to_repack and not t.get("full", False) and t.get("state") == "ACTIVE"
     )
@@ -1002,7 +1014,7 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
     source_tape = next(t for t in all_tapes if t["vid"] == vid_to_repack)
     original_source_full = "true" if source_tape.get("full", False) else "false"
 
-    selected_files = _files_in_repack_order(cta_cli, vid_to_repack)[:files_to_select]
+    selected_files = _files_in_repack_order(cta_tools_cli, vid_to_repack)[:files_to_select]
     added_copy_archive_ids = [str(tf["af"]["archiveId"]) for tf in selected_files]
 
     with contextlib.ExitStack() as cleanup:
@@ -1038,47 +1050,51 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
             if not added_copies_verified_removed:
                 print(f"Keeping tapepool {second_tape_pool}: the added copies were not verified removed")
                 return
-            cta_cli.exec(f"cta-admin tapepool rm --name {second_tape_pool}")
+            cta_tools_cli.exec(f"cta-admin tapepool rm --name {second_tape_pool}")
 
         def remove_temp_archive_route() -> None:
             if not added_copies_verified_removed:
                 print("Keeping the copy-2 archive route: the added copies were not verified removed")
                 return
-            cta_cli.exec(
+            cta_tools_cli.exec(
                 f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 2 --archiveroutetype DEFAULT"
             )
 
         def remove_added_copies() -> None:
             nonlocal added_copies_verified_removed
-            _remove_tape_file_copies(cta_cli, dest_vid, disk_instance_name, added_copy_archive_ids)
+            _remove_tape_file_copies(cta_tools_cli, dest_vid, disk_instance_name, added_copy_archive_ids)
             added_copies_verified_removed = True
 
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin tapepool add --name {second_tape_pool} --vo vo --partialtapesnumber 2 "
             f"--comment 'Temp {second_tape_pool} tapepool'"
         )
         cleanup.callback(remove_temp_tape_pool)
 
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 2 --tapepool "
             f"{second_tape_pool} --archiveroutetype DEFAULT --comment 'ArchiveRoute2'"
         )
         cleanup.callback(remove_temp_archive_route)
 
-        cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 2")
+        cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 2")
         cleanup.callback(
-            lambda: cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 1")
+            lambda: cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 1")
         )
 
         print(f"Moving {dest_vid} -> {second_tape_pool} to give the new copy somewhere to mount")
-        cta_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {second_tape_pool}")
-        cleanup.callback(lambda: cta_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {original_dest_pool}"))
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {second_tape_pool}")
+        cleanup.callback(
+            lambda: cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {original_dest_pool}")
+        )
 
-        cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
-        cleanup.callback(lambda: cta_cli.modify_tape_state(vid_to_repack, "ACTIVE"))
+        cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
+        cleanup.callback(lambda: cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE"))
         # Cache settle before expansion - see the test above.
         time.sleep(3)
-        cleanup.callback(lambda: cta_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full {original_source_full}"))
+        cleanup.callback(
+            lambda: cta_tools_cli.exec(f"cta-admin tape ch --vid {vid_to_repack} --full {original_source_full}")
+        )
 
         # Take the added copies back off the destination tape - see the test above.
         added_copies_verified_removed = False
@@ -1086,14 +1102,14 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
 
         # See the identically-named helper in the test above for why this is not a lambda.
         def register_repack_request_cleanup() -> None:
-            cleanup.callback(lambda: cta_cli.remove_repack_request(vid_to_repack))
+            cleanup.callback(lambda: cta_tools_cli.remove_repack_request(vid_to_repack))
 
         print(
             f'Launching the repack test "just add copies" on VID {vid_to_repack} with a missing copy and a '
             f"user-provided file"
         )
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=vid_to_repack,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -1103,7 +1119,7 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
             on_submitted=register_repack_request_cleanup,
         )
 
-        repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+        repack_ls_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
         repack_request = repack_ls_json[0]
         user_provided_files = int(repack_request["userProvidedFiles"])
         archived_files = int(repack_request["archivedFiles"])
@@ -1120,23 +1136,23 @@ def test_repack_just_add_copies_with_missing_copy_and_user_provided_file(
         assert retrieved_files == total_files_to_retrieve
         assert archived_files == total_files_to_archive
 
-        dest_pools = _get_dest_tape_pools(cta_cli, vid_to_repack)
+        dest_pools = _get_dest_tape_pools(cta_tools_cli, vid_to_repack)
         assert second_tape_pool in dest_pools, (
             f"Expected the new copy to land in {second_tape_pool!r}; got destination pools {dest_pools!r}."
         )
 
 
 def test_repack_with_user_provided_files_no_recall(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_client: EosClientHost,
     eos_mgm: EosMgmHost,
     repack_buffer_dir: Path,
     repack_mp_name: str,
     disk_instance_name: str,
 ) -> None:
-    vid_to_repack = cta_cli.get_first_vid_containing_files()
+    vid_to_repack = cta_tools_cli.get_first_vid_containing_files()
     number_of_user_provided_files = 10
-    tape_files = json.loads(cta_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
+    tape_files = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tapefile ls --vid {vid_to_repack}"))
     assert len(tape_files) > number_of_user_provided_files
     _stage_repack_files(
         eos_client,
@@ -1146,10 +1162,10 @@ def test_repack_with_user_provided_files_no_recall(
         tape_files[1 : number_of_user_provided_files + 1],
     )
 
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f"Launching a repack request on VID {vid_to_repack}")
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
@@ -1158,7 +1174,7 @@ def test_repack_with_user_provided_files_no_recall(
         no_recall=True,
     )
 
-    repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+    repack_ls_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
     repack_request = repack_ls_json[0]
     user_provided_files = int(repack_request["userProvidedFiles"])
     archived_files = int(repack_request["archivedFiles"])
@@ -1175,8 +1191,8 @@ def test_repack_with_user_provided_files_no_recall(
     assert total_files_to_archive == number_of_user_provided_files
     assert total_files_to_retrieve == 0
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
 
 
 # =========================================================================
@@ -1192,18 +1208,18 @@ def test_repack_with_user_provided_files_no_recall(
 # =========================================================================
 
 
-def _get_dest_tape_pools(cta_cli: CtaCliHost, source_vid: str) -> list[str]:
+def _get_dest_tape_pools(cta_tools_cli: CtaToolsCliHost, source_vid: str) -> list[str]:
     """Return the tape-pool name of every destination tape reported by repack ls."""
-    repack_ls = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {source_vid}"))
+    repack_ls = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {source_vid}"))
     pools: list[str] = []
     for dest in repack_ls[0].get("destinationInfos", []):
-        tape_info = json.loads(cta_cli.exec_with_output(f"cta-admin --json tape ls --vid {dest['vid']}"))
+        tape_info = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tape ls --vid {dest['vid']}"))
         pools.extend(t["tapepool"] for t in tape_info)
     return pools
 
 
 def test_repack_pool_routing_no_repack_route_uses_default(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -1216,11 +1232,11 @@ def test_repack_pool_routing_no_repack_route_uses_default(
     a DEFAULT archive route is configured.  The destination tape must belong to the DEFAULT
     tape pool and must not be any other pool.
     """
-    source_vid = cta_cli.get_first_vid_containing_files()
-    cta_cli.modify_tape_state(source_vid, "REPACKING")
+    source_vid = cta_tools_cli.get_first_vid_containing_files()
+    cta_tools_cli.modify_tape_state(source_vid, "REPACKING")
     try:
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=source_vid,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -1229,7 +1245,7 @@ def test_repack_pool_routing_no_repack_route_uses_default(
             max_files_to_select=5,
         )
 
-        dest_pools = _get_dest_tape_pools(cta_cli, source_vid)
+        dest_pools = _get_dest_tape_pools(cta_tools_cli, source_vid)
         print(f"Destination tape pools (no-REPACK-route case): {dest_pools}")
         assert len(dest_pools) > 0, "Repack produced no destination tapes"
         assert cta_default_tape_pool in dest_pools, (
@@ -1237,13 +1253,13 @@ def test_repack_pool_routing_no_repack_route_uses_default(
             f"got {dest_pools!r}."
         )
     finally:
-        cta_cli.remove_repack_request(source_vid)
-        cta_cli.modify_tape_state(source_vid, "ACTIVE")
-        cta_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
+        cta_tools_cli.remove_repack_request(source_vid)
+        cta_tools_cli.modify_tape_state(source_vid, "ACTIVE")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
 
 
 def test_repack_pool_routing_single_copy_repack_route_overrides_default(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -1262,28 +1278,28 @@ def test_repack_pool_routing_single_copy_repack_route_overrides_default(
     """
     tp_repack = "tp_repack_routing_1copy"
 
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin tapepool add --name {tp_repack} --vo vo_repack --partialtapesnumber 1 "
         f"--comment 'Temp pool: single-copy REPACK override test'"
     )
 
-    all_tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
-    source_vid = cta_cli.get_first_vid_containing_files()
+    all_tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
+    source_vid = cta_tools_cli.get_first_vid_containing_files()
     dest_tape = next(t for t in all_tapes if t["vid"] != source_vid and not t.get("full", False))
     dest_vid, original_dest_pool = dest_tape["vid"], dest_tape["tapepool"]
 
     print(f"Moving {dest_vid} -> {tp_repack}; source: {source_vid}")
-    cta_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {tp_repack}")
-    cta_cli.exec(
+    cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {tp_repack}")
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 1 "
         f"--tapepool {tp_repack} --archiveroutetype REPACK "
         f"--comment 'REPACK route copy 1: single-copy override test'"
     )
 
-    cta_cli.modify_tape_state(source_vid, "REPACKING")
+    cta_tools_cli.modify_tape_state(source_vid, "REPACKING")
     try:
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=source_vid,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -1292,7 +1308,7 @@ def test_repack_pool_routing_single_copy_repack_route_overrides_default(
             max_files_to_select=5,
         )
 
-        dest_pools = _get_dest_tape_pools(cta_cli, source_vid)
+        dest_pools = _get_dest_tape_pools(cta_tools_cli, source_vid)
         print(f"Destination tape pools (single-copy REPACK override): {dest_pools}")
         assert len(dest_pools) > 0, "Repack produced no destination tapes"
         assert tp_repack in dest_pools, (
@@ -1304,18 +1320,18 @@ def test_repack_pool_routing_single_copy_repack_route_overrides_default(
             "the REPACK route is defined and must take priority over DEFAULT."
         )
     finally:
-        cta_cli.remove_repack_request(source_vid)
-        cta_cli.modify_tape_state(source_vid, "ACTIVE")
-        cta_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
-        cta_cli.exec(
+        cta_tools_cli.remove_repack_request(source_vid)
+        cta_tools_cli.modify_tape_state(source_vid, "ACTIVE")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
+        cta_tools_cli.exec(
             f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 1 --archiveroutetype REPACK"
         )
-        cta_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {original_dest_pool}")
-        cta_cli.exec(f"cta-admin tapepool rm --name {tp_repack}")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid} --tapepool {original_dest_pool}")
+        cta_tools_cli.exec(f"cta-admin tapepool rm --name {tp_repack}")
 
 
 def test_repack_pool_routing_mixed_repack_and_default_routes(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -1335,29 +1351,29 @@ def test_repack_pool_routing_mixed_repack_and_default_routes(
     """
     tp_repack_copy1 = "tp_repack_routing_mixed_c1"
 
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin tapepool add --name {tp_repack_copy1} --vo vo_repack --partialtapesnumber 1 "
         f"--comment 'Temp pool: mixed REPACK/DEFAULT routing test'"
     )
 
-    all_tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
-    source_vid = cta_cli.get_first_vid_containing_files()
+    all_tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
+    source_vid = cta_tools_cli.get_first_vid_containing_files()
     dest_tape = next(t for t in all_tapes if t["vid"] != source_vid and not t.get("full", False))
     dest_vid_c1, orig_pool_c1 = dest_tape["vid"], dest_tape["tapepool"]
 
     print(f"Moving {dest_vid_c1} -> {tp_repack_copy1}; source: {source_vid}")
-    cta_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {tp_repack_copy1}")
+    cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {tp_repack_copy1}")
     # copy 1: both DEFAULT (existing) and REPACK routes — REPACK must win
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 1 "
         f"--tapepool {tp_repack_copy1} --archiveroutetype REPACK "
         f"--comment 'REPACK route copy 1: mixed routing test'"
     )
 
-    cta_cli.modify_tape_state(source_vid, "REPACKING")
+    cta_tools_cli.modify_tape_state(source_vid, "REPACKING")
     try:
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=source_vid,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -1366,7 +1382,7 @@ def test_repack_pool_routing_mixed_repack_and_default_routes(
             max_files_to_select=5,
         )
 
-        dest_pools = _get_dest_tape_pools(cta_cli, source_vid)
+        dest_pools = _get_dest_tape_pools(cta_tools_cli, source_vid)
         print(f"Destination tape pools (mixed REPACK/DEFAULT, move_only): {dest_pools}")
 
         assert len(dest_pools) > 0, "Repack produced no destination tapes"
@@ -1379,18 +1395,18 @@ def test_repack_pool_routing_mixed_repack_and_default_routes(
             "copy 1 has a REPACK route that must override DEFAULT."
         )
     finally:
-        cta_cli.remove_repack_request(source_vid)
-        cta_cli.modify_tape_state(source_vid, "ACTIVE")
-        cta_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
-        cta_cli.exec(
+        cta_tools_cli.remove_repack_request(source_vid)
+        cta_tools_cli.modify_tape_state(source_vid, "ACTIVE")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
+        cta_tools_cli.exec(
             f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 1 --archiveroutetype REPACK"
         )
-        cta_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {orig_pool_c1}")
-        cta_cli.exec(f"cta-admin tapepool rm --name {tp_repack_copy1}")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {orig_pool_c1}")
+        cta_tools_cli.exec(f"cta-admin tapepool rm --name {tp_repack_copy1}")
 
 
 def test_repack_pool_routing_multi_copy_all_repack_routes(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -1413,45 +1429,45 @@ def test_repack_pool_routing_multi_copy_all_repack_routes(
         (tp_default_copy2, "vo"),
         (tp_repack_copy2, "vo_repack"),
     ]:
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin tapepool add --name {tp} --vo {vo} --partialtapesnumber 1 "
             f"--comment 'Temp pool: all-REPACK routing test'"
         )
 
-    all_tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
-    source_vid = cta_cli.get_first_vid_containing_files()
+    all_tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
+    source_vid = cta_tools_cli.get_first_vid_containing_files()
     other_vids = [t for t in all_tapes if t["vid"] != source_vid and not t.get("full", False)]
     assert len(other_vids) >= 2, "Need at least 2 non-source, non-full tapes for the 2 destination pools"
     dest_vid_c1, orig_pool_c1 = other_vids[0]["vid"], other_vids[0]["tapepool"]
     dest_vid_c2, orig_pool_c2 = other_vids[1]["vid"], other_vids[1]["tapepool"]
 
     print(f"Moving {dest_vid_c1} -> {tp_repack_copy1}, {dest_vid_c2} -> {tp_repack_copy2}; source: {source_vid}")
-    cta_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {tp_repack_copy1}")
-    cta_cli.exec(f"cta-admin tape ch --vid {dest_vid_c2} --tapepool {tp_repack_copy2}")
-    cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 2")
+    cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {tp_repack_copy1}")
+    cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid_c2} --tapepool {tp_repack_copy2}")
+    cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 2")
 
     # copy 1: REPACK overrides existing DEFAULT
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 1 "
         f"--tapepool {tp_repack_copy1} --archiveroutetype REPACK "
         f"--comment 'REPACK route copy 1: all-REPACK test'"
     )
     # copy 2: both DEFAULT and REPACK — REPACK must win
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 2 "
         f"--tapepool {tp_default_copy2} --archiveroutetype DEFAULT "
         f"--comment 'DEFAULT route copy 2: all-REPACK test'"
     )
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 2 "
         f"--tapepool {tp_repack_copy2} --archiveroutetype REPACK "
         f"--comment 'REPACK route copy 2: all-REPACK test'"
     )
 
-    cta_cli.modify_tape_state(source_vid, "REPACKING")
+    cta_tools_cli.modify_tape_state(source_vid, "REPACKING")
     try:
         _submit_repack_request(
-            cta_cli,
+            cta_tools_cli,
             vid_to_repack=source_vid,
             disk_instance_name=disk_instance_name,
             repack_buffer_dir=repack_buffer_dir,
@@ -1459,11 +1475,11 @@ def test_repack_pool_routing_multi_copy_all_repack_routes(
             max_files_to_select=5,
         )
 
-        repack_ls = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {source_vid}"))
+        repack_ls = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {source_vid}"))
         repack_req = repack_ls[0]
         assert int(repack_req["archivedFiles"]) == int(repack_req["totalFilesToArchive"]), "Not all files were archived"
 
-        dest_pools = _get_dest_tape_pools(cta_cli, source_vid)
+        dest_pools = _get_dest_tape_pools(cta_tools_cli, source_vid)
         print(f"Destination tape pools (all-REPACK routes): {dest_pools}")
 
         assert tp_repack_copy1 in dest_pools, (
@@ -1483,29 +1499,29 @@ def test_repack_pool_routing_multi_copy_all_repack_routes(
             "a REPACK route is defined for copy 2 and must take priority."
         )
     finally:
-        cta_cli.remove_repack_request(source_vid)
-        cta_cli.modify_tape_state(source_vid, "ACTIVE")
-        cta_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
-        cta_cli.exec(
+        cta_tools_cli.remove_repack_request(source_vid)
+        cta_tools_cli.modify_tape_state(source_vid, "ACTIVE")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {source_vid} --full false")
+        cta_tools_cli.exec(
             f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 1 --archiveroutetype REPACK"
         )
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 2 --archiveroutetype DEFAULT"
         )
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin archiveroute rm --storageclass {cta_storage_class} --copynb 2 --archiveroutetype REPACK"
         )
-        cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 1")
-        cta_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {orig_pool_c1}")
-        cta_cli.exec(f"cta-admin tape ch --vid {dest_vid_c2} --tapepool {orig_pool_c2}")
-        cta_cli.exec(f"cta-admin tapepool rm --name {tp_repack_copy1}")
-        cta_cli.exec(f"cta-admin tapepool rm --name {tp_default_copy2}")
-        cta_cli.exec(f"cta-admin tapepool rm --name {tp_repack_copy2}")
+        cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 1")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid_c1} --tapepool {orig_pool_c1}")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {dest_vid_c2} --tapepool {orig_pool_c2}")
+        cta_tools_cli.exec(f"cta-admin tapepool rm --name {tp_repack_copy1}")
+        cta_tools_cli.exec(f"cta-admin tapepool rm --name {tp_default_copy2}")
+        cta_tools_cli.exec(f"cta-admin tapepool rm --name {tp_repack_copy2}")
 
 
 # Keep this test for last - it adds new tapepools and archive routes
 def test_repack_move_and_add_copies(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     disk_instance_name: str,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -1531,40 +1547,40 @@ def test_repack_move_and_add_copies(
     tp_dest2_repack = "systest3_repack"
 
     print(f"Creating 2 destination tapepools: {tp_dest1_default} and {tp_dest2_default}")
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin tapepool add --name {tp_dest1_default} --vo vo --partialtapesnumber 2 "
         f"--comment 'Temp {tp_dest1_default} tapepool'"
     )
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin tapepool add --name {tp_dest2_default} --vo vo --partialtapesnumber 2 "
         f"--comment 'Temp {tp_dest2_default} tapepool'"
     )
     print(f"Creating 1 destination tapepool for repack: {tp_dest2_repack} (will override {tp_dest2_default})")
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin tapepool add --name {tp_dest2_repack} --vo vo_repack --partialtapesnumber 2 "
         f"--comment 'Temp {tp_dest2_repack} repack tapepool'"
     )
 
     print("Creating archive routes for adding additional file copies")
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 2 --tapepool "
         f"{tp_dest1_default} --comment 'ArchiveRoute2_default'"
     )
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 3 --tapepool "
         f"{tp_dest2_default} --archiveroutetype DEFAULT --comment 'ArchiveRoute3_default'"
     )
-    cta_cli.exec(
+    cta_tools_cli.exec(
         f"cta-admin archiveroute add --storageclass {cta_storage_class} --copynb 3 --tapepool "
         f"{tp_dest2_repack} --archiveroutetype REPACK --comment 'ArchiveRoute3_repack'"
     )
 
     print("Changing the tapepool of tapes")
-    all_tapes = json.loads(cta_cli.exec_with_output("cta-admin --json tape ls --all"))
+    all_tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
     all_vids = [tape["vid"] for tape in all_tapes]
     assert len(all_vids) > 0
 
-    all_tape_pools = json.loads(cta_cli.exec_with_output("cta-admin --json tapepool ls"))
+    all_tape_pools = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tapepool ls"))
     assert len(all_tape_pools) > 0
 
     nb_tapes_per_tape_pool = int(len(all_vids) / len(all_tape_pools))
@@ -1574,27 +1590,27 @@ def test_repack_move_and_add_copies(
     start = nb_tapes_per_tape_pool + (len(all_vids) % len(all_tape_pools))
     for count_changing, vid in enumerate(all_vids[start:], start=1):
         tape_pool = all_tape_pools[tape_pool_index]["name"]
-        cta_cli.exec(f"cta-admin tape ch --vid {vid} --tapepool {tape_pool}")
+        cta_tools_cli.exec(f"cta-admin tape ch --vid {vid} --tapepool {tape_pool}")
 
         if count_changing % nb_tapes_per_tape_pool == 0:
             tape_pool_index += 1
 
     print(f"Changing the storage class {cta_storage_class} nb copies")
-    cta_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 3")
+    cta_tools_cli.exec(f"cta-admin storageclass ch --name {cta_storage_class} --numberofcopies 3")
 
-    cta_cli.set_all_drives_up(wait=False)
-    vid_to_repack = cta_cli.get_first_vid_with_single_copy_files()
+    cta_tools_cli.set_all_drives_up(wait=False)
+    vid_to_repack = cta_tools_cli.get_first_vid_with_single_copy_files()
 
-    cta_cli.modify_tape_state(vid_to_repack, "REPACKING")
+    cta_tools_cli.modify_tape_state(vid_to_repack, "REPACKING")
     print(f'Launching the repack "Move and add copies" test on VID {vid_to_repack}')
     _submit_repack_request(
-        cta_cli,
+        cta_tools_cli,
         vid_to_repack=vid_to_repack,
         disk_instance_name=disk_instance_name,
         repack_buffer_dir=repack_buffer_dir,
         mount_policy_name=repack_mp_name,
     )
-    repack_ls_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+    repack_ls_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
     repack_request = repack_ls_json[0]
     archived_files = int(repack_request["archivedFiles"])
     retrieved_files = int(repack_request["retrievedFiles"])
@@ -1609,21 +1625,23 @@ def test_repack_move_and_add_copies(
         "to repack tape pool (archive route 3)"
     )
 
-    repack_destinations = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}"))
+    repack_destinations = json.loads(
+        cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid_to_repack}")
+    )
     tape_pool_list = []
 
     for destination in repack_destinations:
         for dest_info in destination["destinationInfos"]:
-            tape = json.loads(cta_cli.exec_with_output(f"cta-admin --json tape ls --vid {dest_info['vid']}"))
+            tape = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json tape ls --vid {dest_info['vid']}"))
             tape_pool_list.extend(t["tapepool"] for t in tape)
 
     assert cta_default_tape_pool in tape_pool_list
     assert tp_dest1_default in tape_pool_list
     assert tp_dest2_repack in tape_pool_list
 
-    cta_cli.remove_repack_request(vid_to_repack)
-    cta_cli.modify_tape_state(vid_to_repack, "ACTIVE")
-    cta_cli.reclaim_tape(vid_to_repack)
+    cta_tools_cli.remove_repack_request(vid_to_repack)
+    cta_tools_cli.modify_tape_state(vid_to_repack, "ACTIVE")
+    cta_tools_cli.reclaim_tape(vid_to_repack)
 
 
 def test_archive_for_retrieve_failure_repack(
@@ -1643,7 +1661,7 @@ def test_archive_for_retrieve_failure_repack(
 
 
 def test_repack_job_stuck_running_when_all_retrieves_fail(
-    cta_cli: CtaCliHost,
+    cta_tools_cli: CtaToolsCliHost,
     eos_mgm: EosMgmHost,
     repack_buffer_dir: Path,
     repack_mp_name: str,
@@ -1661,11 +1679,11 @@ def test_repack_job_stuck_running_when_all_retrieves_fail(
     when isRetrieve=True the function now also increments FAILED_TO_CREATE_ARCHIVE_REQ
     by the same count so the archive-side completeness term closes.
     """
-    vid = cta_cli.get_first_vid_containing_files()
+    vid = cta_tools_cli.get_first_vid_containing_files()
 
-    cta_cli.modify_tape_state(vid, "REPACKING")
-    cta_cli.remove_repack_request(vid)
-    cta_cli.exec(f"cta-admin tape ch --vid {vid} --full true")
+    cta_tools_cli.modify_tape_state(vid, "REPACKING")
+    cta_tools_cli.remove_repack_request(vid)
+    cta_tools_cli.exec(f"cta-admin tape ch --vid {vid} --full true")
 
     try:
         # Pre-create the VID subdirectory as read-only (mode 555) before submitting the repack.
@@ -1679,13 +1697,13 @@ def test_repack_job_stuck_running_when_all_retrieves_fail(
         eos_mgm.exec(f"eos chmod 555 {repack_buffer_dir}/{vid}")
 
         print(f"Submitting move-only repack for VID {vid}")
-        cta_cli.exec(
+        cta_tools_cli.exec(
             f"cta-admin repack add --mountpolicy {repack_mp_name} --vid {vid} "
             f"--bufferurl root://{disk_instance_name}/{repack_buffer_dir} -m"
         )
 
         # Wait for full expansion so all retrieve subrequests are created in the DB.
-        cta_cli.wait_for_repack_request_expansion(vid, wait_timeout_secs=60)
+        cta_tools_cli.wait_for_repack_request_expansion(vid, wait_timeout_secs=60)
 
         # Expected log noise from failed XRootD writes and terminated mount sessions.
         error_expectations.allow_message("Notified client of end session with error")
@@ -1704,7 +1722,7 @@ def test_repack_job_stuck_running_when_all_retrieves_fail(
         with Timeout(240) as t:
             while not t.expired:
                 with contextlib.suppress(json.JSONDecodeError, IndexError):
-                    repack_json = json.loads(cta_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid}"))
+                    repack_json = json.loads(cta_tools_cli.exec_with_output(f"cta-admin --json repack ls --vid {vid}"))
                     if repack_json and repack_json[0].get("status") in ("Complete", "Failed"):
                         break
                 time.sleep(2)
@@ -1739,8 +1757,8 @@ def test_repack_job_stuck_running_when_all_retrieves_fail(
             f"can be satisfied."
         )
     finally:
-        cta_cli.remove_repack_request(vid)
-        cta_cli.modify_tape_state(vid, "ACTIVE")
+        cta_tools_cli.remove_repack_request(vid)
+        cta_tools_cli.modify_tape_state(vid, "ACTIVE")
         # Restore write permission so the fixture teardown can remove the VID subdir.
         with contextlib.suppress(Exception):
             eos_mgm.exec(f"eos chmod 777 {repack_buffer_dir}/{vid}")

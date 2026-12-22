@@ -13,7 +13,7 @@ from system_tests.helpers.utils.timeout import Timeout
 from .remote_host import RemoteHost
 
 
-class CtaCliHost(RemoteHost):
+class CtaToolsCliHost(RemoteHost):
     def __init__(self, conn: RemoteConnection) -> None:
         super().__init__(conn)
 
