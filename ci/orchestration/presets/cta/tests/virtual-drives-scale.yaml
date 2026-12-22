@@ -5,7 +5,12 @@
 taped:
   config:
     rmcd:
-      requestTimeoutSecs: 900
+      # Allow (drives per library - 1) × maximum mount duration, plus a margin.
+      requestTimeoutSecs: 2400
+    mounts:
+      # The liveness timeouts cover both the wait for the changer lock and the cartridge move.
+      mountTimeoutSecs: 2700
+      unmountTimeoutSecs: 2700
   virtualLibraries:
     - name: SIM_LIB_1
       replicas: 25
