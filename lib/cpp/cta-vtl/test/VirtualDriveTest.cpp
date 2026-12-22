@@ -336,4 +336,76 @@ TEST_F(VirtualDriveTest, ScaleDriveSerialNumbersRemainDistinctWithinHeaderWidth)
   }
 }
 
+namespace {
+
+// An ANSI HDR1 label block: "HDR1", a 17 byte file id field, space padding to 80 bytes.
+std::string hdr1Block(const std::string& fileId) {
+  std::string block = "HDR1" + fileId;
+  block.resize(80, ' ');
+  return block;
+}
+
+}  // namespace
+
+TEST_F(VirtualDriveTest, InjectedWriteFaultSpendsOncePerFileAndSparesPayloads) {
+  writeConfiguration(k_defaultCapacity, {.transferFailureRate = 1.0});
+  mountBlankTape("ST0001");
+  VirtualDrive drv(m_drive, m_lib, m_baseDir);
+  drv.openTape();
+
+  const auto hdr = hdr1Block("AABBCC0011223344F");
+  EXPECT_THROW(drv.writeBlock(hdr.data(), hdr.size()), cta::vtl::InjectedTransferFault);
+  // The fault fires before the tape commits anything of the file.
+  EXPECT_TRUE(drv.isTapeBlank());
+
+  // A retry of the same file finds its fault already spent.
+  EXPECT_NO_THROW(drv.writeBlock(hdr.data(), hdr.size()));
+  EXPECT_FALSE(drv.isTapeBlank());
+
+  // Another file spends its own fault.
+  const auto hdr2 = hdr1Block("AABBCC0011223345F");
+  EXPECT_THROW(drv.writeBlock(hdr2.data(), hdr2.size()), cta::vtl::InjectedTransferFault);
+
+  // A payload block and a label with an empty file id are never candidates.
+  const std::string payload(80, 'x');
+  EXPECT_NO_THROW(drv.writeBlock(payload.data(), payload.size()));
+  const auto anonymous = hdr1Block("");
+  EXPECT_NO_THROW(drv.writeBlock(anonymous.data(), anonymous.size()));
+
+  // The prelabel of cta-tape-label carries the non hex id "PRELABEL": never a candidate,
+  // or the injection would fail label commands during setup.
+  const auto prelabel = hdr1Block("PRELABEL");
+  EXPECT_NO_THROW(drv.writeBlock(prelabel.data(), prelabel.size()));
+}
+
+TEST_F(VirtualDriveTest, InjectedReadFaultSpendsOncePerFile) {
+  writeConfiguration(k_defaultCapacity, {.retrieveFailureRate = 1.0});
+  const std::string vid = "ST0002";
+  mountBlankTape(vid);
+  const auto hdr = hdr1Block("AABBCC0011223346F");
+
+  {
+    VirtualDrive writer(m_drive, m_lib, m_baseDir);
+    writer.openTape();
+    writer.writeBlock(hdr.data(), hdr.size());
+    writer.unloadTape();
+  }
+  remountTape(vid);
+
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
+  reader.openTape();
+  char buf[80] = {};
+  EXPECT_THROW(reader.readExactBlock(buf, sizeof(buf), "HDR1"), cta::vtl::InjectedTransferFault);
+
+  // The retry of the same file reads the label it was denied.
+  reader.rewind();
+  EXPECT_NO_THROW(reader.readExactBlock(buf, sizeof(buf), "HDR1"));
+  EXPECT_EQ(hdr, std::string(buf, sizeof(buf)));
+}
+
+TEST_F(VirtualDriveTest, FailureRatesOutsideTheUnitIntervalAreRejected) {
+  writeConfiguration(k_defaultCapacity, {.transferFailureRate = 1.5});
+  EXPECT_THROW(VirtualDrive(m_drive, m_lib, m_baseDir), cta::exception::UserError);
+}
+
 }  // namespace unitTests

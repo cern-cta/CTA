@@ -13,9 +13,12 @@
 #include <cryptopp/filters.h>
 #include <cryptopp/hex.h>
 #include <cryptopp/sha.h>
+#include <fcntl.h>
 #include <fstream>
+#include <functional>
 #include <string_view>
 #include <thread>
+#include <unistd.h>
 #include <utility>
 
 namespace cta::vtl {
@@ -121,11 +124,78 @@ void VirtualDrive::throttle(uint32_t rateHz, std::chrono::steady_clock::time_poi
   last = std::chrono::steady_clock::now();
 }
 
+std::string VirtualDrive::extractFileIdFromHDR1(std::string_view block) {
+  // HDR1 layout (ECMA/ANSI label): "HDR1", then a 17 byte file identifier that holds the archive
+  // file id, hex encoded and right padded with spaces (see taped/file/Structures.hpp). Parsed by
+  // byte offset, so this library needs no dependency on the taped label structures.
+  constexpr size_t kFileIdOffset = 4;
+  constexpr size_t kFileIdLen = 17;
+  if (!block.starts_with("HDR1") || block.size() < kFileIdOffset + kFileIdLen) {
+    return {};
+  }
+  std::string fileId(block.substr(kFileIdOffset, kFileIdLen));
+  const auto lastNonSpace = fileId.find_last_not_of(' ');
+  if (lastNonSpace == std::string::npos) {
+    return {};
+  }
+  fileId.erase(lastNonSpace + 1);
+  // A data file id is the archive file id in upper case hex (taped/file/FileWriter.cpp).
+  // Anything else is a label artifact, such as the fixed "PRELABEL" id that cta-tape-label
+  // writes, and must never become a fault candidate: a fault there fails the label command.
+  if (fileId.find_first_not_of("0123456789ABCDEF") != std::string::npos) {
+    return {};
+  }
+  return fileId;
+}
+
+bool VirtualDrive::tryClaimFaultOnce(const char* kind, const std::string& fileId) const {
+  const auto markersDir = m_layout.faultMarkersDirectory(kind);
+  std::error_code ec;
+  std::filesystem::create_directories(markersDir, ec);  // a lost creation race is harmless
+  // O_CREAT|O_EXCL is atomic on POSIX: exactly one claimer succeeds, across every drive and
+  // every taped pod that mounts this volume. The marker is never removed. It records that the
+  // file spent its one fault, which must hold for the whole lifetime of the file.
+  const int fd = ::open((markersDir / fileId).c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
+  if (fd >= 0) {
+    ::close(fd);
+    return true;
+  }
+  return false;
+}
+
+void VirtualDrive::maybeInjectFault(std::string_view block, double rate, const char* kind) const {
+  if (rate <= 0.0) {
+    return;
+  }
+  const std::string fileId = extractFileIdFromHDR1(block);
+  if (fileId.empty()) {
+    return;
+  }
+  // The hash makes eligibility a fixed property of the file, never re-rolled per attempt or per
+  // drive. Only the marker varies across attempts. Together they inject at most one fault per
+  // file, however many drives or retries the file passes through, so the injection alone can
+  // never exhaust a retry budget. The marker is only visible to drives that mount this volume.
+  // The failure test therefore runs every drive of a tape pool on one library volume.
+  constexpr uint64_t kHashSpan = 1'000'000;
+  const uint64_t h = std::hash<std::string> {}(fileId);
+  if (static_cast<double>(h % kHashSpan) >= rate * static_cast<double>(kHashSpan)) {
+    return;
+  }
+  if (!tryClaimFaultOnce(kind, fileId)) {
+    return;
+  }
+  throw InjectedTransferFault(std::string("VirtualDrive: injected ") + kind + " fault for file id " + fileId);
+}
+
 void VirtualDrive::writeBlock(const void* data, size_t count) {
   auto& current = session();
+  const std::string_view block {static_cast<const char*>(data), count};
   // One throttle per file: HDR1 is the first block the writer emits for a file.
-  if (isFileHeader({static_cast<const char*>(data), count})) {
+  if (isFileHeader(block)) {
     throttle(current.m_simulation.max_write_rate_hz, current.m_lastWriteTime);
+    // Checked before the tape commits anything of this file. An injected fault leaves no
+    // partial trace, the same as a real I/O error at the start of a file.
+    maybeInjectFault(block, current.m_simulation.transfer_failure_rate, "write");
   }
   current.m_tape.writeBlock(data, count);
   current.m_dirty = true;
@@ -153,8 +223,10 @@ void VirtualDrive::readExactBlock(void* data, size_t count, const std::string& c
   auto& current = session();
   current.m_tape.readExactBlock(data, count, ctx);
   current.m_transfers.read += count;
-  if (isFileHeader({static_cast<const char*>(data), count})) {
+  const std::string_view block {static_cast<const char*>(data), count};
+  if (isFileHeader(block)) {
     throttle(current.m_simulation.max_read_rate_hz, current.m_lastReadTime);
+    maybeInjectFault(block, current.m_simulation.retrieve_failure_rate, "read");
   }
 }
 

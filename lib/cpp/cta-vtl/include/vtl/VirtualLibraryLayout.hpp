@@ -48,6 +48,11 @@ public:
 
   std::filesystem::path slotTapePath(const std::string& vid) const { return slotsDirectory() / (vid + ".tape"); }
 
+  /// Spent fault markers of the failure injection, one file per archive file id.
+  /// Deliberately outside contentsDirectory(): the at-most-once guarantee must cover every
+  /// logical library that shares this volume, not one library's contents.
+  std::filesystem::path faultMarkersDirectory(const std::string& kind) const { return m_baseDir / "faults" / kind; }
+
   std::filesystem::path changerTapePath(const std::string& vid) const { return changerDirectory() / (vid + ".tape"); }
 
   std::filesystem::path driveTapePath(const std::string& driveName, const std::string& vid) const {

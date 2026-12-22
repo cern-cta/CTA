@@ -20,8 +20,13 @@ struct VirtualMediaSimulationConfig {
   uint32_t max_write_rate_hz = 0;
   uint32_t max_read_rate_hz = 0;
   bool persist_on_flush = true;
+  // Failure test only: the probability that a file spends its one injected fault on this media
+  // type. Zero disables the injection. See VirtualDrive::maybeInjectFault() for the guarantee
+  // that one file loses at most one retry attempt.
+  double transfer_failure_rate = 0.0;
+  double retrieve_failure_rate = 0.0;
 
-  static constexpr std::size_t memberCount() { return 3; }
+  static constexpr std::size_t memberCount() { return 5; }
 };
 
 /// Catalogue properties and simulation settings from media-types.toml.
@@ -43,6 +48,12 @@ struct VirtualMediaTypeConfig {
     }
     if (capacity_bytes == 0) {
       result.addError("capacity_bytes", "must be positive");
+    }
+    if (simulation.transfer_failure_rate < 0.0 || simulation.transfer_failure_rate > 1.0) {
+      result.addError("simulation.transfer_failure_rate", "must be between 0.0 and 1.0");
+    }
+    if (simulation.retrieve_failure_rate < 0.0 || simulation.retrieve_failure_rate > 1.0) {
+      result.addError("simulation.retrieve_failure_rate", "must be between 0.0 and 1.0");
     }
     return result;
   }

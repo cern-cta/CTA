@@ -15,11 +15,17 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace cta::vtl {
 
 /// The requested cartridge cannot be opened or there is no open cartridge session.
 CTA_GENERATE_EXCEPTION_CLASS(CartridgeNotReady);
+
+/// A deliberately injected fault, raised at the HDR1 label of one file.
+/// Thrown only when the media type sets a failure rate. The session layer applies its normal
+/// error policy: a write session ends, a read fails the one file. See maybeInjectFault().
+CTA_GENERATE_EXCEPTION_CLASS(InjectedTransferFault);
 
 enum class CartridgeState { Empty, Loaded, Unloaded };
 
@@ -111,6 +117,15 @@ private:
 
   /// Sleep for the remaining file interval; idle time does not accumulate throttle debt.
   static void throttle(uint32_t rateHz, std::chrono::steady_clock::time_point& last);
+
+  /// Throw InjectedTransferFault for an eligible, unclaimed file at its HDR1 label.
+  void maybeInjectFault(std::string_view block, double rate, const char* kind) const;
+
+  /// Atomically claim the one fault of a file; false when an earlier attempt spent it.
+  bool tryClaimFaultOnce(const char* kind, const std::string& fileId) const;
+
+  /// The archive file id that an HDR1 label names, or empty for anything else.
+  static std::string extractFileIdFromHDR1(std::string_view block);
 
   // Magic word and format version written at the beginning of each .tape file.
   static constexpr uint32_t k_magic = 0x43544150;  // 'CTAP'

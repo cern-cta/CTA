@@ -215,6 +215,16 @@
               },
               "persistOnFlush": {
                 "type": "boolean"
+              },
+              "transferFailureRate": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0
+              },
+              "retrieveFailureRate": {
+                "type": "number",
+                "minimum": 0.0,
+                "maximum": 1.0
               }
             },
             "required": [

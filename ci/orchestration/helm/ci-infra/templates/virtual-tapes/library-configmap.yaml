@@ -25,6 +25,8 @@ data:
     max_write_rate_hz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
     max_read_rate_hz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
     persist_on_flush = {{ dig "persistOnFlush" true $mediaType }}
+    transfer_failure_rate = {{ printf "%.6f" (dig "transferFailureRate" 0.0 $mediaType | float64) }}
+    retrieve_failure_rate = {{ printf "%.6f" (dig "retrieveFailureRate" 0.0 $mediaType | float64) }}
     {{- end }}
   # One TOML file per library
 {{- range $libraryName, $library := $virtual.libraries }}

@@ -286,6 +286,20 @@ Set `persist_on_flush = true` for tests that simulate unexpected termination of 
 Each save writes the full cartridge to a temporary file and renames it over the previous file.
 Allow enough free disk space for one temporary copy per drive that can save concurrently.
 
+## Fault injection
+
+A media type can inject transfer faults for failure-scenario tests.
+Set `transfer_failure_rate` or `retrieve_failure_rate` to the fraction of files that fail once (`0.0` to `1.0`, default off).
+The drive then throws at the HDR1 label of an affected file, before the tape records anything of it.
+The tape daemon applies its normal error policy.
+A write fault ends the session and the scheduler requeues its remaining work.
+A read fault fails only the one file and the mount continues.
+
+A hash of the archive file id selects the affected files, and a spent-fault marker under `faults/` on the library volume limits each file to one fault per direction.
+No retry budget can therefore run out from injection alone.
+The marker directory is only shared within one library volume, so a failure test runs all drives of a tape pool on one library.
+The `stress-scale-fail-test` job uses these settings; see [Stress Tests](../testing/stress-tests.md#failure-scenario-run).
+
 ## Interrupted moves
 
 If an interrupted move leaves a cartridge in `changer/`, the next mount or dismount returns it to its slot.

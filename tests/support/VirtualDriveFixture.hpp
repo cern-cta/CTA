@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
+#include <iomanip>
 
 namespace unitTests {
 
@@ -23,6 +24,8 @@ protected:
     uint32_t maxWriteRateHz = 0;
     uint32_t maxReadRateHz = 0;
     bool persistOnFlush = true;
+    double transferFailureRate = 0.0;
+    double retrieveFailureRate = 0.0;
   };
 
   void writeConfiguration(uint64_t capacityBytes, const SimulationSettings& settings) {
@@ -38,7 +41,11 @@ protected:
           << "[media_types.simulation]\n"
           << "max_write_rate_hz = " << settings.maxWriteRateHz << "\n"
           << "max_read_rate_hz = " << settings.maxReadRateHz << "\n"
-          << "persist_on_flush = " << (settings.persistOnFlush ? "true" : "false") << "\n";
+          << "persist_on_flush = " << (settings.persistOnFlush ? "true" : "false")
+          << "\n"
+          // The parser requires TOML float literals for these, so always print a decimal point.
+          << "transfer_failure_rate = " << std::fixed << std::setprecision(6) << settings.transferFailureRate << "\n"
+          << "retrieve_failure_rate = " << std::fixed << std::setprecision(6) << settings.retrieveFailureRate << "\n";
   }
 
   TempFile m_tempFile;
