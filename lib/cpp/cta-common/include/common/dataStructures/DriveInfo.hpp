@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -20,11 +21,24 @@ public:
    */
   DriveInfo() = default;
 
+  /// Return the path after the virtual: scheme and optional empty authority.
+  /// A non-virtual device has no virtual path.
+  static std::optional<std::string_view> virtualPath(std::string_view device) {
+    if (!device.starts_with(m_virtualPrefix)) {
+      return std::nullopt;
+    }
+    device.remove_prefix(m_virtualPrefix.size());
+    if (device.starts_with("//")) {
+      device.remove_prefix(2);
+    }
+    return device;
+  }
+
   /// Whether the configured device uses the filesystem-backed virtual drive.
-  bool isVirtual() const { return devFilename.starts_with(m_virtualPrefix); }
+  bool isVirtual() const { return virtualPath(devFilename).has_value(); }
 
   /// Filesystem base directory for a virtual device; requires isVirtual().
-  std::string virtualBaseDirectory() const { return devFilename.substr(m_virtualPrefix.size()); }
+  std::string virtualBaseDirectory() const;
 
   /**
    * Constructor.
@@ -66,7 +80,7 @@ public:
   std::string rawLibrarySlot;
 
 private:
-  static constexpr std::string_view m_virtualPrefix = "virtual://";
+  static constexpr std::string_view m_virtualPrefix = "virtual:";
 
   /**
    * Length check for the various string fields.

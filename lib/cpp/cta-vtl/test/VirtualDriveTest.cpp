@@ -116,7 +116,8 @@ TEST_F(VirtualDriveTest, RejectsBlockSizeBeyondCartridgeFileBeforeAllocating) {
   }
 }
 
-TEST_F(VirtualDriveTest, FlushDoesNotPersistByDefault) {
+TEST_F(VirtualDriveTest, FlushDefersPersistenceUntilUnloadWhenDisabled) {
+  writeConfiguration(k_defaultCapacity, {.persistOnFlush = false});
   const std::string vid = "ST0003";
   mountBlankTape(vid);  // on-disk file starts empty (blank tape)
 
@@ -126,8 +127,10 @@ TEST_F(VirtualDriveTest, FlushDoesNotPersistByDefault) {
   drv.writeBlock(payload.data(), payload.size());
   drv.flush();
 
-  // persistOnFlush defaults to false: flush() must not touch the on-disk file.
-  EXPECT_EQ(0u, fs::file_size(driveDir() / (vid + ".tape")));
+  const auto path = driveDir() / (vid + ".tape");
+  EXPECT_EQ(0u, fs::file_size(path));
+  drv.unloadTape();
+  EXPECT_GT(fs::file_size(path), 0u);
 }
 
 TEST_F(VirtualDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
@@ -141,7 +144,7 @@ TEST_F(VirtualDriveTest, FlushPersistsWhenPersistOnFlushEnabled) {
   drv.writeBlock(payload.data(), payload.size());
   drv.flush();
 
-  // persistOnFlush=true: the write must already be durable before unloadTape() runs.
+  // A second drive can read the saved data before unload.
   VirtualDrive reader(m_drive, m_lib, m_baseDir);
   reader.openTape();
   std::string persisted(payload.size(), '\0');
@@ -202,7 +205,7 @@ TEST_F(VirtualDriveTest, MediaTypeConfigurationDefaults) {
   ASSERT_EQ(1, media.media_types.size());
   EXPECT_EQ(0, media.media_types[0].simulation.max_write_rate_hz);
   EXPECT_EQ(0, media.media_types[0].simulation.max_read_rate_hz);
-  EXPECT_FALSE(media.media_types[0].simulation.persist_on_flush);
+  EXPECT_TRUE(media.media_types[0].simulation.persist_on_flush);
 }
 
 TEST_F(VirtualDriveTest, DriveRejectsDuplicateMediaTypeNames) {

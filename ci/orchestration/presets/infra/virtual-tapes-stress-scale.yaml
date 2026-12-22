@@ -5,6 +5,7 @@ virtualTapeLibrary:
   enabled: true
   mediaTypes:
     SIM_TEST:
+      persistOnFlush: false
       # VOL1 plus ten fetch batches of 20,000 files at 496 logical bytes each.
       capacityBytes: 99200080
       maxWriteRateHz: 250

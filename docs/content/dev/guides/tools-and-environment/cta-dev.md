@@ -147,7 +147,7 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 
 ### Filesystem-backed virtual drives
 
-Use the virtual backend on a development machine without mhvtl or physical tape devices:
+Use the virtual backend on a development machine without [mhVTL](mhvtl.md) or physical tape devices:
 
 ```bash
 cta-dev deploy --virtual-drives
@@ -157,7 +157,7 @@ cta-dev up --virtual-drives
 
 The default setup provisions one library with ten 64 MiB tapes and starts two tape daemons.
 See [Custom libraries and drives](../testing/system-tests.md#custom-libraries-and-drives) for storage requirements and Helm values.
-See [Virtual Tape Library](filesystem-backed-virtual-tape-library.md) for the library layout and recovery after interrupted moves.
+See [Filesystem-backed Virtual Tape Library](virtual-tape-library.md) for the library layout and recovery after interrupted moves.
 
 ### Custom Helm values
 

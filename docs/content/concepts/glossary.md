@@ -129,7 +129,7 @@ Use these definitions to distinguish file identities, copies, requests and compo
 : EOS namespace manager, coordinating file metadata and workflows. See [Disk System](components/disk-system.md#eos).
 
 **mhVTL** {#mhvtl}
-: Virtual tape-library software used in CTA testing. See [Virtual Tape Library](../dev/guides/tools-and-environment/virtual-tape-library.md).
+: Software that emulates SCSI tape drives and media changers for CTA tests. See [mhVTL SCSI Emulation](../dev/guides/tools-and-environment/mhvtl.md).
 
 **Mount policy** {#mount-policy}
 : Named archive/retrieve priorities and minimum request ages used in mount selection; not a latency guarantee. See [Scheduling](data-management/scheduling.md).

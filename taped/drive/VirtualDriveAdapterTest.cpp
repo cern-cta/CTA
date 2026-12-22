@@ -10,6 +10,7 @@
 #include "common/log/DummyLogger.hpp"
 #include "mediachanger-client/LibrarySlotParser.hpp"
 #include "mediachanger-client/MediaChangerFactory.hpp"
+#include "taped/TapedConfig.hpp"
 #include "taped/file/LabelSession.hpp"
 #include "taped/file/Structures.hpp"
 #include "tests/support/VirtualDriveFixture.hpp"
@@ -24,6 +25,23 @@ namespace unitTests {
 using namespace cta::tape::drive;
 using VirtualDriveAdapterTest = VirtualDriveFixture;
 
+TEST(VirtualDriveDeviceTest, RequiresAbsoluteLocalPaths) {
+  cta::tape::daemon::DriveConfig config;
+  config.name = "drive1";
+  config.logical_library_name = "SIM_LIB_1";
+  config.control_path = "smc0";
+  for (const auto* device : {"virtual:/var/lib/cta/vtl", "virtual:///var/lib/cta/vtl", "/dev/nst0"}) {
+    config.device = device;
+    EXPECT_TRUE(config.validate().ok()) << device;
+  }
+  for (const auto* device : {"virtual:", "virtual://", "virtual:relative", "virtual://host/path"}) {
+    config.device = device;
+    const auto result = config.validate();
+    EXPECT_FALSE(result.ok()) << device;
+    EXPECT_NE(result.what().find(device), std::string::npos);
+  }
+}
+
 TEST_F(VirtualDriveAdapterTest, FactoryCanSkipMountDelayAndRecoverInterruptedTransport) {
   std::ofstream(m_baseDir / "config" / m_lib / "library.toml")
     << "[library]\nmount_duration_min_ms = 5000\nmount_duration_max_ms = 5000\n";
@@ -31,7 +49,7 @@ TEST_F(VirtualDriveAdapterTest, FactoryCanSkipMountDelayAndRecoverInterruptedTra
   const cta::common::dataStructures::DriveInfo driveInfo(m_drive,
                                                          "localhost",
                                                          m_lib,
-                                                         "virtual://" + m_baseDir.string(),
+                                                         "virtual:" + m_baseDir.string(),
                                                          "smc0");
   auto changer =
     cta::mediachanger::createMediaChanger(driveInfo, "localhost", 0, 1, 1, log, /*simulateMountDelay=*/false);

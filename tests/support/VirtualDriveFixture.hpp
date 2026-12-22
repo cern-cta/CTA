@@ -21,7 +21,7 @@ protected:
   struct SimulationSettings {
     uint32_t maxWriteRateHz = 0;
     uint32_t maxReadRateHz = 0;
-    bool persistOnFlush = false;
+    bool persistOnFlush = true;
   };
 
   void writeConfiguration(uint64_t capacityBytes, const SimulationSettings& settings) {

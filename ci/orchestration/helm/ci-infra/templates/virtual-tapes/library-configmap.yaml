@@ -24,7 +24,7 @@ data:
     [media_types.simulation]
     max_write_rate_hz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
     max_read_rate_hz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
-    persist_on_flush = {{ $mediaType.persistOnFlush | default false }}
+    persist_on_flush = {{ dig "persistOnFlush" true $mediaType }}
     {{- end }}
   # One TOML file per library
 {{- range $libraryName, $library := $virtual.libraries }}

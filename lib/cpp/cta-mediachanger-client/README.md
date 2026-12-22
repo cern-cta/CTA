@@ -1,7 +1,7 @@
 # Media Changer Client
 
 The `cta-mediachanger-client` library provides the media-changer interface used by `cta-taped`, `cta-readtp` and `cta-tape-label`.
-The factory selects a remote or dummy/manual proxy, or the virtual media changer adapter for `virtual://` drives.
+The factory selects a remote or dummy/manual proxy, or the virtual media changer adapter for `virtual:` drives.
 The library also handles slot parsing and the protocol and transport for remote mount and dismount requests.
 
 The related components are:

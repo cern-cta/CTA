@@ -6,6 +6,7 @@ virtualTapeLibrary:
   # Single-library stress workload.
   mediaTypes:
     SIM_TEST:
+      persistOnFlush: false
       capacityBytes: 29760080
       maxWriteRateHz: 1000
       maxReadRateHz: 1000

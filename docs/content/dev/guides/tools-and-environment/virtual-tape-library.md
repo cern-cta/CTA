@@ -1,93 +1,311 @@
-# Virtual Tape Library with mhVTL
+# Filesystem-backed Virtual Tape Library
 
-[mhVTL](https://github.com/markh794/mhvtl) presents disk-backed virtual tape drives and libraries as SCSI devices. CTA uses it for development and CI when physical tape hardware is unavailable. It consists of a kernel module and userspace daemons running on the development host.
+Use CTA’s filesystem-backed virtual tape library to test scheduling, archiving and retrieval without SCSI devices.
+The tape daemon keeps the loaded tape in memory and saves it to a file.
+You can set the capacity of each tape type, the mount delay and the number of files a drive can read or write per second.
+The library does not emulate SCSI commands, encryption or hardware failures.
+To test CTA with emulated SCSI drives and media changers, use [mhVTL](mhvtl.md).
 
-!!! note "Kubernetes node requirements"
-    Install the mhVTL kernel module and daemons on each node that runs tape services with mhVTL.
-    Give the pods access to the tape and changer devices.
-    Alternatively, [deploy filesystem-backed virtual drives](cta-dev.md#filesystem-backed-virtual-drives) without host tape devices.
+- For a development or CI deployment, [deploy virtual drives with `cta-dev`](cta-dev.md#filesystem-backed-virtual-drives).
+  See [Custom libraries and drives](../testing/system-tests.md#custom-libraries-and-drives) to change the number of tapes or drives.
+- To add a virtual drive to an existing CTA installation, follow [Manual provisioning](#manual-provisioning).
 
-## Purpose and setup
+## Library layout
 
-Follow [cta-ci-node-setup](https://gitlab.cern.ch/cta/ci/cta-ci-node-setup#bootstrapping-the-ci-machine) for installation instructions. Its [mhVTL directory](https://gitlab.cern.ch/cta/ci/cta-ci-node-setup/-/tree/master/mhvtl) contains the installer and supported configurations. For the full CTA development workflow, start with [Environment Setup](../../getting-started/environment-setup.md).
+Each [tape daemon](../../../concepts/components/tape-daemon.md) runs one virtual drive and a media changer in the same process.
+You do not need `cta-rmcd` for virtual drives.
+Each logical library has one directory under `config/` and one under `contents/`.
+All drives in the library share these directories.
 
-From the root of a `cta-ci-node-setup` checkout on the development host, run:
+The changer moves each `<VID>.tape` file between `slots/` and `drives/` via `changer/`.
+The corresponding `<VID>.toml` file stays in `config/`.
 
-```bash
-sudo ./mhvtl/install_mhvtl.sh
+You can choose the library root.
+The examples use `/var/lib/cta/vtl/`.
+
+```text
+/var/lib/cta/vtl/
+├── config/
+│   ├── media-types.toml        # Capacity and simulation settings for each media type
+│   └── SIM_LIB_1/              # Logical library name in the CTA catalogue
+│       ├── library.toml        # Mount duration and changer timeout
+│       └── tapes/
+│           ├── A0001.toml      # Media type of cartridge A0001
+│           ├── A0002.toml      # Media type of cartridge A0002
+│           └── A0003.toml      # Media type of cartridge A0003
+└── contents/
+    └── SIM_LIB_1/
+        ├── changer/            # Holds the cartridge in transit
+        │   └── .lock           # Persistent file that processes lock with flock
+        ├── drives/
+        │   ├── drive1/         # Idle drive
+        │   └── drive2/         # Idle drive
+        └── slots/
+            ├── A0001.tape      # Cartridge available to mount
+            ├── A0002.tape      # Cartridge available to mount
+            └── A0003.tape      # Cartridge available to mount
 ```
 
-The installer copies the default `mhvtl/config/ULT` configuration into `/etc/mhvtl`, installs the tape utilities and development headers matching the running kernel, and installs `mhvtl-utils` from the supplied CTA dependencies repository. To select another configuration, pass `-f <configuration-directory>`.
+## One library per host
 
-The installer exits without changes if `mhvtl-utils` is already installed, so rerunning it does not update an existing configuration or rebuild the kernel module. For kernel updates, see [Troubleshooting](#troubleshooting).
+You can scale out without a shared filesystem by provisioning a separate logical library on each host.
+Keep `config/` and `contents/` on local storage and run all drives for that library on the same host.
+For example, two hosts can use `/var/lib/cta/vtl/`, with `SIM_LIB_1` on the first host and `SIM_LIB_2` on the second.
 
-Run the commands on this page on the development host, not inside a CTA pod. Service management requires root privileges; device access requires the appropriate permissions. Examples use `sudo` where needed.
+You only need a shared filesystem if multiple hosts access the same library.
+By default, it must support `flock` across hosts.
 
-## Configuration files
+## Manual provisioning
 
-| Path | Purpose |
-| --- | --- |
-| `/etc/mhvtl/mhvtl.conf` | General settings, including default media capacity and logging. |
-| `/etc/mhvtl/device.conf` | Library and drive identities, SCSI addresses, and drive-to-library assignments. Keep device identifiers unique. |
-| `/etc/mhvtl/library_contents.<id>` | Drive mappings, storage slots, media barcodes, and import/export slots for the library ID. |
-| `/opt/mhvtl/` | Default storage for virtual media data and metadata; check the configured library home directory. |
+This example adds two virtual drives and three `SIM_TEST` tapes to an existing CTA installation.
+Both instances of `cta-taped` run on the same host.
 
-Keep the drive identities and library inventory consistent across the configuration files. Use the configuration supplied by the development-node setup as the starting point for changes.
+### Prepare the library directory
 
-## Verify the virtual hardware
-
-Check the service target, individual units, and kernel module:
+Create the library root with an account that can write to `/var/lib/cta/`.
+Run the remaining filesystem commands from the library root.
 
 ```bash
-sudo systemctl status mhvtl.target
-systemctl list-units --all 'vtl*'
-lsmod | grep mhvtl
+mkdir -p /var/lib/cta/vtl/{config,contents}
+cd /var/lib/cta/vtl
 ```
 
-The `vtllibrary@<id>.service` units run the library daemons, and `vtltape@<id>.service` units run the tape daemons. An active `mhvtl.target` alone does not establish that these daemons are healthy; inspect failed units from the listing.
+The packaged `cta-taped` service runs as `cta`.
+Ensure that the accounts running `cta-taped` and `cta-tape-label` can read `config/` and read and write `contents/`, including their files and subdirectories.
 
-Discover the SCSI devices:
+### Define media types
+
+All libraries under the same root share `config/media-types.toml`.
+Add a `[[media_types]]` entry for each media type:
+
+```toml
+[[media_types]]
+name = "SIM_TEST"
+cartridge = "GENERIC"
+capacity_bytes = 67108864  # 64 MiB
+
+[media_types.simulation]
+max_write_rate_hz = 0     # No write limit
+max_read_rate_hz = 0      # No read limit
+persist_on_flush = true   # Save pending changes on each tape flush (default)
+```
+
+### Configure a library
+
+Use the logical library name from the catalogue under both `config/` and `contents/`.
 
 ```bash
-lsscsi -g
+mkdir -p config/SIM_LIB_1/tapes 
+mkdir -p contents/SIM_LIB_1/slots
 ```
 
-Find the `mediumx` entry for the virtual changer and the `tape` entries for its drives. Match them to the configured library and drive identities. For changer commands, use the generic device path (`/dev/sgN`) shown by `lsscsi`. For a tape listed as `/dev/stN`, use its non-rewinding device `/dev/nstN` for manual tape operations. Do not assume device numbers are fixed.
+Set the mount delay and the maximum wait for the changer in `config/SIM_LIB_1/library.toml`.
 
-Replace `<changer-device>` with the discovered changer path:
+```toml
+[library]
+mount_duration_min_ms = 5000
+mount_duration_max_ms = 5000  # Equal bounds give a fixed 5 s mount delay
+changer_timeout_ms = 30000    # Wait up to 30 s for the robot
+```
+
+### Provision tapes
+
+Use this loop only for new VIDs:
 
 ```bash
-sudo mtx -f <changer-device> inquiry
-sudo mtx -f <changer-device> status
+for vid in A0001 A0002 A0003; do
+  echo 'media_type = "SIM_TEST"' > "config/SIM_LIB_1/tapes/$vid.toml"
+  touch "contents/SIM_LIB_1/slots/$vid.tape"
+done
 ```
 
-Check that the reported drives, slots, and barcodes match the configured inventory. The CTA development deployment discovers the host library and mounts its device as `/dev/smc` inside the media-changer container; that alias need not exist on the host.
+### Configure drives
 
-## Manual tape operations
+Set `device` in both [tape daemon](../../../ops/deploy-and-configure/configuration/tape-daemon.md) configurations to the same library root.
+Use `virtual:` followed by an absolute local path.
+CTA also accepts `virtual:///var/lib/cta/vtl` for the same directory.
+Relative paths and hostnames are invalid.
 
-Use these commands only on an idle development drive, after ensuring CTA and tests are no longer using the selected drive and changer. Direct device commands bypass CTA's scheduling and can interfere with an archive or retrieve operation.
+```toml
+[drive]
+name = "drive1"
+device = "virtual:/var/lib/cta/vtl"
+logical_library_name = "SIM_LIB_1"
+control_path = "bogus"             # Unused for virtual libraries
+```
 
-From the changer's `status` output, select an occupied storage slot and an empty data-transfer element. Replace the placeholders below with those numbers and the corresponding non-rewinding drive path:
+Follow the [configuration requirements for multiple drives on one host](../../../ops/deploy-and-configure/configuration/tape-daemon.md#prepare-the-deployment).
+Optionally, check the drive configurations before labelling.
 
 ```bash
-sudo mtx -f <changer-device> load <slot> <drive-index>
-sudo mt -f <non-rewinding-drive> status
-sudo mt -f <non-rewinding-drive> rewind
-sudo mt -f <non-rewinding-drive> eject
-sudo mtx -f <changer-device> unload <slot> <drive-index>
-sudo mtx -f <changer-device> status
+for drive in drive1 drive2; do
+  cta-taped --config "/etc/cta/cta-taped-$drive.toml" --config-check
+done
 ```
 
-The changer's drive index is not necessarily the number in `/dev/nstN`; verify the mapping before loading. Return the tape to its original slot when finished. For the records written by CTA, see [Tape Format](../../../concepts/tape/media/format.md).
+### Register and label tapes
 
-## Troubleshooting
+Register the library and media type with the same names, cartridge type and capacity as in the TOML files.
 
-| Problem | What to check |
-| --- | --- |
-| No virtual devices appear | Check `lsmod` and the mhVTL units above. If the module is absent, run `sudo modprobe mhvtl` and inspect any error. |
-| Devices disappear after a kernel update | Check the running kernel with `uname -r` and whether `modinfo mhvtl` finds a module for it. Follow the [node-setup kernel-update instructions](https://gitlab.cern.ch/cta/ci/cta-ci-node-setup#updates), which use `sudo /usr/bin/mhvtl_kernel_mod_build`, then repeat the device checks above. |
-| A library or drive daemon fails | Use `sudo systemctl status <unit>` and `sudo journalctl -u <unit> -b` for the failing unit. Check the reported configuration, permissions, and media-storage errors. |
-| Slots contain barcodes but loading fails | Check that the corresponding media files exist in the configured storage directory. Upstream provides `make_vtl_media` when installation has not created them; follow its installation instructions for your version. Starting the service alone does not guarantee that media exist. |
-| The host sees devices but CTA cannot use them | Check the deployment's device mappings and permissions, then inspect the tape-daemon or media-changer logs using [Working with Development Pods](development-pods.md). |
+```bash
+cta-admin logicallibrary add --name SIM_LIB_1 --comment "Virtual library"
+cta-admin mediatype add --name SIM_TEST --cartridge GENERIC 
+  --capacity 67108864 --comment "Virtual tape"
+```
 
-For maintenance on a shared CI runner, first follow [CI Maintenance](../../contributing/maintainers/ci-maintenance.md) to pause the runner and wait for its jobs to finish.
+Replace `testpool` with an existing tape pool (without encryption).
+
+```bash
+for vid in A0001 A0002 A0003; do
+  cta-admin tape add --vid "$vid" --mediatype SIM_TEST --logicallibrary SIM_LIB_1 \
+    --tapepool testpool --vendor virtual --purchaseorder test --full false \
+    --comment "Virtual tape"
+done
+```
+
+Label the blank tapes before starting the daemons.
+If the daemon is already running, wait for the drive to report `Down` and check that it is empty.
+
+```bash
+for vid in A0001 A0002 A0003; do
+  cta-tape-label --drive drive1 --vid "$vid"
+done
+```
+
+`cta-tape-label` creates the changer and drive directories as needed.
+It skips the simulated mount delay but still waits if another drive is using the changer.
+
+Check that each labelled tape is back in its slot and has a non-zero size.
+
+```bash
+ls -l /var/lib/cta/vtl/contents/SIM_LIB_1/slots/
+```
+
+### Start the tape daemons
+
+Start each daemon in a separate terminal.
+
+```bash
+cta-taped --config /etc/cta/cta-taped-drive1.toml
+```
+
+```bash
+cta-taped --config /etc/cta/cta-taped-drive2.toml
+```
+
+Use `cta-admin drive ls` to check the [desired and reported states](../../../concepts/components/tape-daemon.md#desired-and-reported-state) of both drives.
+
+## Mount, unload and dismount
+
+The following examples show `contents/SIM_LIB_1/` as the changer moves `A0001.tape` from its slot to `drive1` and back.
+The second drive stays empty and `A0002` and `A0003` stay in their slots.
+
+By default, the virtual changer in `cta-taped` or `cta-tape-label` creates `changer/.lock` on the first mount or dismount.
+It takes an exclusive `flock` on this file for each move, including the simulated mount delay.
+The lock is released when the move ends or the process exits.
+Leave the file in place so all processes lock the same file.
+Drives can transfer data concurrently once the changer has loaded their tapes.
+
+### Mount
+
+Before moving the cartridge out of its slot, the changer creates `drives/drive1/.reserved` to reserve the destination.
+While the cartridge is in `changer/`, the drive directory contains no tape.
+The drive uses this marker to distinguish a mount in progress (`NotReady`) from an empty drive (`Absent`).
+
+```text
+Idle                          Mounting
+
+SIM_LIB_1/                    SIM_LIB_1/
+├── changer/                  ├── changer/
+│   └── .lock                 │   ├── .lock
+├── drives/                   │   └── A0001.tape
+│   ├── drive1/               ├── drives/
+│   └── drive2/               │   ├── drive1/
+└── slots/                    │   │   └── .reserved
+    ├── A0001.tape            │   └── drive2/
+    ├── A0002.tape            └── slots/
+    └── A0003.tape                ├── A0002.tape
+                                  └── A0003.tape
+```
+
+### Load and unload
+
+The changer moves the cartridge into the drive and creates `.loaded`.
+The drive reports `Ready` only when both the cartridge and `.loaded` are present.
+
+On unload, the drive saves changes and removes `.loaded`.
+The drive now reports `NotReady`, but the cartridge remains in the drive until dismount.
+
+```text
+Loaded                        Unloaded
+
+SIM_LIB_1/                    SIM_LIB_1/
+├── changer/                  ├── changer/
+│   └── .lock                 │   └── .lock
+├── drives/                   ├── drives/
+│   ├── drive1/               │   ├── drive1/
+│   │   ├── .loaded           │   │   ├── .reserved
+│   │   ├── .reserved         │   │   └── A0001.tape
+│   │   └── A0001.tape        │   └── drive2/
+│   └── drive2/               └── slots/
+└── slots/                        ├── A0002.tape
+    ├── A0002.tape                └── A0003.tape
+    └── A0003.tape
+```
+
+### Dismount
+
+The changer moves the cartridge through `changer/` back to its slot.
+It then removes the drive's `.reserved` marker so that the next mount can reserve the drive.
+
+```text
+Dismounted
+
+SIM_LIB_1/
+├── changer/
+│   └── .lock
+├── drives/
+│   ├── drive1/
+│   └── drive2/
+└── slots/
+    ├── A0001.tape
+    ├── A0002.tape
+    └── A0003.tape
+```
+
+## Persistence
+
+Each drive holds the entire contents of its loaded tape in memory.
+Allow enough memory for all tapes that the drives on a host can load at the same time.
+
+By default, the drive saves pending changes to the `.tape` file on each tape flush and on unload.
+Set `persist_on_flush = false` for a media type to save changes only on unload.
+The stress and scale tests use this setting to avoid rewriting the entire tape on each flush.
+If the process exits unexpectedly, the tape loses any changes since the last save.
+
+Each save writes the full cartridge to a temporary file and renames it over the previous file.
+Allow enough free disk space for one temporary copy per drive that can save concurrently.
+
+## Interrupted moves
+
+If an interrupted move leaves a cartridge in `changer/`, the next mount or dismount returns it to its slot.
+The next mount on the empty drive reuses `.reserved` without a separate cleanup step.
+
+If the slot already contains a cartridge with the same VID, recovery stops.
+Stop all clients of the library and inspect both files before retrying.
+
+```text
+Interrupted mount             After cartridge recovery
+
+SIM_LIB_1/                    SIM_LIB_1/
+├── changer/                  ├── changer/
+│   ├── .lock                 │   └── .lock
+│   └── A0001.tape            ├── drives/
+├── drives/                   │   ├── drive1/
+│   ├── drive1/               │   │   └── .reserved
+│   │   └── .reserved         │   └── drive2/
+│   └── drive2/               └── slots/
+└── slots/                        ├── A0001.tape
+    ├── A0002.tape                ├── A0002.tape
+    └── A0003.tape                └── A0003.tape
+```

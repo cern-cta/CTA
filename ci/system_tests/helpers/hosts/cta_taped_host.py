@@ -57,17 +57,20 @@ class CtaTapedHost(RemoteHost):
 
     # Virtual tape related functionality
 
-    _VIRTUAL_DRIVE_SCHEME = "virtual://"
+    _VIRTUAL_DRIVE_SCHEME = "virtual:"
 
     @cached_property
     def is_virtual(self) -> bool:
-        """True when this taped pod uses virtual drives (DriveDevice starts with "virtual://")."""
+        """True when this taped pod uses virtual drives."""
         return self.drive_device.startswith(self._VIRTUAL_DRIVE_SCHEME)
 
     @cached_property
     def virtual_library_root(self) -> Path:
-        """Library root extracted from the DriveDevice URI ("virtual://<base_dir>")."""
-        return Path(self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME))
+        """Absolute local path from a virtual drive URI."""
+        path = self.drive_device.removeprefix(self._VIRTUAL_DRIVE_SCHEME).removeprefix("//")
+        if not self.is_virtual or not path.startswith("/"):
+            raise ValueError(f"Expected an absolute virtual library path, got {self.drive_device!r}")
+        return Path(path)
 
     def read_virtual_media_types(self) -> list[dict[str, Any]]:
         """Read the shared catalogue media types provisioned by the infrastructure chart."""
