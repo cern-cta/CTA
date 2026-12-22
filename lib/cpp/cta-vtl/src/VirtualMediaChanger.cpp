@@ -56,61 +56,36 @@ void recoverCartridge(const cta::vtl::VirtualLibraryLayout& layout) {
 /// Releases the robot when the guard goes out of scope.
 class ChangerGuard {
 public:
-  ChangerGuard(const cta::vtl::VirtualLibraryLayout& layout, std::chrono::seconds timeout)
-      : ChangerGuard(layout.changerLockPath(), timeout) {
-    // Delegate lock acquisition so the destructor runs even if cartridge recovery throws.
-    recoverCartridge(layout);
-  }
-
-  ChangerGuard(const ChangerGuard&) = delete;
-  ChangerGuard& operator=(const ChangerGuard&) = delete;
-
-#ifdef CTA_VIRTUAL_CHANGER_MARKER_LOCK
-  // A killed owner leaves this marker behind. Remove it only when the library is idle.
-  ~ChangerGuard() noexcept { ::unlink(m_lockPath.c_str()); }
-
-private:
-  int tryLock() const {
-    const int error = createMarkerFile(m_lockPath);
-    return error == EEXIST ? EWOULDBLOCK : error;
-  }
-#else
-private:
-  // The lock file must persist so all processes lock the same inode.
-  // Closing the last descriptor releases the lock, including on process termination.
-  cta::SmartFd m_fd;
-
-  int tryLock() {
+  ChangerGuard(const cta::vtl::VirtualLibraryLayout& layout, std::chrono::seconds timeout) {
+    // Keep the lock file in place so all processes lock the same inode.
+    const auto lockPath = layout.changerLockPath();
+    m_fd.reset(::open(lockPath.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644));
     if (m_fd.get() < 0) {
-      m_fd.reset(::open(m_lockPath.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644));
-      if (m_fd.get() < 0) {
-        return errno;
-      }
+      const int error = errno;
+      throw cta::exception::Exception("VirtualMediaChanger: cannot open changer lock at " + lockPath.string() + ": "
+                                      + std::strerror(error));
     }
-    return ::flock(m_fd.get(), LOCK_EX | LOCK_NB) == 0 ? 0 : errno;
-  }
-#endif
 
-  const std::filesystem::path m_lockPath;
-
-  ChangerGuard(std::filesystem::path lockPath, std::chrono::seconds timeout) : m_lockPath(std::move(lockPath)) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
-    for (;;) {
-      const int error = tryLock();
-      if (error == 0) {
-        return;
-      }
+    while (::flock(m_fd.get(), LOCK_EX | LOCK_NB) != 0) {
+      const int error = errno;
       if (error != EWOULDBLOCK) {
-        throw cta::exception::Exception("VirtualMediaChanger: cannot acquire changer lock at " + m_lockPath.string()
+        throw cta::exception::Exception("VirtualMediaChanger: cannot acquire changer lock at " + lockPath.string()
                                         + ": " + std::strerror(error));
       }
       if (std::chrono::steady_clock::now() >= deadline) {
         throw cta::exception::Exception("VirtualMediaChanger: timeout (" + std::to_string(timeout.count())
-                                        + " s) waiting for changer lock at " + m_lockPath.string());
+                                        + " s) waiting for changer lock at " + lockPath.string());
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
+
+    recoverCartridge(layout);
   }
+
+private:
+  // Closing the descriptor releases the lock, including if recovery throws.
+  cta::SmartFd m_fd;
 };
 
 }  // namespace

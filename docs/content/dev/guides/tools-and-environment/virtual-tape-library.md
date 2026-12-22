@@ -53,7 +53,7 @@ Keep `config/` and `contents/` on local storage and run all drives for that libr
 For example, two hosts can use `/var/lib/cta/vtl/`, with `SIM_LIB_1` on the first host and `SIM_LIB_2` on the second.
 
 You only need a shared filesystem if multiple hosts access the same library.
-By default, it must support `flock` across hosts.
+The shared filesystem must support `flock` across hosts.
 
 ## Manual provisioning
 
@@ -193,7 +193,7 @@ Note that you still need to add archive routes etc. to ensure data can be writte
 The following examples show `contents/SIM_LIB_1/` as the changer moves `A0001.tape` from its slot to `drive1` and back.
 The second drive stays empty and `A0002` and `A0003` stay in their slots.
 
-By default, the virtual changer in `cta-taped` or `cta-tape-label` creates `changer/.lock` on the first mount or dismount.
+The virtual changer in `cta-taped` or `cta-tape-label` creates `changer/.lock` on the first mount or dismount.
 It takes an exclusive `flock` on this file for each move, including the simulated mount delay.
 The lock is released when the move ends or the process exits.
 Leave the file in place so all processes lock the same file.

@@ -20,15 +20,6 @@ set_target_properties(cta-vtl cta-vtl-unit-tests PROPERTIES
   SOVERSION "${CTA_SOVERSION}"
   VERSION "${CTA_LIBVERSION}")
 
-# Use marker locking on filesystems that do not support flock across nodes.
-# All clients sharing a virtual library must use the same locking protocol.
-# Interrupted operations can leave stale markers that require manual removal.
-option(CTA_VIRTUAL_CHANGER_MARKER_LOCK "Use exclusive marker creation on storage without shared flock support" OFF)
-if(CTA_VIRTUAL_CHANGER_MARKER_LOCK)
-  target_compile_definitions(cta-vtl PRIVATE CTA_VIRTUAL_CHANGER_MARKER_LOCK)
-  target_compile_definitions(cta-vtl-unit-tests PRIVATE CTA_VIRTUAL_CHANGER_MARKER_LOCK)
-endif()
-
 # Install
 install(TARGETS cta-vtl DESTINATION ${CMAKE_INSTALL_LIBDIR})
 if(CTA_BUILD_TEST_PACKAGES)

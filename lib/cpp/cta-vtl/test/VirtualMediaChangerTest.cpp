@@ -129,7 +129,6 @@ TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwri
   EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
 }
 
-#ifndef CTA_VIRTUAL_CHANGER_MARKER_LOCK
 TEST_F(VirtualMediaChangerTest, NextMountRecoversAfterMountProcessIsKilled) {
   writeConfiguration(10000, 10000);
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
@@ -158,7 +157,6 @@ TEST_F(VirtualMediaChangerTest, NextMountRecoversAfterMountProcessIsKilled) {
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
   EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
 }
-#endif
 
 TEST_F(VirtualMediaChangerTest, FixedMountDurationKeepsCartridgeAndLockInChanger) {
   writeConfiguration(1000, 1000);
