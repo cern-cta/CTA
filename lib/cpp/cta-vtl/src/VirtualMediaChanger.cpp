@@ -113,24 +113,21 @@ VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
 void VirtualMediaChanger::dismountTape(const std::string& vid) {
   const ChangerGuard guard(m_layout, m_lockTimeout);
 
-  std::filesystem::path drivePath;
-  if (vid.empty()) {
-    // Cleanup without a known VID ejects the single cartridge present in the drive.
-    drivePath = vtl::findMountedTape(m_layout.driveDirectory(m_driveName));
-    if (drivePath.empty()) {
-      std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
-      std::filesystem::remove(m_layout.driveReservedPath(m_driveName));
-      return;  // Cleanup also clears orphaned drive markers.
+  const auto drivePath = findMountedTape(m_layout.driveDirectory(m_driveName));
+  const auto mountingPath = m_layout.driveMountingPath(m_driveName);
+  if (!vid.empty() && drivePath.stem() != vid) {
+    if (drivePath.empty() && !std::filesystem::exists(mountingPath)) {
+      return;  // Already dismounted.
     }
-  } else {
-    drivePath = m_layout.driveTapePath(m_driveName, vid);
-    if (!std::filesystem::exists(drivePath)) {
-      if (std::filesystem::exists(m_layout.driveReservedPath(m_driveName))) {
-        throw cta::exception::Exception("VirtualMediaChanger::dismountTape: occupied drive does not contain vid=" + vid
-                                        + "; retry with an empty VID for cleanup");
-      }
-      return;
-    }
+    throw cta::exception::Exception("VirtualMediaChanger::dismountTape: drive does not contain vid=" + vid
+                                    + "; retry with an empty VID for cleanup");
+  }
+
+  // An interrupted mount can leave markers even if the cartridge never reached the drive.
+  if (drivePath.empty()) {
+    std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
+    std::filesystem::remove(mountingPath);
+    return;
   }
 
   const auto actualVid = drivePath.stem().string();
@@ -140,7 +137,7 @@ void VirtualMediaChanger::dismountTape(const std::string& vid) {
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
   std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
   std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
-  std::filesystem::remove(m_layout.driveReservedPath(m_driveName));
+  std::filesystem::remove(mountingPath);
 }
 
 void VirtualMediaChanger::mountTape(const std::string& vid) {
@@ -167,12 +164,12 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
       "VirtualMediaChanger::mountTape: Medium Destination Element Full: drive=" + m_driveName + " vid=" + vid);
   }
 
-  // With the changer locked, any reservation on an empty drive is stale and can be reused.
-  const auto driveReservedPath = m_layout.driveReservedPath(m_driveName);
-  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(driveReservedPath))) {
-    if (const int error = createMarkerFile(driveReservedPath); error != 0) {
-      throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create drive reservation marker at "
-                                      + driveReservedPath.string() + ": " + std::strerror(error));
+  // With the changer locked, any mount marker on an empty drive is stale and can be reused.
+  const auto mountingPath = m_layout.driveMountingPath(m_driveName);
+  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(mountingPath))) {
+    if (const int error = createMarkerFile(mountingPath); error != 0) {
+      throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create mount marker at "
+                                      + mountingPath.string() + ": " + std::strerror(error));
     }
   }
   std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
@@ -183,11 +180,7 @@ void VirtualMediaChanger::mountTape(const std::string& vid) {
     std::this_thread::sleep_for(std::chrono::milliseconds(delay(m_rng)));
   }
   std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/
-  const auto loadedPath = m_layout.driveLoadedPath(m_driveName);
-  if (const int error = createMarkerFile(loadedPath); error != 0) {
-    throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create loaded marker at "
-                                    + loadedPath.string() + ": " + std::strerror(error));
-  }
+  std::filesystem::rename(mountingPath, m_layout.driveLoadedPath(m_driveName));
 }
 
 }  // namespace cta::vtl

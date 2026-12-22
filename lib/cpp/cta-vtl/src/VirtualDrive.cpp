@@ -42,8 +42,8 @@ CartridgeState VirtualDrive::cartridgeState() const {
     return std::filesystem::exists(m_layout.driveLoadedPath(m_driveName)) ? CartridgeState::Loaded :
                                                                             CartridgeState::Unloaded;
   }
-  // A reserved drive can be waiting for a cartridge in transit.
-  if (std::filesystem::exists(m_layout.driveReservedPath(m_driveName))
+  // A cartridge in transit has not reached the drive directory yet.
+  if (std::filesystem::exists(m_layout.driveMountingPath(m_driveName))
       || std::filesystem::exists(m_layout.driveLoadedPath(m_driveName))) {
     return CartridgeState::Unloaded;
   }

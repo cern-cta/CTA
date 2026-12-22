@@ -203,7 +203,7 @@ The simulated mount delay starts after the changer acquires the lock.
 
 ### Mount
 
-Before moving the cartridge out of its slot, the changer creates `drives/drive1/.reserved` to reserve the destination.
+Before moving the cartridge out of its slot, the changer creates `drives/drive1/.mounting`.
 While the cartridge is in `changer/`, the drive directory contains no tape.
 The drive uses this marker to distinguish a mount in progress (`NotReady`) from an empty drive (`Absent`).
 
@@ -216,7 +216,7 @@ SIM_LIB_1/                    SIM_LIB_1/
 ├── drives/                   │   └── A0001.tape
 │   ├── drive1/               ├── drives/
 │   └── drive2/               │   ├── drive1/
-└── slots/                    │   │   └── .reserved
+└── slots/                    │   │   └── .mounting
     ├── A0001.tape            │   └── drive2/
     ├── A0002.tape            └── slots/
     └── A0003.tape                ├── A0002.tape
@@ -225,7 +225,7 @@ SIM_LIB_1/                    SIM_LIB_1/
 
 ### Load and unload
 
-The changer moves the cartridge into the drive and creates `.loaded`.
+The changer moves the cartridge into the drive and atomically renames `.mounting` to `.loaded`.
 The drive reports `Ready` only when both the cartridge and `.loaded` are present.
 
 On unload, the drive saves changes and removes `.loaded`.
@@ -239,8 +239,7 @@ SIM_LIB_1/                    SIM_LIB_1/
 │   └── .lock                 │   └── .lock
 ├── drives/                   ├── drives/
 │   ├── drive1/               │   ├── drive1/
-│   │   ├── .loaded           │   │   ├── .reserved
-│   │   ├── .reserved         │   │   └── A0001.tape
+│   │   ├── .loaded           │   │   └── A0001.tape
 │   │   └── A0001.tape        │   └── drive2/
 │   └── drive2/               └── slots/
 └── slots/                        ├── A0002.tape
@@ -251,7 +250,6 @@ SIM_LIB_1/                    SIM_LIB_1/
 ### Dismount
 
 The changer moves the cartridge through `changer/` back to its slot.
-It then removes the drive's `.reserved` marker so that the next mount can reserve the drive.
 
 ```text
 Dismounted
@@ -288,7 +286,7 @@ Allow enough free disk space for one temporary copy per drive that can save conc
 ## Interrupted moves
 
 If an interrupted move leaves a cartridge in `changer/`, the next mount or dismount returns it to its slot.
-The next mount on the empty drive reuses `.reserved` without a separate cleanup step.
+The next mount on the empty drive reuses `.mounting` without a separate cleanup step.
 
 If the slot already contains a cartridge with the same VID, recovery stops.
 Stop all clients of the library and inspect both files before retrying.
@@ -301,8 +299,8 @@ SIM_LIB_1/                    SIM_LIB_1/
 │   ├── .lock                 │   └── .lock
 │   └── A0001.tape            ├── drives/
 ├── drives/                   │   ├── drive1/
-│   ├── drive1/               │   │   └── .reserved
-│   │   └── .reserved         │   └── drive2/
+│   ├── drive1/               │   │   └── .mounting
+│   │   └── .mounting         │   └── drive2/
 │   └── drive2/               └── slots/
 └── slots/                        ├── A0001.tape
     ├── A0002.tape                ├── A0002.tape

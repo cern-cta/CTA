@@ -165,17 +165,17 @@ TEST_F(VirtualDriveAdapterTest, FailedSaveKeepsTapeLoadedForRetry) {
   EXPECT_EQ("payload", std::string(payload, sizeof(payload)));
 }
 
-TEST_F(VirtualDriveAdapterTest, CleanupClearsInterruptedMountReservation) {
+TEST_F(VirtualDriveAdapterTest, CleanupClearsInterruptedMountMarker) {
   cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
   writeTapeMetadata("ST0001");
   std::ofstream(slotsDir() / "ST0001.tape");
-  std::ofstream(layout.driveReservedPath(m_drive));
+  std::ofstream(layout.driveMountingPath(m_drive));
   VirtualDriveAdapter drive(m_drive, m_lib, m_baseDir);
   EXPECT_EQ(MediaState::NotReady, drive.refreshDevice());
   EXPECT_THROW(changer.dismountTape("ST0001"), cta::exception::Exception);
   changer.dismountTape("");
-  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveMountingPath(m_drive)));
   EXPECT_EQ(MediaState::Absent, drive.refreshDevice());
 
   mountBlankTape("ST0002");

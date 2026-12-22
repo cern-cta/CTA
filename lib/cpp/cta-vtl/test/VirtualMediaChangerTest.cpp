@@ -68,14 +68,14 @@ TEST_F(VirtualMediaChangerTest, RejectsOccupiedDriveAndCleanupReleasesIt) {
   std::ofstream(slotsDir() / "ST0001.tape");
   std::ofstream(slotsDir() / "ST0002.tape");
   changer.mountTape("ST0001");
-  EXPECT_TRUE(fs::exists(layout.driveReservedPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveMountingPath(m_drive)));
+  EXPECT_THROW(changer.dismountTape("ST0002"), cta::exception::Exception);
   EXPECT_THROW(changer.mountTape("ST0002"), cta::exception::Exception);
   EXPECT_TRUE(fs::exists(slotsDir() / "ST0002.tape"));
   EXPECT_TRUE(fs::exists(driveDir() / "ST0001.tape"));
 
   changer.dismountTape("");
   EXPECT_FALSE(fs::exists(driveDir() / ".loaded"));
-  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
   changer.mountTape("ST0002");
   EXPECT_TRUE(fs::exists(driveDir() / "ST0002.tape"));
 }
@@ -115,7 +115,7 @@ TEST_F(VirtualMediaChangerTest, DismountPreservesBothCartridgesWhenSlotIsOccupie
 TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwritingOccupiedSlot) {
   cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0});
   const cta::vtl::VirtualLibraryLayout layout(m_baseDir, m_lib);
-  std::ofstream(layout.driveReservedPath(m_drive));
+  std::ofstream(layout.driveMountingPath(m_drive));
   std::ofstream(layout.changerTapePath("ST0001")) << "data";
   std::ofstream(layout.slotTapePath("ST0001"));
 
@@ -126,7 +126,7 @@ TEST_F(VirtualMediaChangerTest, CleanupReturnsInterruptedTransportWithoutOverwri
   changer.dismountTape("");
   EXPECT_FALSE(fs::exists(layout.changerTapePath("ST0001")));
   EXPECT_EQ(fs::file_size(layout.slotTapePath("ST0001")), 4u);
-  EXPECT_FALSE(fs::exists(layout.driveReservedPath(m_drive)));
+  EXPECT_FALSE(fs::exists(layout.driveMountingPath(m_drive)));
 }
 
 TEST_F(VirtualMediaChangerTest, NextMountRecoversAfterMountProcessIsKilled) {
@@ -148,13 +148,14 @@ TEST_F(VirtualMediaChangerTest, NextMountRecoversAfterMountProcessIsKilled) {
     "");
 
   ASSERT_TRUE(fs::exists(layout.changerTapePath("ST0001")));
-  ASSERT_TRUE(fs::exists(layout.driveReservedPath(m_drive)));
+  ASSERT_TRUE(fs::exists(layout.driveMountingPath(m_drive)));
   std::ofstream(layout.slotTapePath("ST0002"));
   cta::vtl::VirtualMediaChanger changer(m_drive, m_lib, m_baseDir, std::chrono::seconds {0}, false);
   changer.mountTape("ST0002");
 
   EXPECT_TRUE(fs::exists(layout.slotTapePath("ST0001")));
   EXPECT_TRUE(fs::exists(layout.driveTapePath(m_drive, "ST0002")));
+  EXPECT_FALSE(fs::exists(layout.driveMountingPath(m_drive)));
   EXPECT_TRUE(fs::exists(layout.driveLoadedPath(m_drive)));
 }
 
