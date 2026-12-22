@@ -62,7 +62,8 @@ pins.
 A retrieve job keeps no `MOUNT_ID` when it returns to the queue. Its queue is one tape, and a
 tape is in one drive at a time. The next mount of that VID is therefore the only retrier, and
 the column would name a mount that has ended. `RETRIES_WITHIN_MOUNT` still counts the attempts
-on this tape, and starts the move to the VID of an alternate copy.
+on this tape. When that budget is used and total retries remain, the count restarts, and the job
+moves to the VID of an alternate copy when the file has one.
 
 ## Batching failed report retries
 

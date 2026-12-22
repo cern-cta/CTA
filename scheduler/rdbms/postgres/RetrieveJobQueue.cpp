@@ -293,9 +293,10 @@ void RetrieveJobQueueRow::updateJobRowFailureLog(const std::string& reason, bool
 void RetrieveJobQueueRow::updateRetryCounts(uint64_t mountId) {
   // A retrieve counts its retries per tape, not per mount. The requeued row keeps no MOUNT_ID,
   // and one tape is in one drive at a time. The next mount of the VID is therefore the only
-  // retrier, and the count continues across mounts. prepareFailTransfer() resets it when the job
-  // moves to the tape of an alternate copy. The mount id only names the last failing mount for
-  // the operator.
+  // retrier, and the count continues across mounts. prepareFailTransfer() resets it when the
+  // tape budget is used and total retries remain. The job then moves to the tape of an
+  // alternate copy when the file has one, and otherwise retries on its own tape. The mount id
+  // only names the last failing mount for the operator.
   retriesWithinMount += 1;
   lastMountWithFailure = mountId;
   totalRetries += 1;
