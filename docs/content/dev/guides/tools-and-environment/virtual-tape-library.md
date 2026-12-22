@@ -277,7 +277,11 @@ Allow enough memory for all tapes that the drives on a host can load at the same
 By default, the drive saves pending changes to the `.tape` file on each tape flush and on unload.
 Set `persist_on_flush = false` for a media type to save changes only on unload.
 The stress and scale tests use this setting to avoid rewriting the entire tape on each flush.
-If the process exits unexpectedly, the tape loses any changes since the last save.
+
+With this setting, `flush()` returns successfully without saving the changes to disk.
+CTA can then record files in the catalogue while their contents are still only in memory.
+If the tape daemon exits unexpectedly before unload, the drive loses those files and recalls from that tape fail.
+Set `persist_on_flush = true` for tests that simulate unexpected termination of the tape daemon.
 
 Each save writes the full cartridge to a temporary file and renames it over the previous file.
 Allow enough free disk space for one temporary copy per drive that can save concurrently.

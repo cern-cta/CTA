@@ -6,6 +6,7 @@ virtualTapeLibrary:
   # Single-library stress workload.
   mediaTypes:
     SIM_TEST:
+      # Save only on unload to avoid rewriting the entire tape on each flush.
       persistOnFlush: false
       capacityBytes: 29760080
       maxWriteRateHz: 1000
