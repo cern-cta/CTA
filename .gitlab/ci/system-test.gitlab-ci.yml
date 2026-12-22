@@ -256,7 +256,7 @@ test-dead-mount-gc:
   stage: system-test
   rules:
     # The dead-mount cleanup routines and their catalogue reconciliation are pgsched-only.
-    - if: '$SCHEDULER_TYPE == "objectstore"'
+    - if: '"$[[ inputs.scheduler-type ]]" != "pgsched"'
       when: never
     - !reference [.kubernetes-test, rules]
   variables:
