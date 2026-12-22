@@ -60,6 +60,8 @@ pub enum LabelFormat {
     Enstore,
     /// Enstore with large files
     EnstoreLarge,
+    /// GNU tar (read-only)
+    GnuTar,
 }
 
 impl From<ProtoLabelFormat> for LabelFormat {
@@ -69,6 +71,7 @@ impl From<ProtoLabelFormat> for LabelFormat {
             ProtoLabelFormat::Osm => Self::Osm,
             ProtoLabelFormat::Enstore => Self::Enstore,
             ProtoLabelFormat::EnstoreLarge => Self::EnstoreLarge,
+            ProtoLabelFormat::GnuTar => Self::GnuTar,
         }
     }
 }
