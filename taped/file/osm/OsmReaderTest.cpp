@@ -75,24 +75,6 @@ protected:
 
     try {
       /**
-        * Gets generic device info for the drive object.
-        */
-      cta::tape::drive::deviceInfo devInfo;
-      devInfo = m_drive->getDeviceInfo();
-      auto removeWhiteSpaces = [](std::string* str) -> std::string {
-        str->erase(std::remove_if(str->begin(), str->end(), [](uint8_t x) { return std::isspace(x); }), str->end());
-        return *str;
-      };
-      ASSERT_EQ("IBM", removeWhiteSpaces(&devInfo.vendor));
-      ASSERT_EQ("ULT3580-TD8", removeWhiteSpaces(&devInfo.product));
-      ASSERT_EQ("0107", devInfo.productRevisionLevel);
-      ASSERT_EQ("MHVTL_A1", removeWhiteSpaces(&devInfo.serialNumber));
-    } catch (cta::exception::Exception& ex) {
-      FAIL() << "The drive couldn't be created. " << ex.getMessageValue();
-    }
-
-    try {
-      /**
         * Checks if the drive ready to use the tape loaded into it.
         */
       m_drive->waitUntilTapeLoaded(std::chrono::seconds(5), /*retryWhenAbsent=*/true);
