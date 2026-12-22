@@ -24,20 +24,14 @@ public:
   /// The file remains unchanged until the next save.
   InMemoryTape load(uint64_t capacity);
 
-  bool ignoredIncompleteBatch() const { return m_ignoredIncompleteBatch; }
-
-  /// Call after each successful block or file mark write with the position where the write started.
-  void invalidateOnOverwrite(size_t position);
-
   /// @brief Append new blocks and file marks as one batch.
   /// The first save and writes over previously saved blocks require atomic replacement of the entire file.
-  void save(const InMemoryTape& tape);
+  void save(InMemoryTape& tape);
 
 private:
   std::filesystem::path m_path;
   size_t m_savedBlocks = 0;
   uint64_t m_savedBytes = 0;
-  bool m_ignoredIncompleteBatch = false;
 };
 
 }  // namespace cta::vtl

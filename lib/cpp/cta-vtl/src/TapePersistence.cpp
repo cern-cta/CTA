@@ -83,21 +83,14 @@ void readBlocks(std::ifstream& in,
 
 }  // namespace
 
-void TapePersistence::invalidateOnOverwrite(size_t position) {
-  if (position < m_savedBlocks) {
-    // The next save must replace the file, even if the block count stays the same.
-    m_savedBlocks = 0;
-    m_savedBytes = 0;
-  }
-}
-
-void TapePersistence::save(const InMemoryTape& tape) {
+void TapePersistence::save(InMemoryTape& tape) {
   const auto& blocks = tape.blocks();
-  if (blocks.size() == m_savedBlocks) {
+  const auto firstModified = tape.firstModifiedBlock();
+  if (firstModified == blocks.size()) {
     return;
   }
 
-  const bool replace = m_savedBytes == 0;
+  const bool replace = m_savedBytes == 0 || firstModified < m_savedBlocks;
   const auto output = replace ? std::filesystem::path(m_path.string() + ".tmp") : m_path;
   try {
     if (!replace) {
@@ -119,13 +112,14 @@ void TapePersistence::save(const InMemoryTape& tape) {
       out.write(reinterpret_cast<const char*>(&k_magic), sizeof(k_magic));
       out.write(reinterpret_cast<const char*>(&k_version), sizeof(k_version));
     }
-    const auto written = writeBatch(out, std::span(blocks).subspan(m_savedBlocks));
+    const auto written = writeBatch(out, std::span(blocks).subspan(replace ? 0 : firstModified));
     out.close();
     if (replace) {
       std::filesystem::rename(output, m_path);
     }
     m_savedBytes = (replace ? k_fileHeaderSize : m_savedBytes) + written;
     m_savedBlocks = blocks.size();
+    tape.markClean();
   } catch (const std::system_error& error) {
     std::error_code ignored;
     if (replace && std::filesystem::is_regular_file(output, ignored)) {
@@ -182,8 +176,6 @@ InMemoryTape TapePersistence::load(uint64_t capacity) {
     if (offset == k_fileHeaderSize) {
       throw std::runtime_error("missing or incomplete first batch");
     }
-    // External truncation of the last append is indistinguishable from an interrupted write.
-    m_ignoredIncompleteBatch = offset < fileSize;
   } catch (const std::runtime_error& error) {
     throw exception::Exception("Cannot read virtual tape " + m_path.string() + ": " + error.what());
   }

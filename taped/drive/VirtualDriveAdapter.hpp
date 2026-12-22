@@ -100,11 +100,7 @@ public:
 
   std::map<std::string, uint32_t> getDriveStats() override;
 
-  std::map<std::string, uint32_t> getVolumeStats() override {
-    return {
-      {"vtlIgnoredIncompleteBatch", m_drive.ignoredIncompleteBatch()}
-    };
-  }
+  std::map<std::string, uint32_t> getVolumeStats() override { return {}; }
 
   // Hardware identity and unsupported SCSI features.
 

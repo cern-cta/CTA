@@ -205,6 +205,28 @@ TEST_F(VirtualDriveTest, OverwritesSavedBlockWithoutChangingBlockCount) {
   EXPECT_TRUE(reader.isAtEOD());
 }
 
+TEST_F(VirtualDriveTest, FileMarkOverwriteSurvivesSubsequentAppend) {
+  mountBlankTape("ST0001");
+  VirtualDrive drive(m_drive, m_lib, m_baseDir);
+  drive.openTape();
+  drive.writeBlock("a", 1);
+  drive.unloadTape();
+
+  remountTape("ST0001");
+  drive.openTape();
+  drive.writeFileMarks(1);
+  drive.writeBlock("b", 1);
+  drive.flush();
+
+  VirtualDrive reader(m_drive, m_lib, m_baseDir);
+  reader.openTape();
+  reader.readFileMark("replacement");
+  char data;
+  reader.readExactBlock(&data, 1, "appended block");
+  EXPECT_EQ('b', data);
+  EXPECT_TRUE(reader.isAtEOD());
+}
+
 TEST_F(VirtualDriveTest, RecoversOnlyCompleteBatchesAndReplacesInterruptedTailOnAppend) {
   mountBlankTape("ST0001");
   const auto path = driveDir() / "ST0001.tape";

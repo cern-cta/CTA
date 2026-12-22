@@ -43,8 +43,6 @@ public:
   /// Open the loaded cartridge, preserving the session if it is already open.
   void openTape();
 
-  bool ignoredIncompleteBatch() const { return m_session && m_session->m_persistence.ignoredIncompleteBatch(); }
-
   Transfers transfers() { return session().m_transfers; }
 
   std::string getSerialNumber() const;
@@ -78,7 +76,7 @@ public:
   /// Persist the mounted cartridge only when its media type enables save_tape_on_flush.
   void flush();
 
-  void writeFileMarks(size_t count);
+  void writeFileMarks(size_t count) { session().m_tape.writeFileMarks(count); }
 
   void readFileMark(const std::string& ctx) { session().m_tape.readFileMark(ctx); }
 

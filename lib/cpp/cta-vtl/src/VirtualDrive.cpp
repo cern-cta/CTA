@@ -113,19 +113,8 @@ void VirtualDrive::writeBlock(const void* data, size_t count) {
   if (isFileHeader({static_cast<const char*>(data), count})) {
     throttle(current.m_simulation.max_write_rate_hz, current.m_lastWriteTime);
   }
-  const auto position = current.m_tape.position();
   current.m_tape.writeBlock(data, count);
-  current.m_persistence.invalidateOnOverwrite(position);
   current.m_transfers.written += count;
-}
-
-void VirtualDrive::writeFileMarks(size_t count) {
-  auto& current = session();
-  const auto position = current.m_tape.position();
-  current.m_tape.writeFileMarks(count);
-  if (count > 0) {
-    current.m_persistence.invalidateOnOverwrite(position);
-  }
 }
 
 ssize_t VirtualDrive::readBlock(void* data, size_t count) {
