@@ -3030,6 +3030,28 @@ RunOutcome RelationalDB::resubmitInactiveReporting(uint64_t deletionAge,
   return outcome;
 }
 
+namespace {
+
+/// The SQL test that says "the mount of this heartbeat still owns a row in its queue". Both
+/// heartbeat retirements use it. A heartbeat is the only record that finds a dead mount's jobs
+/// again. It is therefore deleted only when no such row is left (docs: pgsched
+/// garbage-collection.md, "Retiring a heartbeat"). A row in a report does not count: the
+/// reporting cleanup finds it by
+/// its own LAST_UPDATE_TIME, with no heartbeat.
+std::string heartbeatOwnershipSql(schedulerdb::QueueUseCase useCase,
+                                  schedulerdb::QueueStage stage,
+                                  const std::string& heartbeatAlias) {
+  std::string sql = "EXISTS (SELECT 1 FROM " + schedulerdb::queueTable(useCase, stage)
+                    + " q WHERE q.MOUNT_ID = " + heartbeatAlias + ".MOUNT_ID";
+  if (stage == schedulerdb::QueueStage::Active) {
+    sql += " AND q.IS_REPORTING IS FALSE";
+  }
+  sql += ")";
+  return sql;
+}
+
+}  // namespace
+
 RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint64_t batchSize, log::LogContext& lc) {
   RunOutcome outcome;
   std::string sql;
@@ -3047,12 +3069,8 @@ RunOutcome RelationalDB::cleanOldMountLastFetchTimes(uint64_t deletionAge, uint6
         if (!ownershipGuard.empty()) {
           ownershipGuard += "\n         OR ";
         }
-        ownershipGuard += "(mh.QUEUE_TYPE = '" + schedulerdb::queueType(useCase, stage) + "' AND EXISTS (SELECT 1 FROM "
-                          + schedulerdb::queueTable(useCase, stage) + " q WHERE q.MOUNT_ID = mh.MOUNT_ID";
-        if (stage == schedulerdb::QueueStage::Active) {
-          ownershipGuard += " AND q.IS_REPORTING IS FALSE";
-        }
-        ownershipGuard += "))";
+        ownershipGuard += "(mh.QUEUE_TYPE = '" + schedulerdb::queueType(useCase, stage) + "' AND "
+                          + heartbeatOwnershipSql(useCase, stage, "mh") + ")";
       }
     }
     sql = R"SQL(
@@ -3125,11 +3143,14 @@ void RelationalDB::cleanMountLastFetchTimes(std::vector<uint64_t> deadMountIds,
         SELECT unnest(ARRAY[
     )SQL";
     sql += mount_ids_array + R"SQL( ]::BIGINT[]) AS MOUNT_ID
-      ) DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
-          USING TMP_MOUNT_IDS tm
-          WHERE mf.MOUNT_ID = tm.MOUNT_ID
-            AND mf.QUEUE_TYPE = :QUEUE_TYPE
-       )SQL";
+    ) DELETE FROM MOUNT_QUEUE_LAST_FETCH mf
+    USING TMP_MOUNT_IDS tm
+    WHERE mf.MOUNT_ID = tm.MOUNT_ID
+    AND mf.QUEUE_TYPE = :QUEUE_TYPE
+    AND NOT )SQL";
+    // The EXISTS reads every row, a locked one as well. A pass whose page was empty only because
+    // SKIP LOCKED hid the rows, or because it rolled back, therefore keeps the heartbeat.
+    sql += heartbeatOwnershipSql(useCase, stage, "mf");
     auto stmt = txn.getConn().createStmt(sql);
     stmt.bindString(":QUEUE_TYPE", queue_type);
     txn.getConn().setDbQuerySummary(cta::semconv::attr::DbQuerySummary::kDbDeleteMountLastFetchTimes);
