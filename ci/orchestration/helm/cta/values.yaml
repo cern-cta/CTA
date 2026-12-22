@@ -38,6 +38,10 @@ logging:
 #       setting: value
 extraObjects: []
 
+# Kubernetes init containers for all services. Each service appends its own extraInitContainers in order.
+# Specify volumeMounts and container securityContext on each init container as needed.
+extraInitContainers: []
+
 # Kubernetes volumes and volumeMounts shared by all services; component entries append to these lists.
 extraVolumes:
   volumes: []
@@ -79,7 +83,7 @@ adminApi:
     #   cta.cern.ch/credentials-revision: "2"
     annotations: {}
     # Additional PodSpec fields, e.g. nodeSelector, tolerations or affinity.
-    # Use the dedicated values for securityContext, imagePullSecrets and volumes.
+    # Use the dedicated values for securityContext, imagePullSecrets, initContainers and volumes.
     extraSpec:
       terminationGracePeriodSeconds: 60
 
@@ -118,6 +122,7 @@ adminApi:
 
   # Kubernetes EnvVar list: entries use name/value or name/valueFrom.
   extraEnv: []
+  extraInitContainers: []
 
   extraVolumes:
     volumes: []
@@ -260,6 +265,7 @@ workflowApi:
     existingClaim: ""
 
   extraEnv: []
+  extraInitContainers: []
 
   extraVolumes:
     volumes: []
@@ -403,6 +409,7 @@ taped:
     existingClaim: ""
 
   extraEnv: []
+  extraInitContainers: []
 
   extraVolumes:
     volumes: []
@@ -553,6 +560,7 @@ maintd:
     existingClaim: ""
 
   extraEnv: []
+  extraInitContainers: []
 
   extraVolumes:
     volumes: []
@@ -717,6 +725,7 @@ rmcd:
     existingClaim: ""
 
   extraEnv: []
+  extraInitContainers: []
 
   extraVolumes:
     volumes: []

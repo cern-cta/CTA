@@ -49,6 +49,7 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         {{- include "common.securityContext" (dict "shared" .Values.podSecurityContext "local" $component.podSecurityContext) | nindent 8 }}
+      {{- include "cta.extraInitContainers" $context | nindent 6 }}
       containers:
       - name: cta-admin-api
         image: {{ include "common.images.image" $image }}
