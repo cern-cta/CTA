@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Pair with the infrastructure virtual-tapes-stress and virtual-tapes-stress-scale presets.
+taped:
+  config:
+    rmcd:
+      # Allow (drives per library - 1) × maximum mount duration, plus a margin.
+      requestTimeoutSecs: 2400
+    mounts:
+      # The liveness timeouts cover both the wait for the changer lock and the cartridge move.
+      mountTimeoutSecs: 2700
+      unmountTimeoutSecs: 2700
+  virtualLibraries:
+    - name: SIM_LIB_1
+      replicas: 25
+      existingClaim: ci-virtual-tapes-sim-lib-1
+    - name: SIM_LIB_2
+      replicas: 25
+      existingClaim: ci-virtual-tapes-sim-lib-2
+    - name: SIM_LIB_3
+      replicas: 25
+      existingClaim: ci-virtual-tapes-sim-lib-3
+    - name: SIM_LIB_4
+      replicas: 25
+      existingClaim: ci-virtual-tapes-sim-lib-4

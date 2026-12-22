@@ -2,9 +2,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 
+import json
+import shlex
 from concurrent.futures import ThreadPoolExecutor
 
-from system_tests.helpers.hosts import CtaRmcdHost, CtaToolsBackendHost, CtaToolsCliHost, DiskInstanceHost
+import pytest
+
+from system_tests.helpers.hosts import CtaRmcdHost, CtaTapedHost, CtaToolsBackendHost, CtaToolsCliHost, DiskInstanceHost
 from system_tests.helpers.test_env import TestEnv
 
 # =========================================================================
@@ -40,7 +44,33 @@ def test_version_info(cta_tools_cli: CtaToolsCliHost) -> None:
     cta_tools_cli.exec("cta-admin --json version | jq")
 
 
-def test_add_media_types(cta_tools_cli: CtaToolsCliHost) -> None:
+def test_add_media_types(env: TestEnv, cta_tools_cli: CtaToolsCliHost) -> None:
+    def add_media_type(
+        *,
+        name: str,
+        capacity: int,
+        cartridge: str,
+        density: int | None = None,
+        comment: str = "System-test media type",
+    ) -> None:
+        command = [
+            "cta-admin",
+            "mediatype",
+            "add",
+            "--name",
+            name,
+            "--capacity",
+            str(capacity),
+            "--cartridge",
+            cartridge,
+            "--comment",
+            comment,
+        ]
+        if density is not None:
+            command.extend(["--primarydensitycode", str(density)])
+        cta_tools_cli.exec(shlex.join(command))
+
+    # Register the standard media types even when the deployment only uses virtual drives.
     media_types = [
         ("3592JC7T", 7_000_000_000_000, 84, "3592JC", "IBM 3592JC cartridge formatted at 7 TB"),
         ("3592JD15T", 15_000_000_000_000, 85, "3592JD", "IBM 3592JD cartridge formatted at 15 TB"),
@@ -51,24 +81,31 @@ def test_add_media_types(cta_tools_cli: CtaToolsCliHost) -> None:
         ("LTO9", 18_000_000_000_000, 96, "LTO-9", "LTO-9 cartridge formatted at 18 TB"),
         ("LTO10S", 30_000_000_000_000, 98, "LTO-10", "LTO-10 standard cartridge formatted at 30 TB"),
     ]
-    for name, capacity, density_code, cartridge, comment in media_types:
-        cta_tools_cli.exec(
-            f"cta-admin mediatype add --name {name} --capacity {capacity} "
-            f"--primarydensitycode {density_code} --cartridge {cartridge} --comment '{comment}'"
-        )
+    for name, capacity, density, cartridge, comment in media_types:
+        add_media_type(name=name, capacity=capacity, density=density, cartridge=cartridge, comment=comment)
+
+    # All virtual tape daemons share the same media type configuration. Read it from one daemon.
+    virtual_drive = next((taped for taped in env.cta_taped if taped.is_virtual), None)
+    if virtual_drive:
+        for media_type in virtual_drive.read_virtual_media_types():
+            add_media_type(
+                name=media_type["name"], capacity=media_type["capacity_bytes"], cartridge=media_type["cartridge"]
+            )
 
 
-def test_register_logical_libraries_in_catalogue(env: TestEnv, cta_tools_cli: CtaToolsCliHost) -> None:
-    logical_library_names_in_use = {taped.logical_library_name for taped in env.cta_taped}
-    print("Using logical libraries:")
-    for logical_library_name in logical_library_names_in_use:
-        print(f"  - {logical_library_name}")
+@pytest.fixture(scope="module")
+def drives_by_logical_library(env: TestEnv) -> dict[str, list[CtaTapedHost]]:
+    logical_libraries: dict[str, list[CtaTapedHost]] = {}
+    for drive in env.cta_taped:
+        logical_libraries.setdefault(drive.logical_library_name, []).append(drive)
+    return logical_libraries
 
-    library_devices_in_use: list[str] = [rmcd.library_device for rmcd in env.cta_rmcd]
-    print("Using library devices:")
-    for lib in library_devices_in_use:
-        print(f"  - {lib}")
-    for logical_library_name in logical_library_names_in_use:
+
+def test_register_logical_libraries_in_catalogue(
+    drives_by_logical_library: dict[str, list[CtaTapedHost]], cta_tools_cli: CtaToolsCliHost
+) -> None:
+    for logical_library_name in sorted(drives_by_logical_library):
+        print(f"Registering logical library {logical_library_name}")
         comment = f"ctasystest logical library {logical_library_name} was registered in the catalogue"
         add_ll_cmd = f"cta-admin logicallibrary add   --name {logical_library_name}   --comment '{comment}'"
         cta_tools_cli.exec(add_ll_cmd)
@@ -118,31 +155,49 @@ def test_configure_disk_instance_in_catalogue(
         cta_tools_cli.exec(command)
 
 
-def test_register_tapes_per_logical_library_in_catalogue(
-    env: TestEnv,
+def test_register_tapes_in_catalogue(
     cta_tools_cli: CtaToolsCliHost,
     cta_default_tape_pool: str,
+    env: TestEnv,
+    drives_by_logical_library: dict[str, list[CtaTapedHost]],
 ) -> None:
-    logical_library_names = [taped.logical_library_name for taped in env.cta_taped]
-    tapes = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
-
-    print("Using tapes:")
-    for tape in tapes:
-        print(f"  - {tape}")
-
-    for index, tape in enumerate(tapes):
-        logical_library = logical_library_names[index % len(logical_library_names)]
+    def add_tape(*, vid: str, media_type: str, logical_library: str) -> None:
+        print(f"Registering tape {vid} in logical library {logical_library}")
         cta_tools_cli.exec(
             "cta-admin tape add "
-            "--mediatype LTO8 "
+            f"--mediatype {shlex.quote(media_type)} "
             "--purchaseorder order "
             "--vendor vendor "
-            f"--logicallibrary {logical_library} "
-            f"--tapepool {cta_default_tape_pool} "
-            f"--vid {tape} "
+            f"--logicallibrary {shlex.quote(logical_library)} "
+            f"--tapepool {shlex.quote(cta_default_tape_pool)} "
+            f"--vid {shlex.quote(vid)} "
             "--full false "
             "--comment ctasystest"
         )
+
+    # Assign the tapes listed by cta-smc to drives in round-robin order.
+    # Each logical library gets one share per drive.
+    hardware_vids = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
+    hardware_logical_libraries = [taped.logical_library_name for taped in env.cta_taped if not taped.is_virtual]
+    if hardware_vids and not hardware_logical_libraries:
+        raise ValueError("Hardware tapes were discovered, but no hardware drives are configured")
+
+    # Assume LTO8 for mhvtl. cta-smc omits the barcode suffix that identifies the cartridge type.
+    # Reading the cartridge attributes with sg_read_attr would require mounting each tape first.
+    for index, vid in enumerate(hardware_vids):
+        add_tape(
+            vid=vid,
+            media_type="LTO8",
+            logical_library=hardware_logical_libraries[index % len(hardware_logical_libraries)],
+        )
+
+    # Read the inventory from one drive per logical library. All its virtual drives share the same slots.
+    for logical_library, drives in sorted(drives_by_logical_library.items()):
+        drive = drives[0]
+        if not drive.is_virtual:
+            continue
+        for vid, media_type in sorted(drive.read_virtual_tapes_in_slots().items()):
+            add_tape(vid=vid, media_type=media_type, logical_library=logical_library)
 
 
 # =========================================================================
@@ -155,18 +210,18 @@ def test_reset_tapes(env: TestEnv) -> None:
         rmcd.unload_tapes()
 
 
-def test_reset_drive_devices(env: TestEnv) -> None:
-    for taped in env.cta_taped:
-        taped.exec(f"sudo sg_turs {taped.drive_device} 2>&1 > /dev/null || true")
+def test_label_tapes(
+    env: TestEnv, cta_tools_cli: CtaToolsCliHost, drives_by_logical_library: dict[str, list[CtaTapedHost]]
+) -> None:
+    tapes = json.loads(cta_tools_cli.exec_with_output("cta-admin --json tape ls --all"))
 
-
-def test_label_tapes(env: TestEnv) -> None:
-    tapes = CtaRmcdHost.list_all_tapes_in_libraries(env.cta_rmcd)
     with ThreadPoolExecutor(max_workers=len(env.cta_taped)) as pool:
         futures = []
-        num_drives = len(env.cta_taped)
-        for index, taped in enumerate(env.cta_taped):
-            futures.append(pool.submit(taped.label_tapes, tapes[index::num_drives]))
+        # Distribute the labelling work across the drives in each logical library.
+        for logical_library, drives in drives_by_logical_library.items():
+            vids = sorted(tape["vid"] for tape in tapes if tape["logicalLibrary"] == logical_library)
+            for index, drive in enumerate(drives):
+                futures.append(pool.submit(drive.label_tapes, vids[index :: len(drives)]))
         for future in futures:
             future.result()
 

@@ -84,6 +84,7 @@ enabled_experimental_features = ["telemetry"]
   port = 5014
 
   # Timeout in seconds for network reads and writes to RMCD.
+  # For virtual drives, this limits the wait for the changer lock on each mount and dismount.
   # Expiry makes the current RMCD operation fail: a mount error enters normal cleanup, while an unmount
   # error puts the drive Down.
   # Type: integer; default: 600.

@@ -13,6 +13,8 @@ spec:
       type: string
     workflow-api-authentication:
       type: string
+    use-virtual-drives:
+      type: boolean
     enable-dcache-tests:
       type: boolean
     keep-stress-test-namespace:
@@ -30,7 +32,13 @@ spec:
 # Version metadata, the merge-train flag and regression configuration still come from preparatory jobs.
 # These are also the only tests executed on our personal runners instead of the GitLab runners.
 
-.setup-k8s-test-variables: &setup-k8s-test-variables
+.setup-k8s-test: &setup-k8s-test
+  - |
+    DRIVE_ARGS=()
+    if [[ "${{ job.inputs.use_virtual_drives }}" == "true" ]]; then
+      DRIVE_ARGS+=(--virtual-drives)
+    fi
+  - bash ./ci/checks/check_runner_healthy.sh "${DRIVE_ARGS[@]}"
   - | # Construct the deployment profiles used by Kubernetes tests
     INFRA_ARGS=()
     CTA_ARGS=(--cta-values presets/cta/auth/workflow-api-$[[ inputs.workflow-api-authentication ]].yaml
@@ -47,23 +55,23 @@ spec:
     CATALOGUE_CONFIG="presets/cta/catalogue/$[[ inputs.catalogue-type ]].yaml"
     if [[ "$[[ inputs.catalogue-type ]]" == "oracle" ]]; then
       CTA_ARGS+=(--catalogue-secret cta-oracle-catalogue-connection-string)
-    else
-      INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
     fi
   - | # Opportunistic batching overlay (pgsched only)
     if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]] && $[[ inputs.enable-opportunistic-batching ]]; then
       CTA_ARGS+=(--cta-values presets/cta/tests/opportunistic-batching.yaml)
     fi
   - IMAGE_TAG="${CUSTOM_CTA_IMAGE_TAG:-${CTA_IMAGE_TAG:?Missing CTA_IMAGE_TAG}}"
+  - UV_PROJECT_ENVIRONMENT=.venv uv sync --locked --only-group system-tests
+  - source .venv/bin/activate
   - |
     if [[ "${{ job.inputs.verbose_pytest }}" == "true" ]]; then
       EXTRA_PYTEST_ARGS+=" -vv"
     fi
-  # Export all variables here so that it is clear which ones are available
   - export SCHEDULER_CONFIG CATALOGUE_CONFIG IMAGE_TAG EXTRA_SPAWN_ARGS
 
 .kubernetes-test:
   timeout: 1 hour
+  stage: system-test
   needs:
     - job: prepare-cta-version
       artifacts: true
@@ -81,6 +89,10 @@ spec:
     - !reference [.rules, manual-with-sanitizers]
     - when: on_success
   inputs:
+    use_virtual_drives:
+      type: boolean
+      default: $[[ inputs.use-virtual-drives ]]
+      description: "Use filesystem-backed drives instead of SCSI drives (mhvtl or physical drives)."
     verbose_pytest: &verbose-pytest
       type: boolean
       default: false
@@ -105,15 +117,12 @@ spec:
     # Passed to the pytest tests verbatim
     EXTRA_PYTEST_ARGS: ""
   script:
-    - bash ./ci/checks/check_runner_healthy.sh
+    - *setup-k8s-test
     # Enable local telemetry if desired
     - |
       if [[ "$CI_PIPELINE_SOURCE" == "schedule" ]]; then
         EXTRA_SPAWN_ARGS="${EXTRA_SPAWN_ARGS} --local-telemetry"
       fi
-    - *setup-k8s-test-variables
-    - UV_PROJECT_ENVIRONMENT=.venv uv sync --locked --only-group system-tests
-    - source .venv/bin/activate
 
     # Keep the namespace name under 64 characters;
     # Otherwise the eos mgm fqdn becomes too long and things start failing
@@ -126,6 +135,7 @@ spec:
     - |
       ./create_instance.sh \
         --namespace ${NAMESPACE} \
+        "${DRIVE_ARGS[@]}" \
         --reset-catalogue --reset-scheduler \
         --cta-image-tag ${IMAGE_TAG} \
         --eos-values presets/eos/auth-$[[ inputs.workflow-api-authentication ]].yaml \
@@ -199,13 +209,11 @@ spec:
 
 test-client:
   extends: .kubernetes-test
-  stage: system-test
   variables:
     PYTESTS: "tests/tape_rest_api_test.py tests/client_test.py"
 
 test-client-gfal2:
   extends: .kubernetes-test
-  stage: system-test
   # Mostly guards EOS/GFAL behaviour, so MR pipelines run it only when the EOS deployment or this suite changes.
   rules:
     - !reference [.rules, manual-with-sanitizers]
@@ -232,13 +240,11 @@ test-client-gfal2:
 
 test-repack:
   extends: .kubernetes-test
-  stage: system-test
   variables:
     PYTESTS: "tests/repack_test.py"
 
 test-cta-tools:
   extends: .kubernetes-test
-  stage: system-test
   rules:
     # Keep tools outside dependency-regression pipelines.
     - !reference [.rules, skip-non-default-pipelines]
@@ -272,7 +278,6 @@ test-dead-mount-gc:
 # Set enable-dcache-tests to run dCache automatically. With sanitizers all four tests are manual.
 test-catalogue-schema-update:
   extends: .kubernetes-test
-  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - if: '$CI_MERGE_REQUEST_ID'
@@ -304,7 +309,6 @@ test-catalogue-schema-update:
 
 test-lifecycle:
   extends: .kubernetes-test
-  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
@@ -314,11 +318,13 @@ test-lifecycle:
   variables:
     PYTESTS: "tests/lifecycle_test.py"
     CTA_OVERRIDE_VALUES: "presets/cta/tests/lifecycle.yaml"
+    EXTRA_SPAWN_ARGS: "--infra-values presets/infra/virtual-tapes-lifecycle.yaml"
 
 test-external-tape-formats:
   extends: .kubernetes-test
-  stage: system-test
   rules:
+    - if: '"$[[ inputs.use-virtual-drives ]]" == "true"'
+      when: never
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
     - !reference [.rules, on-tag]
@@ -326,10 +332,16 @@ test-external-tape-formats:
     - !reference [.rules, optional-manual]
   variables:
     PYTESTS: "tests/external_tape_formats_test.py"
+  before_script:
+    - !reference [.scripts, merge-train-guard]
+    - |
+      if [[ "${{ job.inputs.use_virtual_drives }}" == "true" ]]; then
+        echo "External tape formats require SCSI drives (mhvtl or physical drives). Set use_virtual_drives to false and retry." >&2
+        exit 1
+      fi
 
 test-dcache:
   extends: .kubernetes-test
-  stage: system-test
   rules:
     - !reference [.rules, skip-non-default-pipelines]
     - !reference [.rules, manual-with-sanitizers]
@@ -369,6 +381,10 @@ stress-test:
     - !reference [.rules, on-tag-in-default-pipeline]
     - !reference [.rules, optional-manual]
   inputs:
+    use_virtual_drives:
+      type: boolean
+      default: true
+      description: "Use filesystem-backed drives instead of SCSI drives (mhvtl or physical drives)."
     verbose_pytest: *verbose-pytest
     keep_namespace:
       type: boolean
@@ -378,6 +394,13 @@ stress-test:
     RUNNER_SCRIPT_TIMEOUT: 11h40m
     RUNNER_AFTER_SCRIPT_TIMEOUT: 15m
     CUSTOM_CTA_IMAGE_TAG: "$[[ inputs.custom-cta-image-tag ]]"
+    NUM_SCSI_DRIVES: "2"
+    # Optional overrides applied after the scheduler defaults, one path per variable.
+    STRESS_CTA_VALUES: ""
+    STRESS_EOS_VALUES: ""
+    STRESS_VIRTUAL_DRIVE_VALUES: ""
+    STRESS_VIRTUAL_LIBRARY_VALUES: ""
+    STRESS_TEST_CONFIG: ""
     NAMESPACE: stress-${CI_JOB_ID}
     # Passed to the create_instance.sh script verbatim
     EXTRA_SPAWN_ARGS: ""
@@ -385,22 +408,42 @@ stress-test:
     EXTRA_PYTEST_ARGS: ""
   before_script:
     - !reference [.scripts, merge-train-guard]
-    - bash ./ci/checks/check_runner_healthy.sh
-    - UV_PROJECT_ENVIRONMENT=.venv uv sync --locked --only-group system-tests
-    - source .venv/bin/activate
-    - *setup-k8s-test-variables
+    - *setup-k8s-test
   script:
     - |
-      STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml)
+      STRESS_ARGS=(--cta-values presets/cta/tests/stress.yaml --eos-values presets/eos/stress.yaml)
+      TEST_ARGS=()
       if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]]; then
         CTA_ARGS+=(--scheduler-secret cta-stress-scheduler-connection-string)
         INFRA_ARGS=()
-        if [[ "$[[ inputs.catalogue-type ]]" == "postgres" ]]; then
-          INFRA_ARGS+=(--infra-values presets/infra/catalogue-postgres.yaml)
-        fi
-        EXTRA_PYTEST_ARGS+=" --test-config config/test_pgsched_params.toml"
-        EXTRA_SPAWN_ARGS+=" --one-logical-library"
+        TEST_ARGS+=(--test-config config/test_pgsched_params.toml)
         STRESS_ARGS+=(--cta-values presets/cta/tests/stress-postgres.yaml)
+      fi
+
+      if [[ -n "$STRESS_CTA_VALUES" ]]; then
+        STRESS_ARGS+=(--cta-values "$STRESS_CTA_VALUES")
+      fi
+      if [[ -n "$STRESS_EOS_VALUES" ]]; then
+        STRESS_ARGS+=(--eos-values "$STRESS_EOS_VALUES")
+      fi
+      if [[ -n "$STRESS_TEST_CONFIG" ]]; then
+        TEST_ARGS+=(--stress-config "$STRESS_TEST_CONFIG")
+      fi
+
+      # Keep the virtual inventory out of deployments that discover SCSI drives.
+      if [[ "${{ job.inputs.use_virtual_drives }}" == "true" ]]; then
+        INFRA_ARGS+=(--infra-values presets/infra/virtual-tapes-stress.yaml)
+        if [[ -n "$STRESS_VIRTUAL_LIBRARY_VALUES" ]]; then
+          INFRA_ARGS+=(--infra-values "$STRESS_VIRTUAL_LIBRARY_VALUES")
+        fi
+        if [[ -n "$STRESS_VIRTUAL_DRIVE_VALUES" ]]; then
+          STRESS_ARGS+=(--cta-values "$STRESS_VIRTUAL_DRIVE_VALUES")
+        fi
+      else
+        DRIVE_ARGS+=(--num-scsi-drives "$NUM_SCSI_DRIVES")
+        if [[ "$[[ inputs.scheduler-type ]]" == "pgsched" ]]; then
+          DRIVE_ARGS+=(--one-logical-library)
+        fi
       fi
     # Set up stress test
     - cd ci/orchestration/
@@ -409,11 +452,11 @@ stress-test:
     - |
       ./create_instance.sh \
         --namespace ${NAMESPACE} \
+        "${DRIVE_ARGS[@]}" \
         --reset-catalogue --reset-scheduler \
         --cta-values presets/cta/telemetry/cern-monit-ci.yaml \
         --copy-secret monit-it-sd-tab-ci-credentials \
         --cta-image-tag ${IMAGE_TAG} \
-        --eos-values presets/eos/stress.yaml \
         --cta-values "${CATALOGUE_CONFIG}" \
         --cta-values "${SCHEDULER_CONFIG}" \
         "${CTA_ARGS[@]}" "${STRESS_ARGS[@]}" \
@@ -425,7 +468,7 @@ stress-test:
     - mkdir -p "${CI_PROJECT_DIR}/test_logs/${NAMESPACE}"
     # GitLab can reorder separate stdout and stderr streams: https://gitlab.com/gitlab-org/gitlab/-/issues/440824
     - |
-      pytest tests/stress_test.py \
+      pytest tests/stress_test.py "${TEST_ARGS[@]}" \
         --namespace ${NAMESPACE} \
         --setup \
         --color=yes \
@@ -463,3 +506,18 @@ stress-test:
       - test_logs
     reports:
       annotations: stress-dashboard.json
+
+# Apply scale tuning to both virtual and SCSI drives.
+stress-scale-test:
+  extends: stress-test
+  rules:
+    - when: manual
+      allow_failure: true
+  variables:
+    NAMESPACE: stress-scale-${CI_JOB_ID}
+    NUM_SCSI_DRIVES: "100"
+    STRESS_CTA_VALUES: presets/cta/tests/stress-scale.yaml
+    STRESS_EOS_VALUES: presets/eos/stress-scale.yaml
+    STRESS_TEST_CONFIG: config/stress-scale.toml
+    STRESS_VIRTUAL_LIBRARY_VALUES: presets/infra/virtual-tapes-stress-scale.yaml
+    STRESS_VIRTUAL_DRIVE_VALUES: presets/cta/tests/virtual-drives-scale.yaml

@@ -339,7 +339,7 @@ cta::tape::drive::lbpToUse cta::tape::drive::FakeDrive::getLbpToUse() {
 }
 
 void cta::tape::drive::FakeDrive::setEncryptionKey(const std::string& encryption_key) {
-  throw cta::exception::Exception("In DriveFakeDrive::setEncryptionKey: Not implemented.");
+  throw cta::exception::Exception("In FakeDrive::setEncryptionKey: Not implemented.");
 }
 
 bool cta::tape::drive::FakeDrive::clearEncryptionKey() {

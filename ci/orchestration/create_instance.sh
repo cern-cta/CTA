@@ -10,7 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../utils/helm_utils.sh"
 usage() {
   cat <<EOF
 Deploy a CTA system using Helm and Kubernetes.
-Requires a Kubernetes cluster and tape hardware or mhvtl.
+Requires a Kubernetes cluster and tape hardware, mhvtl, or virtual drives.
 
 Usage: $0 --namespace <namespace> --cta-image-tag <tag> [options]
 
@@ -29,8 +29,7 @@ CTA and infrastructure:
                                          in Kubernetes Secret <name>.
       --copy-secret <name>               Copy an additional Kubernetes Secret into the deployment
                                          namespace (repeatable).
-      --infra-values <file>              Helm values for local infrastructure, replacing the
-                                         default presets (repeatable).
+      --infra-values <file>              Override default infrastructure values (repeatable).
       --local-telemetry                  Deploy a local collector and Prometheus.
 
 Database initialization:
@@ -42,8 +41,10 @@ Database initialization:
   Resets delete existing data and reinitialize the selected catalogue or scheduler.
 
 Tape configuration:
-      --max-drives <n>                   Maximum number of discovered drives to use (default: 2).
-      --one-logical-library              Use one logical library for all drives.
+      --one-logical-library              Use one logical library for all discovered SCSI drives.
+      --virtual-drives                   Use filesystem-backed virtual drives instead of SCSI.
+      --num-scsi-drives <n>              Use exactly n SCSI drives (mhvtl or physical, default: 2).
+                                         Set virtual drive counts in taped.virtualLibraries.
 
 EOS:
       --eos-enabled <true|false>         Deploy EOS (default: true).
@@ -69,7 +70,11 @@ EOF
 
 check_deploy_commands() {
   local errors=0 required_command
-  for required_command in jq kubectl helm lsscsi sg_inq; do
+  local required_commands=(jq kubectl helm)
+  if [[ $virtual_drives == false ]]; then
+    required_commands+=(lsscsi sg_inq)
+  fi
+  for required_command in "${required_commands[@]}"; do
     if ! command -v "$required_command" >/dev/null 2>&1; then
       log_error "Deploy requirement missing: $required_command"
       errors=$((errors + 1))
@@ -105,7 +110,7 @@ EOF
 
   local drives_json_args=(
     --library-device "$library_device"
-    --max-drives "$max_drives"
+    --max-drives "$num_scsi_drives"
   )
   if [[ "$one_logical_library" = true ]]; then
     drives_json_args+=(-l)
@@ -113,8 +118,10 @@ EOF
 
   drives_json=$(./../utils/tape/list_drives_in_library.sh "${drives_json_args[@]}") || \
     die "Could not inspect drives for tape library '$library_device'."
-  [[ $drives_json == *'"device"'* ]] || \
-    die "No tape drives were detected for tape library '$library_device'."
+  local available_drives
+  available_drives=$(jq 'length' <<< "$drives_json")
+  (( available_drives == num_scsi_drives )) || \
+    die "Requested $num_scsi_drives SCSI drives, but library '$library_device' has only $available_drives drives."
 
   echo "taped:" > "$taped_config"
   echo "  drives:" >> "$taped_config"
@@ -134,11 +141,9 @@ create_instance() {
   # User values and connection overrides apply to both CTA releases.
   shared_overrides=()
   infra_config=()
-  infra_config_explicit=false
   # Reset database content only when explicitly requested.
   reset_catalogue=false
   reset_scheduler=false
-  max_drives=2
   # EOS related
   eos_values=()
   eos_enabled=true
@@ -150,6 +155,8 @@ create_instance() {
   # Telemetry
   local_telemetry=false
   one_logical_library=false
+  virtual_drives=false
+  num_scsi_drives=""
 
   # Parse command line arguments
   while [[ "$#" -gt 0 ]]; do
@@ -166,9 +173,6 @@ create_instance() {
         shift ;;
       -c|--catalogue-version)
         catalogue_schema_version="$2"
-        shift ;;
-      --max-drives)
-        max_drives="$2"
         shift ;;
       --reset-scheduler) reset_scheduler=true ;;
       --reset-catalogue) reset_catalogue=true ;;
@@ -214,13 +218,16 @@ create_instance() {
         shift ;;
       --infra-values)
         [[ -f "$2" ]] || die "Infrastructure values file $2 does not exist"
-        infra_config_explicit=true
         infra_config+=(--values "$2")
         shift ;;
       --chart-install-timeout)
         chart_install_timeout="$2"
         shift ;;
       --one-logical-library) one_logical_library=true ;;
+      --virtual-drives) virtual_drives=true ;;
+      --num-scsi-drives)
+        num_scsi_drives="$2"
+        shift ;;
       *)
         die_usage "Unsupported argument: $1"
         ;;
@@ -239,18 +246,28 @@ create_instance() {
     catalogue_schema_version="latest"
   fi
 
+  if [[ $virtual_drives == true ]]; then
+    [[ -z $num_scsi_drives ]] || die "--num-scsi-drives requires SCSI drives. Set virtual drive counts in taped.virtualLibraries through --cta-values"
+    [[ $one_logical_library == false ]] || die "Configure virtual logical libraries through --infra-values and --cta-values"
+  else
+    num_scsi_drives=${num_scsi_drives:-2}
+    [[ $num_scsi_drives =~ ^[1-9][0-9]*$ ]] || die "--num-scsi-drives must be a positive integer"
+  fi
+
   # Explicit connection flags win over values overlays, regardless of argument order.
   if [[ -n $catalogue_secret ]]; then
     required_secrets["$catalogue_secret"]=true
     shared_overrides+=(--set-string "catalogue.existingSecret=$catalogue_secret")
-  elif [[ $infra_config_explicit == false ]]; then
-    infra_config+=(--values presets/infra/catalogue-postgres.yaml)
+    infra_config+=(--set postgres.instances.ci-catalogue-db=null)
   fi
   if [[ -n $scheduler_secret ]]; then
     required_secrets["$scheduler_secret"]=true
     shared_overrides+=(--set-string "scheduler.existingSecret=$scheduler_secret")
-  elif [[ $infra_config_explicit == false ]]; then
-    infra_config+=(--values presets/infra/scheduler-vfs.yaml)
+    infra_config+=(
+      --set postgres.instances.ci-scheduler-db=null
+      --set secretFiles.cta-scheduler-connection-string=null
+      --set persistentVolumeClaims.scheduler-vfs-pvc=null
+    )
   fi
 
   # Check requested Secrets before creating deployment resources.
@@ -293,11 +310,11 @@ create_instance() {
     die "Another CTA release was found. Currently, installing multiple CTA releases on the same machine is not supported."
   fi
 
-  generate_tape_values_files
-
-  if [[ " ${infra_config[*]} " == *" presets/infra/scheduler-vfs.yaml "* ]]; then
-    kubectl get sc local-path >/dev/null 2>&1 ||
-      die "The VFS infrastructure preset requires the local-path StorageClass."
+  if [[ $virtual_drives == true ]]; then
+    tape_flags=(--values presets/cta/virtual-drives.yaml)
+  else
+    generate_tape_values_files
+    tape_flags=(--values "$taped_config" --values "$rmcd_config")
   fi
 
   # Create the namespace
@@ -325,13 +342,16 @@ create_instance() {
 
   log_task "Starting deployment..."
 
-  # Presets request infrastructure resources; the chart itself does not select application backends.
+  # Chart defaults provision local connections; overlays select optional components and overrides.
   infra_flags=()
   if [[ $local_telemetry == true ]]; then
     infra_flags+=(--values presets/infra/telemetry.yaml)
   fi
   if [[ "$dcache_enabled" == true ]]; then
     infra_flags+=(--values presets/infra/dcache.yaml)
+  fi
+  if [[ $virtual_drives == true ]]; then
+    infra_flags+=(--values presets/infra/virtual-tapes.yaml)
   fi
   infra_flags+=("${infra_config[@]}")
 
@@ -387,8 +407,7 @@ create_instance() {
                        --namespace "${namespace}" \
                        "${shared_flags[@]}" \
                        "${service_flags[@]}" \
-                       -f "${taped_config}" \
-                       -f "${rmcd_config}" \
+                       "${tape_flags[@]}" \
                        --wait --timeout "${chart_install_timeout}"m "${shared_overrides[@]}"
   log_success "Deployed CTA in namespace ${namespace}."
 

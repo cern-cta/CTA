@@ -53,6 +53,17 @@ Use the input descriptions in the pipeline form for supported formats and defaul
 
 Scheduled system tests enable local telemetry; stress tests use their separate configuration.
 
+### Choose tape drives
+
+Enable the `use-virtual-drives` pipeline input to use [filesystem-backed virtual drives](../system-tests.md#virtual-drives-for-stress-tests) in system tests and child pipelines.
+By default, regular system tests use SCSI drives, either emulated by mhvtl or provided by physical tape hardware.
+Both stress jobs default to virtual drives regardless of the pipeline setting.
+
+To change the selection for one job, set `use_virtual_drives` when you start or retry it.
+
+GitLab omits `test-external-tape-formats` when you enable `use-virtual-drives`.
+Tests that require `rmcd` are skipped when the job uses virtual drives.
+
 ## Read pipeline results
 
 Use the live graph on the GitLab pipeline page to inspect the jobs and dependencies for that run. Job availability depends on the pipeline source, inputs, and changed files. Stages group jobs; explicit `needs` dependencies also control when jobs can start.

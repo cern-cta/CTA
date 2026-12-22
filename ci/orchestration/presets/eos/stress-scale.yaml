@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Apply after stress.yaml for the 100-drive workload.
+server:
+  fst:
+    persistence:
+      size: 100Gi
+    xrd:
+      # Bound the worker pool on each of the five FSTs.
+      schedulerOverride: "mint 16 maxt 256 idle 64"
+  qdb:
+    persistence:
+      size: 100Gi
+    probes:
+      readinessPeriodSeconds: 10

@@ -57,10 +57,17 @@ save_logs() {
             + ((.spec.ephemeralContainers // []) | map(.name + ":ephemeral"))
           )
           | join(" ")
+        ),
+        (
+          ((.status.initContainerStatuses // [])
+            + (.status.containerStatuses // [])
+            + (.status.ephemeralContainerStatuses // []))
+          | map(select((.restartCount // 0) > 0) | .name)
+          | join(" ")
         )
       ]
     | join("\u001f")
-  ' | while IFS=$'\x1f' read -r pod instance phase containers; do
+  ' | while IFS=$'\x1f' read -r pod instance phase containers restarted_containers; do
     pod_dir="${destination}/${pod}"
     mkdir -p "${pod_dir}"
 
@@ -77,6 +84,15 @@ save_logs() {
       if ! kubectl -n "${namespace}" logs "${pod}" -c "${container}" > "${pod_dir}/${container}.stdout.log"; then
         log_warn "Failed to collect stdout logs for ${pod}/${container}."
         rm -f "${pod_dir}/${container}.stdout.log"
+      fi
+
+      # A previous instance may explain a crash loop even when the current logs do not.
+      if [[ " ${restarted_containers} " == *" ${container} "* ]]; then
+        if ! kubectl -n "${namespace}" logs "${pod}" -c "${container}" --previous \
+          > "${pod_dir}/${container}.previous.stdout.log"; then
+          log_warn "Previous stdout logs unavailable for ${pod}/${container}."
+          rm -f "${pod_dir}/${container}.previous.stdout.log"
+        fi
       fi
 
       # Init and ephemeral containers are not expected to hold the service's /var/log contents.

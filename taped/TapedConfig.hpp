@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include "common/dataStructures/DriveInfo.hpp"
 #include "runtime/config/CommonConfig.hpp"
 
 #include <cstdint>
@@ -62,7 +63,7 @@ struct DriveLifecycleConfig final {
 struct DriveConfig final {
   /// Unique CTA drive name used in the catalogue and log records.
   std::string name = "";
-  /// Path to the non-rewinding tape device, preferably a persistent device symlink.
+  /// Path to the non-rewinding tape device or a virtual: URI with an absolute library path.
   std::string device = "";
   /// SCSI media-changer address: "smc" followed by the drive ordinal reported by cta-smc -q D.
   std::string control_path = "";
@@ -82,6 +83,11 @@ struct DriveConfig final {
     }
     if (device.empty()) {
       result.addError("device", "cannot be empty");
+    } else if (const auto path = cta::common::dataStructures::DriveInfo::virtualPath(device);
+               path && !path->starts_with('/')) {
+      result.addError("device",
+                      "expected an absolute virtual library path such as virtual:///var/lib/cta/vtl, got '" + device
+                        + "'");
     }
     if (control_path.empty()) {
       result.addError("control_path", "cannot be empty");
@@ -100,7 +106,7 @@ struct RmcdConfig final {
   std::string host = "localhost";
   /// TCP port used for RMCD requests.
   uint16_t port = 5014;
-  /// Timeout in seconds for network reads and writes to RMCD; expiry fails the current operation.
+  /// Timeout in seconds for RMCD network I/O or for acquiring the virtual changer lock.
   uint32_t request_timeout_secs = 600;
   /// Maximum attempts for retriable RMC requests; network errors, protocol errors and timeouts are not retried.
   uint32_t request_attempts = 10;

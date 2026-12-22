@@ -1,0 +1,36 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $virtual := .Values.virtualTapeLibrary }}
+{{- if $virtual.enabled }}
+
+{{- include "ci-infra.virtualTapeLibrary.validate" $virtual }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ci-infra.fullname" (dict "root" . "name" "virtual-tapes-config") }}
+  labels:
+    {{- include "ci-infra.virtualTapeLibrary.labels" (dict "root" . "component" "configuration") | nindent 4 }}
+data:
+  # One list for all media types
+  media-types.toml: |
+    {{- range $name, $mediaType := $virtual.mediaTypes }}
+    [[media_types]]
+    name = {{ $name | toJson }}
+    cartridge = {{ $mediaType.cartridge | toJson }}
+    capacity_bytes = {{ int64 $mediaType.capacityBytes }}
+    [media_types.simulation]
+    max_write_rate_hz = {{ $mediaType.maxWriteRateHz | default 0 | int64 }}
+    max_read_rate_hz = {{ $mediaType.maxReadRateHz | default 0 | int64 }}
+    save_tape_on_flush = {{ dig "saveTapeOnFlush" true $mediaType }}
+    {{- end }}
+  # One TOML file per library
+{{- range $libraryName, $library := $virtual.libraries }}
+  library-{{ $libraryName }}.toml: |
+    [library]
+    mount_duration_min_ms = {{ dig "mountDurationMinMs" 0 $library | int64 }}
+    mount_duration_max_ms = {{ dig "mountDurationMaxMs" 0 $library | int64 }}
+{{- end }}
+{{- end }}

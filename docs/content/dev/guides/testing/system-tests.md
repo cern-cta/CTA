@@ -53,6 +53,84 @@ cta-dev test client --teardown-first
 
 On a normal run, this moves teardown before setup; it does not add a second teardown at the end. Run `cta-dev test teardown` afterwards if you need final cleanup.
 
+## Tape device assignments
+
+The CI Helm chart passes each device assignment to the daemon through environment variables.
+The daemon expands these variables in its TOML configuration at startup.
+
+| Daemon | Environment variables |
+| --- | --- |
+| `cta-taped` | `DRIVE_NAME`, `DRIVE_DEVICE`, `DRIVE_CONTROL_PATH`, `LOGICAL_LIBRARY_NAME` |
+| `cta-rmcd` | `LIBRARY_DEVICE` |
+
+Use the `CtaTapedHost` and `CtaRmcdHost` properties to read the current assignment in system tests.
+A replacement pod can have the same name and a different device.
+
+## Virtual drives for stress tests
+
+The `stress-test` and manual `stress-scale-test` CI jobs use filesystem-backed virtual drives by default.
+See [Choose tape drives](ci/pipelines.md#choose-tape-drives) to change the backend for a pipeline or a single job.
+
+To run the stress suite locally:
+
+```bash
+cta-dev deploy --virtual-drives \
+  --infra-values presets/infra/virtual-tapes-stress.yaml
+cta-dev test stress
+```
+
+The stress preset configures tape capacity, simulated delays, file-rate limits and a 50 GiB PVC per library.
+
+For the scale workload, deploy with all three overrides:
+
+```bash
+cta-dev deploy --virtual-drives \
+  --infra-values presets/infra/virtual-tapes-stress.yaml \
+  --infra-values presets/infra/virtual-tapes-stress-scale.yaml \
+  --cta-values presets/cta/tests/virtual-drives-scale.yaml
+```
+
+This provisions four libraries with 100 tapes and 25 tape daemons each.
+
+### Custom libraries and drives
+
+The `ci-infra` chart provisions the tapes and a PVC for each library.
+The `cta` chart starts the tape daemons and mounts the library's PVC in each pod.
+
+For example, to deploy `SIM_LIB_1` with 12 tapes and three drives, pass two files to `cta-dev deploy --virtual-drives`.
+
+In the `--infra-values` file, set the inventory using the default media type from [ci-infra/values.yaml](https://gitlab.cern.ch/cta/CTA/-/blob/main/ci/orchestration/helm/ci-infra/values.yaml).
+
+```yaml
+virtualTapeLibrary:
+  libraries:
+    SIM_LIB_1:
+      tapes:
+        - mediaType: SIM_TEST
+          vidPrefix: A
+          count: 12
+```
+
+In the `--cta-values` file, use the same library name and specify its PVC under `taped.virtualLibraries` (see [cta/values.yaml](https://gitlab.cern.ch/cta/CTA/-/blob/main/ci/orchestration/helm/cta/values.yaml)).
+
+```yaml
+taped:
+  virtualLibraries:
+    - name: SIM_LIB_1
+      replicas: 3
+      existingClaim: ci-virtual-tapes-sim-lib-1
+```
+
+PVC names follow the pattern `<infrastructure-release>-virtual-tapes-<library>`.
+The chart converts the library name to lowercase and replaces underscores with hyphens.
+
+With ReadWriteOnce storage, place all drives for a library on the same node.
+If drives span nodes, use ReadWriteMany storage and verify that the filesystem enforces `flock` across nodes.
+
+Use a fresh deployment and new storage when you change the inventory or drive configuration.
+The initialisation Job rejects existing library directories.
+Deleting the namespace removes the PVCs, but the storage class may retain the backing storage.
+
 ## Service lifecycle tests
 
 The lifecycle suite checks runtime files, log rotation, and graceful shutdown and recovery.
@@ -65,6 +143,18 @@ cta-dev test lifecycle
 
 The preset limits buffering and job fetching so the busy tape-daemon restart tests leave a scheduler backlog, and disables automatic drive recovery so the tests control when work resumes.
 CI applies this preset automatically.
+
+For virtual drives, also select the lifecycle infrastructure preset:
+
+```bash
+cta-dev deploy --virtual-drives \
+  --infra-values presets/infra/virtual-tapes-lifecycle.yaml \
+  --cta-values presets/cta/tests/lifecycle.yaml
+cta-dev test lifecycle
+```
+
+The infrastructure preset provides enough tape capacity and storage for the restart datasets.
+
 Restart tests require Kubernetes and interrupt services; run them without concurrent transfer tests.
 The SIGTERM check signals the daemon inside its pod and verifies a clean container restart, rather than pod deletion.
 

@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $component := .Values.taped }}
 {{- if $component.enabled }}
 {{- $context := dict "root" . "component" "taped" "values" $component }}
-{{- if $component.drives }}
+{{- if or $component.drives $component.virtualLibraries }}
 apiVersion: v1
 kind: Service
 metadata:

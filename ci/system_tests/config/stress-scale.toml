@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Process larger workflow batches less often when many drives share the MGM.
+eos_wfe_ntx           = 100000
+eos_wfe_interval_secs = 15

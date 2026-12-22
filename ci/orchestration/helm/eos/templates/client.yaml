@@ -56,8 +56,15 @@ spec:
             sleep 1
           done
           {{- range $client.users }}
-          sukadmin addprinc -randkey {{ . | quote }}
-          sukadmin ktadd -k /root/{{ . }}_keytab/output/{{ . }}.keytab {{ . | quote }}
+          # Init-container retries retain principals created before a later command failed.
+          principals=$(sukadmin listprincs)
+          if ! grep -Fxq -- {{ printf "%s@%s" . ($kerberos.defaultRealm | upper) | quote }} <<< "$principals"; then
+            sukadmin addprinc -randkey {{ . | quote }}
+          fi
+          # ktadd appends; discard earlier exports before retrying this init container.
+          keytab=/root/{{ . }}_keytab/output/{{ . }}.keytab
+          rm -f "$keytab"
+          sukadmin ktadd -k "$keytab" {{ . | quote }}
           {{- end }}
         volumeMounts:
         - name: krb5-conf

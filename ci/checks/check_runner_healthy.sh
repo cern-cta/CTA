@@ -3,11 +3,20 @@
 # SPDX-FileCopyrightText: 2025 CERN
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# Check the runner before starting system tests. Verify Kubernetes access,
-# image pull secrets and virtual tape library detection.
+# Check Kubernetes access, image pull secrets and the SCSI tape library when required.
 
 script_dir=$(dirname "${BASH_SOURCE[0]}")
 source "$script_dir/../../scripts/lib/log_utils.sh"
+
+if [[ ${1:-} == --help ]]; then
+  echo "Usage: $0 [--virtual-drives]"
+  echo "Pass --virtual-drives to skip the mhvtl service and tape library checks."
+  exit 0
+fi
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --virtual-drives ) ]]; then
+  echo "Unexpected arguments: $*. See $0 --help." >&2
+  exit 1
+fi
 
 errors=0
 
@@ -81,23 +90,25 @@ else
   log_warn "WARNING: Local path provisioning is not available. Using the VFS scheduler will not be possible"
 fi
 
-echo
-log_task "Checking if mhvtl.target is enabled"
-if systemctl is-enabled --quiet mhvtl.target; then
-  log_success "SUCCESS: mhvtl.target is enabled"
-else
-  log_error "ERROR: mhvtl.target is not enabled. Make sure mhvtl is installed and running"
-  errors=$((errors + 1))
-fi
+if [[ ${1:-} != --virtual-drives ]]; then
+  echo
+  log_task "Checking if mhvtl.target is enabled"
+  if systemctl is-enabled --quiet mhvtl.target; then
+    log_success "SUCCESS: mhvtl.target is enabled"
+  else
+    log_error "ERROR: mhvtl.target is not enabled. Make sure mhvtl is installed and running"
+    errors=$((errors + 1))
+  fi
 
-echo
-log_task "Checking that a tape library is discoverable"
-if libraries=$("$script_dir/../utils/tape/list_libraries_on_host.sh") &&
-   jq -e '.[0].device | length > 0' <<< "$libraries" >/dev/null; then
-  log_success "SUCCESS: Found a tape library"
-else
-  log_error "ERROR: No usable tape library found. Check mhvtl.target and SCSI device access on this runner."
-  errors=$((errors + 1))
+  echo
+  log_task "Checking that a tape library is discoverable"
+  if libraries=$("$script_dir/../utils/tape/list_libraries_on_host.sh") &&
+     jq -e '.[0].device | length > 0' <<< "$libraries" >/dev/null; then
+    log_success "SUCCESS: Found a tape library"
+  else
+    log_error "ERROR: No usable tape library found. Check mhvtl.target and SCSI device access on this runner."
+    errors=$((errors + 1))
+  fi
 fi
 
 if uv --version >/dev/null 2>&1; then

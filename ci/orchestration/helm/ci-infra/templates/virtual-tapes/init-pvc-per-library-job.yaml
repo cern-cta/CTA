@@ -1,0 +1,84 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $virtual := .Values.virtualTapeLibrary }}
+{{- if $virtual.enabled }}
+
+{{- $initialization := $virtual.initialization }}
+{{- $image := $initialization.image }}
+{{- range $libraryName, $library := $virtual.libraries }}
+{{- $context := dict "root" $ "libraryName" $libraryName "component" "initialization" }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ci-infra.virtualTapeLibrary.libraryName" $context }}
+  labels:
+    {{- include "ci-infra.virtualTapeLibrary.labels" $context | nindent 4 }}
+spec:
+  # Provision fresh storage once; retries must not recreate cartridges that have moved into drives.
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ $initialization.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "ci-infra.virtualTapeLibrary.labels" $context | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml $initialization.podSecurityContext | nindent 8 }}
+      containers:
+        - name: initialize
+          image: {{ printf "%s:%s" $image.repository $image.tag | quote }}
+          imagePullPolicy: {{ $image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            {{- toYaml $initialization.resources | nindent 12 }}
+          env:
+            - name: LIBRARY
+              value: {{ $libraryName | quote }}
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              contents="/data/contents/${LIBRARY}"
+              config="/data/config/${LIBRARY}"
+              if [ -e "$contents" ] || [ -e "$config" ]; then
+                echo "Library ${LIBRARY} already exists; initialization requires fresh storage." >&2
+                exit 1
+              fi
+
+              echo "Setting up directory structure and config"
+              mkdir -p "$config/tapes" "$contents/slots" "$contents/changer" "$contents/drives"
+              cp "/config/library-${LIBRARY}.toml" "$config/library.toml"
+              cp /config/media-types.toml /data/config/media-types.toml
+
+              echo "Creating tapes"
+              {{- range $library.tapes }}
+              for index in $(seq 1 {{ int .count }}); do
+                vid=$(printf '%s%04d' {{ .vidPrefix | quote }} "$index")
+                printf 'media_type = %s\n' {{ .mediaType | toJson | squote }} > "$config/tapes/${vid}.toml"
+                touch "$contents/slots/${vid}.tape"
+              done
+              {{- end }}
+              echo "Initialized virtual tape library ${LIBRARY}."
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: library-config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "ci-infra.virtualTapeLibrary.libraryName" $context }}
+        - name: library-config
+          configMap:
+            name: {{ include "ci-infra.fullname" (dict "root" $ "name" "virtual-tapes-config") }}
+{{- end }}
+{{- end }}

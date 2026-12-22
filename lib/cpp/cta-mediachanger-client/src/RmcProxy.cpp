@@ -5,11 +5,11 @@
 
 #include "mediachanger-client/RmcProxy.hpp"
 
+#include "common/utils/SmartFd.hpp"
 #include "common/utils/utils.hpp"
 #include "mediachanger-client/CommonMarshal.hpp"
 #include "mediachanger-client/LibrarySlot.hpp"
 #include "mediachanger-client/RmcMarshal.hpp"
-#include "mediachanger-client/SmartFd.hpp"
 #include "mediachanger-client/io.hpp"
 
 namespace cta::mediachanger {

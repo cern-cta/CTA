@@ -969,11 +969,11 @@ def test_cta_admin_storage_class(cta_tools_cli: CtaToolsCliHost, disk_instance_n
 def test_cta_admin_show_queue(
     cta_tools_cli: CtaToolsCliHost, disk_client: DiskClientHost, disk_instance_name: str, test_dir: Path
 ) -> None:
-    ls_before = cta_tools_cli.exec_with_output("cta-admin --json sq")
-    # Ensure we didn't have anything in the queue at this point
-    ls_before_json = json.loads(ls_before)
-    assert len(ls_before_json) == 0, "There are still files left in the queue"
+    def queue_is_empty() -> bool:
+        return json.loads(cta_tools_cli.exec_with_output("cta-admin --json sq")) == []
 
+    # An earlier archive mount can still appear in sq after the files have been archived.
+    wait_for_condition(queue_is_empty)
     cta_tools_cli.set_all_drives_down(wait=True)
 
     # Trigger an archive request
@@ -996,12 +996,7 @@ def test_cta_admin_show_queue(
     cta_tools_cli.set_all_drives_up(wait=True)
     # Wait for file to be archived
     disk_client.wait_for_file_archival(disk_instance_name, path=file_path)
-
-    # sq has a bit of a delay
-    wait_for_condition(lambda: cta_tools_cli.exec_with_output("cta-admin --json sq") == "[]")
-
-    ls_after = cta_tools_cli.exec_with_output("cta-admin --json sq")
-    assert ls_before == ls_after
+    wait_for_condition(queue_is_empty)
 
     # Cleanup
     disk_client.delete_file(disk_instance_name, path=file_path)

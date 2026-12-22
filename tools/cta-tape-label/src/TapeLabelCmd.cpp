@@ -62,8 +62,6 @@ int TapeLabelCmd::exceptionThrowingMain(const int argc, char* const* const argv)
 
   readAndSetConfiguration(getUsername(), cmdLineArgs.m_vid, cmdLineArgs.m_oldLabel, cmdLineArgs.m_unitName);
 
-  setProcessCapabilities("cap_sys_rawio+ep");
-
   m_catalogue->Tape()->checkTapeForLabel(m_vid);
 
   std::unique_ptr<cta::tape::drive::DriveInterface> drivePtr = createDrive();
@@ -403,12 +401,14 @@ void TapeLabelCmd::readAndSetConfiguration(const std::string& userName,
                                                          m_logicalLibrary,
                                                          m_devFilename,
                                                          m_rawLibrarySlot);
+  // Labeling initializes virtual media without simulating robot transport time.
   m_mc = cta::mediachanger::createMediaChanger(driveInfo,
                                                tapedConfig.rmcd.host,
                                                tapedConfig.rmcd.port,
                                                tapedConfig.rmcd.request_timeout_secs,
                                                tapedConfig.rmcd.request_attempts,
-                                               m_log);
+                                               m_log,
+                                               /*simulateMountDelay=*/false);
 
   // Configure catalogue
   m_catalogue = cta::catalogue::createCatalogue(CATALOGUE_CONFIG_PATH, {.listingConnections = 0}, m_log);
@@ -452,6 +452,10 @@ std::unique_ptr<cta::tape::drive::DriveInterface> TapeLabelCmd::createDrive() {
                                                          m_logicalLibrary,
                                                          m_devFilename,
                                                          m_rawLibrarySlot);
+  // Only hardware access requires raw SCSI permissions.
+  if (!driveInfo.isVirtual()) {
+    setProcessCapabilities("cap_sys_rawio+ep");
+  }
   return cta::tape::drive::createDrive(driveInfo);
 }
 

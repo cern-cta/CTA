@@ -240,7 +240,8 @@
         { "Development Tools & Environment" = [
           { "cta-dev Reference" = "dev/guides/tools-and-environment/cta-dev.md" },
           { "Development & Test Environment" = "dev/guides/tools-and-environment/environment.md" },
-          { "Virtual Tape Library" = "dev/guides/tools-and-environment/virtual-tape-library.md" },
+          { "Filesystem-backed Virtual Tape Library" = "dev/guides/tools-and-environment/virtual-tape-library.md" },
+          { "mhVTL SCSI Emulation" = "dev/guides/tools-and-environment/mhvtl.md" },
           { "Working with Development Pods" = "dev/guides/tools-and-environment/development-pods.md" },
           { "Debugging" = "dev/guides/tools-and-environment/debugging.md" },
           { "Pre-commit Hooks" = "dev/guides/tools-and-environment/pre-commit.md" },

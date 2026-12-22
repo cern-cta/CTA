@@ -12,13 +12,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {{- $logClaim := ternary "" $component.logging.existingClaim (eq $loggingDestination "stdout") }}
 {{- $schedulerConfig := .Values.scheduler }}
 
-{{- range $index, $drive := $component.drives }}
+{{- $drives := include "cta.tapedDrives" . | fromYamlArray }}
+{{- range $index, $drive := $drives }}
+{{- $assignment := dict "mountHostDev" $component.mountHostDev "existingClaim" $drive.existingClaim }}
 {{- $healthPort := default $component.config.healthServer.port $drive.healthServerPort }}
 {{- $context := dict "root" $ "component" "taped" "values" $component "index" $index "healthPort" $healthPort }}
 {{- $name := include "cta.fullname" (merge (dict "suffix" (printf "-%d" $index)) $context) }}
 
 apiVersion: apps/v1
-kind: StatefulSet # StatefulSets enforce at most x pods semantics (in our case x=1)
+kind: StatefulSet
 metadata:
   name: {{ $name }}
   namespace: {{ $.Release.Namespace | quote }}
@@ -26,7 +28,7 @@ metadata:
     {{- include "cta.labels" $context | nindent 4 }}
 spec:
   serviceName: {{ include "cta.fullname" $context }}
-  # For now we spawn 1 replica sfs per tape daemon. Once we get DRA this will be much cleaner
+  # Each StatefulSet has one fixed drive assignment.
   replicas: 1
   selector:
     matchLabels:
@@ -65,14 +67,7 @@ spec:
         {{- include "cta.logEnv" $logClaim | nindent 8 }}
         - name: HEALTH_PORT
           value: {{ $healthPort | quote }}
-        - name: DRIVE_NAME
-          value: {{ $drive.name | quote }}
-        - name: LOGICAL_LIBRARY_NAME
-          value: {{ $drive.logicalLibraryName | quote }}
-        - name: DRIVE_DEVICE
-          value: {{ $drive.device | quote }}
-        - name: DRIVE_CONTROL_PATH
-          value: {{ $drive.controlPath | quote }}
+        {{- include "cta.driveEnv" $drive | nindent 8 }}
         {{- with $component.extraEnv }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -90,8 +85,6 @@ spec:
         - name: sss-keytab
           mountPath: /etc/cta/cta-taped.sss.keytab.grp # note the .grp to make it group readable
           subPath: {{ $component.keytab.subPath }}
-        - name: host-dev
-          mountPath: /dev
         {{- if ne $loggingDestination "stdout" }}
         - name: logs
           mountPath: /var/log/cta
@@ -100,6 +93,7 @@ spec:
           {{- end }}
         {{- end }}
         {{- include "common.extraVolumeMounts" $extraVolumes | nindent 8 }}
+        {{- include "cta.driveVolumeMounts" $assignment | nindent 8 }}
       volumes:
       - name: config
         configMap:
@@ -115,11 +109,6 @@ spec:
         secret:
           secretName: {{ $component.keytab.secretName }}
           defaultMode: 0400
-      # We want to support hot replugs so we mount the entire dev directory instead of a single device
-      - name: host-dev
-        hostPath:
-          path: /dev
-          type: Directory
       {{- if ne $loggingDestination "stdout" }}
       - name: logs
         {{- if $logClaim }}
@@ -130,6 +119,7 @@ spec:
         {{- end }}
       {{- end }}
       {{- include "common.extraVolumes" $extraVolumes | nindent 6 }}
+      {{- include "cta.driveVolumes" $assignment | nindent 6 }}
 ---
 {{- end }}
 {{- end }}

@@ -145,15 +145,26 @@ Replace `<ci-image-tag>` with a published CI image tag. This selects the CI regi
 
 `--cta-image-tag` and `--cta-image-registry` apply only to `deploy`. An explicit `--cta-image-tag` cannot be combined with an explicit `--cta-version`. Match the scheduler and Oracle settings to the selected images.
 
+### Filesystem-backed virtual drives
+
+Use the virtual backend on a development machine without [mhVTL](mhvtl.md) or physical tape devices:
+
+```bash
+cta-dev deploy --virtual-drives
+# Build, load images and deploy with the same backend:
+cta-dev up --virtual-drives
+```
+
+The default setup provisions one library with ten 64 MiB tapes and starts two tape daemons.
+See [Custom libraries and drives](../testing/system-tests.md#custom-libraries-and-drives) for storage requirements and Helm values.
+See [Filesystem-backed Virtual Tape Library](virtual-tape-library.md) for the library layout and recovery after interrupted moves.
+
 ### Custom Helm values
 
-Use repeatable `--cta-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
-Both CTA charts use `presets/cta/ci.yaml`, which groups shared settings, service settings and administration-tool settings.
-Both releases receive the admin authentication preset and your `--cta-values` files; workflow authentication and telemetry presets apply only to the services.
+Use repeatable `--cta-values`, `--infra-values`, `--eos-values`, and `--dcache-values` options to override the deployment presets.
+CTA services and administration tools share `--cta-values` overrides.
 User values are applied in command-line order; later files take precedence.
-CTA values are shared by the services and administration tools.
 See `ci/orchestration/helm/cta/values.yaml` and `ci/orchestration/helm/cta-tools/values.yaml` for the available settings.
-Explicit EOS/dCache image options take precedence over values files.
 Relative paths are resolved from `ci/orchestration/`; use absolute paths for files elsewhere:
 
 ```bash
@@ -162,11 +173,9 @@ cta-dev deploy \
   --cta-values /path/to/cta-values.yaml
 ```
 
-`--infra-values` replaces the default local database and scheduler-storage provisioning.
-Repeat it to combine infrastructure presets.
+The deployment provisions a local PostgreSQL catalogue and storage for the selected scheduler backend.
 Selecting an external connection in CTA values does not disable local provisioning by itself.
 Use the [connection Secret options](#connect-to-an-external-database) to omit default local provisioning and automatic resets for external connections.
-The dCache and local telemetry options add their own infrastructure presets.
 
 ### CI chart responsibilities
 
@@ -193,9 +202,8 @@ See `ci/orchestration/helm/ci-infra/values.yaml` for infrastructure configuratio
 
 Use `--catalogue-secret <name>` or `--scheduler-secret <name>` with `deploy`, `up`, `debug`, or `all`.
 The Secrets must exist in the `default` namespace; they are copied into the deployment namespace.
-These options select the connection and omit its default local provisioning and automatic reset.
+These options select the connection and disable its local provisioning and automatic reset, including provisioning requested through values files.
 Connections without a Secret option are reset automatically; use `--reset-catalogue` or `--reset-scheduler` to explicitly reset a Secret-selected connection too.
-Explicit `--infra-values` files control provisioning independently; they do not change this reset policy.
 The scheduler backend follows `--scheduler-type`.
 
 ```bash

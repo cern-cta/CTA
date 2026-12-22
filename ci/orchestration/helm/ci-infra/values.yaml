@@ -19,7 +19,8 @@ kerberos:
     name: root
     password: "defaultcipassword"
 
-# Each entry provisions a separate PostgreSQL server with one initial database and a credentials Secret.
+# Set resource map entries to null to omit them.
+# PostgreSQL instances, including the default local CTA catalogue.
 # Data uses emptyDir: it is lost when the database Pod is replaced.
 # The entry name is its Kubernetes Service/StatefulSet name. Database and username default to that name.
 postgres:
@@ -29,7 +30,13 @@ postgres:
   resources: {}
   # Entries may override database, username, password and secretName (default <entry-name>-credentials).
   # extraSecretData adds files using Helm templates and .connection (host, database, username, password, uri).
-  instances: {}
+  instances:
+    ci-catalogue-db:
+      database: cta
+      username: cta
+      secretName: cta-catalogue-connection-string
+      extraSecretData:
+        cta-catalogue.conf: 'postgresql:{{ .connection.uri }}'
   # Example (the database and username default to "example", the Secret to "example-credentials"):
   # instances:
   #   example:
@@ -42,14 +49,20 @@ postgres:
 # Ephemeral/fake CI credentials only: these files are also stored in Helm release values.
 # For external connections, create Secrets manually and select them with create_instance.sh connection options.
 # Map keys name the Secrets and files; values support Helm templates.
-secretFiles: {}
+secretFiles:
+  cta-scheduler-connection-string:
+    cta-scheduler.conf: /objectstore
 # Example (map keys name the Secret and its files):
 # secretFiles:
 #   application-connection:
 #     connection.conf: 'postgresql://test:test@disposable-db/application'
 
 # Named PVCs: size, storageClass, accessModes (default ReadWriteOnce), and optional annotations.
-persistentVolumeClaims: {}
+persistentVolumeClaims:
+  scheduler-vfs-pvc:
+    storageClass: local-path
+    size: 10Gi
+    accessModes: [ReadWriteOnce]
 # Example (the map key is the claim name; omit storageClass to use the cluster default):
 # persistentVolumeClaims:
 #   application-data:
@@ -62,3 +75,61 @@ prometheus:
   enabled: false
 otel:
   enabled: false
+
+# Filesystem-backed tape libraries for development and stress tests.
+virtualTapeLibrary:
+  enabled: false
+  # Catalogue media types are defined once and referenced by each library's inventory.
+  mediaTypes:
+    SIM_TEST:
+      cartridge: GENERIC
+      # Capacity per tape (64 MiB).
+      capacityBytes: 67108864
+      # Maximum files per second per drive; zero disables throttling.
+      maxWriteRateHz: 0
+      maxReadRateHz: 0
+      # Also save on flush; tapes always save on unload.
+      saveTapeOnFlush: true
+
+  # Logical names are preserved; PVC/Job names use lowercase with underscores replaced by hyphens.
+  # Each library gets a PVC, a library.toml and blank cartridge files.
+  # VIDs are the prefix followed by a four-digit index (1 through count).
+  libraries:
+    SIM_LIB_1:
+      # Uniform robot transport duration during mounting.
+      # Equal bounds give a fixed duration; both zero disable the delay. Maximum must be >= minimum.
+      mountDurationMinMs: 0
+      mountDurationMaxMs: 0
+      # Optional binding to a particular PersistentVolume.
+      volumeName: ""
+      tapes:
+        - mediaType: SIM_TEST
+          vidPrefix: V0
+          count: 10
+
+  pvc:
+    # Empty uses the cluster default; "-" requests no storage class.
+    storageClass: ""
+    # Storage per library, independent of individual tape capacities.
+    size: 1Gi
+    # Use ReadWriteMany storage when drives span nodes.
+    accessModes: [ReadWriteOnce]
+
+  # One-shot provisioning; completed Jobs do not rerun on configuration changes.
+  initialization:
+    image:
+      repository: registry.cern.ch/docker.io/almalinux/9-minimal
+      tag: "9.7"
+      pullPolicy: IfNotPresent
+    # Match the CTA service identity and grant access to newly provisioned volumes.
+    podSecurityContext:
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+    activeDeadlineSeconds: 240
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 128Mi

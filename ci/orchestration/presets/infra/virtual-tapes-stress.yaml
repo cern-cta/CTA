@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+virtualTapeLibrary:
+  enabled: true
+  # Single-library stress workload.
+  mediaTypes:
+    SIM_TEST:
+      # Save only on unload to avoid rewriting the entire tape on each flush.
+      saveTapeOnFlush: false
+      capacityBytes: 29760080
+      maxWriteRateHz: 1000
+      maxReadRateHz: 1000
+
+  pvc:
+    size: 50Gi
+
+  libraries:
+    SIM_LIB_1:
+      mountDurationMinMs: 15000
+      mountDurationMaxMs: 30000
+      tapes:
+        - mediaType: SIM_TEST
+          vidPrefix: S0
+          count: 100

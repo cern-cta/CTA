@@ -15,13 +15,14 @@ add_library(cta-mediachanger-client SHARED
   src/RmcMarshal.cpp
   src/RmcMountMsgBody.cpp
   src/RmcProxy.cpp
-  src/RmcUnmountMsgBody.cpp)
+  src/RmcUnmountMsgBody.cpp
+  src/VirtualMediaChangerAdapter.cpp)
 
 add_public_headers(cta-mediachanger-client)
 set_property(TARGET cta-mediachanger-client PROPERTY SOVERSION "${CTA_SOVERSION}")
 set_property(TARGET cta-mediachanger-client PROPERTY VERSION "${CTA_LIBVERSION}")
 
-target_link_libraries(cta-mediachanger-client PUBLIC ctacommon)
+target_link_libraries(cta-mediachanger-client PUBLIC ctacommon PRIVATE cta-vtl)
 
 # Unit tests
 add_library(cta-mediachanger-client-unit-tests SHARED

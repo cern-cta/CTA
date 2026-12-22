@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 CERN
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# Virtual drives require neither a SCSI changer nor a host /dev mount.
+rmcd:
+  enabled: false
+taped:
+  virtualLibraries:
+    - name: SIM_LIB_1
+      replicas: 2
+      existingClaim: ci-virtual-tapes-sim-lib-1
+  mountHostDev: false
+  config:
+    rmcd:
+      # The runtime configuration requires a host; virtual changers do not contact it.
+      host: localhost

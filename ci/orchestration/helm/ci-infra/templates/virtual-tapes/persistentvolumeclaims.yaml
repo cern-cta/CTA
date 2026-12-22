@@ -1,0 +1,34 @@
+{{- /*
+SPDX-FileCopyrightText: 2026 CERN
+SPDX-License-Identifier: GPL-3.0-or-later
+*/ -}}
+
+{{- $virtual := .Values.virtualTapeLibrary }}
+{{- if $virtual.enabled }}
+
+{{- $pvc := $virtual.pvc }}
+{{- range $libraryName, $library := $virtual.libraries }}
+{{- $context := dict "root" $ "libraryName" $libraryName "component" "storage" }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ci-infra.virtualTapeLibrary.libraryName" $context }}
+  labels:
+    {{- include "ci-infra.virtualTapeLibrary.labels" $context | nindent 4 }}
+spec:
+  accessModes:
+    {{- toYaml $pvc.accessModes | nindent 4 }}
+  resources:
+    requests:
+      storage: {{ $pvc.size | quote }}
+  {{- if eq "-" $pvc.storageClass }}
+  storageClassName: ""
+  {{- else if $pvc.storageClass }}
+  storageClassName: {{ $pvc.storageClass | quote }}
+  {{- end }}
+  {{- with $library.volumeName }}
+  volumeName: {{ . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

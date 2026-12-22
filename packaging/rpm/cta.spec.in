@@ -289,6 +289,7 @@ Provides the Remote Media Changer daemon used by CTA to control tape libraries.
 %files -n cta-rmcd
 %license COPYING
 %{_libdir}/libcta-mediachanger-client.so*
+%{_libdir}/libcta-vtl.so*
 %config(noreplace) %{_sysconfdir}/logrotate.d/cta-rmcd
 %{_mandir}/man1/cta-rmcd.1*
 %{_bindir}/cta-rmcd
@@ -626,6 +627,7 @@ Provides CTA unit and integration tests.
 %{_libdir}/libctacataloguecmdlineunittests.so*
 %{_libdir}/libctacommonunittests.so*
 %{_libdir}/libcta-runtime-unit-tests.so*
+%{_libdir}/libcta-vtl-unit-tests.so*
 %{_libdir}/libctaprotobufunittests.so*
 %{_libdir}/libctadbconfigcatalogueunittests.so*
 %{_libdir}/libctadbconfigconnunittests.so*

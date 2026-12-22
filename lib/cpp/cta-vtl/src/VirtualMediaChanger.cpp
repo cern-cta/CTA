@@ -1,0 +1,186 @@
+/*
+ * SPDX-FileCopyrightText: 2021 CERN
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+#include "vtl/VirtualMediaChanger.hpp"
+
+#include "VirtualTapeLookup.hpp"
+#include "common/exception/Exception.hpp"
+#include "common/utils/SmartFd.hpp"
+#include "runtime/config/ConfigLoader.hpp"
+#include "vtl/VirtualLibraryConfig.hpp"
+
+#include <cerrno>
+#include <chrono>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <thread>
+#include <unistd.h>
+#include <utility>
+
+namespace {
+
+// Atomically create an empty marker. Return zero on success or errno on failure.
+int createMarkerFile(const std::filesystem::path& path) {
+  const int fd = ::open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0644);
+  if (fd < 0) {
+    return errno;
+  }
+  ::close(fd);
+  return 0;
+}
+
+// Check the destination under the robot lock before moving the cartridge.
+std::filesystem::path vacantSlot(const cta::vtl::VirtualLibraryLayout& layout, const std::filesystem::path& tape) {
+  const auto slot = layout.slotTapePath(tape.stem().string());
+  if (std::filesystem::exists(slot)) {
+    throw cta::exception::Exception("VirtualMediaChanger: cannot return " + tape.string() + ": occupied slot "
+                                    + slot.string());
+  }
+  return slot;
+}
+
+// With the robot locked, any cartridge still in transit belongs to an interrupted move.
+void recoverCartridge(const cta::vtl::VirtualLibraryLayout& layout) {
+  const auto tape = cta::vtl::findMountedTape(layout.changerDirectory());
+  if (tape.empty()) {
+    return;
+  }
+  std::filesystem::rename(tape, vacantSlot(layout, tape));
+}
+
+/// Serialises cartridge moves within a virtual library.
+/// After acquiring the robot, returns any cartridge left by an interrupted move to its slot.
+/// Releases the robot when the guard goes out of scope.
+class ChangerGuard {
+public:
+  ChangerGuard(const cta::vtl::VirtualLibraryLayout& layout, std::chrono::seconds timeout) {
+    // Keep the lock file in place so all processes lock the same inode.
+    const auto lockPath = layout.changerLockPath();
+    m_fd.reset(::open(lockPath.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0644));
+    if (m_fd.get() < 0) {
+      const int error = errno;
+      throw cta::exception::Exception("VirtualMediaChanger: cannot open changer lock at " + lockPath.string() + ": "
+                                      + std::strerror(error));
+    }
+
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (::flock(m_fd.get(), LOCK_EX | LOCK_NB) != 0) {
+      const int error = errno;
+      if (error != EWOULDBLOCK) {
+        throw cta::exception::Exception("VirtualMediaChanger: cannot acquire changer lock at " + lockPath.string()
+                                        + ": " + std::strerror(error));
+      }
+      if (std::chrono::steady_clock::now() >= deadline) {
+        throw cta::exception::Exception("VirtualMediaChanger: timeout (" + std::to_string(timeout.count())
+                                        + " s) waiting for changer lock at " + lockPath.string());
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+
+    recoverCartridge(layout);
+  }
+
+private:
+  // Closing the descriptor releases the lock, including if recovery throws.
+  cta::SmartFd m_fd;
+};
+
+}  // namespace
+
+namespace cta::vtl {
+
+VirtualMediaChanger::VirtualMediaChanger(std::string driveName,
+                                         std::string logicalLibrary,
+                                         std::filesystem::path baseDir,
+                                         std::chrono::seconds lockTimeout,
+                                         bool simulateMountDelay)
+    : m_driveName(std::move(driveName)),
+      m_layout(std::move(baseDir), std::move(logicalLibrary)),
+      m_lockTimeout(lockTimeout) {
+  const auto config = runtime::loadFromToml<VirtualLibraryFileConfig>(m_layout.configFile().string());
+  if (simulateMountDelay) {
+    m_mountDurationMinMs = config.library.mount_duration_min_ms;
+    m_mountDurationMaxMs = config.library.mount_duration_max_ms;
+  }
+
+  std::filesystem::create_directories(m_layout.driveDirectory(m_driveName));
+  std::filesystem::create_directories(m_layout.changerDirectory());
+}
+
+void VirtualMediaChanger::dismountTape(const std::string& vid) {
+  const ChangerGuard guard(m_layout, m_lockTimeout);
+
+  const auto drivePath = findMountedTape(m_layout.driveDirectory(m_driveName));
+  const auto mountingPath = m_layout.driveMountingPath(m_driveName);
+  if (!vid.empty() && drivePath.stem() != vid) {
+    if (drivePath.empty() && !std::filesystem::exists(mountingPath)) {
+      return;  // Already dismounted.
+    }
+    throw cta::exception::Exception("VirtualMediaChanger::dismountTape: drive does not contain vid=" + vid
+                                    + "; retry with an empty VID for cleanup");
+  }
+
+  // An interrupted mount can leave markers even if the cartridge never reached the drive.
+  if (drivePath.empty()) {
+    std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
+    std::filesystem::remove(mountingPath);
+    return;
+  }
+
+  const auto actualVid = drivePath.stem().string();
+  const auto changerTape = m_layout.changerTapePath(actualVid);
+  const auto slotPath = vacantSlot(m_layout, drivePath);
+
+  std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
+  std::filesystem::rename(drivePath, changerTape);  // drives/<drv>/ → changer/
+  std::filesystem::rename(changerTape, slotPath);   // changer/ → slots/
+  std::filesystem::remove(mountingPath);
+}
+
+void VirtualMediaChanger::mountTape(const std::string& vid) {
+  const auto slotPath = m_layout.slotTapePath(vid);
+  const auto changerTape = m_layout.changerTapePath(vid);
+  const auto drivePath = m_layout.driveTapePath(m_driveName, vid);
+
+  const ChangerGuard guard(m_layout, m_lockTimeout);
+  for (const auto& drive : std::filesystem::directory_iterator(m_layout.drivesDirectory())) {
+    if (drive.is_directory()) {
+      const auto tapePath = m_layout.driveTapePath(drive.path().filename().string(), vid);
+      if (std::filesystem::exists(tapePath)) {
+        throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume in use: vid=" + vid
+                                        + " location=" + tapePath.string());
+      }
+    }
+  }
+  if (!std::filesystem::exists(slotPath)) {
+    throw cta::exception::Exception("VirtualMediaChanger::mountTape: volume not in library: vid=" + vid);
+  }
+
+  if (!findMountedTape(m_layout.driveDirectory(m_driveName)).empty()) {
+    throw cta::exception::Exception(
+      "VirtualMediaChanger::mountTape: Medium Destination Element Full: drive=" + m_driveName + " vid=" + vid);
+  }
+
+  // With the changer locked, any mount marker on an empty drive is stale and can be reused.
+  const auto mountingPath = m_layout.driveMountingPath(m_driveName);
+  if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(mountingPath))) {
+    if (const int error = createMarkerFile(mountingPath); error != 0) {
+      throw cta::exception::Exception("VirtualMediaChanger::mountTape: cannot create mount marker at "
+                                      + mountingPath.string() + ": " + std::strerror(error));
+    }
+  }
+  std::filesystem::remove(m_layout.driveLoadedPath(m_driveName));
+  std::filesystem::rename(slotPath, changerTape);  // slots/ → changer/
+  // The robot remains occupied while transporting the cartridge.
+  if (m_mountDurationMaxMs > 0) {
+    std::uniform_int_distribution<uint32_t> delay(m_mountDurationMinMs, m_mountDurationMaxMs);
+    std::this_thread::sleep_for(std::chrono::milliseconds(delay(m_rng)));
+  }
+  std::filesystem::rename(changerTape, drivePath);  // changer/ → drives/<drv>/
+  std::filesystem::rename(mountingPath, m_layout.driveLoadedPath(m_driveName));
+}
+
+}  // namespace cta::vtl

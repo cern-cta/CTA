@@ -4,6 +4,14 @@
 # Values for the upstream EOS server dependency.
 server:
   mgm:
+    pod:
+      extraSpec:
+        # Try dotted service names directly to reduce DNS search-list queries.
+        dnsConfig: &dnsConfig
+          options:
+            - name: ndots
+              value: "1"
+
     xrd:
       # Connect stress traffic to the CTA workflow frontend using the deployment credentials.
       extraConfig: |
@@ -26,6 +34,12 @@ server:
         # END
 
   fst:
+    replicaCount: 5
+
+    pod:
+      extraSpec:
+        dnsConfig: *dnsConfig
+
     persistence:
       enabled: true
       # Reduce disk latency so host storage is less likely to limit measured throughput.
@@ -33,8 +47,17 @@ server:
       size: 40Gi
 
   qdb:
+    pod:
+      extraSpec:
+        dnsConfig: *dnsConfig
+
     persistence:
       enabled: true
       # Reduce disk latency so host storage is less likely to limit measured throughput.
       storageClass: "fast-ssd"
       size: 40Gi
+
+client:
+  pod:
+    extraSpec:
+      dnsConfig: *dnsConfig
