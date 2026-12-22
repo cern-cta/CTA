@@ -5,12 +5,12 @@
 
 #include "vtl/TapePersistence.hpp"
 
+#include "common/exception/Exception.hpp"
 #include "common/exception/UserError.hpp"
 
 #include <bit>
 #include <fstream>
 #include <span>
-#include <stdexcept>
 #include <system_error>
 #include <utility>
 
@@ -53,19 +53,25 @@ T readInteger(std::ifstream& in) {
   return value;
 }
 
-void readBlocks(std::ifstream& in,
-                uint64_t remaining,
-                uint64_t capacity,
-                uint64_t& payloadBytes,
-                std::vector<InMemoryTape::Block>& blocks) {
+}  // namespace
+
+[[noreturn]] void TapePersistence::throwInvalidTape(std::string_view reason) const {
+  throw exception::Exception("Invalid virtual tape " + m_path.string() + ": " + std::string(reason));
+}
+
+void TapePersistence::readBlocks(std::ifstream& in,
+                                 uint64_t remaining,
+                                 uint64_t capacity,
+                                 uint64_t& payloadBytes,
+                                 std::vector<InMemoryTape::Block>& blocks) const {
   while (remaining > 0) {
     if (remaining < sizeof(uint64_t)) {
-      throw std::runtime_error("truncated block size");
+      throwInvalidTape("truncated block size");
     }
     const auto size = readInteger<uint64_t>(in);
     remaining -= sizeof(uint64_t);
     if (size > remaining) {
-      throw std::runtime_error("block size exceeds remaining data in batch");
+      throwInvalidTape("block size exceeds remaining data in batch");
     }
     remaining -= size;
     payloadBytes += size;
@@ -80,8 +86,6 @@ void readBlocks(std::ifstream& in,
     in.read(block.data.data(), static_cast<std::streamsize>(size));
   }
 }
-
-}  // namespace
 
 void TapePersistence::save(InMemoryTape& tape) {
   const auto& blocks = tape.blocks();
@@ -140,14 +144,14 @@ InMemoryTape TapePersistence::load(uint64_t capacity) {
       return tape;
     }
     if (fileSize < k_fileHeaderSize) {
-      throw std::runtime_error("truncated file header");
+      throwInvalidTape("truncated file header");
     }
 
     std::ifstream in;
     in.exceptions(std::ios::failbit | std::ios::badbit);
     in.open(m_path, std::ios::binary);
     if (readInteger<uint32_t>(in) != k_magic) {
-      throw std::runtime_error("wrong magic");
+      throwInvalidTape("wrong magic");
     }
     const auto version = readInteger<uint32_t>(in);
     if (version != k_version) {
@@ -159,7 +163,7 @@ InMemoryTape TapePersistence::load(uint64_t capacity) {
     while (fileSize - offset >= k_batchHeaderSize) {
       const auto batchSize = readInteger<uint64_t>(in);
       if (readInteger<uint64_t>(in) != ~batchSize || batchSize < sizeof(uint64_t)) {
-        throw std::runtime_error("invalid batch header");
+        throwInvalidTape("invalid batch header");
       }
       const auto available = fileSize - offset - k_batchHeaderSize;
       if (available < sizeof(k_commit) || batchSize > available - sizeof(k_commit)) {
@@ -167,16 +171,16 @@ InMemoryTape TapePersistence::load(uint64_t capacity) {
       }
       readBlocks(in, batchSize, capacity, payloadBytes, blocks);
       if (readInteger<uint64_t>(in) != k_commit) {
-        throw std::runtime_error("invalid batch commit marker");
+        throwInvalidTape("invalid batch commit marker");
       }
       offset += k_batchHeaderSize + batchSize + sizeof(k_commit);
     }
 
     // The first batch is published by rename. Only subsequent batches can be interrupted.
     if (offset == k_fileHeaderSize) {
-      throw std::runtime_error("missing or incomplete first batch");
+      throwInvalidTape("missing or incomplete first batch");
     }
-  } catch (const std::runtime_error& error) {
+  } catch (const std::system_error& error) {
     throw exception::Exception("Cannot read virtual tape " + m_path.string() + ": " + error.what());
   }
 

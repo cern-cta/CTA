@@ -8,7 +8,10 @@
 #include "vtl/InMemoryTape.hpp"
 
 #include <filesystem>
+#include <iosfwd>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace cta::vtl {
 
@@ -28,6 +31,15 @@ public:
   void save(InMemoryTape& tape);
 
 private:
+  /// Decode one batch and count its payload towards the cartridge capacity.
+  void readBlocks(std::ifstream& in,
+                  uint64_t remaining,
+                  uint64_t capacity,
+                  uint64_t& payloadBytes,
+                  std::vector<InMemoryTape::Block>& blocks) const;
+
+  [[noreturn]] void throwInvalidTape(std::string_view reason) const;
+
   std::filesystem::path m_path;
   size_t m_savedBlocks = 0;
   uint64_t m_savedBytes = 0;
