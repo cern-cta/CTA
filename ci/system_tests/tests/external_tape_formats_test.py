@@ -19,6 +19,16 @@ OSM_FILE_BLOCK_COUNT = 202
 
 ENSTORE_TAPE_SLOT = 2
 ENSTORE_LARGE_TAPE_SLOT = 3
+GNUTAR_TAPE_SLOT = 4
+
+# gnutar/A01001: two archives written with "tar -b 8192" (4 MiB records), one file each, no tar volume header
+GNUTAR_VID = "A01001"
+GNUTAR_RECORD_SIZE = 4194304
+# (fseq, block ID, tar file in the dump, tar member, size in bytes, adler32)
+GNUTAR_TAPE_FILES = [
+    (1, 0, "fseq1.tar", "testfile1.dat", 1000000, "2ce70aa3"),
+    (2, 2, "fseq2.tar", "testfile2.dat", 2000000, "b8acc58f"),
+]
 
 # =========================================================================
 #  Helpers
@@ -34,8 +44,9 @@ def external_tape_formats_path(cta_rmcd: CtaRmcdHost) -> Path:
     cta_rmcd.exec("sudo microdnf install -y git git-lfs")
     cta_rmcd.exec("git lfs install --skip-repo")
     cta_rmcd.exec(f"git clone https://gitlab.cern.ch/cta/ci/external-tape-formats {external_tape_formats_path}")
-    # TODO: remove this once https://gitlab.cern.ch/cta/ci/external-tape-formats/-/merge_requests/2 is merged
-    cta_rmcd.exec(f"cd {external_tape_formats_path} && git checkout add-enstore-tapes")
+    # TODO: remove this once the GNU tar dump (branch add-gnutar-tape) is merged into external-tape-formats main.
+    # The branch is based on main, so it also contains the OSM and Enstore dumps.
+    cta_rmcd.exec(f"cd {external_tape_formats_path} && git checkout add-gnutar-tape")
 
     return external_tape_formats_path
 
@@ -368,3 +379,55 @@ def test_enstore_large_reader(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost) ->
 
 def test_unload_enstore_large_tape(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost) -> None:
     unload_tape(cta_rmcd, ENSTORE_LARGE_TAPE_SLOT, cta_taped.drive_index)
+
+
+def test_load_gnutar_tape(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost) -> None:
+    load_tape(cta_rmcd, GNUTAR_TAPE_SLOT, cta_taped.drive_index)
+
+
+def test_write_gnutar_tape(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost, external_tape_formats_path: Path) -> None:
+    drive_device = cta_taped.drive_device
+    layout_dir = f"{external_tape_formats_path}/gnutar/{GNUTAR_VID}"
+    for _, _, tar_file, _, _, _ in GNUTAR_TAPE_FILES:
+        cta_rmcd.exec(f"test -f {layout_dir}/{tar_file}")
+
+    cta_rmcd.exec(f"mt -f {drive_device} status")
+    wait_for_device_ready(cta_rmcd, drive_device)
+    cta_rmcd.exec(f"mt -f {drive_device} rewind")
+    wait_for_device_ready(cta_rmcd, drive_device)
+
+    # Each archive is one tape file: the st driver writes a file mark when dd closes the device
+    for fseq, _, tar_file, _, _, _ in GNUTAR_TAPE_FILES:
+        write_tape_file(
+            cta_rmcd,
+            drive_device,
+            f"{layout_dir}/{tar_file}",
+            GNUTAR_RECORD_SIZE,
+            f"GNU tar archive fSeq {fseq}",
+        )
+
+    cta_rmcd.exec(f"mt -f {drive_device} rewind")
+    time.sleep(2)
+    wait_for_device_ready(cta_rmcd, drive_device)
+
+
+@pytest.mark.parametrize("by_block_id", [False, True], ids=["by_fseq", "by_block_id"])
+def test_gnutar_reader(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost, by_block_id: bool) -> None:
+    reload_tape(cta_rmcd, GNUTAR_TAPE_SLOT, cta_taped.drive_index)
+    wait_for_drive_readable(cta_taped, cta_taped.drive_device)
+
+    print(f"Using drive: {cta_taped.drive_name}, device: {cta_taped.drive_device}")
+    for fseq, block_id, _, member, size, adler32 in GNUTAR_TAPE_FILES:
+        # "-" as output directory: only read and checksum the data, do not write it to disk
+        command = f"sudo cta-test-gnutar-reader {cta_taped.drive_name} {cta_taped.drive_device} {GNUTAR_VID} {fseq} -"
+        if by_block_id:
+            command += f" {block_id}"
+        output = cta_taped.exec_with_output(command)
+        print(output)
+
+        assert f'Tar member: "{member}", size {size} bytes' in output
+        assert f"adler32: {adler32}" in output
+
+
+def test_unload_gnutar_tape(cta_rmcd: CtaRmcdHost, cta_taped: CtaTapedHost) -> None:
+    unload_tape(cta_rmcd, GNUTAR_TAPE_SLOT, cta_taped.drive_index)
