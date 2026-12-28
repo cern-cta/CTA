@@ -68,7 +68,7 @@ client:
   replicas: 1
   image:
     repository: gitlab-registry.cern.ch/linuxsupport/alma10-base
-    tag: latest@sha256:77f4efc262a4d4f15674876eda1cfa99336f4a46723e6b3e8fe1067409d037ec
+    tag: latest@sha256:b6c5631361fda17195a2721ace032864969dd94d6568ed932cc60d6bde5dda41
     pullPolicy: IfNotPresent
     pullSecrets: []
   resources: {}

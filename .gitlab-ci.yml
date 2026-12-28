@@ -196,8 +196,8 @@ variables:
   # External images
   IMAGE_RENOVATE: "${DOCKER_IMAGE_PROXY}/docker.io/renovate/renovate:44.252.3@sha256:71315c0978221efdb17304ccf117538bf5d73f4054daccc8d97aa641d124e8db"
   IMAGE_DOCKER_IMAGE_BUILDER: "${DOCKER_IMAGE_PROXY}/quay.io/buildah/stable:v1.43-immutable@sha256:a7f924c402346631870a8d9e5617c1e4d049da42754447d82520c2c047622369"
-  IMAGE_DOCKER_LINT: "${DOCKER_IMAGE_PROXY}/docker.io/hadolint/hadolint:v2.15.1-alpine@sha256:a1d49ae1a4e83c1dbad26b8c1ad7588c8bd1e04f4866b34ad3cac50335198552"
-  IMAGE_HELM: "${DOCKER_IMAGE_PROXY}/docker.io/alpine/helm:3.22.1@sha256:8191701ad1f82ee3695c87211fcbfe6d7b1bb7df92ac1c8de9ccdb0995a6a2c1"
+  IMAGE_DOCKER_LINT: "${DOCKER_IMAGE_PROXY}/docker.io/hadolint/hadolint:v2.16.1-alpine@sha256:852e4609764fec1b365d00938c39b88e985ed0cee41232a0a7650806f785965c"
+  IMAGE_HELM: "${DOCKER_IMAGE_PROXY}/docker.io/alpine/helm:3.22.2@sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca"
   # Trivy does not use the proxy on purpose as registries.conf takes care of that during image building
   # Keep Trivy at 0.69.3: CERN sbom-helper 0.3.2 rejects CycloneDX 1.7. See the hold in renovate.json.
   IMAGE_TRIVY: "docker.io/aquasec/trivy@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c"  # 0.69.3

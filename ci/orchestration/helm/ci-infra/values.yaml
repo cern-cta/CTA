@@ -3,13 +3,13 @@
 
 # Generates shared authentication credentials; secretFiles below supplies arbitrary files.
 credentialGeneration:
-  image: gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4d4f15674876eda1cfa99336f4a46723e6b3e8fe1067409d037ec
+  image: gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:b6c5631361fda17195a2721ace032864969dd94d6568ed932cc60d6bde5dda41
   # Match the CTA API Service names when using a different release name or name overrides.
   adminApiHostname: cta-api-admin
   workflowApiHostname: cta-api-workflow
 
 kerberos:
-  image: gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4d4f15674876eda1cfa99336f4a46723e6b3e8fe1067409d037ec
+  image: gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:b6c5631361fda17195a2721ace032864969dd94d6568ed932cc60d6bde5dda41
   resources: {}
   defaultRealm: TEST.CTA
   # Empty uses cta/<credentialGeneration.adminApiHostname>@<kerberos.defaultRealm>.

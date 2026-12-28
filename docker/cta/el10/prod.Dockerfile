@@ -13,7 +13,7 @@
 # =========================================================================
 # CERN CA CERTIFICATES
 # =========================================================================
-FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:77f4efc262a4d4f15674876eda1cfa99336f4a46723e6b3e8fe1067409d037ec AS cern-ca
+FROM gitlab-registry.cern.ch/linuxsupport/alma10-base:latest@sha256:b6c5631361fda17195a2721ace032864969dd94d6568ed932cc60d6bde5dda41 AS cern-ca
 
 # =========================================================================
 # GRPC HEALTH PROBE
@@ -22,9 +22,9 @@ FROM docker.io/almalinux/10-minimal:latest@sha256:59186585abee4673468ea8c7167917
 
 # Download once for frontend readiness checks and tools-image diagnostics.
 RUN curl -fL --retry 3 --proto "=https" --proto-redir "=https" \
-    https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.63/grpc_health_probe-linux-amd64 \
+    https://github.com/grpc-ecosystem/grpc-health-probe/releases/download/v0.4.64/grpc_health_probe-linux-amd64 \
     -o /grpc-health-probe && \
-    echo "d5edc8957224e986350751dee39ea408d9333a31337bce2e4f1678f41d950fe6  /grpc-health-probe" > /tmp/grpc-health-probe.sha256 && \
+    echo "c31c3681887865fc797338e2c8292c8b4316f608999b0a374d453b3bbc6efdd1  /grpc-health-probe" > /tmp/grpc-health-probe.sha256 && \
     sha256sum -c /tmp/grpc-health-probe.sha256 && \
     rm /tmp/grpc-health-probe.sha256 && \
     chmod 0755 /grpc-health-probe
